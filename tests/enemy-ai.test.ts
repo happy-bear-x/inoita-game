@@ -191,9 +191,11 @@ test('a pending search caches its straight-line check in the navigation snapshot
   for(let frame=0;frame<2;frame++)run.ai.update(60);
   assert.equal(snapshotChecks,checks,'端点未变时不重复扫描直线');assert.equal(snapshots,1);
   run.player.position.x+=1;run.ai.update(60);assert.ok(snapshotChecks>checks);
-  const changedTargetChecks=snapshotChecks;
+  const changedTargetChecks=snapshotChecks,pendingSnapshots=snapshots;
   run.actor.position.x+=1;run.ai.update(60);assert.ok(snapshotChecks>changedTargetChecks);
-  run.ai.cancel();run.ai.update(60);assert.equal(snapshots,2,'新搜索丢弃旧直线结果');
+  assert.equal(snapshots,pendingSnapshots,'进行中的搜索在端点变化时继续复用同一占位快照');
+  run.ai.cancel();run.ai.update(60);assert.equal(snapshots,pendingSnapshots+1,'新搜索丢弃旧直线结果');
+  assert.deepEqual(run.waypoint(),run.player.position,'取消后下一帧立刻恢复追击，不再卡死在旧节流期');
   assert.equal(liveChecks,0,'实际移动碰撞由物理层处理，候选直线不扫描实时占位');
 });
 

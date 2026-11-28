@@ -17,7 +17,7 @@ function snapshot():WorldCombatState {
 }
 function enemyState():ReturnType<EnemyController['captureState']> {
   return {state:'attacking',targetId:'player',pendingReturn:true,threatCombatActive:true,
-    accumulator:30,clock:600,nextPathAt:780,path:[{x:10,y:12}],destination:{x:1,y:2},destinationRange:4,
+    accumulator:30,clock:600,nextPathAt:780,failedPathUntil:780,path:[{x:10,y:12}],destination:{x:1,y:2},destinationRange:4,
     progressPosition:{x:10,y:20},lastProgressAt:540,idleElapsed:180,wanderDestination:{x:40,y:20},
     spentOnce:['once-only'],combat:{state:'attacking',targetId:'player',cooldowns:{spell:{remainingMs:300,durationMs:600}}}};
 }
@@ -63,14 +63,23 @@ test('ordinary enemy AI restores idle with no old target or route while retainin
   assert.deepEqual(saved.state.path,[]);assert.equal(saved.state.destination,undefined);
   assert.equal(saved.state.progressPosition,undefined);assert.equal(saved.state.wanderDestination,undefined);
   assert.equal(saved.state.pendingReturn,false);assert.equal(saved.state.threatCombatActive,false);
+  assert.equal(saved.state.failedPathUntil,0);
   assert.deepEqual(saved.state.combat?.cooldowns,before.enemies[0].ai!.state.combat!.cooldowns);
   assert.deepEqual(saved.state.spentOnce,['once-only']);
+  // 旧存档缺少可选字段 failedPathUntil 时仍应向下兼容通过校验。
+  const legacy=snapshot();
+  const legacyState=enemyState();delete legacyState.failedPathUntil;
+  legacy.enemies[0].ai={kind:'enemy',state:legacyState};
+  const preparedLegacy=prepareCombatRestore(legacy,catalog,[]);
+  assert.equal(preparedLegacy.enemies[0].ai?.kind,'enemy');
+  if(preparedLegacy.enemies[0].ai?.kind==='enemy')assert.equal(preparedLegacy.enemies[0].ai.state.failedPathUntil,undefined);
 });
 test('AI kinds, complete actor records and finite enemy decision state are validated before restore',()=>{
   const mutations:((state:WorldCombatState)=>void)[]=[
     state=>{Reflect.set(state.enemies[0],'ai',enemyState());},
     state=>{Reflect.set(state.enemies[0],'ai',{kind:'other',state:enemyState()});},
     state=>{state.enemies[0].ai={kind:'enemy',state:{...enemyState(),clock:-1}};},
+    state=>{state.enemies[0].ai={kind:'enemy',state:{...enemyState(),failedPathUntil:-1}};},
     state=>{state.enemies=[];},
     state=>{state.enemies.push({...state.enemies[0]});},
     state=>{state.enemies[0].summonRemainingMs=-60;},

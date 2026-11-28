@@ -86,8 +86,10 @@ export function prepareCombatRestore(value:WorldCombatState,catalog:BattleCatalo
       const state=saved.ai.state;
       if(!['idle','wandering','chasing','attacking','returning'].includes(state.state)||
         typeof state.pendingReturn!=='boolean'||!Array.isArray(state.path)||
-        [state.accumulator,state.clock,state.nextPathAt,state.lastProgressAt,state.idleElapsed].some(value=>!Number.isFinite(value)||value<0))throw new Error('敌方行为状态无效');
+        [state.accumulator,state.clock,state.nextPathAt,state.lastProgressAt,state.idleElapsed].some(value=>!Number.isFinite(value)||value<0)||
+        (state.failedPathUntil!==undefined&&(!Number.isFinite(state.failedPathUntil)||state.failedPathUntil<0)))throw new Error('敌方行为状态无效');
       state.state='idle';state.path=[];state.destination=undefined;state.destinationRange=undefined;state.wanderDestination=undefined;state.progressPosition=undefined;state.targetId=undefined;state.pendingReturn=false;state.accumulator=0;state.threatCombatActive=false;
+      if(state.failedPathUntil!==undefined)state.failedPathUntil=0;
       if(state.combat)state.combat={...state.combat,state:'idle',targetId:undefined};
     }else throw new Error('战斗行为类型无效');
   }

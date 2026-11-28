@@ -1,11 +1,13 @@
 import {CombatCooldownStore} from '../src/domain/combat-cooldowns.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { EnemyController } from '../src/domain/enemy-ai.ts';
 import type { EnemyPort } from '../src/domain/enemy-ai.ts';
 import { CombatController } from '../src/domain/combat.ts';
 import type { ActionPlayback, Combatant } from '../src/domain/combat.ts';
-import type { EnemyBehavior, EnemyPlayableSkill, ResolvedBasicAttack } from '../src/domain/battle.ts';
+import { resolveBasicAttack } from '../src/domain/basic-attack.ts';
+import { enemySkills, type BattleCatalog, type EnemyBehavior, type EnemyPlayableSkill, type ResolvedBasicAttack } from '../src/domain/battle.ts';
 import type { Point } from '../src/domain/navigation.ts';
 
 const clips={north:'attack-north',south:'attack-south',east:'attack-east',west:'attack-west'} as const;
@@ -279,4 +281,206 @@ test('an inactive reaction-selected current target clears the owner even while t
   const run=setup();run.first.position.x=32;run.scores.set('first',20);run.scores.set('second',10);run.ai.update(60);
   run.ai.combatController!.setReactionTarget('second');run.actors.splice(run.actors.indexOf(run.second),1);run.ai.update(60);
   assert.equal(run.clears(),1);assert.equal(run.scores.size,0);
+});
+
+const catalog:BattleCatalog=JSON.parse(fs.readFileSync(new URL('../public/content/battle.json',import.meta.url),'utf8'));
+
+test('targeted skills below minimum reach (2 units) are skipped in threat mode until a range bonus makes them reachable',()=>{
+  for(const scenario of [
+    {enemyId:'enemy-berkel-dispatch-soldier-2',hpRatio:0.49,expectedWithBonus:'monster-power-strike'},
+    {enemyId:'enemy-black-wolf-1',hpRatio:0.69,expectedWithBonus:'monster-beast-strike'},
+    {enemyId:'enemy-black-wolf-1',hpRatio:0.29,expectedWithBonus:'monster-venom-bite'},
+  ] as const){
+    const def=catalog.enemies.find(enemy=>enemy.id===scenario.enemyId)!;
+    assert.ok(def);
+    const actor:Combatant={id:def.id,team:'enemy',position:{x:16,y:32},bounds:def.actor.collision!};
+    const player:Combatant={id:'player',team:'party',position:{x:80,y:32},bounds:{x:-8,y:-8,width:16,height:16}};
+    const plays:ActionPlayback[]=[],scores=new Map<string,number>([['player',10]]);
+    let clears=0,bonus=0,wall=false,moveTarget:Point|undefined,follow:(()=>Point|undefined)|undefined,finish=()=>{};
+    const port:EnemyPort={
+      cooldowns:new CombatCooldownStore(()=>0).forActor(actor.id),
+      actor:id=>id===actor.id?actor:id===player.id?player:undefined,
+      candidates:()=>[actor,player],facing:()=>'east',home:()=>({x:16,y:32}),
+      navigationBounds:()=>({x:0,y:0,width:256,height:128}),
+      canStand:point=>point.x>=0&&point.y>=0&&point.x<=256&&point.y<=128&&!(wall&&point.x>=44&&point.x<=52&&point.y<64)&&(Math.abs(point.x-player.position.x)>=16||Math.abs(point.y-player.position.y)>=16),
+      moveToward:point=>{follow=undefined;moveTarget={...point};},
+      followPath:next=>{follow=next;moveTarget=next();},
+      stop:()=>{follow=undefined;moveTarget=undefined;},
+      relocate:point=>{actor.position={...point};},
+      play:(action,_frame,complete)=>{plays.push(action);finish=complete;return ()=>{};},
+      frame:()=>{},clearEffects:()=>{},
+      health:()=>({current:Math.round(def.maxHealth*scenario.hpRatio),maximum:def.maxHealth}),
+      rangeBonusUnits:()=>bonus,
+      threat:{select:()=>scores.has('player')?'player':undefined,notice:id=>{scores.set(id,10);},has:id=>scores.has(id),clear:()=>{clears++;scores.clear();}},
+    };
+    const ai=new EnemyController(actor.id,def.behavior,resolveBasicAttack(catalog,def),port,enemySkills(def),()=>0);
+    const step=(ticks:number)=>{
+      for(let i=0;i<ticks;i++){
+        if(follow)moveTarget=follow();
+        if(moveTarget){
+          const dx=moveTarget.x-actor.position.x,dy=moveTarget.y-actor.position.y,dist=Math.hypot(dx,dy);
+          const stride=Math.min(dist,def.behavior.moveSpeedPxPerSecond*0.06);
+          if(dist>0)actor.position={x:actor.position.x+dx/dist*stride,y:actor.position.y+dy/dist*stride};
+        }
+        ai.update(60);
+      }
+    };
+    step(25);
+    assert.equal(clears,0,`${scenario.enemyId}@${scenario.hpRatio} 不应清空仇恨`);
+    assert.ok(plays.length>0,`${scenario.enemyId}@${scenario.hpRatio} 应回落到普攻并出手`);
+    assert.equal(plays[0].skill,undefined,'无射程增益时应跳过有效距离为 1 的目标技能');
+    finish();
+    // 放回墙后迫使 A* 实际用 effectiveRange（approachDistanceUnits + rangeBonus = 2）求解终点。
+    actor.position={x:16,y:32};wall=true;bonus=1;
+    step(60);
+    assert.equal(clears,0,'有射程增益绕墙走 A* 时不应清仇恨');
+    assert.equal(plays.at(-1)?.skill?.id,scenario.expectedWithBonus,'射程增益使有效距离达到 2 后应经 A* 追近并正常释放该技能');
+  }
+});
+
+test('basic attack rhythm lock after stun preserves threat and resumes attacking without returning home',()=>{
+  const slowBasic:ResolvedBasicAttack={...basic,cycleFrames:15,effectiveCycleFrames:15,
+    sequence:{north:Array(15).fill(0),south:Array(15).fill(0),east:Array(15).fill(0),west:Array(15).fill(0)}};
+  const makeRun=()=>{
+    const run=setup();
+    let frame=0;
+    const ai=new EnemyController(run.actor.id,{aggression:'active',awarenessRangeUnits:12,canMove:true,canTurn:true,moveSpeedPxPerSecond:100},slowBasic,run.port,[],()=>0);
+    ai.combatController!.useClock(()=>frame);
+    const tick=()=>{frame++;ai.step();};
+    return {...run,ai,tick,frame:()=>frame};
+  };
+  // 子场景 1：目标留在攻击范围内，Boss 被 7 帧眩晕打断后仍在普攻节奏锁期间醒来。
+  const stationary=makeRun();
+  stationary.first.position={x:32,y:32};stationary.scores.set('first',10);
+  stationary.tick();
+  assert.equal(stationary.plays.length,1);
+  stationary.tick();stationary.tick();
+  stationary.actor.states=['stun'];
+  for(let i=0;i<7;i++)stationary.tick();
+  stationary.actor.states=[];
+  stationary.tick();
+  assert.equal(stationary.clears(),0,'节奏锁期间醒来不应清空仇恨');
+  assert.equal(stationary.ai.snapshot().state,'idle','范围内等待节奏锁到期不应进入 returning');
+  assert.equal(stationary.ai.snapshot().targetId,'first');
+  while(stationary.frame()<16)stationary.tick();
+  assert.equal(stationary.plays.length,2,'节奏锁到期后应立即继续普攻');
+  assert.equal(stationary.clears(),0);
+
+  // 子场景 2：眩晕期间目标拉开距离，醒来时仍在节奏锁中应保持仇恨并继续追击。
+  const kited=makeRun();
+  kited.first.position={x:32,y:32};kited.scores.set('first',10);
+  kited.tick();assert.equal(kited.plays.length,1);
+  kited.tick();kited.tick();
+  kited.actor.states=['stun'];
+  for(let i=0;i<7;i++)kited.tick();
+  kited.actor.states=[];kited.first.position={x:80,y:32};
+  kited.tick();
+  assert.equal(kited.clears(),0,'目标移远且仍在节奏锁中不应清仇恨');
+  assert.equal(kited.ai.snapshot().state,'chasing');
+  for(let i=0;i<30&&kited.plays.length<2;i++){
+    const next=kited.waypoint();
+    if(next)kited.actor.position={...next};
+    else kited.actor.position={x:Math.min(kited.first.position.x-16,kited.actor.position.x+6),y:kited.actor.position.y};
+    kited.tick();
+  }
+  assert.equal(kited.plays.length,2,'追回距离且解锁后应正常出刀');
+  assert.equal(kited.clears(),0);
+
+  // 子场景 3：ambush 状态下目标在射程外，即使处于节奏锁仍保持既有回退语义。
+  const ambush=makeRun();
+  ambush.first.position={x:32,y:32};ambush.scores.set('first',10);
+  ambush.tick();assert.equal(ambush.plays.length,1);
+  ambush.actor.states=['stun'];ambush.tick();
+  ambush.actor.states=['ambush'];ambush.first.position={x:96,y:32};
+  ambush.tick();
+  assert.equal(ambush.ai.snapshot().state,'returning');
+  assert.equal(ambush.clears(),1);
+});
+
+test('completing a short A* path within the repath interval replans immediately instead of clearing threat',()=>{
+  const run=setup();
+  run.actor.position={x:56,y:64};
+  run.first.position={x:80,y:40};
+  run.scores.set('first',10);
+  // 墙在 x=48..56, y<64：从 (56,64) 到 (80,40) 只需 2 步短路径 [(64,64),(64,56)]，可在 180ms 内走完。
+  run.ai.update(60);
+  const firstPlan=run.ai.captureState();
+  assert.equal(run.ai.snapshot().state,'chasing');
+  assert.ok(firstPlan.path.length>0&&firstPlan.path.length<=2,`应为 1～2 步短路径，实际 ${firstPlan.path.length}`);
+  assert.equal(run.clears(),0);
+  // 在 initialNextPathAt(240ms) 到期前走完这条短路径，同时玩家拉开保持在攻击距离外。
+  for(let step=0;step<firstPlan.path.length;step++){
+    const next=run.waypoint();
+    assert.ok(next,`第 ${step+1} 步应有路径点`);
+    run.actor.position={...next};
+    if(step===firstPlan.path.length-1)run.first.position={x:112,y:40};
+    run.ai.update(60);
+    assert.ok(run.ai.captureState().clock<firstPlan.nextPathAt,'必须仍在 180ms 节流窗口内');
+    assert.equal(run.clears(),0,'短路径在 180ms 内走完后应立刻续搜，不能误判不可达回家');
+    assert.notEqual(run.ai.snapshot().state,'returning');
+  }
+  for(let i=0;i<30&&run.plays.length===0;i++){
+    const next=run.waypoint();
+    if(next)run.actor.position={...next};
+    else run.actor.position={x:Math.min(run.first.position.x-16,run.actor.position.x+8),y:run.first.position.y};
+    run.ai.update(60);
+  }
+  assert.equal(run.plays.length,1,'续搜后应正常追上并出刀');
+  assert.equal(run.clears(),0);
+});
+
+test('a fractional position within 0.5px (including sub-millipixel) of a truncation boundary finishes its final waypoint and attacks',()=>{
+  const range4Basic:ResolvedBasicAttack={...basic,approachDistanceUnits:4};
+  for(const startX of [15.6,15.9995]){
+    const run=setup();
+    run.actor.position={x:startX,y:32};
+    run.first.position={x:55,y:32};
+    // 阻挡 x=28..36 让直线检查走 A*，(16,32) 可站且跨过 Math.trunc 边界进入 attackDistance=4。
+    run.port.canStand=point=>point.x>=0&&point.y>=0&&!(point.x>=28&&point.x<=36);
+    const ai=new EnemyController(run.actor.id,{aggression:'active',awarenessRangeUnits:12,canMove:true,canTurn:true,moveSpeedPxPerSecond:100},range4Basic,run.port,[],()=>0);
+    run.scores.set('first',10);
+    ai.update(60);
+    assert.equal(run.clears(),0,`startX=${startX}: 跨截断边界的最终路径点不应被提前丢弃导致清仇恨`);
+    assert.deepEqual(run.waypoint(),{x:16,y:32},`startX=${startX}: 应保留边界路径点`);
+    // 途中 reaction 切目标也不应导致正在逼近的边界路径点被按新目标误裁掉。
+    run.second.position={x:120,y:96};
+    ai.combatController!.setReactionTarget('second');
+    ai.update(60);
+    assert.equal(run.clears(),0,`startX=${startX}: reaction 切目标后原逼近路径点仍应保留`);
+    assert.deepEqual(run.waypoint(),{x:16,y:32});
+    run.actor.position={...run.waypoint()!};
+    ai.update(60);
+    assert.equal(run.plays.length,1);
+    assert.equal(run.clears(),0);
+  }
+});
+
+test('arriving home clears stale unreachable backoff so immediate basic-locked re-engagement still chases',()=>{
+  const slowBasic:ResolvedBasicAttack={...basic,cycleFrames:15,effectiveCycleFrames:15,
+    sequence:{north:Array(15).fill(0),south:Array(15).fill(0),east:Array(15).fill(0),west:Array(15).fill(0)}};
+  const run=setup();
+  let frame=0,homeBlocked=false;
+  const baseCanStand=run.port.canStand;
+  run.port.canStand=point=>!homeBlocked&&baseCanStand(point);
+  const ai=new EnemyController(run.actor.id,{aggression:'active',awarenessRangeUnits:12,canMove:true,canTurn:true,moveSpeedPxPerSecond:100},slowBasic,run.port,[],()=>0);
+  ai.combatController!.useClock(()=>frame);
+  const tick=()=>{frame++;ai.step();};
+  // 发起 15 帧普攻后进入 returning；返家途中遇到一次 unreachable 写入 600ms failedPathUntil。
+  run.actor.position={x:24,y:32};run.first.position={x:40,y:32};run.scores.set('first',10);
+  tick();assert.equal(run.plays.length,1);
+  run.actor.states=['stun'];tick();
+  run.actor.states=['ambush'];run.first.position={x:96,y:32};tick();
+  assert.equal(ai.snapshot().state,'returning');
+  homeBlocked=true;tick();
+  assert.ok((ai.captureState().failedPathUntil??0)>ai.captureState().clock,'返家不可达会写入退避截止时间');
+  // 抵达出生点后恢复空闲并立刻重新接战（此时仍在 15 帧普攻节奏锁中，且距离上次退避不到 600ms）。
+  homeBlocked=false;run.actor.states=[];run.actor.position={x:16,y:32};
+  tick();
+  assert.equal(ai.snapshot().state,'idle');
+  assert.equal(ai.captureState().failedPathUntil,0,'到家后应清零旧的不可达退避');
+  const clearsBefore=run.clears();
+  run.scores.set('first',10);run.first.position={x:96,y:32};
+  tick();
+  assert.equal(run.clears(),clearsBefore,'到家后在节奏锁内重接战不应因残留退避被立刻清仇恨');
+  assert.equal(ai.snapshot().state,'chasing');
 });

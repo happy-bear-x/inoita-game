@@ -146,6 +146,8 @@ export class CombatController {
   /** 动作推进时刷新预计结束帧；攻速变化后锁仍然覆盖这一轮完整周期。 */
   setBasicReadyAt(frame:number):void {if(this.clock)this.basicReadyAt=frame;}
   private basicLocked():boolean {return !!this.clock&&this.clock()<this.basicReadyAt;}
+  /** 普攻节奏锁是否尚未到期；用于区分短暂节奏等待与真正起手失败。 */
+  isBasicLocked():boolean {return this.basicLocked();}
   setBasicAttack(basic:ResolvedBasicAttack):void {this.cancel();this.basic=basic;}
   get basicAttackRange():number {return this.basic?.approachDistanceUnits??0;}
   snapshot(): CombatSnapshot {
@@ -266,11 +268,12 @@ export class CombatController {
     if (!caster || !combatStateCapabilities(caster.states??[]).canAct || (this.active.targetId && (!target||!canTargetCombatant(caster,target)))) { this.cancel(); return; }
     const { skill } = this.active, profile = skill?.action ?? this.basic;
     if (!profile) { this.cancel(); return; }
-    if (target && attackDistance(caster.position, caster.bounds, target.position, target.bounds) > profile.approachDistanceUnits + (this.port.rangeBonusUnits?.(this.casterId) ?? 0)) {
+    const effectiveRange = profile.approachDistanceUnits + (this.port.rangeBonusUnits?.(this.casterId) ?? 0);
+    if (target && attackDistance(caster.position, caster.bounds, target.position, target.bounds) > effectiveRange) {
       if(!combatStateCapabilities(caster.states??[]).canAutoApproach){this.cancel(false,false);return;}
       this.active.approached=true;
       if(this.port.approachTarget){
-        if(this.port.approachTarget(target,profile.approachDistanceUnits)===false)this.cancel();
+        if(this.port.approachTarget(target,effectiveRange)===false)this.cancel();
       }
       else this.port.moveToward(target.position);
       return;
