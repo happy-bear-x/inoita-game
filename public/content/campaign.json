@@ -5202,7 +5202,7 @@
             },
             {
               "type": "dialogue",
-              "text": "是的。卓拉德大人要您到&R东边$B的$S影子丛林$B里去找他。",
+              "text": "是的。卓拉德大人要您到$R东边$B的$S影子丛林$B里去找他。",
               "speaker": "黑暗教团士兵",
               "actor": "shadow-soldier"
             },
@@ -7888,8 +7888,8 @@
                   "actor": "berkel-soldier-1f8decbe",
                   "binding": "world",
                   "characterId": "npc-64",
-                  "x": 88,
-                  "y": 72,
+                  "x": 8,
+                  "y": 184,
                   "facing": "south",
                   "visible": false
                 },
@@ -8551,23 +8551,10 @@
               "durationMs": 600
             },
             {
-              "type": "appear",
-              "target": "berkel-soldier-1f8decbe",
-              "mode": "create",
-              "x": 88,
-              "y": 72,
-              "facing": "south",
-              "worldEntityId": "story-character-4-106"
-            },
-            {
               "type": "dialogue",
               "text": "伯...伯爵大人...",
               "speaker": "贝勒塞士兵",
               "actor": "berkel-soldier-1f8decbe"
-            },
-            {
-              "type": "leave",
-              "target": "berkel-soldier-1f8decbe"
             },
             {
               "type": "wait",
@@ -9141,31 +9128,6 @@
             }
           ],
           "commands": [
-            {
-              "type": "world",
-              "command": {
-                "kind": "place",
-                "scope": "visit",
-                "entity": {
-                  "id": "story-character-4-106",
-                  "characterId": "npc-64",
-                  "actor": "berkel-soldier-1f8decbe",
-                  "map": "silent-cave-depths",
-                  "x": 88,
-                  "y": 72,
-                  "visible": true
-                }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-64",
-                "map": "silent-cave-depths",
-                "all": false
-              }
-            },
             {
               "type": "world",
               "command": {
@@ -12383,8 +12345,8 @@
                   "actor": "darius",
                   "binding": "world",
                   "characterId": "npc-40",
-                  "x": 552,
-                  "y": 472,
+                  "x": 232,
+                  "y": 72,
                   "facing": "south",
                   "visible": false
                 }
@@ -12473,23 +12435,10 @@
               "actor": "portia"
             },
             {
-              "type": "appear",
-              "target": "darius",
-              "mode": "create",
-              "x": 552,
-              "y": 472,
-              "facing": "south",
-              "worldEntityId": "story-character-10-15"
-            },
-            {
               "type": "dialogue",
               "text": "等等！",
               "speaker": "卓拉德",
               "actor": "darius"
-            },
-            {
-              "type": "leave",
-              "target": "darius"
             },
             {
               "type": "face",
@@ -12633,33 +12582,6 @@
             }
           ],
           "commands": [
-            {
-              "type": "world",
-              "command": {
-                "kind": "place",
-                "scope": "visit",
-                "mapFromStage": true,
-                "entity": {
-                  "id": "story-character-10-15",
-                  "characterId": "npc-40",
-                  "actor": "darius",
-                  "map": "rinoen-forest-4e3bc80a",
-                  "x": 552,
-                  "y": 472,
-                  "visible": true
-                }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-40",
-                "map": "rinoen-forest-4e3bc80a",
-                "mapFromStage": true,
-                "all": false
-              }
-            },
             {
               "type": "world",
               "command": {
@@ -13453,8 +13375,8 @@
                   "actor": "enemy-berkel-dispatch-soldier-1",
                   "binding": "world",
                   "enemyId": "enemy-berkel-dispatch-soldier-1",
-                  "x": 8,
-                  "y": 8,
+                  "x": 472,
+                  "y": 104,
                   "facing": "south",
                   "visible": false
                 },
@@ -13674,22 +13596,10 @@
               "actor": null
             },
             {
-              "type": "appear",
-              "target": "enemy-berkel-dispatch-soldier-1",
-              "mode": "create",
-              "x": 8,
-              "y": 8,
-              "facing": "south"
-            },
-            {
               "type": "dialogue",
               "text": "吵死了！你们干什么呢！",
               "speaker": "贝勒塞派遣骑士",
               "actor": null
-            },
-            {
-              "type": "leave",
-              "target": "enemy-berkel-dispatch-soldier-1"
             },
             {
               "type": "face",
@@ -14021,14 +13931,6 @@
                 "actor": "barricade-a1eb664e",
                 "characterId": "npc-120",
                 "visible": false
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-enemy",
-                "enemyId": "enemy-berkel-dispatch-soldier-1",
-                "all": false
               }
             },
             {
@@ -15346,8 +15248,8 @@
                   "actor": "saint",
                   "binding": "world",
                   "characterId": "npc-79",
-                  "x": 56,
-                  "y": 424,
+                  "x": 168,
+                  "y": 120,
                   "facing": "south",
                   "visible": false
                 },
@@ -15382,14 +15284,6 @@
               "mode": "reuse",
               "x": 8,
               "y": 120,
-              "facing": "south"
-            },
-            {
-              "type": "appear",
-              "target": "saint",
-              "mode": "reuse",
-              "x": 56,
-              "y": 424,
               "facing": "south"
             },
             {
@@ -16573,7 +16467,7 @@
               "x": 184,
               "y": 72,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [],
               "resetActors": true
             },
@@ -20699,8 +20593,8 @@
                   "actor": "enemy-queen-spider-1",
                   "binding": "world",
                   "enemyId": "enemy-queen-spider-1",
-                  "x": 200,
-                  "y": 296,
+                  "x": 216,
+                  "y": 72,
                   "facing": "south",
                   "visible": false
                 },
@@ -20748,14 +20642,6 @@
               "actor": "kiyan"
             },
             {
-              "type": "appear",
-              "target": "enemy-queen-spider-1",
-              "mode": "reuse",
-              "x": 200,
-              "y": 296,
-              "facing": "south"
-            },
-            {
               "type": "dialogue",
               "text": "叽啊啊啊！",
               "speaker": "蜘蛛女王",
@@ -20779,10 +20665,6 @@
             {
               "type": "wait",
               "durationMs": 300
-            },
-            {
-              "type": "leave",
-              "target": "enemy-queen-spider-1"
             },
             {
               "type": "appear",
@@ -20880,15 +20762,6 @@
             }
           ],
           "commands": [
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-enemy",
-                "enemyId": "enemy-queen-spider-1",
-                "all": false,
-                "map": "spider-s-lair-2-ba4a24b9"
-              }
-            },
             {
               "type": "item-take",
               "item": "robbie-s-special-antidote",
@@ -28089,16 +27962,6 @@
                   "visible": false
                 },
                 {
-                  "id": "sahir-3dd7b1b2",
-                  "actor": "sahir-3dd7b1b2",
-                  "binding": "world",
-                  "characterId": "npc-138",
-                  "x": 8,
-                  "y": 1128,
-                  "facing": "south",
-                  "visible": false
-                },
-                {
                   "id": "enemy-cursed-creature-1",
                   "actor": "enemy-cursed-creature-1",
                   "binding": "world",
@@ -28430,14 +28293,6 @@
               "text": "$G（任务...已经结束了...）",
               "speaker": "莱曼",
               "actor": "story-lehman-7f389159"
-            },
-            {
-              "type": "appear",
-              "target": "sahir-3dd7b1b2",
-              "mode": "reuse",
-              "x": 8,
-              "y": 1128,
-              "facing": "south"
             },
             {
               "type": "dialogue",
@@ -28793,24 +28648,8 @@
         },
         {
           "id": "scene-10",
-          "presentation": [
-            {
-              "type": "leave",
-              "target": "sahir-3dd7b1b2"
-            }
-          ],
-          "commands": [
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-138",
-                "map": "kamuran-wilderness-d37060c8",
-                "mapFromStage": true,
-                "all": false
-              }
-            }
-          ],
+          "presentation": [],
+          "commands": [],
           "exit": {
             "type": "next",
             "target": {
@@ -30972,16 +30811,6 @@
                   "worldEntityId": "quest-npc-located-npc-190"
                 },
                 {
-                  "id": "story-arnen-soldier-4d35dd27-68",
-                  "actor": "story-arnen-soldier-4d35dd27",
-                  "binding": "world",
-                  "characterId": "npc-68",
-                  "x": 72,
-                  "y": 88,
-                  "facing": "south",
-                  "visible": false
-                },
-                {
                   "id": "story-arnen-soldier-4d35dd27-69",
                   "actor": "story-arnen-soldier-4d35dd27",
                   "binding": "world",
@@ -31366,23 +31195,10 @@
               "actor": "story-lehman-90989efd"
             },
             {
-              "type": "appear",
-              "target": "story-arnen-soldier-4d35dd27-68",
-              "mode": "create",
-              "x": 72,
-              "y": 88,
-              "facing": "south",
-              "worldEntityId": "story-character-50-53"
-            },
-            {
               "type": "dialogue",
               "text": "有入侵者！抓住他们！",
               "speaker": "艾伦尼士兵",
               "actor": "story-arnen-soldier-4d35dd27"
-            },
-            {
-              "type": "leave",
-              "target": "story-arnen-soldier-4d35dd27-68"
             },
             {
               "type": "camera-point",
@@ -31784,31 +31600,6 @@
             }
           ],
           "commands": [
-            {
-              "type": "world",
-              "command": {
-                "kind": "place",
-                "scope": "visit",
-                "entity": {
-                  "id": "story-character-50-53",
-                  "characterId": "npc-68",
-                  "actor": "story-arnen-soldier-4d35dd27",
-                  "map": "inside-arnen-castle01-8b6ce276",
-                  "x": 72,
-                  "y": 88,
-                  "visible": true
-                }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-68",
-                "map": "inside-arnen-castle01-8b6ce276",
-                "all": false
-              }
-            },
             {
               "type": "world",
               "command": {
@@ -33596,16 +33387,6 @@
                   "visible": false
                 },
                 {
-                  "id": "story-arnen-soldier-4d35dd27",
-                  "actor": "story-arnen-soldier-4d35dd27",
-                  "binding": "world",
-                  "characterId": "npc-68",
-                  "x": 136,
-                  "y": 200,
-                  "facing": "south",
-                  "visible": false
-                },
-                {
                   "id": "story-the-channel-df7b0415",
                   "actor": "story-the-channel-df7b0415",
                   "binding": "world",
@@ -34132,22 +33913,10 @@
               "actor": "kiyan"
             },
             {
-              "type": "appear",
-              "target": "story-arnen-soldier-4d35dd27",
-              "mode": "create",
-              "x": 136,
-              "y": 200,
-              "facing": "south"
-            },
-            {
               "type": "dialogue",
               "text": "入侵者到那里去了！&N快追！",
               "speaker": "艾伦尼士兵",
               "actor": "story-arnen-soldier-4d35dd27"
-            },
-            {
-              "type": "leave",
-              "target": "story-arnen-soldier-4d35dd27"
             },
             {
               "type": "effect",
@@ -34325,15 +34094,6 @@
                   "y": 104,
                   "visible": true
                 }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-68",
-                "map": "channel-s-room-7b015862",
-                "all": false
               }
             },
             {
@@ -34606,16 +34366,6 @@
                   "visible": false,
                   "unpositioned": true,
                   "inheritPosition": true
-                },
-                {
-                  "id": "story-arnen-soldier-4d35dd27-68",
-                  "actor": "story-arnen-soldier-4d35dd27",
-                  "binding": "world",
-                  "characterId": "npc-68",
-                  "x": 584,
-                  "y": 120,
-                  "facing": "south",
-                  "visible": false
                 },
                 {
                   "id": "story-arnen-soldier-4d35dd27-69",
@@ -34916,15 +34666,6 @@
               "actor": "story-lehman-90989efd"
             },
             {
-              "type": "appear",
-              "target": "story-arnen-soldier-4d35dd27-68",
-              "mode": "create",
-              "x": 584,
-              "y": 120,
-              "facing": "south",
-              "worldEntityId": "story-character-53-33"
-            },
-            {
               "type": "dialogue",
               "text": "那些家伙抓走了圣女！&N抓住他们！",
               "speaker": "艾伦尼士兵",
@@ -35133,10 +34874,6 @@
               "target": "story-arnen-soldier-4d35dd27-188",
               "ensure": true,
               "facing": "east"
-            },
-            {
-              "type": "leave",
-              "target": "story-arnen-soldier-4d35dd27-68"
             },
             {
               "type": "wait",
@@ -35355,22 +35092,6 @@
                 "kind": "place",
                 "scope": "visit",
                 "entity": {
-                  "id": "story-character-53-33",
-                  "characterId": "npc-68",
-                  "actor": "story-arnen-soldier-4d35dd27",
-                  "map": "inside-arnen-castle01-8b6ce276",
-                  "x": 632,
-                  "y": 8,
-                  "visible": true
-                }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "place",
-                "scope": "visit",
-                "entity": {
                   "id": "story-character-npc-69",
                   "characterId": "npc-69",
                   "actor": "story-arnen-soldier-4d35dd27",
@@ -35507,15 +35228,6 @@
                   "y": 488,
                   "visible": true
                 }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-68",
-                "map": "inside-arnen-castle01-8b6ce276",
-                "all": false
               }
             },
             {
@@ -45276,8 +44988,8 @@
                   "actor": "nirniti-3c3ca603",
                   "binding": "world",
                   "characterId": "npc-196",
-                  "x": 312,
-                  "y": 104,
+                  "x": 136,
+                  "y": 440,
                   "facing": "south",
                   "visible": false
                 },
@@ -45533,15 +45245,6 @@
               "durationMs": 600
             },
             {
-              "type": "appear",
-              "target": "nirniti-3c3ca603",
-              "mode": "create",
-              "x": 312,
-              "y": 104,
-              "facing": "south",
-              "worldEntityId": "story-character-69-38"
-            },
-            {
               "type": "dialogue",
               "text": "该死！已经追到这里了？",
               "speaker": "凯恩",
@@ -45552,10 +45255,6 @@
               "text": "$G嘘！小点声，快到旁边躲一躲！$B",
               "speaker": "尼罗妮蒂",
               "actor": "nirniti-3c3ca603"
-            },
-            {
-              "type": "leave",
-              "target": "nirniti-3c3ca603"
             },
             {
               "type": "walk",
@@ -46150,31 +45849,6 @@
                   "y": 216,
                   "visible": true
                 }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "place",
-                "scope": "visit",
-                "entity": {
-                  "id": "story-character-69-38",
-                  "characterId": "npc-196",
-                  "actor": "nirniti-3c3ca603",
-                  "map": "leap-gate-district-a474941a",
-                  "x": 376,
-                  "y": 8,
-                  "visible": true
-                }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-196",
-                "map": "leap-gate-district-a474941a",
-                "all": false
               }
             },
             {
@@ -48422,38 +48096,14 @@
               "y": 104,
               "facing": "south",
               "playerVisible": true,
-              "cast": [
-                {
-                  "id": "nirniti-3c3ca603",
-                  "actor": "nirniti-3c3ca603",
-                  "binding": "world",
-                  "characterId": "npc-196",
-                  "x": 312,
-                  "y": 104,
-                  "facing": "south",
-                  "visible": false
-                }
-              ],
+              "cast": [],
               "retainPlayerPosition": true
-            },
-            {
-              "type": "appear",
-              "target": "nirniti-3c3ca603",
-              "mode": "create",
-              "x": 312,
-              "y": 120,
-              "facing": "south",
-              "worldEntityId": "story-character-74-0"
             },
             {
               "type": "dialogue",
               "text": "去那边会很危险的。&N还是先藏起来，再想想别的办法吧。",
               "speaker": "尼罗妮蒂",
               "actor": "nirniti-3c3ca603"
-            },
-            {
-              "type": "leave",
-              "target": "nirniti-3c3ca603"
             },
             {
               "type": "show",
@@ -48475,33 +48125,7 @@
               "facing": "south"
             }
           ],
-          "commands": [
-            {
-              "type": "world",
-              "command": {
-                "kind": "place",
-                "scope": "visit",
-                "entity": {
-                  "id": "story-character-74-0",
-                  "characterId": "npc-196",
-                  "actor": "nirniti-3c3ca603",
-                  "map": "leap-gate-district-a474941a",
-                  "x": 376,
-                  "y": 8,
-                  "visible": true
-                }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-196",
-                "map": "leap-gate-district-a474941a",
-                "all": false
-              }
-            }
-          ],
+          "commands": [],
           "exit": {
             "type": "next",
             "target": {
@@ -51152,28 +50776,8 @@
               "y": 552,
               "facing": "south",
               "playerVisible": true,
-              "cast": [
-                {
-                  "id": "nirniti-3c3ca603",
-                  "actor": "nirniti-3c3ca603",
-                  "binding": "world",
-                  "characterId": "npc-196",
-                  "x": 584,
-                  "y": 552,
-                  "facing": "south",
-                  "visible": false
-                }
-              ],
+              "cast": [],
               "retainPlayerPosition": true
-            },
-            {
-              "type": "appear",
-              "target": "nirniti-3c3ca603",
-              "mode": "reuse",
-              "x": 584,
-              "y": 552,
-              "facing": "south",
-              "worldEntityId": "story-character-npc-196"
             },
             {
               "type": "dialogue",
@@ -51199,39 +50803,9 @@
               "target": "player",
               "ensure": true,
               "facing": "south"
-            },
-            {
-              "type": "leave",
-              "target": "nirniti-3c3ca603"
             }
           ],
-          "commands": [
-            {
-              "type": "world",
-              "command": {
-                "kind": "place",
-                "scope": "visit",
-                "entity": {
-                  "id": "story-character-npc-196",
-                  "characterId": "npc-196",
-                  "actor": "nirniti-3c3ca603",
-                  "map": "kamuran-wilderness-d37060c8",
-                  "x": 600,
-                  "y": 552,
-                  "visible": true
-                }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-196",
-                "map": "kamuran-wilderness-d37060c8",
-                "all": false
-              }
-            }
-          ],
+          "commands": [],
           "exit": {
             "type": "next",
             "target": {
@@ -51289,8 +50863,8 @@
                   "actor": "story-cornette-db80543f",
                   "binding": "world",
                   "characterId": "npc-199",
-                  "x": 376,
-                  "y": 488,
+                  "x": 136,
+                  "y": 296,
                   "facing": "south",
                   "visible": false
                 },
@@ -51508,14 +51082,6 @@
               "actor": "nirniti-3c3ca603"
             },
             {
-              "type": "appear",
-              "target": "story-cornette-db80543f",
-              "mode": "reuse",
-              "x": 376,
-              "y": 488,
-              "facing": "south"
-            },
-            {
               "type": "dialogue",
               "text": "看来还真是如我所料啊。&P我就说怎么突然起火灾了呢，这手法也有点太没档次了吧~",
               "speaker": "卡娜",
@@ -51538,10 +51104,6 @@
               "target": "story-eara-e221699c",
               "ensure": true,
               "facing": "south"
-            },
-            {
-              "type": "leave",
-              "target": "story-cornette-db80543f"
             },
             {
               "type": "effect",
@@ -51761,16 +51323,6 @@
                   "y": 104,
                   "visible": true
                 }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-199",
-                "map": "nirniti-s-house-96a77301",
-                "mapFromStage": true,
-                "all": false
               }
             },
             {
@@ -52142,16 +51694,6 @@
                   "characterId": "npc-72",
                   "x": 232,
                   "y": 456,
-                  "facing": "south",
-                  "visible": false
-                },
-                {
-                  "id": "story-arnen-soldier-4d35dd27-68",
-                  "actor": "story-arnen-soldier-4d35dd27",
-                  "binding": "world",
-                  "characterId": "npc-68",
-                  "x": 8,
-                  "y": 8,
                   "facing": "south",
                   "visible": false
                 }
@@ -53041,23 +52583,10 @@
               "actor": "captain-of-arnen-chasers-c9df1bc7"
             },
             {
-              "type": "appear",
-              "target": "story-arnen-soldier-4d35dd27-68",
-              "mode": "create",
-              "x": 8,
-              "y": 8,
-              "facing": "south",
-              "worldEntityId": "story-character-87-147"
-            },
-            {
               "type": "dialogue",
               "text": "遵命！",
               "speaker": "艾伦尼士兵",
               "actor": "story-arnen-soldier-4d35dd27"
-            },
-            {
-              "type": "leave",
-              "target": "story-arnen-soldier-4d35dd27-68"
             },
             {
               "type": "parallel",
@@ -53371,33 +52900,6 @@
                   "y": 264,
                   "visible": true
                 }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "place",
-                "scope": "visit",
-                "mapFromStage": true,
-                "entity": {
-                  "id": "story-character-87-147",
-                  "characterId": "npc-68",
-                  "actor": "story-arnen-soldier-4d35dd27",
-                  "map": "kamuran-hills-350a0327",
-                  "x": 8,
-                  "y": 8,
-                  "visible": true
-                }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-68",
-                "map": "kamuran-hills-350a0327",
-                "mapFromStage": true,
-                "all": false
               }
             },
             {
@@ -68929,7 +68431,7 @@
               "x": 264,
               "y": 184,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [
                 {
                   "id": "story-kiyan-815ba0f7",
@@ -80366,16 +79868,6 @@
                   "visible": false
                 },
                 {
-                  "id": "story-arnen-soldier-4d35dd27-68",
-                  "actor": "story-arnen-soldier-4d35dd27",
-                  "binding": "world",
-                  "characterId": "npc-68",
-                  "x": 1592,
-                  "y": 1592,
-                  "facing": "south",
-                  "visible": false
-                },
-                {
                   "id": "story-arnen-soldier-4d35dd27-69",
                   "actor": "story-arnen-soldier-4d35dd27",
                   "binding": "world",
@@ -80664,14 +80156,6 @@
               "actor": "captain-of-arnen-chasers-c9df1bc7"
             },
             {
-              "type": "appear",
-              "target": "story-arnen-soldier-4d35dd27-68",
-              "mode": "create",
-              "x": 1592,
-              "y": 1592,
-              "facing": "south"
-            },
-            {
               "type": "dialogue",
               "text": "这边！快！入侵者是从这边上去的！",
               "speaker": "艾伦尼士兵",
@@ -80691,10 +80175,6 @@
             {
               "type": "wait",
               "durationMs": 600
-            },
-            {
-              "type": "leave",
-              "target": "story-arnen-soldier-4d35dd27-68"
             },
             {
               "type": "camera-point",
@@ -81203,16 +80683,6 @@
                 "map": "underground-prison-guardpost-358b2781",
                 "mapFromStage": true,
                 "all": true
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-68",
-                "map": "underground-prison-guardpost-358b2781",
-                "mapFromStage": true,
-                "all": false
               }
             },
             {
@@ -82458,8 +81928,8 @@
                   "actor": "story-cornette-db80543f",
                   "binding": "world",
                   "characterId": "npc-199",
-                  "x": 376,
-                  "y": 184,
+                  "x": 248,
+                  "y": 312,
                   "facing": "south",
                   "visible": false
                 },
@@ -82666,15 +82136,6 @@
               "actor": "kiyan"
             },
             {
-              "type": "appear",
-              "target": "story-cornette-db80543f",
-              "mode": "reuse",
-              "x": 376,
-              "y": 184,
-              "facing": "south",
-              "worldEntityId": "story-character-npc-199"
-            },
-            {
               "type": "dialogue",
               "text": "鑫迪！快点出来！&N有$R紧急情况$B！",
               "speaker": "卡娜",
@@ -82721,10 +82182,6 @@
               "target": "player",
               "ensure": true,
               "facing": "south"
-            },
-            {
-              "type": "leave",
-              "target": "story-cornette-db80543f"
             },
             {
               "type": "appear",
@@ -83056,31 +82513,6 @@
                   "y": 488,
                   "visible": true
                 }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "place",
-                "scope": "visit",
-                "entity": {
-                  "id": "story-character-npc-199",
-                  "characterId": "npc-199",
-                  "actor": "story-cornette-db80543f",
-                  "map": "pendrik-village-14276a64",
-                  "x": 376,
-                  "y": 184,
-                  "visible": true
-                }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-199",
-                "map": "pendrik-village-14276a64",
-                "all": false
               }
             },
             {
@@ -90366,8 +89798,8 @@
                   "actor": "enemy-lunatic-djinn-1",
                   "binding": "world",
                   "enemyId": "enemy-lunatic-djinn-1",
-                  "x": 392,
-                  "y": 312,
+                  "x": 312,
+                  "y": 216,
                   "facing": "south",
                   "visible": false
                 },
@@ -90563,22 +89995,10 @@
               "actor": "kiyan"
             },
             {
-              "type": "appear",
-              "target": "enemy-lunatic-djinn-1",
-              "mode": "create",
-              "x": 392,
-              "y": 312,
-              "facing": "south"
-            },
-            {
               "type": "dialogue",
               "text": "咳哈哈...",
               "speaker": "疯掉的魔族",
               "actor": null
-            },
-            {
-              "type": "leave",
-              "target": "enemy-lunatic-djinn-1"
             },
             {
               "type": "wait",
@@ -90827,15 +90247,6 @@
                   "y": 216,
                   "visible": true
                 }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-enemy",
-                "enemyId": "enemy-lunatic-djinn-1",
-                "all": false,
-                "map": "land-of-exile-9-1c78a4b7"
               }
             },
             {
@@ -95352,7 +94763,7 @@
                   "actor": "darius",
                   "binding": "world",
                   "characterId": "npc-40",
-                  "x": 248,
+                  "x": 216,
                   "y": 200,
                   "facing": "south",
                   "visible": false
@@ -95373,14 +94784,6 @@
               "target": "player",
               "ensure": true,
               "facing": "east"
-            },
-            {
-              "type": "appear",
-              "target": "darius",
-              "mode": "reuse",
-              "x": 248,
-              "y": 200,
-              "facing": "south"
             },
             {
               "type": "camera",
@@ -95865,7 +95268,7 @@
             },
             {
               "type": "dialogue",
-              "text": "$G（我也该回$R房间$G休息了...）&B",
+              "text": "$G（我也该回$R房间$G休息了...）$B",
               "speaker": "凯恩",
               "actor": "kiyan"
             },
@@ -95965,7 +95368,7 @@
                   "actor": "shadow-soldier",
                   "binding": "world",
                   "characterId": "npc-41",
-                  "x": 248,
+                  "x": 216,
                   "y": 200,
                   "facing": "south",
                   "visible": false
@@ -96001,14 +95404,6 @@
               "target": "darius",
               "ensure": true,
               "facing": "west"
-            },
-            {
-              "type": "appear",
-              "target": "shadow-soldier",
-              "mode": "reuse",
-              "x": 248,
-              "y": 200,
-              "facing": "south"
             },
             {
               "type": "wait",
@@ -97572,7 +96967,7 @@
                   "actor": "story-berkel-dispatch-soldier-1dce097c",
                   "binding": "world",
                   "characterId": "npc-123",
-                  "x": 344,
+                  "x": 40,
                   "y": 328,
                   "facing": "south",
                   "visible": false
@@ -97671,14 +97066,6 @@
                 }
               ],
               "retainPlayerPosition": true
-            },
-            {
-              "type": "appear",
-              "target": "story-berkel-dispatch-soldier-1dce097c",
-              "mode": "reuse",
-              "x": 328,
-              "y": 328,
-              "facing": "south"
             },
             {
               "type": "show",
@@ -109458,14 +108845,6 @@
             },
             {
               "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 520,
-              "y": 360,
-              "facing": "south"
-            },
-            {
-              "type": "appear",
               "target": "story-alexander-ed2defb7",
               "mode": "reuse",
               "x": 152,
@@ -111520,8 +110899,8 @@
                   "actor": "darius",
                   "binding": "world",
                   "characterId": "npc-40",
-                  "x": 456,
-                  "y": 376,
+                  "x": 120,
+                  "y": 120,
                   "facing": "south",
                   "visible": false
                 }
@@ -111531,14 +110910,6 @@
             {
               "type": "leave",
               "target": "portia"
-            },
-            {
-              "type": "appear",
-              "target": "darius",
-              "mode": "reuse",
-              "x": 456,
-              "y": 376,
-              "facing": "south"
             },
             {
               "type": "camera-point",
@@ -112513,32 +111884,13 @@
               "y": 8,
               "facing": "south",
               "playerVisible": true,
-              "cast": [
-                {
-                  "id": "nirniti-3c3ca603",
-                  "actor": "nirniti-3c3ca603",
-                  "binding": "world",
-                  "characterId": "npc-196",
-                  "x": 328,
-                  "y": 488,
-                  "facing": "south",
-                  "visible": false
-                }
-              ],
+              "cast": [],
               "mapFromWorld": true,
               "retainPlayerPosition": true
             },
             {
               "type": "wait",
               "durationMs": 900
-            },
-            {
-              "type": "appear",
-              "target": "nirniti-3c3ca603",
-              "mode": "reuse",
-              "x": 328,
-              "y": 488,
-              "facing": "south"
             },
             {
               "type": "dialogue",
@@ -112549,10 +111901,6 @@
             {
               "type": "wait",
               "durationMs": 600
-            },
-            {
-              "type": "leave",
-              "target": "nirniti-3c3ca603"
             }
           ],
           "commands": [],
@@ -112662,18 +112010,7 @@
               "y": 8,
               "facing": "south",
               "playerVisible": true,
-              "cast": [
-                {
-                  "id": "nirniti-3c3ca603",
-                  "actor": "nirniti-3c3ca603",
-                  "binding": "world",
-                  "characterId": "npc-196",
-                  "x": 328,
-                  "y": 488,
-                  "facing": "south",
-                  "visible": false
-                }
-              ],
+              "cast": [],
               "mapFromWorld": true,
               "retainPlayerPosition": true
             },
@@ -112684,22 +112021,10 @@
               "actor": "kiyan"
             },
             {
-              "type": "appear",
-              "target": "nirniti-3c3ca603",
-              "mode": "reuse",
-              "x": 328,
-              "y": 488,
-              "facing": "south"
-            },
-            {
               "type": "dialogue",
               "text": "知道了。做完要做的事之后再来吧。&P不过时间所剩无几啊，你最好快点吧。",
               "speaker": "尼罗妮蒂",
               "actor": "nirniti-3c3ca603"
-            },
-            {
-              "type": "leave",
-              "target": "nirniti-3c3ca603"
             },
             {
               "type": "walk",
@@ -112753,38 +112078,15 @@
               "y": 8,
               "facing": "south",
               "playerVisible": true,
-              "cast": [
-                {
-                  "id": "nirniti-3c3ca603",
-                  "actor": "nirniti-3c3ca603",
-                  "binding": "world",
-                  "characterId": "npc-196",
-                  "x": 328,
-                  "y": 488,
-                  "facing": "south",
-                  "visible": false
-                }
-              ],
+              "cast": [],
               "mapFromWorld": true,
               "retainPlayerPosition": true
-            },
-            {
-              "type": "appear",
-              "target": "nirniti-3c3ca603",
-              "mode": "reuse",
-              "x": 328,
-              "y": 488,
-              "facing": "south"
             },
             {
               "type": "dialogue",
               "text": "现在准备好出发了吗？",
               "speaker": "尼罗妮蒂",
               "actor": "nirniti-3c3ca603"
-            },
-            {
-              "type": "leave",
-              "target": "nirniti-3c3ca603"
             },
             {
               "type": "wait",
@@ -114507,8 +113809,8 @@
                   "actor": "story-azad-c7a37952",
                   "binding": "world",
                   "characterId": "npc-53",
-                  "x": 488,
-                  "y": 664,
+                  "x": 312,
+                  "y": 600,
                   "facing": "south",
                   "visible": false
                 },
@@ -114617,14 +113919,6 @@
               "pose": "lie-down",
               "durationMs": 0,
               "hold": true
-            },
-            {
-              "type": "appear",
-              "target": "story-azad-c7a37952-53",
-              "mode": "reuse",
-              "x": 488,
-              "y": 664,
-              "facing": "south"
             },
             {
               "type": "camera",
@@ -119443,8 +118737,8 @@
                   "actor": "story-yirien-27c6ae81",
                   "binding": "world",
                   "characterId": "npc-372",
-                  "x": 136,
-                  "y": 584,
+                  "x": 280,
+                  "y": 264,
                   "facing": "south",
                   "visible": false
                 }
@@ -119979,14 +119273,6 @@
               "text": "$G（根本就没在听...）$B",
               "speaker": "凯恩",
               "actor": "kiyan"
-            },
-            {
-              "type": "appear",
-              "target": "story-yirien-27c6ae81",
-              "mode": "reuse",
-              "x": 136,
-              "y": 584,
-              "facing": "south"
             },
             {
               "type": "dialogue",
@@ -121942,7 +121228,7 @@
               "x": 280,
               "y": 184,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [
                 {
                   "id": "story-eara-e221699c",
@@ -121986,14 +121272,6 @@
               "x": 184,
               "y": 104,
               "motion": "cut"
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 280,
-              "y": 184,
-              "facing": "south"
             },
             {
               "type": "wait",
@@ -128622,8 +127900,8 @@
                   "actor": "story-cornette-db80543f",
                   "binding": "world",
                   "characterId": "npc-199",
-                  "x": 584,
-                  "y": 56,
+                  "x": 152,
+                  "y": 136,
                   "facing": "south",
                   "visible": false
                 },
@@ -128912,15 +128190,6 @@
               "actor": "story-tindalrose-3aed1899"
             },
             {
-              "type": "appear",
-              "target": "story-cornette-db80543f",
-              "mode": "reuse",
-              "x": 584,
-              "y": 56,
-              "facing": "south",
-              "worldEntityId": "story-character-npc-199"
-            },
-            {
               "type": "dialogue",
               "text": "啧啧，一群笨蛋。",
               "speaker": "卡娜",
@@ -128937,10 +128206,6 @@
               "target": "story-tindalrose-3aed1899",
               "ensure": true,
               "facing": "north"
-            },
-            {
-              "type": "leave",
-              "target": "story-cornette-db80543f"
             },
             {
               "type": "appear",
@@ -129631,31 +128896,6 @@
                   "y": 408,
                   "visible": true
                 }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "place",
-                "scope": "visit",
-                "entity": {
-                  "id": "story-character-npc-199",
-                  "characterId": "npc-199",
-                  "actor": "story-cornette-db80543f",
-                  "map": "piolren-meadows-2-3af4c9e5",
-                  "x": 584,
-                  "y": 56,
-                  "visible": true
-                }
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "remove-character",
-                "characterId": "npc-199",
-                "map": "piolren-meadows-2-3af4c9e5",
-                "all": false
               }
             },
             {
@@ -139989,14 +139229,6 @@
               "facing": "east"
             },
             {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 8,
-              "y": 648,
-              "facing": "south"
-            },
-            {
               "type": "wait",
               "durationMs": 600
             },
@@ -140011,10 +139243,6 @@
               "text": "！",
               "speaker": "凯恩",
               "actor": "kiyan"
-            },
-            {
-              "type": "leave",
-              "target": "player"
             },
             {
               "type": "camera",
@@ -152178,8 +151406,8 @@
                   "actor": "shinty",
                   "binding": "world",
                   "characterId": "npc-56",
-                  "x": 280,
-                  "y": 184,
+                  "x": 200,
+                  "y": 120,
                   "facing": "south",
                   "visible": false
                 }
@@ -152200,14 +151428,6 @@
               "mode": "reuse",
               "x": 152,
               "y": 104,
-              "facing": "south"
-            },
-            {
-              "type": "appear",
-              "target": "shinty",
-              "mode": "reuse",
-              "x": 280,
-              "y": 184,
               "facing": "south"
             },
             {
@@ -153265,10 +152485,10 @@
             {
               "type": "stage",
               "map": "rinoen-village-07e6707c",
-              "x": 568,
-              "y": 520,
+              "x": 168,
+              "y": 216,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [
                 {
                   "id": "captain-of-arnen-chasers-c9df1bc7",
@@ -153298,8 +152518,8 @@
                   "actor": "story-eara-e221699c",
                   "binding": "world",
                   "characterId": "npc-58",
-                  "x": 568,
-                  "y": 520,
+                  "x": 200,
+                  "y": 248,
                   "facing": "south",
                   "visible": false
                 },
@@ -153308,8 +152528,8 @@
                   "actor": "shinty",
                   "binding": "world",
                   "characterId": "npc-56",
-                  "x": 568,
-                  "y": 520,
+                  "x": 200,
+                  "y": 280,
                   "facing": "south",
                   "visible": false
                 },
@@ -153318,8 +152538,8 @@
                   "actor": "story-chasers-scout-captain-0a9dd359",
                   "binding": "world",
                   "characterId": "npc-397",
-                  "x": 568,
-                  "y": 520,
+                  "x": 24,
+                  "y": 248,
                   "facing": "south",
                   "visible": false
                 }
@@ -153339,38 +152559,6 @@
               "x": 168,
               "y": 216,
               "motion": "cut"
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 568,
-              "y": 520,
-              "facing": "south"
-            },
-            {
-              "type": "appear",
-              "target": "story-eara-e221699c",
-              "mode": "reuse",
-              "x": 552,
-              "y": 520,
-              "facing": "south"
-            },
-            {
-              "type": "appear",
-              "target": "shinty",
-              "mode": "reuse",
-              "x": 568,
-              "y": 504,
-              "facing": "south"
-            },
-            {
-              "type": "appear",
-              "target": "story-chasers-scout-captain-0a9dd359",
-              "mode": "reuse",
-              "x": 536,
-              "y": 520,
-              "facing": "south"
             },
             {
               "type": "wait",
@@ -154737,8 +153925,8 @@
                   "actor": "story-arnen-soldier-4d35dd27",
                   "binding": "world",
                   "characterId": "npc-68",
-                  "x": 648,
-                  "y": 648,
+                  "x": 168,
+                  "y": 424,
                   "facing": "south",
                   "visible": false
                 },
@@ -154878,14 +154066,6 @@
               "pose": "lie-down",
               "durationMs": 0,
               "hold": true
-            },
-            {
-              "type": "appear",
-              "target": "story-arnen-soldier-4d35dd27",
-              "mode": "reuse",
-              "x": 648,
-              "y": 648,
-              "facing": "south"
             },
             {
               "type": "appear",
@@ -176128,7 +175308,7 @@
               "x": 328,
               "y": 200,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [
                 {
                   "id": "story-alexander-ed2defb7",
@@ -176551,7 +175731,7 @@
               "x": 328,
               "y": 200,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [
                 {
                   "id": "story-alexander-ed2defb7",
@@ -176924,7 +176104,7 @@
               "x": 728,
               "y": 712,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [
                 {
                   "id": "collapsed-berkel-soldier-2c527b41",
@@ -176968,14 +176148,6 @@
                 }
               ],
               "resetActors": true
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 728,
-              "y": 712,
-              "facing": "south"
             },
             {
               "type": "appear",
@@ -183912,7 +183084,7 @@
               "x": 312,
               "y": 184,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [
                 {
                   "id": "story-healer-0ea2b701",
@@ -189621,8 +188793,8 @@
                   "actor": "dominique-632",
                   "binding": "world",
                   "characterId": "npc-632",
-                  "x": 760,
-                  "y": 648,
+                  "x": 200,
+                  "y": 584,
                   "facing": "south",
                   "visible": false
                 }
@@ -189816,14 +188988,6 @@
               "text": "这下有点麻烦了...艾尔凡现在也不在了啊...",
               "speaker": "凯恩",
               "actor": "kiyan"
-            },
-            {
-              "type": "appear",
-              "target": "dominique-632",
-              "mode": "reuse",
-              "x": 760,
-              "y": 648,
-              "facing": "south"
             },
             {
               "type": "wait",
@@ -196980,8 +196144,8 @@
                   "actor": "story-yirien-27c6ae81",
                   "binding": "world",
                   "characterId": "npc-372",
-                  "x": 360,
-                  "y": 328,
+                  "x": 88,
+                  "y": 72,
                   "facing": "south",
                   "visible": false
                 },
@@ -196990,8 +196154,8 @@
                   "actor": "story-chasers-soldier-28387be1",
                   "binding": "world",
                   "characterId": "npc-437",
-                  "x": 360,
-                  "y": 328,
+                  "x": 88,
+                  "y": 136,
                   "facing": "south",
                   "visible": false
                 },
@@ -197045,24 +196209,8 @@
               "motion": "cut"
             },
             {
-              "type": "appear",
-              "target": "story-yirien-27c6ae81",
-              "mode": "reuse",
-              "x": 360,
-              "y": 328,
-              "facing": "south"
-            },
-            {
               "type": "wait",
               "durationMs": 900
-            },
-            {
-              "type": "appear",
-              "target": "story-chasers-soldier-28387be1",
-              "mode": "reuse",
-              "x": 344,
-              "y": 328,
-              "facing": "south"
             },
             {
               "type": "appear",
@@ -198182,14 +197330,6 @@
                 }
               ],
               "resetActors": true
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 376,
-              "y": 312,
-              "facing": "south"
             },
             {
               "type": "wait",
@@ -200761,16 +199901,6 @@
                   "visible": false
                 },
                 {
-                  "id": "story-eara-e221699c",
-                  "actor": "story-eara-e221699c",
-                  "binding": "world",
-                  "characterId": "npc-58",
-                  "x": 808,
-                  "y": 808,
-                  "facing": "south",
-                  "visible": false
-                },
-                {
                   "id": "eara-859b3729",
                   "actor": "eara-859b3729",
                   "binding": "world",
@@ -200818,14 +199948,6 @@
               "target": "story-hunter-a227ec65",
               "ensure": true,
               "facing": "north"
-            },
-            {
-              "type": "appear",
-              "target": "story-eara-e221699c",
-              "mode": "reuse",
-              "x": 808,
-              "y": 808,
-              "facing": "south"
             },
             {
               "type": "camera-point",
@@ -203999,10 +203121,10 @@
             {
               "type": "stage",
               "map": "mist-village-1b503cf0",
-              "x": 584,
-              "y": 648,
+              "x": 328,
+              "y": 56,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [
                 {
                   "id": "story-eara-e221699c",
@@ -204037,14 +203159,6 @@
             {
               "type": "wait",
               "durationMs": 300
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 584,
-              "y": 648,
-              "facing": "south"
             },
             {
               "type": "fade",
@@ -204868,8 +203982,8 @@
             {
               "type": "stage",
               "map": "mist-forest-1-897898be",
-              "x": 632,
-              "y": 584,
+              "x": 24,
+              "y": 264,
               "facing": "south",
               "playerVisible": false,
               "cast": [],
@@ -204884,14 +203998,6 @@
             {
               "type": "wait",
               "durationMs": 240
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 632,
-              "y": 584,
-              "facing": "south"
             },
             {
               "type": "fade",
@@ -222374,7 +221480,7 @@
               "x": 392,
               "y": 344,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [
                 {
                   "id": "story-alexander-ed2defb7",
@@ -222659,14 +221765,6 @@
               "target": "story-inquisitor-s-legionnaire-ae03d69a",
               "ensure": true,
               "facing": "west"
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 392,
-              "y": 344,
-              "facing": "south"
             },
             {
               "type": "wait",
@@ -224582,8 +223680,8 @@
                   "actor": "ivan-451",
                   "binding": "world",
                   "characterId": "npc-451",
-                  "x": 296,
-                  "y": 296,
+                  "x": 72,
+                  "y": 104,
                   "facing": "south",
                   "visible": false
                 },
@@ -224912,14 +224010,6 @@
               "text": "这是...？",
               "speaker": "凯恩",
               "actor": "kiyan"
-            },
-            {
-              "type": "appear",
-              "target": "ivan-451",
-              "mode": "reuse",
-              "x": 296,
-              "y": 296,
-              "facing": "south"
             },
             {
               "type": "wait",
@@ -229275,10 +228365,10 @@
             {
               "type": "stage",
               "map": "forest-graveyard-5c61d015",
-              "x": 280,
-              "y": 328,
+              "x": 344,
+              "y": 184,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [
                 {
                   "id": "ivan-451",
@@ -229296,8 +228386,8 @@
                   "actor": "dominique-850ecc9b",
                   "binding": "world",
                   "characterId": "npc-452",
-                  "x": 280,
-                  "y": 328,
+                  "x": 344,
+                  "y": 184,
                   "facing": "south",
                   "visible": false,
                   "worldEntityId": "quest-npc-located-npc-452"
@@ -229317,26 +228407,10 @@
             },
             {
               "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 280,
-              "y": 328,
-              "facing": "south"
-            },
-            {
-              "type": "appear",
               "target": "ivan-451",
               "mode": "reuse",
               "x": 120,
               "y": 184,
-              "facing": "south"
-            },
-            {
-              "type": "appear",
-              "target": "dominique-850ecc9b",
-              "mode": "reuse",
-              "x": 296,
-              "y": 296,
               "facing": "south"
             },
             {
@@ -230786,20 +229860,12 @@
             {
               "type": "stage",
               "map": "final-seal-s-center-93cc4231",
-              "x": 280,
-              "y": 280,
+              "x": 200,
+              "y": 200,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [],
               "resetActors": true
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 280,
-              "y": 280,
-              "facing": "south"
             },
             {
               "type": "camera-point",
@@ -233288,8 +232354,8 @@
             {
               "type": "stage",
               "map": "elven-sanctuary-entrance-36976f1d",
-              "x": 808,
-              "y": 808,
+              "x": 200,
+              "y": 184,
               "facing": "south",
               "playerVisible": true,
               "cast": [
@@ -233461,12 +232527,8 @@
               "durationMs": 300
             },
             {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 808,
-              "y": 808,
-              "facing": "south"
+              "type": "leave",
+              "target": "player"
             },
             {
               "type": "wait",
@@ -233491,7 +232553,7 @@
               "x": 200,
               "y": 200,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [
                 {
                   "id": "story-eara-e221699c",
@@ -235684,14 +234746,6 @@
               "text": "...在洞穴里看到的那个女人，还是有点让人放不下心啊。&P虽然看起来比较胆小，不会说出什么，但还是...",
               "speaker": "凯恩",
               "actor": "kiyan"
-            },
-            {
-              "type": "appear",
-              "target": "portia",
-              "mode": "reuse",
-              "x": 248,
-              "y": 200,
-              "facing": "south"
             },
             {
               "type": "dialogue",
@@ -240784,15 +239838,6 @@
               "durationMs": 1200
             },
             {
-              "type": "appear",
-              "target": "story-eara-e221699c",
-              "mode": "reuse",
-              "x": 8,
-              "y": 8,
-              "facing": "south",
-              "worldEntityId": "story-character-npc-58"
-            },
-            {
               "type": "dialogue",
               "text": "你一定可以终结这不断延续的命运的枷锁的…",
               "speaker": "尤希娅",
@@ -241241,22 +240286,6 @@
                 "characterId": "npc-226",
                 "map": "lake-sellen-ad439b74",
                 "all": false
-              }
-            },
-            {
-              "type": "world",
-              "command": {
-                "kind": "place",
-                "scope": "visit",
-                "entity": {
-                  "id": "story-character-npc-58",
-                  "characterId": "npc-58",
-                  "actor": "story-eara-e221699c",
-                  "map": "lake-sellen-ad439b74",
-                  "x": 8,
-                  "y": 8,
-                  "visible": true
-                }
               }
             }
           ],
@@ -242147,10 +241176,10 @@
             {
               "type": "stage",
               "map": "mist-village-1b503cf0",
-              "x": 584,
-              "y": 648,
+              "x": 328,
+              "y": 56,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [],
               "resetActors": true
             },
@@ -242159,14 +241188,6 @@
               "x": 328,
               "y": 56,
               "motion": "cut"
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 584,
-              "y": 648,
-              "facing": "south"
             },
             {
               "type": "wait",
@@ -242562,27 +241583,7 @@
               "y": 72,
               "facing": "south",
               "playerVisible": true,
-              "cast": [
-                {
-                  "id": "story-olaf-d48a31ff",
-                  "actor": "story-olaf-d48a31ff",
-                  "binding": "world",
-                  "characterId": "npc-249",
-                  "memberId": "story-mercenary-olaf",
-                  "x": 376,
-                  "y": 584,
-                  "facing": "south",
-                  "visible": false
-                }
-              ]
-            },
-            {
-              "type": "appear",
-              "target": "story-olaf-d48a31ff",
-              "mode": "reuse",
-              "x": 376,
-              "y": 584,
-              "facing": "south"
+              "cast": []
             },
             {
               "type": "dialogue",
@@ -244984,20 +243985,6 @@
             {
               "type": "wait",
               "durationMs": 360
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 728,
-              "y": 712,
-              "facing": "south"
-            },
-            {
-              "type": "pose",
-              "target": "player",
-              "pose": "idle",
-              "durationMs": 0
             },
             {
               "type": "appear",
@@ -249043,8 +248030,8 @@
             {
               "type": "stage",
               "map": "kiyan-s-memory-layer-2-85e3306a",
-              "x": 408,
-              "y": 280,
+              "x": 232,
+              "y": 232,
               "facing": "south",
               "playerVisible": false,
               "cast": [
@@ -249053,30 +248040,14 @@
                   "actor": "elinia-603",
                   "binding": "world",
                   "characterId": "npc-603",
-                  "x": 408,
-                  "y": 280,
+                  "x": 232,
+                  "y": 184,
                   "facing": "south",
                   "visible": false,
                   "worldEntityId": "quest-npc-located-npc-603"
                 }
               ],
               "resetActors": true
-            },
-            {
-              "type": "appear",
-              "target": "elinia-603",
-              "mode": "reuse",
-              "x": 408,
-              "y": 280,
-              "facing": "south"
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 360,
-              "y": 312,
-              "facing": "south"
             },
             {
               "type": "camera-point",
@@ -254000,8 +252971,8 @@
             {
               "type": "stage",
               "map": "kiyan-s-memory-layer-3-b767da17",
-              "x": 392,
-              "y": 296,
+              "x": 216,
+              "y": 280,
               "facing": "south",
               "playerVisible": false,
               "cast": [
@@ -254010,30 +252981,14 @@
                   "actor": "elinia-604",
                   "binding": "world",
                   "characterId": "npc-604",
-                  "x": 392,
-                  "y": 296,
+                  "x": 216,
+                  "y": 232,
                   "facing": "south",
                   "visible": false,
                   "worldEntityId": "quest-npc-located-npc-604"
                 }
               ],
               "resetActors": true
-            },
-            {
-              "type": "appear",
-              "target": "elinia-604",
-              "mode": "reuse",
-              "x": 392,
-              "y": 296,
-              "facing": "south"
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 408,
-              "y": 280,
-              "facing": "south"
             },
             {
               "type": "camera-point",
@@ -260928,8 +259883,8 @@
             {
               "type": "stage",
               "map": "kiyan-s-memory-layer-4-d2d5bba8",
-              "x": 376,
-              "y": 328,
+              "x": 232,
+              "y": 280,
               "facing": "south",
               "playerVisible": false,
               "cast": [
@@ -260938,30 +259893,14 @@
                   "actor": "elinia-605",
                   "binding": "world",
                   "characterId": "npc-605",
-                  "x": 376,
-                  "y": 328,
+                  "x": 232,
+                  "y": 216,
                   "facing": "south",
                   "visible": false,
                   "worldEntityId": "quest-npc-located-npc-605"
                 }
               ],
               "resetActors": true
-            },
-            {
-              "type": "appear",
-              "target": "elinia-605",
-              "mode": "reuse",
-              "x": 376,
-              "y": 328,
-              "facing": "south"
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 360,
-              "y": 328,
-              "facing": "south"
             },
             {
               "type": "camera-point",
@@ -266201,8 +265140,8 @@
             {
               "type": "stage",
               "map": "kiyan-s-final-memory-layer-1-3f5f502a",
-              "x": 344,
-              "y": 296,
+              "x": 200,
+              "y": 216,
               "facing": "south",
               "playerVisible": false,
               "cast": [
@@ -266211,30 +265150,14 @@
                   "actor": "elinia-606",
                   "binding": "world",
                   "characterId": "npc-606",
-                  "x": 344,
-                  "y": 296,
+                  "x": 200,
+                  "y": 168,
                   "facing": "south",
                   "visible": false,
                   "worldEntityId": "quest-npc-located-npc-606"
                 }
               ],
               "resetActors": true
-            },
-            {
-              "type": "appear",
-              "target": "elinia-606",
-              "mode": "reuse",
-              "x": 344,
-              "y": 296,
-              "facing": "south"
-            },
-            {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 360,
-              "y": 280,
-              "facing": "south"
             },
             {
               "type": "camera-point",
@@ -274767,7 +273690,7 @@
               "x": 248,
               "y": 8,
               "facing": "south",
-              "playerVisible": true,
+              "playerVisible": false,
               "cast": [],
               "resetActors": true
             },
@@ -275766,27 +274689,7 @@
               "y": 72,
               "facing": "south",
               "playerVisible": true,
-              "cast": [
-                {
-                  "id": "story-olaf-d48a31ff",
-                  "actor": "story-olaf-d48a31ff",
-                  "binding": "world",
-                  "characterId": "npc-249",
-                  "memberId": "story-mercenary-olaf",
-                  "x": 376,
-                  "y": 584,
-                  "facing": "south",
-                  "visible": false
-                }
-              ]
-            },
-            {
-              "type": "appear",
-              "target": "story-olaf-d48a31ff",
-              "mode": "reuse",
-              "x": 376,
-              "y": 584,
-              "facing": "south"
+              "cast": []
             },
             {
               "type": "dialogue",

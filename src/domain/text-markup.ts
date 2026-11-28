@@ -1,22 +1,20 @@
 /**
- * 原版文本控制码。剧情对白、任务文本和物品说明共用同一套 `X_TEXTCTRL` 标记：
+ * 原版文本控制码。原版实际有两套文本控件，共用同一套 `$A`..`$Y` 色表：
  *
- * - `$A`..`$Y`：切换字色，色表在 `libgame.so` 的 `0xbb9c8`，由
- *   `X_TEXTCTRL_GetColorFromCode@0x144f3c` 读取（原生按 ABGR 存像素，这里已转成 `#rrggbb`）。
- *   见 [任务弹窗的原生绘制](../../../work/findings/quest-popup-ui-2026-10-10.md)。
- * - `$B`：不是色表项，而是**结束带色片段、回到控件的基础色**（`CreateImgString` 的 `$B` 分支）。
- *   基础色随窗口而定：任务窗口是白色，对白框是它自己的字色。
- * - `&N`：显式换行。`&C`：色段锁定，出现在色码之前就锁住那个颜色，直到下一个 `&C`
- *   解锁并回到基础色。两者与 `$` 一样都在 `X_TEXTCTRL_CreateImgString@0x144914` 里
- *   按字符比较（`0x26` = `&`，`0x4e` = `N`，`0x43` = `C`）。
- * - `&P`：**依据弱**。同一个函数里没有 `0x50`（`P`）的比较，所以它不是这个文本控件处理的；
- *   导出侧（`description_text.py`、`parse_eventdata_structured.py`）都把它当换行，这里沿用，
- *   但它到底是段落空行、翻页点还是原样字面量尚未确证。见
- *   [文本控制码](../../../work/findings/184_enemy_defeat_lock_and_prediction_cost_2026-10-16.md) 之外的
- *   [memorytext 调查](../../../work/findings/10_memorytext.md)。
+ * - `X_TEXTCTRL_CreateImgString@0x144914`（任务窗、物品/技能说明、选项、即时提示）：
+ *   解析 `$A`..`$Y`（色表在 `libgame.so` `0xbb9c8`，由 `X_TEXTCTRL_GetColorFromCode@0x144f3c`
+ *   读取；原生按 ABGR 存像素，这里已转成 `#rrggbb`）、`$B`（复位控件基础色）、`&N`（换行）、
+ *   `&C`（色段锁）。见 [任务弹窗的原生绘制](../../../work/findings/quest-popup-ui-2026-10-10.md)。
+ * - `TEXTCTRL2_LineProcess@0x1da778` + `TEXTCTRL2_Process@0x1da514`（剧情对话框 `EVTSYSTEM_Process`）：
+ *   同样解析 `$A`..`$Y`（`$B` 从 `[x19+0x30]` 恢复控件基础色）与 `&C`（色段锁）、`&N`（换行），
+ *   并明确处理 `&P`（`0x50`：分页开关开启时返回 `2` 强制分页，否则返回 `1` 换行；复刻在单框内
+ *   按换行排版）；对**其余任意 `&A`..`&Z`** 会直接消费 2 字符并返回 `0xff` 断行，不会把 `&B`/`&R`
+ *   画到屏幕上。
  *
- * 其余 `&X`（内容里出现过 `&R`／`&B`／`&G` 各一次）**不是控制码**，原生会原样显示，
- * 这里也留给文本，不做猜测性解释。
+ * 复刻版只把真正有语义的 `$[A-Y]` 与 `&[NPC]` 解释为控制码（不吞掉英文词组中的字面 `&`，
+ * 如通关职员表 `scenario&Game Design`）；原版剧本里误把 `$B`/`$R` 敲成 `&B`/`&R` 的笔误直接在
+ * `public/content/campaign.json` 源头修正，并由 `findUnexpectedMarkup` 在内容校验与测试阶段守卫，
+ * 杜绝未解析控制码漏到玩家屏幕上。
  *
  * 与物品／技能说明的关系：那边在**导出阶段**就把同样这些码解析成 `{text,color}` 段写进内容
  * （`work/tools/game_content/description_text.py`，同一张色表）。剧情对白在运行期解释，
@@ -32,6 +30,17 @@ export const TEXT_COLOR_CODES: Readonly<Record<string, string>> = {
 interface TextRun { text: string; color: string }
 
 const CODE = /(\$[A-Y]|&[NPC]|\n)/g;
+
+/** 内容文本里明确属于英文词组字面 `&` 而非控制码的片段（目前仅通关职员表一处）。 */
+const LITERAL_AMPERSAND_PHRASES = ['scenario&Game Design'] as const;
+
+/** 返回文本中残留的未解析控制码（先剥离白名单字面词组再剥离合法 `$[A-Y]`、`&[NPC]`）。 */
+export function findUnexpectedMarkup(value: string): string[] {
+  let remaining = value ?? '';
+  for (const phrase of LITERAL_AMPERSAND_PHRASES) remaining = remaining.replaceAll(phrase, '');
+  remaining = remaining.replace(CODE, '');
+  return remaining.match(/\$[A-Za-z0-9]?|&[A-Za-z0-9]?/g) ?? [];
+}
 
 /** 基础色缺省为白色——任务窗口的口径；对白框要传自己的字色。 */
 const DEFAULT_BASE = '#ffffff';

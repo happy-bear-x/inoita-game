@@ -34,7 +34,7 @@ test('pages never split a control code and never lose a visible character', () =
   const text = '$R红字$B普通&N第二段$S名字$B收尾';
   const pages = dialoguePages(text, { width: 60, lines: 2, measure });
   assert.ok(pages.length > 1, '这条应当被分成多页');
-  // 只有原生真正处理的码会被吃掉；`&R` 这类不是控制码，原生也原样显示。
+  // 控制码在分页与可见文本抽取中都被剥离，不残留给玩家。
   for (const page of pages) assert.equal(/[$][A-Y]|&[NPC]/.test(plainText(page.text)), false, page.text);
   assert.equal(pages.map(page => plainText(page.text)).join('').replace(/\n/g, ''), plainText(text).replace(/\n/g, ''));
 });

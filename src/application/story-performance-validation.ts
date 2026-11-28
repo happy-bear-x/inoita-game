@@ -5,6 +5,7 @@ import { MAX_STORY_CALL_DEPTH, storyExitTargets, type StoryNodeRef } from '../do
 import type { PerformanceAction } from '../domain/story-performance.ts';
 import { mapPlacementCandidates } from '../domain/map-placement.ts';
 import { NavigationWorld, type NavigationActor, type Placement } from '../domain/navigation-world.ts';
+import { findUnexpectedMarkup } from '../domain/text-markup.ts';
 
 /** 一次校验最多走访多少个分支状态；防止内容里的循环让构建期检查永远跑不完。 */
 const MAX_BRANCH_VISITS = 100_000;
@@ -13,6 +14,24 @@ const MAX_BRANCH_VISITS = 100_000;
 export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, maps?: ReadonlyMap<string, WorldMap>, audio?: Pick<AudioCatalog, 'music' | 'effects'>): void {
   for (const event of campaign.events) {
     if (event.map && !world.maps.some(map => map.id === event.map)) throw new Error(`剧情事件地图缺失 ${event.map}`);
+  }
+  for (const quest of campaign.quests) {
+    const fields: [string, string | undefined][] = [
+      ['标题', quest.title],
+      ['说明', quest.description],
+      ['进行中文本', quest.progressText],
+      ['完成文本', quest.completeText],
+      ...quest.goals.map((goal, idx): [string, string | undefined] => [`目标[${idx}]`, goal.label]),
+      ...(quest.targetChanges ?? []).flatMap((change, idx): [string, string | undefined][] => [
+        [`目标变化[${idx}].changedText`, change.changedText],
+        [`目标变化[${idx}].interactText`, change.interactText],
+      ]),
+    ];
+    for (const [label, text] of fields) {
+      if (!text) continue;
+      const unexpected = findUnexpectedMarkup(text);
+      if (unexpected.length) throw new Error(`任务 ${quest.id} ${label}残留未解析控制码 ${unexpected.join('、')}：${text}`);
+    }
   }
   for (const name of Object.keys(campaign.scripts)) {
     let mapId = campaign.start.map, dynamicMap = false;
@@ -54,6 +73,13 @@ export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, 
         }
         if (maps && !dynamicMap) {
           const map = maps.get(mapId); ensure(map, `地图未载入 ${mapId}`);
+          ensure(action.x >= 0 && action.x < map!.width && action.y >= 0 && action.y < map!.height,
+            `舞台主角坐标越界 (${action.x},${action.y})，地图 ${mapId} (${map!.width}×${map!.height})`);
+          for (const member of action.cast) {
+            if (member.unpositioned) continue;
+            ensure(member.x >= 0 && member.x < map!.width && member.y >= 0 && member.y < map!.height,
+              `舞台演员坐标越界 ${member.id} (${member.x},${member.y})，地图 ${mapId} (${map!.width}×${map!.height})`);
+          }
           // 人物编号可能对应多个地图实体。舞台没有唯一实例键时，至少要求本图只有一个
           // 候选；多个候选必须补 worldEntityId，不能等运行时“碰巧拿第一个”。
           const candidates = mapPlacementCandidates(map!, campaign);
@@ -82,6 +108,11 @@ export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, 
         }
         return;
       }
+      if (action.type === 'instant-message') {
+        const unexpected = findUnexpectedMarkup(action.text);
+        ensure(!unexpected.length, `即时提示残留未解析控制码 ${unexpected.join('、')}：${action.text}`);
+        return;
+      }
       if (action.type === 'location-effect') { ensure(!!world.storyEffects?.[action.effect]?.clips.default, `特效缺失 ${action.effect}`); return; }
       if (action.type === 'map-effect') { ensure(typeof action.enabled === 'boolean', '地图效果开关状态无效'); return; }
       if (action.type === 'world-object') {
@@ -97,6 +128,11 @@ export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, 
       if (action.type === 'walk' || action.type === 'pose') {
         const pose = action.type === 'walk' ? 'walk' : action.pose;
         for (const facing of ['north', 'south', 'east', 'west']) ensure(world.actors[target.actor].clips[`${pose}-${facing}` as ClipName], `动作缺失 ${target.actor}/${pose}-${facing}`);
+      }
+      if (action.type === 'appear' && maps && !dynamicMap) {
+        const map = maps.get(mapId)!;
+        ensure(action.x >= 0 && action.x < map.width && action.y >= 0 && action.y < map.height,
+          `人物出场坐标越界 ${action.target} (${action.x},${action.y})，地图 ${mapId} (${map.width}×${map.height})`);
       }
       if (action.type === 'walk' && maps && !dynamicMap && !target.unpositioned) {
         const path = navigation!.path(participants.get(action.target)!, action);
@@ -167,13 +203,24 @@ export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, 
       ensure(node, `剧情节点缺失 ${reference.script}/${reference.node}`);
       if (!node) continue;
       if (node.stage) visit(node.stage);
+      const validateMarkup = (label: string, text: string | undefined): void => {
+        if (!text) return;
+        const unexpected = findUnexpectedMarkup(text);
+        ensure(!unexpected.length, `${label}残留未解析控制码 ${unexpected.join('、')}：${text}`);
+      };
       const validateLine = (line: DialogueLine): void => {
         ensure(!line.actor || world.actors[line.actor], `对白人物缺失 ${line.actor}`);
         ensure(!line.portrait || world.portraits[line.portrait], `对白立绘缺失 ${line.portrait}`);
+        validateMarkup('对白', line.text);
       };
       for (const action of node.presentation) {
         if (action.type === 'dialogue') validateLine(action);
-        else if (action.type === 'choice') action.options.flatMap(option => option.lines ?? []).forEach(validateLine);
+        else if (action.type === 'choice') {
+          validateMarkup('选项提示', action.prompt);
+          validateMarkup('选项说明', action.description);
+          for (const option of action.options) validateMarkup('选项标签', option.label);
+          action.options.flatMap(option => option.lines ?? []).forEach(validateLine);
+        }
         else if (action.type === 'quest-popup') {
           // 日志外任务不进任务日志，也不弹任务面板；脚本里不该为它安排面板动作。
           const quest = campaign.quests.find(quest => quest.id === action.quest);

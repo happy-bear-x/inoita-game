@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { textRuns, typedIndex, typedLength, typedOffset, visibleIndex, TEXT_COLOR_CODES } from '../src/domain/text-markup.ts';
+import { findUnexpectedMarkup, textRuns, typedIndex, typedLength, typedOffset, visibleIndex, TEXT_COLOR_CODES } from '../src/domain/text-markup.ts';
+import { validateStoryPerformance } from '../src/application/story-performance-validation.ts';
 import { layoutMarkupText } from '../src/ui/dialogue-text.ts';
 import { plainText } from './support/story-fixtures.ts';
 
@@ -91,4 +92,115 @@ test('visible offsets round-trip on every marked line of the real campaign', () 
       assert.equal(typedIndex(raw).text, typed.text.slice(0, count), `${text} 前缀 ${count}`);
     }
   }
+});
+
+test('findUnexpectedMarkup catches malformed $ and & tokens while allowing valid codes and explicit literal phrases', () => {
+  assert.deepEqual(findUnexpectedMarkup('$R红字$B&N第二行&P翻页&C$G锁色&C'), []);
+  assert.deepEqual(findUnexpectedMarkup('$Sscenario&Game Design$B'), []);
+  assert.deepEqual(findUnexpectedMarkup('到&R东边$B'), ['&R']);
+  assert.deepEqual(findUnexpectedMarkup('休息了）&B'), ['&B']);
+  assert.deepEqual(findUnexpectedMarkup('小写&b和&r与数字&1与尾随&'), ['&b', '&r', '&1', '&']);
+  assert.deepEqual(findUnexpectedMarkup('越界$Z小写$a数字$1尾随$'), ['$Z', '$a', '$1', '$']);
+  // 控制码不能先剥离导致拼出白名单词组：先删白名单再删 $R 后，残留 &G 会被检出
+  assert.deepEqual(findUnexpectedMarkup('scenario&$RGame Design'), ['&G']);
+});
+
+test('campaign dialogue, choices, instant messages, and quests contain no unresolved markup codes', () => {
+  const campaign = JSON.parse(readFileSync(new URL('../public/content/campaign.json', import.meta.url), 'utf8'));
+  const offenders: string[] = [];
+  const check = (where: string, value: unknown): void => {
+    if (typeof value !== 'string') return;
+    const unexpected = findUnexpectedMarkup(value);
+    if (unexpected.length) offenders.push(`${where}: ${unexpected.join(',')} in ${value}`);
+  };
+  const visitAction = (where: string, action: any): void => {
+    if (action.type === 'parallel') {
+      for (const child of action.actions ?? []) visitAction(where, child);
+      return;
+    }
+    if (action.type === 'dialogue' || action.type === 'instant-message') {
+      check(where, action.text);
+    } else if (action.type === 'choice') {
+      check(`${where}.prompt`, action.prompt);
+      check(`${where}.description`, action.description);
+      for (const option of action.options ?? []) {
+        check(`${where}.option`, option.label);
+        for (const line of option.lines ?? []) check(`${where}.option.line`, line.text);
+      }
+    }
+  };
+  for (const [scriptId, script] of Object.entries(campaign.scripts as Record<string, { nodes: any[] }>)) {
+    for (const node of script.nodes) {
+      for (let i = 0; i < (node.presentation ?? []).length; i++) {
+        visitAction(`${scriptId}/${node.id}[${i}]`, node.presentation[i]);
+      }
+    }
+  }
+  for (const quest of campaign.quests ?? []) {
+    check(`quest/${quest.id}.title`, quest.title);
+    check(`quest/${quest.id}.description`, quest.description);
+    check(`quest/${quest.id}.progressText`, quest.progressText);
+    check(`quest/${quest.id}.completeText`, quest.completeText);
+    for (let i = 0; i < (quest.goals ?? []).length; i++) check(`quest/${quest.id}.goal[${i}]`, quest.goals[i].label);
+    for (let i = 0; i < (quest.targetChanges ?? []).length; i++) {
+      check(`quest/${quest.id}.targetChanges[${i}].changedText`, quest.targetChanges[i].changedText);
+      check(`quest/${quest.id}.targetChanges[${i}].interactText`, quest.targetChanges[i].interactText);
+    }
+  }
+  assert.deepEqual(offenders, [], `存在未解析文本控制码：\n${offenders.join('\n')}`);
+
+  // 回归：序章 event-0 与孤立的训练兵前置 event-158 原版笔误已修正为 $R / $B，职员表字面 & 保持原样。
+  const ev0Line = campaign.scripts['event-0'].nodes[2].presentation.find(
+    (a: any) => a.type === 'dialogue' && a.text.includes('影子丛林'),
+  )?.text;
+  assert.equal(ev0Line, '是的。卓拉德大人要您到$R东边$B的$S影子丛林$B里去找他。');
+  assert.deepEqual(textRuns(ev0Line, '#f5eedf').find(run => run.text === '东边'), { text: '东边', color: '#ff0000' });
+
+  const ev158Line = campaign.scripts['event-158'].nodes[0].presentation.find(
+    (a: any) => a.type === 'dialogue' && a.text.includes('休息了'),
+  )?.text;
+  assert.equal(ev158Line, '$G（我也该回$R房间$G休息了...）$B');
+  assert.equal(plainText(ev158Line), '（我也该回房间休息了...）');
+
+  const creditsLine = campaign.scripts['event-559'].nodes[0].presentation.find(
+    (a: any) => a.type === 'dialogue' && a.text.includes('scenario&Game Design'),
+  )?.text;
+  assert.ok(creditsLine && plainText(creditsLine).includes('scenario&Game Design'), '职员表字面英文 & 不应被破坏');
+});
+
+test('validateStoryPerformance rejects unresolved markup in dialogue, choices, parallel instant messages, and quests', () => {
+  const world = JSON.parse(readFileSync(new URL('../public/content/world.json', import.meta.url), 'utf8'));
+  const baseCampaign = {
+    start: { map: world.maps[0].id, x: 16, y: 16, facing: 'south', actor: 'kiyan' },
+    events: [],
+    quests: [],
+    scripts: {
+      sample: {
+        entry: 'n1',
+        nodes: [{ id: 'n1', presentation: [], commands: [], exit: { type: 'end' } }],
+      },
+    },
+  };
+
+  const withDialogue = structuredClone(baseCampaign);
+  withDialogue.scripts.sample.nodes[0]!.presentation.push({ type: 'dialogue', speaker: '凯恩', text: '测试&B' } as never);
+  assert.throws(() => validateStoryPerformance(world, withDialogue as never), /未解析控制码/);
+
+  const withChoice = structuredClone(baseCampaign);
+  withChoice.scripts.sample.nodes[0]!.presentation.push({
+    type: 'choice', prompt: '选择&R项', options: [{ value: 'a', label: '确认' }],
+  } as never);
+  assert.throws(() => validateStoryPerformance(world, withChoice as never), /未解析控制码/);
+
+  const withParallelInstant = structuredClone(baseCampaign);
+  withParallelInstant.scripts.sample.nodes[0]!.presentation.push({
+    type: 'parallel', actions: [{ type: 'instant-message', text: '提示&b' }],
+  } as never);
+  assert.throws(() => validateStoryPerformance(world, withParallelInstant as never), /未解析控制码/);
+
+  const withQuest = structuredClone(baseCampaign);
+  withQuest.quests.push({
+    id: 'q1', title: '测试', description: '去&R东边$B', progressText: '', completeText: '', goals: [],
+  } as never);
+  assert.throws(() => validateStoryPerformance(world, withQuest as never), /未解析控制码/);
 });

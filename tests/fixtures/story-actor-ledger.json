@@ -3,20 +3,20 @@
     "maps": 416,
     "scripts": 678,
     "stages": 710,
-    "castMembers": 1587,
-    "placeIds": 970
+    "castMembers": 1573,
+    "placeIds": 963
   },
   "expected": {
     "multipleSelectors": 0,
-    "characterOnly": 1253,
+    "characterOnly": 1241,
     "templates": 365,
     "explicitWorldRefs": 111,
     "mapFromWorldStages": 379,
-    "mapFromWorldCasts": 519,
-    "placeIds": 970,
+    "mapFromWorldCasts": 512,
+    "placeIds": 963,
     "duplicatePlaceIdsAcrossMaps": 106,
     "duplicatePlaceCharacterIds": 0,
     "ambiguous": 0
   },
-  "reportHash": "be6ee32d22159d1e3f13cdff459969df8be33a27b66411af8ed3d8e36de89ab6"
+  "reportHash": "d18dd972782c8f9428f5f796370536e8daf1fc69f0c41dd0d6105d4cc01ce18b"
 }
