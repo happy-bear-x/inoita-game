@@ -545,3 +545,125 @@ test('game destruction without shutdown cancels requests and detaches the actual
   assert.equal(consumer.events.listenerCount('shutdown'), 0);
   await assert.rejects(loadSceneAssets(consumer, [asset]), /图片加载场景尚未登记/);
 });
+
+test('loader queue advances on file completion without waiting for animation frame updates', async () => {
+  const run = setup();
+  const batch: PendingAsset[] = Array.from({ length: 8 }, (_, index) => ({
+    kind: 'image',
+    key: `icon-${index}`,
+    file: `assets/icon-${index}.png`,
+  }));
+  const pending: PendingAsset[] = [];
+  let loading = false;
+  let updateCalls = 0;
+  const maxParallel = 2;
+  const inflight = new Set<PendingAsset>();
+
+  const drain = () => {
+    while (loading && pending.length > 0 && inflight.size < maxParallel) {
+      const next = pending.shift()!;
+      inflight.add(next);
+      queueMicrotask(() => {
+        inflight.delete(next);
+        run.addTexture(next.key, new Set([0]));
+        run.load.emit('progress', 1 - (pending.length + inflight.size) / batch.length);
+        run.load.emit('filecomplete', next.key, 'image');
+        if (pending.length === 0 && inflight.size === 0) {
+          loading = false;
+          run.load.emit('complete', run.load, 0, 0);
+        }
+      });
+    }
+  };
+
+  Object.assign(run.load, {
+    image: (key: string, file: string) => pending.push({ kind: 'image', key, file }),
+    isLoading: () => loading,
+    update: () => { updateCalls++; drain(); },
+    start: () => { loading = true; drain(); },
+  });
+
+  const lease = await loadSceneAssets(run.scene, batch, { lifetime: 'manual' });
+  assert.ok(updateCalls >= 3, '首批并发之后的待下载文件必须靠文件事件补推 load.update() 完成');
+  assert.equal(run.frames.size, batch.length);
+  assert.deepEqual(run.load.eventNames(), []);
+  lease.release();
+});
+
+test('hidden page pauses the write stall deadline and resumes loading on return to foreground', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const prevDoc = globalThis.document;
+  const docEvents = new EventEmitter();
+  let visibilityState: 'visible' | 'hidden' = 'hidden';
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      get visibilityState() { return visibilityState; },
+      addEventListener: (event: string, listener: () => void) => docEvents.on(event, listener),
+      removeEventListener: (event: string, listener: () => void) => docEvents.off(event, listener),
+    },
+  });
+  try {
+    const run = setup();
+    run.outcome('pending');
+    let updateCalls = 0;
+    Object.assign(run.load, {
+      isLoading: () => true,
+      update: () => { updateCalls++; },
+    });
+    let rejected = false;
+    const loading = loadSceneAssets(run.scene, [asset], { lifetime: 'manual' }).catch(error => {
+      rejected = true;
+      throw error;
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    // 后台停留 60 秒不应触发 35 秒停摆超时。
+    t.mock.timers.tick(60_000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(rejected, false, '页面隐藏期间不应误判纹理写入停摆');
+
+    // 切回前台时补推一次 loader，并在前台完成加载。
+    visibilityState = 'visible';
+    docEvents.emit('visibilitychange');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(updateCalls, 1, '切回前台应补推一次 load.update()');
+    run.addTexture(asset.key);
+    run.load.emit('filecomplete', asset.key, 'spritesheet');
+    run.load.emit('complete', run.load, 0, 0);
+    const lease = await loading;
+    assert.equal(docEvents.listenerCount('visibilitychange'), 0);
+    lease.release();
+  } finally {
+    if (prevDoc === undefined) delete (globalThis as { document?: Document }).document;
+    else Object.defineProperty(globalThis, 'document', { configurable: true, value: prevDoc });
+  }
+});
+
+test('a genuine foreground stall resets a stuck loader so the next load can start', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const run = setup();
+  let loading = false;
+  let resets = 0;
+  const originalStart = run.load.start;
+  Object.assign(run.load, {
+    isLoading: () => loading,
+    update: () => {},
+    reset: () => { resets++; loading = false; },
+    start: () => {
+      if (loading) return;
+      loading = true;
+      originalStart();
+    },
+  });
+  run.outcome('pending');
+  const first = loadSceneAssets(run.scene, [asset], { lifetime: 'manual' });
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(35_000);
+  await assert.rejects(first, /部分画面未能加载/);
+  assert.equal(resets, 1, '前台真正停摆后必须重置仍停在加载态的 Loader');
+
+  run.outcome('success');
+  const lease = await loadSceneAssets(run.scene, [asset], { lifetime: 'manual' });
+  assert.equal(run.frames.has(asset.key), true);
+  lease.release();
+});

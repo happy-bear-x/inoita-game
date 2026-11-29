@@ -325,3 +325,50 @@ test('session cleanup keeps an in-flight map request and resolves its waiter', a
     assert.equal(mapCalls, 1, '完成后仍留在缓存里，下一次调用不再请求');
   } finally { globalThis.fetch = original; }
 });
+
+test('content timeout pauses while the page is hidden and resumes with a recovery window when visible', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const prevDoc = globalThis.document;
+  const originalFetch = globalThis.fetch;
+  const listeners = new Set<() => void>();
+  let visibilityState: 'visible' | 'hidden' = 'visible';
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      get visibilityState() { return visibilityState; },
+      addEventListener: (event: string, fn: () => void) => { if (event === 'visibilitychange') listeners.add(fn); },
+      removeEventListener: (event: string, fn: () => void) => { if (event === 'visibilitychange') listeners.delete(fn); },
+    },
+  });
+  const emitVisibility = () => { for (const fn of [...listeners]) fn(); };
+  let aborted = false;
+  globalThis.fetch = ((_url, options) => {
+    (options?.signal as AbortSignal | undefined)?.addEventListener('abort', () => { aborted = true; });
+    return new Promise<Response>(() => {});
+  }) as typeof fetch;
+  try {
+    const loader = new ContentLoader();
+    const pending = loader.statusHud();
+    const rejected = assert.rejects(pending, /资源加载超时：content\/status-hud\.json/);
+    // 前台走过 12 秒后切后台，再停留 60 秒不应超时。
+    t.mock.timers.tick(12_000);
+    visibilityState = 'hidden';
+    emitVisibility();
+    t.mock.timers.tick(60_000);
+    assert.equal(aborted, false, '页面隐藏期间不应继续倒计时中止请求');
+
+    // 切回前台时至少保留 5 秒恢复窗口（原剩余仅 3 秒，应补足到 5 秒）。
+    visibilityState = 'visible';
+    emitVisibility();
+    t.mock.timers.tick(4_900);
+    assert.equal(aborted, false, '切回前台后应保留至少 5 秒恢复窗口');
+    t.mock.timers.tick(200);
+    await rejected;
+    assert.equal(aborted, true);
+    assert.equal(listeners.size, 0, '超时结束后应移除 visibilitychange 监听');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (prevDoc === undefined) delete (globalThis as { document?: Document }).document;
+    else Object.defineProperty(globalThis, 'document', { configurable: true, value: prevDoc });
+  }
+});

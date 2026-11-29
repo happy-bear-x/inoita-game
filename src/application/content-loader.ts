@@ -12,18 +12,59 @@ import { contentVersionNow, versionedContent } from './asset-version.ts';
 import { storyDevMode } from '../domain/dev-mode.ts';
 
 const CONTENT_TIMEOUT_MS = 15_000;
+/** 从后台切回前台后至少给网络这么多恢复窗口，避免刚唤醒就因余量不足立刻误判超时。 */
+const CONTENT_RESUME_MIN_TIMEOUT_MS = 5_000;
+
+function contentPageHidden(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
 
 async function withContentTimeout<T>(file: string, controller: AbortController, work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onVisibility: (() => void) | undefined;
+  let settled = false;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
+    let remaining = CONTENT_TIMEOUT_MS;
+    let startedAt = 0;
+    const fail = () => {
+      if (settled) return;
+      settled = true;
       const error = new Error(`资源加载超时：${file}`);
       controller.abort(error);
       reject(error);
-    }, CONTENT_TIMEOUT_MS);
+    };
+    const pause = () => {
+      if (timer === undefined) return;
+      clearTimeout(timer);
+      timer = undefined;
+      remaining = Math.max(0, remaining - (Date.now() - startedAt));
+    };
+    const arm = (delay: number) => {
+      if (settled || timer !== undefined || contentPageHidden()) return;
+      startedAt = Date.now();
+      timer = setTimeout(fail, delay);
+    };
+    onVisibility = () => {
+      if (settled) return;
+      if (contentPageHidden()) {
+        pause();
+        return;
+      }
+      arm(Math.max(remaining, CONTENT_RESUME_MIN_TIMEOUT_MS));
+    };
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    arm(remaining);
   });
   try { return await Promise.race([work, timeout]); }
-  finally { if (timer) clearTimeout(timer); }
+  finally {
+    settled = true;
+    if (timer !== undefined) clearTimeout(timer);
+    if (onVisibility && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
+  }
 }
 
 interface ContentManifest {

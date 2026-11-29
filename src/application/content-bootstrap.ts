@@ -83,6 +83,35 @@ export function recordStartPhase(phase: string, details?: Record<string, unknown
   }
 }
 
+/** 标题页后台预载等待页面恢复可见再发下一批，不在无人观看的后台标签页持续下载纹理。 */
+function waitForPageVisible(signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  if (
+    typeof document === 'undefined'
+    || document.visibilityState !== 'hidden'
+    || typeof document.addEventListener !== 'function'
+  ) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve, reject) => {
+    const clean = () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      signal.removeEventListener('abort', onAbort);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') return;
+      clean();
+      resolve();
+    };
+    const onAbort = () => {
+      clean();
+      reject(signal.reason);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /**
  * 统筹内容目录加载与校验、菜单图片分批预载，以及标题页公共素材预载。
  * 内容请求生命周期独立于单次进图/读档的取消信号，直到整局宿主销毁才中止。
@@ -333,7 +362,9 @@ export class StoryContentBootstrap {
         storyInterface,
       });
       while (this.commonPreloadIndex < this.commonPreloadBatches.length) {
+        await waitForPageVisible(signal);
         signal.throwIfAborted();
+        if (!canLoadCommon()) return;
         const lease = await loadCommonBatch(this.commonPreloadBatches[this.commonPreloadIndex]!, signal);
         if (!lease) return;
         if (signal.aborted) {

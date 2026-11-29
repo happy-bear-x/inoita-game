@@ -231,6 +231,77 @@ test('StoryContentBootstrap isolates shared content loading from entry aborts an
   assert.equal(releasedCommon, 1);
 });
 
+test('StoryContentBootstrap waits for the page to become visible before starting common preload batches', async () => {
+  const prevDoc = globalThis.document;
+  const docListeners = new Set<() => void>();
+  let visibilityState: 'visible' | 'hidden' = 'hidden';
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      get visibilityState() { return visibilityState; },
+      addEventListener: (event: string, fn: () => void) => { if (event === 'visibilitychange') docListeners.add(fn); },
+      removeEventListener: (event: string, fn: () => void) => { if (event === 'visibilitychange') docListeners.delete(fn); },
+    },
+  });
+  const emitVisibility = () => { for (const fn of [...docListeners]) fn(); };
+  try {
+    const { headlessContent } = await import('./helpers/story-playthrough.ts');
+    const storyInterface = parseStoryInterface(readContent('story-interface'));
+    const wardrobe = parseWardrobe(readContent('wardrobe'));
+    const statusHud = parseStatusHud(readContent('status-hud'));
+    const controlSkin = parseControlSkin(readContent('control-skin'));
+    const app = {
+      content: { trusted: true } as never,
+      world: headlessContent.world,
+      campaign: headlessContent.campaign,
+      storyInterface,
+      battleCatalog: headlessContent.battle,
+      items: headlessContent.items,
+      wardrobe,
+      statusHud,
+      controlSkin,
+      companions: headlessContent.companions,
+      commonAssetLeases: [] as AssetLease[],
+      releaseCommonAssets() {},
+    };
+    let startedBatches = 0;
+    let notifyFirst!: () => void;
+    const firstStarted = new Promise<void>(resolve => { notifyFirst = resolve; });
+    const bootstrap = new StoryContentBootstrap({
+      app,
+      gmOn: () => false,
+      canLoadCommon: () => true,
+      loadCommonBatch: async () => {
+        startedBatches += 1;
+        if (startedBatches === 1) notifyFirst();
+        return { release() {} };
+      },
+    });
+    bootstrap.prefetchCommon();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(startedBatches, 0, '页面隐藏时不应发起新的公共贴图预载批次');
+    assert.equal(docListeners.size, 1);
+
+    // 取消预载时立刻释放监听且不再启动。
+    bootstrap.cancelCommonPreload();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(docListeners.size, 0);
+
+    // 重新触发后切回可见，立即开始加载。
+    bootstrap.prefetchCommon();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(startedBatches, 0);
+    visibilityState = 'visible';
+    emitVisibility();
+    await firstStarted;
+    assert.ok(startedBatches >= 1);
+    bootstrap.dispose();
+  } finally {
+    if (prevDoc === undefined) delete (globalThis as { document?: Document }).document;
+    else Object.defineProperty(globalThis, 'document', { configurable: true, value: prevDoc });
+  }
+});
+
 test('RuntimeDiagnosticsController suppresses idle low-fps alerts and respects the 5-minute cooldown', async () => {
   let nowValue = 10_000;
   const recorded: Array<{ kind: string; details: Record<string, unknown> }> = [];

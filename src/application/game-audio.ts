@@ -438,7 +438,30 @@ export class GameAudio {
       for (const [, request] of batch) request.resolve(true);
       this.loading = false; this.schedule(); return;
     }
-    this.scene.load.once('complete', () => {
+    const load = this.scene.load as Phaser.Loader.LoaderPlugin & Partial<Pick<Phaser.Loader.LoaderPlugin, 'isLoading' | 'update'>>;
+    const kick = () => {
+      if (typeof load.update !== 'function') return;
+      queueMicrotask(() => {
+        if (typeof load.isLoading === 'function' && !load.isLoading()) return;
+        load.update?.();
+      });
+    };
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'hidden') kick();
+    };
+    load.on?.('progress', kick);
+    load.on?.('filecomplete', kick);
+    load.on?.('loaderror', kick);
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    load.once('complete', () => {
+      load.off?.('progress', kick);
+      load.off?.('filecomplete', kick);
+      load.off?.('loaderror', kick);
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
       for (const [key, request] of batch) {
         const loaded = this.scene.cache.audio.exists(key);
         if (!loaded) {
@@ -450,7 +473,7 @@ export class GameAudio {
       this.loading = false;
       if (this.queued.size) this.schedule();
     });
-    for (const [key, request] of missing) this.scene.load.audio(key, versionedAsset(request.path));
-    this.scene.load.start();
+    for (const [key, request] of missing) load.audio(key, versionedAsset(request.path));
+    load.start();
   }
 }

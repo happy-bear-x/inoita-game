@@ -81,6 +81,7 @@ interface TextureWrite {
 }
 /** 一个批次登记的一组写入，共用一套监听、轮询与兜底定时器。 */
 interface TextureWriteRound {
+  scene: Phaser.Scene;
   writes: TextureWrite[];
   byKey: Map<string, TextureWrite>;
   finished: boolean;
@@ -104,6 +105,36 @@ const ledgers = new WeakMap<Phaser.Textures.TextureManager, TextureLedger>();
 
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
   (timer as unknown as { unref?: () => void }).unref?.();
+}
+
+function pageHidden(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
+/**
+ * Phaser 4 的 LoaderPlugin 只在依赖动画帧的 `SceneEvents.UPDATE` 中续推下载队列。
+ * 页面隐藏时浏览器停掉动画帧，首批并发之后的文件会彻底冻住；单文件结束时用微任务补推一次，
+ * 让队列推进不再依赖动画帧。
+ */
+function kickLoader(load: Phaser.Loader.LoaderPlugin | undefined): void {
+  const candidate = load as Partial<Pick<Phaser.Loader.LoaderPlugin, 'isLoading' | 'update'>> | undefined;
+  if (!candidate || typeof candidate.update !== 'function') return;
+  queueMicrotask(() => {
+    if (typeof candidate.isLoading === 'function' && !candidate.isLoading()) return;
+    candidate.update?.();
+  });
+}
+
+/**
+ * 前台真正停摆时重置仍停在加载态的 LoaderPlugin，避免下一次加载因 `isReady() === false`
+ * 被永久挡住。重置前先摘掉 Phaser 挂在场景上的 `update` 监听，防止后续 `start()` 重复挂接。
+ */
+function recoverStalledLoader(scene: Phaser.Scene): void {
+  const load = scene.load as Partial<Pick<Phaser.Loader.LoaderPlugin, 'isLoading' | 'reset' | 'update'>> | undefined;
+  if (!load || typeof load.reset !== 'function') return;
+  if (typeof load.isLoading === 'function' && !load.isLoading()) return;
+  if (typeof load.update === 'function') scene.events?.off?.('update', load.update, load);
+  load.reset();
 }
 
 /** 只比较“下载同一份文件”所需的信息，不比较帧需求：同一页图集被不同动作引用不同帧仍是一次写入。 */
@@ -185,6 +216,7 @@ function settleRound(ledger: TextureLedger, round: TextureWriteRound,
     if (kind !== 'complete') armLateWrite(ledger, write.key);
     finishWrite(ledger, write, true);
   }
+  if (kind === 'stalled') recoverStalledLoader(round.scene);
   round.close();
   if (kind !== 'complete' && unsettled)
     globalThis.storyDiagnostics?.record(
@@ -344,6 +376,7 @@ function registerTextureWrites(ledger: TextureLedger, scene: Phaser.Scene,
   assets: readonly PendingAsset[]): TextureWriteRound {
   let closeRound!: () => void;
   const round: TextureWriteRound = {
+    scene,
     writes: [], byKey: new Map(), finished: false, detach: () => {}, touch: () => {},
     closed: new Promise<void>(resolve => { closeRound = resolve; }),
     close: () => closeRound(),
@@ -351,10 +384,11 @@ function registerTextureWrites(ledger: TextureLedger, scene: Phaser.Scene,
   ledger.rounds.add(round);
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let poll: ReturnType<typeof setInterval> | undefined;
-  /** 文件事件不断把停摆期限往后推；慢网、排队、重试都不会被误判成停摆。 */
+  /** 文件事件不断把停摆期限往后推；页面切后台时不计停摆时长，切回前台后重新计时。 */
   round.touch = () => {
     if (round.finished) return;
-    if (deadline !== undefined) clearTimeout(deadline);
+    if (deadline !== undefined) { clearTimeout(deadline); deadline = undefined; }
+    if (pageHidden()) return;
     deadline = setTimeout(() => settleRound(ledger, round, 'stalled'), WRITE_DEADLINE_MS);
     unrefTimer(deadline);
   };
@@ -401,28 +435,55 @@ function registerTextureWrites(ledger: TextureLedger, scene: Phaser.Scene,
     const write = round.byKey.get(key);
     if (write && !write.settled) write.file = file;
   };
-  const onFileComplete = (key: string) => settleKey(key);
-  const onLoadError = (file: { key?: string } | undefined) => { if (file?.key) settleKey(file.key); };
+  const onProgress = () => {
+    round.touch();
+    kickLoader(load);
+  };
+  const onFileComplete = (key: string) => {
+    settleKey(key);
+    kickLoader(load);
+  };
+  const onLoadError = (file: { key?: string } | undefined) => {
+    if (file?.key) settleKey(file.key);
+    kickLoader(load);
+  };
   const onComplete = () => settleRound(ledger, round, 'complete');
   const onShutdown = () => startPoll();
   const onDestroy = () => settleRound(ledger, round, 'destroy');
+  const onVisibility = () => {
+    if (round.finished) return;
+    if (pageHidden()) {
+      if (deadline !== undefined) { clearTimeout(deadline); deadline = undefined; }
+      return;
+    }
+    kickLoader(load);
+    round.touch();
+  };
   load.on('addfile', onAddFile);
+  load.on('progress', onProgress);
   load.on('filecomplete', onFileComplete);
   load.on('loaderror', onLoadError);
   load.once('complete', onComplete);
   scene.events.once('shutdown', onShutdown);
   scene.events.once('destroy', onDestroy);
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', onVisibility);
+  }
   round.touch();
   round.detach = () => {
     ledger.rounds.delete(round);
     load.off('addfile', onAddFile);
+    load.off('progress', onProgress);
     load.off('filecomplete', onFileComplete);
     load.off('loaderror', onLoadError);
     load.off('complete', onComplete);
     scene.events.off('shutdown', onShutdown);
     scene.events.off('destroy', onDestroy);
-    if (deadline !== undefined) clearTimeout(deadline);
-    if (poll !== undefined) clearInterval(poll);
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
+    if (deadline !== undefined) { clearTimeout(deadline); deadline = undefined; }
+    if (poll !== undefined) { clearInterval(poll); poll = undefined; }
   };
   return round;
 }
