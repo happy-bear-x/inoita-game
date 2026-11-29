@@ -292,6 +292,8 @@ export class WorldCombat {
   private storyAssets?: AssetLease;
   /** 压测敌人的角色图集与技能特效；只加载一次，保留到战斗销毁。 */
   private pressureAssets?: AssetLease;
+  /** 压测期间准备过的敌人编号；并入完整战斗音效清单，不覆盖主角武器与技能声音。 */
+  private readonly pressureEnemyIds = new Set<string>();
   private combatantsCache?: { tick: number; revision: number; presenceRevision: number; value: Combatant[] };
   /** 与 combatants 快照同一批对象；数组身份变化时重建，AI 只查附近的桶。 */
   private combatantsSpatialCache?: { source: Combatant[]; index: CombatSpatialIndex };
@@ -1006,6 +1008,8 @@ export class WorldCombat {
     const weaponKinds = new Set<string>();
     const enemyIds = new Set(this.scene.combatEnemyIds?.() ?? []);
     for (const spawn of this.roster.spawns) enemyIds.add(spawn.enemyId);
+    for (const id of this.pressureEnemyIds) enemyIds.add(id);
+    for (const enemy of this.arena) enemyIds.add(enemy.definition.id);
     const action = (value: SkillAction | null | undefined) => {
       if (!value) return;
       for (const name of skillSoundNames(value)) actionSounds.add(name);
@@ -3329,8 +3333,11 @@ export class WorldCombat {
     }
     this.pressureAssets?.release();
     this.pressureAssets = lease;
-    // 音效不参与等待；缺声音不影响刷怪。
-    void this.app.audio?.prepareCombat([], [], { enemyIds: [enemyId] }).catch(() => {});
+    // 音效不参与等待；缺声音不影响刷怪。并入完整战斗音效清单，避免清空主角武器与技能音效。
+    if (!this.pressureEnemyIds.has(enemyId)) {
+      this.pressureEnemyIds.add(enemyId);
+      this.prepareCombatSounds();
+    }
     return true;
   }
 
@@ -3713,5 +3720,6 @@ export class WorldCombat {
     this.storyAssets = undefined;
     this.pressureAssets?.release();
     this.pressureAssets = undefined;
+    this.pressureEnemyIds.clear();
   }
 }

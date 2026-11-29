@@ -202,6 +202,8 @@ function harness(options: { suspended?: () => boolean } = {}) {
     batches,
     played,
     cachedKeys: () => new Set(cache),
+    addCached: (key: string) => { cache.add(key); },
+    queuedKeys: () => [...queued],
     playing: () => sounds.filter(sound => sound.isPlaying).map(sound => sound.key),
     requested: () => [...requested],
     async finishLoading() {
@@ -502,4 +504,43 @@ test('zero effects volume suppresses sound effects', async () => {
   f.audio.effect(catalog.ui.questStart);
   await f.drain();
   assert.deepEqual(f.played,[]);
+});
+
+test('replacing combat audio mid-batch does not evict decoded keys early or log false load failures', async () => {
+  const f = harness();
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')); };
+  try {
+    const first = f.audio.prepareCombat(['guardian-of-darkness'], [], {
+      weaponKinds: ['sword'],
+      enemyIds: ['enemy-scorpion-1'],
+    });
+    await setImmediate();
+    const inFlight = f.queuedKeys();
+    assert.ok(inFlight.length >= 2, '首批战斗音效必须已在 Loader 中');
+    // 模拟首批里部分 MP3 已经解码进缓存，但整批 complete 尚未触发。
+    const decodedEarly = inFlight[0]!;
+    f.addCached(decodedEarly);
+
+    // 模拟快速切图或压测替换战斗音效清单，旧键被移出 combatEffects。
+    const second = f.audio.prepareCombat([]);
+    assert.ok(f.cachedKeys().has(decodedEarly), '批次 complete 前不应把刚解码的缓存提前删掉');
+
+    await f.drain();
+    await Promise.all([first, second]);
+    assert.deepEqual(warnings, [], '正常解码的在途音效不应误报音频资源加载失败');
+    assert.equal(f.cachedKeys().has(decodedEarly), false, '批次结束后不再需要的旧缓存仍应及时释放');
+
+    // 未进入 5 秒失败冷却：立刻重新准备同一把武器音效可直接重新加载成功。
+    const third = f.audio.prepareCombat(['guardian-of-darkness'], [], {
+      weaponKinds: ['sword'],
+      enemyIds: ['enemy-scorpion-1'],
+    });
+    await f.drain();
+    await third;
+    assert.ok(f.cachedKeys().has(decodedEarly), '未触发误冷却，重新请求可立即加载');
+  } finally {
+    console.warn = originalWarn;
+  }
 });

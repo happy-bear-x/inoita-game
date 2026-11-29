@@ -110,6 +110,8 @@ export class GameAudio {
   private combatEffects = new Set<string>();
   private storyEffects = new Set<string>();
   private readonly loadedEffects = new Set<string>();
+  /** 当前 Loader 批次仍在加载/解码中的键；批次 complete 前不删缓存，防止误报加载失败。 */
+  private readonly loadingKeys = new Set<string>();
   private readonly playingEffects = new Map<string, Set<Phaser.Sound.BaseSound>>();
   private loading = false;
   private scheduled = false;
@@ -380,6 +382,7 @@ export class GameAudio {
    * 同一 key 可能被前后两代请求共用（A→B→A），所以按「现在还有谁要它」判断，而不是按 revision。
    */
   private releaseAbandonedKey(key: string): void {
+    if (this.loadingKeys.has(key)) return;
     if (this.residentEffects.has(key) || this.combatEffects.has(key) || this.storyEffects.has(key)) return;
     if (this.playingEffects.get(key)?.size || this.replayQueued.has(key)) return;
     if (key === this.playingMusicKey || key === this.playingAmbienceKey) return;
@@ -455,6 +458,7 @@ export class GameAudio {
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', onVisibility);
     }
+    for (const [key] of missing) this.loadingKeys.add(key);
     load.once('complete', () => {
       load.off?.('progress', kick);
       load.off?.('filecomplete', kick);
@@ -462,13 +466,19 @@ export class GameAudio {
       if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
         document.removeEventListener('visibilitychange', onVisibility);
       }
-      for (const [key, request] of batch) {
-        const loaded = this.scene.cache.audio.exists(key);
+      const results = batch.map(([key, request]) => ({
+        key,
+        request,
+        loaded: this.scene.cache.audio.exists(key),
+      }));
+      for (const [key] of missing) this.loadingKeys.delete(key);
+      for (const { key, request, loaded } of results) {
         if (!loaded) {
           this.failedUntil.set(key, Date.now() + FAILED_SOUND_RETRY_MS);
           console.warn(`音频资源加载失败：${request.path}`);
         }
         request.resolve(loaded);
+        if (loaded) this.releaseAbandonedKey(key);
       }
       this.loading = false;
       if (this.queued.size) this.schedule();
