@@ -355,13 +355,19 @@ test('enterGame and pausePressure transition scenes and respect suspension', asy
   } as unknown as StoryApp;
 
   const worldActions: string[] = [];
+  let worldPaused = false;
+  const worldMock = fakeWorldScene({
+    sys: {
+      isActive: () => !worldPaused,
+      isPaused: () => worldPaused,
+    },
+    scene: {
+      pause() { worldPaused = true; worldActions.push('pause'); },
+      resume() { worldPaused = false; worldActions.push('resume'); },
+    },
+  });
   const lifecycle = createSessionLifecycle(app, stubHooks({
-    worldScene: () => fakeWorldScene({
-      scene: {
-        pause() { worldActions.push('pause'); },
-        resume() { worldActions.push('resume'); },
-      },
-    }),
+    worldScene: () => worldMock,
   }));
 
   await lifecycle.enterGame(2);
@@ -370,6 +376,7 @@ test('enterGame and pausePressure transition scenes and respect suspension', asy
   assert.equal(modeSet, 'class-select');
   assert.deepEqual(started, [{ key: 'story-class-select', action: 'start' }]);
 
+  lifecycle.pausePressure(true);
   lifecycle.pausePressure(true);
   lifecycle.pausePressure(false);
   suspended = true;

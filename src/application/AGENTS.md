@@ -19,7 +19,7 @@
 - 资源/版本：`assets.ts`（素材池与租约）、`asset-version.ts`（素材与内容版本号）。
 - 热更新接线：`live-update.ts`（标题页启动完成信号）。
 - 设置/控制：`control-settings.ts`（操作模式设置）、`control-state.ts`（操作状态与游戏模式）、`display-settings.ts`（显示偏好）、`key-bindings.ts`（键位偏好）、`fullscreen.ts`（全屏与横屏锁定）。
-- Phaser/浏览器适配与诊断：`game-audio.ts`（音频适配）、`game-timing.ts`（帧时钟适配）、`frame-pacing.ts`（帧率上限换算与刷新率测量）、`native-frame-rate.ts`（把玩家帧率告诉安卓壳）、`browser-lifecycle.ts`（`editingText`、视口重排防抖、显示刷新率同步、iOS WebAudio 恢复与竖屏挂起）、`game-diagnostics.ts`（错误快照、帧统计、指标注入、跳过摘要与读档加载计量 `startLoadResourceMeter`）、`runtime-diagnostics.ts`（`RuntimeDiagnosticsController`，帧监控、WebGL/纹理/存储缓存探测、低帧率 5 分钟冷却告警与每分钟心跳）、`browser-compat.ts`（浏览器 API 兼容补丁）、`page-interaction-guard.ts`（整页缩放与长按菜单锁定）。
+- Phaser/浏览器适配与诊断：`game-audio.ts`（音频适配）、`game-timing.ts`（帧时钟适配）、`frame-pacing.ts`（帧率上限换算与刷新率测量）、`native-frame-rate.ts`（把玩家帧率告诉安卓壳）、`browser-lifecycle.ts`（`editingText`、视口重排防抖、显示刷新率同步、iOS WebAudio 恢复、竖屏挂起与 `createScenePauseCoordinator` 场景暂停/恢复排队去重）、`game-diagnostics.ts`（错误快照、帧统计、指标注入、跳过摘要与读档加载计量 `startLoadResourceMeter`）、`runtime-diagnostics.ts`（`RuntimeDiagnosticsController`，帧监控、WebGL/纹理/存储缓存探测、低帧率 5 分钟冷却告警与每分钟心跳）、`browser-compat.ts`（浏览器 API 兼容补丁）、`page-interaction-guard.ts`（整页缩放与长按菜单锁定）。
 
 ## 规则
 

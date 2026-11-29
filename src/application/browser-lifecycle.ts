@@ -231,6 +231,94 @@ export interface SuspendableScenePort {
   resume(): void;
 }
 
+export interface PauseCoordinatableScene {
+  readonly sys?: {
+    isActive(): boolean;
+    isPaused(): boolean;
+  };
+  readonly events?: {
+    on?(event: string, listener: () => void): unknown;
+    off?(event: string, listener: () => void): unknown;
+    once?(event: string, listener: () => void): unknown;
+  };
+  readonly scene?: {
+    pause?(): unknown;
+    resume?(): unknown;
+  };
+}
+
+const SCENE_PAUSE_SETTLE_EVENTS = ['pause', 'resume', 'shutdown', 'sleep', 'wake', 'destroy'] as const;
+
+export interface ScenePauseCoordinator {
+  /** 按当前提交态与本帧已排队状态决定是否入队 pause/resume，消除重复暂停警告并保留同帧恢复。 */
+  setPaused(scene: PauseCoordinatableScene | undefined, paused: boolean): void;
+  /** 包装成 installPageSuspensionLifecycle 使用的场景端口。 */
+  port(scene: PauseCoordinatableScene | undefined): SuspendableScenePort | undefined;
+}
+
+/**
+ * 协调同一个 Phaser 场景上的所有暂停/恢复入口（页面挂起与压测暂停）。
+ *
+ * Phaser 的 `scene.scene.pause()`/`resume()` 只把操作排进下一帧队列，同帧内 `sys.isActive()`
+ * 不会立即变化。这里按场景实例记录本帧最后入队的操作，并在场景发出实际状态切换事件时清掉，
+ * 既避免对已暂停或同帧已排队暂停的场景重复调用 `pause()` 触发 `Cannot pause non-running Scene`，
+ * 也保证同帧 `pagehide -> pageshow` 能把对应的 `resume()` 排进去。
+ */
+export function createScenePauseCoordinator(): ScenePauseCoordinator {
+  const states = new WeakMap<object, { pending?: 'pause' | 'resume'; bound?: boolean }>();
+
+  const stateFor = (scene: PauseCoordinatableScene): { pending?: 'pause' | 'resume'; bound?: boolean } => {
+    let state = states.get(scene);
+    if (!state) {
+      state = {};
+      states.set(scene, state);
+    }
+    if (!state.bound && scene.events && typeof scene.events.on === 'function') {
+      state.bound = true;
+      const clear = () => { state!.pending = undefined; };
+      const detach = () => {
+        clear();
+        for (const event of SCENE_PAUSE_SETTLE_EVENTS) scene.events?.off?.(event, clear);
+        scene.events?.off?.('destroy', detach);
+      };
+      for (const event of SCENE_PAUSE_SETTLE_EVENTS) scene.events.on(event, clear);
+      scene.events.once?.('destroy', detach);
+    }
+    return state;
+  };
+
+  const setPaused = (scene: PauseCoordinatableScene | undefined, paused: boolean): void => {
+    if (!scene?.scene) return;
+    const state = stateFor(scene);
+    const hasSys = !!scene.sys;
+    if (paused) {
+      if (state.pending === 'pause') return;
+      if (state.pending === 'resume' || !hasSys || scene.sys!.isActive()) {
+        scene.scene.pause?.();
+        state.pending = 'pause';
+      }
+      return;
+    }
+    if (state.pending === 'resume') return;
+    if (state.pending === 'pause' || !hasSys || scene.sys!.isPaused()) {
+      scene.scene.resume?.();
+      state.pending = 'resume';
+    }
+  };
+
+  const port = (scene: PauseCoordinatableScene | undefined): SuspendableScenePort | undefined => {
+    if (!scene) return undefined;
+    return {
+      isActive: () => scene.sys?.isActive() ?? false,
+      isPaused: () => scene.sys?.isPaused() ?? false,
+      pause: () => setPaused(scene, true),
+      resume: () => setPaused(scene, false),
+    };
+  };
+
+  return { setPaused, port };
+}
+
 export interface PageSuspensionHost {
   isAlreadySuspended(): boolean;
   flushForBackground(): void;
@@ -250,19 +338,44 @@ export function installPageSuspensionLifecycle(host: PageSuspensionHost): {
   dispose(): void;
 } {
   const portrait = window.matchMedia('(orientation: portrait)');
+  const queued: Record<'current' | 'stage', 'pause' | 'resume' | undefined> = {
+    current: undefined,
+    stage: undefined,
+  };
+  const applyScene = (slot: 'current' | 'stage', scene: SuspendableScenePort | undefined, shouldPause: boolean): void => {
+    if (!scene) {
+      queued[slot] = undefined;
+      return;
+    }
+    const active = scene.isActive();
+    const paused = scene.isPaused();
+    if (!active && !paused) {
+      queued[slot] = undefined;
+      return;
+    }
+    if (shouldPause) {
+      if (active || queued[slot] === 'resume') {
+        scene.pause();
+        queued[slot] = 'pause';
+      } else {
+        queued[slot] = undefined;
+      }
+      return;
+    }
+    if (paused || queued[slot] === 'pause') {
+      scene.resume();
+      queued[slot] = 'resume';
+    } else {
+      queued[slot] = undefined;
+    }
+  };
   const setSuspended = (suspended: boolean): void => {
     host.setUiSuspended(suspended);
     const scene = host.currentScene();
-    // 同一帧内的 pagehide/pageshow 也按事件顺序排队，避免漏掉恢复。
-    if (scene && (scene.isActive() || scene.isPaused())) {
-      if (suspended) scene.pause();
-      else if (!host.hasLockOwner('pressure-debug')) scene.resume();
-    }
+    if (suspended) applyScene('current', scene, true);
+    else if (!host.hasLockOwner('pressure-debug')) applyScene('current', scene, false);
     const stage = host.storyStageScene();
-    if (stage && (stage.isActive() || stage.isPaused())) {
-      if (suspended) stage.pause();
-      else stage.resume();
-    }
+    applyScene('stage', stage, suspended);
     if (suspended) host.pauseAllSound();
     else host.resumeAllSound();
   };

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { type AssetLease } from '../src/application/assets.ts';
 import {
+  createScenePauseCoordinator,
   editingText,
   installDisplayFramePacing,
   installPageSuspensionLifecycle,
@@ -595,16 +596,17 @@ test('browser-lifecycle handles missing DOM constructors and cancels background/
     assert.ok(fpsLimits.length >= 1);
     pacing.dispose();
 
+    let scenePaused = false;
     const suspension = installPageSuspensionLifecycle({
       isAlreadySuspended: () => suspendedState,
       flushForBackground: () => { flushCount += 1; },
       setUiSuspended: val => { suspendedState = val; },
       hasLockOwner: owner => lockOwners.includes(owner),
       currentScene: () => ({
-        isActive: () => !suspendedState,
-        isPaused: () => suspendedState,
-        pause() { sceneEvents.push('pause'); },
-        resume() { sceneEvents.push('resume'); },
+        isActive: () => !scenePaused,
+        isPaused: () => scenePaused,
+        pause() { scenePaused = true; sceneEvents.push('pause'); },
+        resume() { scenePaused = false; sceneEvents.push('resume'); },
       }),
       storyStageScene: () => undefined,
       pauseAllSound: () => audioEvents.push('pause'),
@@ -617,6 +619,11 @@ test('browser-lifecycle handles missing DOM constructors and cancels background/
     hidden = true;
     fakeDoc.emit('visibilitychange');
     assert.equal(flushCount, 1);
+    assert.deepEqual(sceneEvents, ['pause']);
+
+    // 已暂停场景再次收到隐藏/缩放事件不再重复调用 pause。
+    fakeWin.emit('resize');
+    fakeWin.emit('pagehide');
     assert.deepEqual(sceneEvents, ['pause']);
 
     lockOwners = ['pressure-debug'];
@@ -635,5 +642,71 @@ test('browser-lifecycle handles missing DOM constructors and cancels background/
       requestAnimationFrame: prevRaf,
       cancelAnimationFrame: prevCancelRaf,
     });
+  }
+});
+
+test('createScenePauseCoordinator deduplicates same-frame and already-paused calls while preserving same-frame recovery', () => {
+  const coordinator = createScenePauseCoordinator();
+  const listeners = new Map<string, Set<() => void>>();
+  let status: 'pending' | 'running' | 'paused' = 'pending';
+  const ops: string[] = [];
+  const fakeScene = {
+    sys: {
+      isActive: () => status === 'running',
+      isPaused: () => status === 'paused',
+    },
+    events: {
+      on(event: string, fn: () => void) {
+        let bucket = listeners.get(event);
+        if (!bucket) { bucket = new Set(); listeners.set(event, bucket); }
+        bucket.add(fn);
+      },
+      off(event: string, fn: () => void) { listeners.get(event)?.delete(fn); },
+      once(event: string, fn: () => void) {
+        const wrapped = () => { listeners.get(event)?.delete(wrapped); fn(); };
+        this.on(event, wrapped);
+      },
+    },
+    scene: {
+      pause() { ops.push('pause'); },
+      resume() { ops.push('resume'); },
+    },
+  };
+  const commit = (next: 'running' | 'paused', event: 'pause' | 'resume') => {
+    status = next;
+    for (const fn of [...(listeners.get(event) ?? [])]) fn();
+  };
+
+  // 启动前尚未进入 running 的场景不应入队暂停。
+  coordinator.setPaused(fakeScene, true);
+  assert.deepEqual(ops, []);
+
+  // 同帧多次触发暂停只入队一次，同帧紧跟 pageshow 恢复则仍会补入队 resume。
+  status = 'running';
+  coordinator.setPaused(fakeScene, true);
+  coordinator.setPaused(fakeScene, true);
+  assert.deepEqual(ops, ['pause']);
+  coordinator.setPaused(fakeScene, false);
+  coordinator.setPaused(fakeScene, false);
+  assert.deepEqual(ops, ['pause', 'resume']);
+
+  // Phaser 帧提交后按新状态清掉 pending 标记；已暂停时再次暂停直接跳过。
+  commit('paused', 'pause');
+  commit('running', 'resume');
+  ops.length = 0;
+  coordinator.setPaused(fakeScene, true);
+  commit('paused', 'pause');
+  coordinator.setPaused(fakeScene, true);
+  assert.deepEqual(ops, ['pause']);
+
+  // 恢复后再次恢复不再重复入队；销毁时自动摘掉监听。
+  coordinator.setPaused(fakeScene, false);
+  commit('running', 'resume');
+  coordinator.setPaused(fakeScene, false);
+  assert.deepEqual(ops, ['pause', 'resume']);
+
+  for (const fn of [...(listeners.get('destroy') ?? [])]) fn();
+  for (const event of ['pause', 'resume', 'shutdown', 'sleep', 'wake', 'destroy']) {
+    assert.equal(listeners.get(event)?.size ?? 0, 0, `销毁后应清掉 ${event} 监听`);
   }
 });

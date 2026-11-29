@@ -1,5 +1,6 @@
 import type { StoryApp } from './app.ts';
 import type { AutoSaver } from './application/auto-save.ts';
+import { createScenePauseCoordinator } from './application/browser-lifecycle.ts';
 import { installStorySkipDiagnostics, startLoadResourceMeter } from './application/game-diagnostics.ts';
 import {
   attachGmSessionBridge,
@@ -53,7 +54,11 @@ export interface SessionSceneHandle {
 
 export interface LifecycleWorldScene extends GmWorldScenePort {
   readonly loadingWorld?: boolean;
-  readonly events?: SessionSceneHandle['events'];
+  readonly sys?: SessionSceneHandle['sys'];
+  readonly events?: SessionSceneHandle['events'] & {
+    on?(event: string, listener: () => void): unknown;
+    off?(event: string, listener: () => void): unknown;
+  };
   readonly scene?: Pick<SessionSceneHandle['scene'], 'pause' | 'resume'>;
   setPlayerIdleClip?(): void;
   discardWorldWork(): void;
@@ -108,6 +113,7 @@ export interface SessionLifecycleHooks {
   createOutfits?: () => StoryApp['outfits'];
   createStoryPresentation?: (isWorldActive: () => boolean) => StoryPresentationPort | undefined;
   recordStartPhase?: (phase: string, details?: Record<string, unknown>) => void;
+  setScenePaused?: (scene: LifecycleWorldScene, paused: boolean) => void;
 }
 
 /** 本局的装配、入口切换、压测重启、读档交接和退出顺序共用同一入口。 */
@@ -131,7 +137,13 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
     createOutfits,
     createStoryPresentation,
     recordStartPhase,
+    setScenePaused,
   } = hooks;
+  const fallbackPause = setScenePaused ? undefined : createScenePauseCoordinator();
+  const applyScenePaused = (scene: LifecycleWorldScene, paused: boolean): void => {
+    if (setScenePaused) setScenePaused(scene, paused);
+    else fallbackPause!.setPaused(scene, paused);
+  };
   const savedGameLoader = new SavedGameLoader();
 
   /** 开始一次新的入口流程：旧代次立即失效，后续内容加载绑定到新信号。 */
@@ -642,8 +654,8 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
   function pausePressure(paused: boolean): void {
     const scene = rawWorldScene();
     if (!scene?.scene) return;
-    if (paused) scene.scene.pause?.();
-    else if (!app.suspended) scene.scene.resume?.();
+    if (paused) applyScenePaused(scene, true);
+    else if (!app.suspended) applyScenePaused(scene, false);
   }
 
   function returnToMenu(): void {

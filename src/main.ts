@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import { StoryApp } from './app.ts';
 import {
   afterFirstPaint,
+  createScenePauseCoordinator,
   editingText,
   installDisplayFramePacing,
   installPageSuspensionLifecycle,
@@ -141,6 +142,8 @@ const bootstrap = new StoryContentBootstrap({
   },
 });
 
+const pauseCoordinator = createScenePauseCoordinator();
+
 const sessionLifecycle = createSessionLifecycle(app, {
   lifetime: {
     get current() { return modeRequest; },
@@ -172,6 +175,7 @@ const sessionLifecycle = createSessionLifecycle(app, {
     () => app.game!.scene.getScene(SCENE_KEYS.storyStage) as StoryStageScene,
   ),
   recordStartPhase,
+  setScenePaused: (scene, paused) => pauseCoordinator.setPaused(scene, paused),
 });
 
 const disposeViewportLayout = installViewportLayoutScheduler(({ keepSize }) => {
@@ -316,20 +320,13 @@ function boot(): void {
     game.scene.add(SCENE_KEYS.menu, new MenuScene(app), true);
     game.scene.add(SCENE_KEYS.formalUi, new FormalUiScene(app), true);
 
-    const toSuspendable = (scene: Phaser.Scene | undefined) => scene ? ({
-      isActive: () => scene.sys.isActive(),
-      isPaused: () => scene.sys.isPaused(),
-      pause: () => scene.scene.pause(),
-      resume: () => scene.scene.resume(),
-    }) : undefined;
-
     const suspension = installPageSuspensionLifecycle({
       isAlreadySuspended: () => app.suspended,
       flushForBackground: () => autoSave.flushForBackground(),
       setUiSuspended: suspended => ui.suspend(suspended),
       hasLockOwner: owner => ui.lockOwners.includes(owner),
-      currentScene: () => toSuspendable(currentScene()),
-      storyStageScene: () => toSuspendable(app.game?.scene.getScene(SCENE_KEYS.storyStage)),
+      currentScene: () => pauseCoordinator.port(currentScene()),
+      storyStageScene: () => pauseCoordinator.port(app.game?.scene.getScene(SCENE_KEYS.storyStage)),
       pauseAllSound: () => app.game?.sound.pauseAll(),
       resumeAllSound: () => app.game?.sound.resumeAll(),
       unlockSound: () => app.game?.sound.unlock?.(),
