@@ -421,7 +421,6 @@ export class GameAudio {
       this.schedule();
     });
     this.pending.set(key, result);
-    void result.then(() => { if (this.pending.get(key) === result) this.pending.delete(key); });
     return result;
   }
 
@@ -438,13 +437,17 @@ export class GameAudio {
     this.loading = true;
     const missing = batch.filter(([key]) => !this.scene.cache.audio.exists(key));
     if (!missing.length) {
+      for (const [key] of batch) this.pending.delete(key);
       for (const [, request] of batch) request.resolve(true);
       this.loading = false; this.schedule(); return;
     }
     const load = this.scene.load as Phaser.Loader.LoaderPlugin & Partial<Pick<Phaser.Loader.LoaderPlugin, 'isLoading' | 'update'>>;
+    let kickScheduled = false;
     const kick = () => {
-      if (typeof load.update !== 'function') return;
+      if (kickScheduled || typeof load.update !== 'function') return;
+      kickScheduled = true;
       queueMicrotask(() => {
+        kickScheduled = false;
         if (typeof load.isLoading === 'function' && !load.isLoading()) return;
         load.update?.();
       });
@@ -472,6 +475,7 @@ export class GameAudio {
         loaded: this.scene.cache.audio.exists(key),
       }));
       for (const [key] of missing) this.loadingKeys.delete(key);
+      for (const [key] of batch) this.pending.delete(key);
       for (const { key, request, loaded } of results) {
         if (!loaded) {
           this.failedUntil.set(key, Date.now() + FAILED_SOUND_RETRY_MS);

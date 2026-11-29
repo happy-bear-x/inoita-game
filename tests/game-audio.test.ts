@@ -191,13 +191,17 @@ function harness(options: { suspended?: () => boolean } = {}) {
       },
     },
   };
-  const finish = async () => {
+  const completeSync = () => {
     for (const key of queued.splice(0)) cache.add(key);
     loader.emit('complete');
+  };
+  const finish = async () => {
+    completeSync();
     await setImmediate();
   };
   return {
     audio: new GameAudio(scene as unknown as Phaser.Scene, catalog, options.suspended ?? (() => false)),
+    loader,
     sounds,
     batches,
     played,
@@ -206,6 +210,7 @@ function harness(options: { suspended?: () => boolean } = {}) {
     queuedKeys: () => [...queued],
     playing: () => sounds.filter(sound => sound.isPlaying).map(sound => sound.key),
     requested: () => [...requested],
+    completeSync,
     async finishLoading() {
       await setImmediate();
       await finish();
@@ -543,4 +548,38 @@ test('replacing combat audio mid-batch does not evict decoded keys early or log 
   } finally {
     console.warn = originalWarn;
   }
+});
+
+test('abandoned batch eviction clears pending synchronously and coalesces loader kick microtasks', async () => {
+  const f = harness();
+  let updateCalls = 0;
+  Object.assign(f.loader, {
+    isLoading: () => f.queuedKeys().length > 0,
+    update: () => { updateCalls += 1; },
+  });
+
+  const skillId = 'guardian-of-darkness';
+  const soundName = catalog.skills[skillId]!;
+  const key = `se:${soundName}`;
+
+  const first = f.audio.prepareCombat([skillId]);
+  await setImmediate();
+  assert.ok(f.queuedKeys().includes(key));
+
+  // Phaser 单文件完成会连续同步发 progress 与 filecomplete，微任务推进应合并为 1 次。
+  f.loader.emit('progress', 0.5);
+  f.loader.emit('filecomplete', key);
+  await Promise.resolve();
+  assert.equal(updateCalls, 1, '同一轮同步加载事件只排一次 update 微任务');
+
+  // 放弃旧清单后在同一帧同步完成批次（模拟 Phaser PRE_UPDATE 完成加载、紧接着 UPDATE 触发同名音效）。
+  const second = f.audio.prepareCombat([]);
+  f.completeSync();
+  assert.equal(f.cachedKeys().has(key), false, '被放弃的键在 complete 当下已释放');
+
+  // 微任务尚未冲刷前同步再次请求同名音效，不能误复用已失效的 Promise<true> 去读空缓存。
+  f.audio.effect(soundName);
+  await f.drain();
+  await Promise.all([first, second]);
+  assert.deepEqual(f.played, [key], '重新排队加载并成功补播，不会因空缓存抛错');
 });
