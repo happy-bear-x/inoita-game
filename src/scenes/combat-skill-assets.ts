@@ -10,7 +10,7 @@ import type { StorySkillProgression } from '../domain/story-skills.ts';
 import type { WardrobeCatalog } from '../domain/wardrobe.ts';
 import { partyMemberCombatAssets, playerCombatAssets } from '../rendering/combat-assets.ts';
 import { loadSceneAssets } from '../rendering/scene-assets.ts';
-import { isStaleAppearanceError } from './world-outfits.ts';
+import { isAbortError, isStaleAppearanceError } from './world-outfits.ts';
 
 /** 技能素材补载失败后的指数退避：1 秒起，最多 30 秒，最多 5 次。 */
 export const SKILL_ASSET_MAX_ATTEMPTS = 5;
@@ -307,6 +307,7 @@ export class CombatSkillAssetManager {
           }
         }
       } catch (error) {
+        if (isAbortError(error)) return;
         if (isStaleAppearanceError(error)) {
           if (!this.host.isClosed()) this.skillAssetRefreshQueued = true;
         } else if (!this.host.isClosed() && this.playerSkillSignatureNow() === playerSignature) {
@@ -365,6 +366,10 @@ export class CombatSkillAssetManager {
           this.skillAssetRefreshQueued = true;
         }
       } catch (error) {
+        if (isAbortError(error)) {
+          if (this.host.isClosed()) return;
+          continue;
+        }
         if (isStaleAppearanceError(error)) {
           if (!this.host.isClosed()) this.skillAssetRefreshQueued = true;
           continue;

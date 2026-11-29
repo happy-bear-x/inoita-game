@@ -11,7 +11,13 @@ import type { WardrobeCatalog } from '../src/domain/wardrobe.ts';
 import { classEffects, effectAssets } from '../src/rendering/combat-asset-descriptors.ts';
 import { installTextureLoader } from '../src/rendering/scene-assets.ts';
 import { CombatSkillAssetManager } from '../src/scenes/combat-skill-assets.ts';
-import { isStaleAppearanceError, StaleAppearanceError, WorldOutfits, type WardrobePort } from '../src/scenes/world-outfits.ts';
+import {
+  isAbortError,
+  isStaleAppearanceError,
+  StaleAppearanceError,
+  WorldOutfits,
+  type WardrobePort,
+} from '../src/scenes/world-outfits.ts';
 
 const battle = JSON.parse(readFileSync(new URL('../public/content/battle.json', import.meta.url), 'utf8')) as BattleCatalog;
 const items = JSON.parse(readFileSync(new URL('../public/content/items.json', import.meta.url), 'utf8')) as ItemCatalog;
@@ -77,9 +83,17 @@ test('preparePlayerAppearance ignores unrelated bag or skill-level ticks and mar
     },
   };
   const player = { actor: baseActor };
+  let liveSession: unknown = session;
+  let destroyed = false;
   const outfits = new WorldOutfits({
-    app: { session, wardrobe, items, world: { actors: {} }, battleCatalog: battle } as never,
-    destroyed: false,
+    app: {
+      get session() { return liveSession; },
+      wardrobe,
+      items,
+      world: { actors: { kiyan: darkKnightActor } },
+      battleCatalog: battle,
+    } as never,
+    get destroyed() { return destroyed; },
     loadingWorld: false,
     map: { townPose: false },
     player,
@@ -110,6 +124,68 @@ test('preparePlayerAppearance ignores unrelated bag or skill-level ticks and mar
   bagRevision += 1;
   releasePrepare();
   await assert.rejects(second, (error: unknown) => isStaleAppearanceError(error));
+
+  // 3. 会话已替换（如回主菜单或压测换职业）时，应抛出 AbortError 而非 StaleAppearanceError。
+  const third = outfits.preparePlayerAppearance();
+  liveSession = { ...session };
+  releasePrepare();
+  await assert.rejects(third, (error: unknown) => isAbortError(error) && !isStaleAppearanceError(error));
+  liveSession = session;
+
+  // 4. 伙伴 full 准备在 loadManualAssets 阶段若装备变化抛 StaleAppearanceError，若场景关闭抛 AbortError。
+  let releaseManual!: () => void;
+  let releasedLeases = 0;
+  let memberEquip: Record<string, string> = {};
+  const member = {
+    id: 'ally-1',
+    classId: 'dark-knight',
+    definition: { actor: 'kiyan' },
+    skills: { version: 1, draft: () => ({ levels: { 'dark-strike': 1 } }) },
+  };
+  Object.assign(session, {
+    party: { get: (id: string) => (id === 'ally-1' ? member : undefined), activeIds: ['player', 'ally-1'] },
+    bag: {
+      get revision() { return bagRevision; },
+      equipmentFor: (id?: string) => (id === 'ally-1' ? { ...memberEquip } : { ...equipment }),
+      equipmentItems: (value?: Record<string, string>) => ({ ...(value ?? equipment) }),
+    },
+  });
+  const memberOutfits = new WorldOutfits({
+    app: {
+      get session() { return liveSession; },
+      wardrobe,
+      items,
+      world: { actors: { kiyan: darkKnightActor } },
+      battleCatalog: battle,
+    } as never,
+    get destroyed() { return destroyed; },
+    loadingWorld: false,
+    map: { townPose: false },
+    player,
+    requestToken: new AbortController().signal,
+    createWardrobe: () => wardrobePort,
+    loadManualAssets: async () => {
+      await new Promise<void>(resolve => { releaseManual = resolve; });
+      return { release() { releasedLeases += 1; } };
+    },
+    setPlayerClipIdle() {},
+    refreshPlayerShape() {},
+    onMemberAppearance() {},
+    onEquipmentUpdated() {},
+    syncControlledCharacter() {},
+  });
+
+  const staleMember = memberOutfits.preparePartyMember('ally-1', undefined, { full: true });
+  memberEquip = { 'main-hand': 'short-sword' };
+  releaseManual();
+  await assert.rejects(staleMember, (error: unknown) => isStaleAppearanceError(error));
+  assert.equal(releasedLeases, 1, '伙伴状态变化时已加载的临时租约立即释放');
+
+  const abortedMember = memberOutfits.preparePartyMember('ally-1', undefined, { full: true });
+  destroyed = true;
+  releaseManual();
+  await assert.rejects(abortedMember, (error: unknown) => isAbortError(error) && !isStaleAppearanceError(error));
+  assert.equal(releasedLeases, 2, '场景关闭时已加载的临时租约立即释放');
 });
 
 test('CombatSkillAssetManager retries stale appearance races immediately without logging errors or backing off', async () => {
@@ -183,6 +259,52 @@ test('CombatSkillAssetManager retries stale appearance races immediately without
     assert.equal(delayedCalls, 0, '不应启动指数退避定时器');
     assert.deepEqual(recorded, [], '不应把合法状态替换记入 skill-asset-refresh-failed');
     assert.equal(manager.preparedSkillsFor('player')?.has('guardian-of-darkness'), true);
+
+    // 场景关闭/会话替换抛出 AbortError 时，既不记错误也不继续重排补载循环。
+    skillLevels['hellfire'] = 1;
+    let abortCalls = 0;
+    const abortingManager = new CombatSkillAssetManager({
+      phaserScene,
+      now: 2000,
+      battleCatalog: battle,
+      wardrobe,
+      items,
+      hero: {
+        classId: 'dark-knight',
+        bag: {
+          revision: 2,
+          equipmentFor: () => ({}),
+          equipmentItems: () => ({}),
+        },
+      } as never,
+      skills: {
+        version: 3,
+        resetVersion: 0,
+        draft: () => ({ levels: { ...skillLevels } }),
+      } as never,
+      party: () => undefined,
+      activeParty: () => ['player'],
+      playerActor: () => darkKnightActor,
+      actorForMember: () => undefined,
+      isClosed: () => false,
+      async preparePlayerAppearance() {
+        abortCalls += 1;
+        throw new DOMException('场景已关闭', 'AbortError');
+      },
+      async preparePartyMember() {},
+      onBeforeRefresh() {},
+      onReleaseAllyVisualLease() {},
+      scheduleDelayed() {
+        delayedCalls += 1;
+        return { remove() {} };
+      },
+    });
+    abortingManager.scheduleRefresh();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(abortCalls, 1, 'AbortError 应直接终止本轮而不触发重排');
+    assert.equal(delayedCalls, 0);
+    assert.deepEqual(recorded, []);
+    abortingManager.dispose();
     manager.dispose();
   } finally {
     detachLoader();

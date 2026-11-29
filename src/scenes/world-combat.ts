@@ -118,6 +118,7 @@ import { OverheadStatus } from '../rendering/overhead-status.ts';
 import { loadSceneAssets, retainLoadedSceneAssets } from '../rendering/scene-assets.ts';
 import { CombatSkillAssetManager } from './combat-skill-assets.ts';
 import type { CombatWorldHost } from './world-combat-host.ts';
+import { isAbortError, isStaleAppearanceError } from './world-outfits.ts';
 
 export type { WorldCombatState } from '../domain/combat-snapshot.ts';
 export { enemyTapRect };
@@ -298,6 +299,7 @@ export class WorldCombat {
   /** 与 combatants 快照同一批对象；数组身份变化时重建，AI 只查附近的桶。 */
   private combatantsSpatialCache?: { source: Combatant[]; index: CombatSpatialIndex };
   private readonly soundedSkills = new WeakSet<object>();
+  private readonly isSessionClosed: () => boolean;
   private unsubscribeHero?: () => void;
   private unsubscribeSession?: () => void;
   private readonly lastSkillResets = new Map<
@@ -314,6 +316,7 @@ export class WorldCombat {
     this.scene = scene;
     const session = app.session;
     const director = app.director;
+    const isClosed = this.isSessionClosed = () => this.closed || app.session !== session;
     this.app = {
       session,
       director,
@@ -370,7 +373,7 @@ export class WorldCombat {
       activeParty: () => this.activeParty,
       playerActor: () => this.scene.player?.actor,
       actorForMember: (id, member) => this.visualOf(id)?.actor ?? this.app.world.actors[member.definition.actor],
-      isClosed: () => this.closed,
+      isClosed,
       preparePlayerAppearance: async () => {
         await this.scene.preparePlayerAppearance?.();
       },
@@ -420,7 +423,7 @@ export class WorldCombat {
       hero,
       controlledId: () => this.controlledId,
       activeParty: () => this.activeParty,
-      isClosed: () => this.closed,
+      isClosed,
       isDefeated: () => this.defeated,
       enemiesRunning: () => this.enemiesRunning,
       memberOf: id => this.memberOf(id),
@@ -2395,6 +2398,13 @@ export class WorldCombat {
         if (!member.alive) this.markAlreadyFallen(id);
       } catch (error) {
         lease?.release();
+        if (isAbortError(error) || this.isSessionClosed()) return;
+        if (isStaleAppearanceError(error)) {
+          this.partySyncPending = true;
+          this.nextPartySyncAt = this.scene.time.now + 100;
+          retry = true;
+          continue;
+        }
         this.allyLoadFailure = error;
         this.partySyncPending = true;
         this.nextPartySyncAt = this.scene.time.now + 1000;

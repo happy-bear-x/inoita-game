@@ -53,6 +53,10 @@ export function isStaleAppearanceError(error: unknown): boolean {
     || (typeof error === 'object' && error !== null && (error as { staleAppearance?: unknown }).staleAppearance === true);
 }
 
+export function isAbortError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError';
+}
+
 /**
  * 集中管理主角与佣兵衣柜、换装并发令牌、预览 LRU 缓存及剧情投影后的装备刷新，
  * 与具体 Phaser 场景对象通过 `WorldOutfitsHost` 解耦。
@@ -338,12 +342,14 @@ export class WorldOutfits {
   async preparePartyMember(id: string, signal?: AbortSignal, options?: { full?: boolean; pin?: boolean }): Promise<void> {
     if (id === 'player') return;
     const { app, map } = this.host;
-    const member = app.session.party?.get(id);
-    if (!member || this.host.destroyed) throw new Error('伙伴不存在');
+    const session = app.session;
+    if (this.host.destroyed) throw new DOMException('场景已关闭', 'AbortError');
+    const member = session.party?.get(id);
+    if (!member) throw new Error('伙伴不存在');
     const full = options?.full === true;
     const pin = full && options?.pin === true;
     if (!full) this.companionPreviewId = id;
-    const bag = app.session.bag;
+    const bag = session.bag;
     const equipment = bag.equipmentItems(bag.equipmentFor(id));
     const signature = JSON.stringify(equipment);
     const learned = learnedSkillIds(app.battleCatalog, member.classId, member.skills);
@@ -367,12 +373,15 @@ export class WorldOutfits {
     let preparation = this.companionPreparations.get(preparationKey);
     if (!preparation || preparation.equipment !== signature || preparation.learned !== learnedSignature) {
       const owner = this.host.requestToken;
-      const changed = () =>
+      const closed = () =>
         this.host.destroyed ||
         owner !== this.host.requestToken ||
         owner.aborted ||
+        app.session !== session;
+      const stale = () =>
+        session.party?.get(id) !== member ||
         signature !== JSON.stringify(bag.equipmentItems(bag.equipmentFor(id))) ||
-        app.session.party?.get(id) !== member;
+        sortedSkillSignature(learnedSkillIds(app.battleCatalog, member.classId, member.skills)) !== learnedSignature;
       const promise = (async () => {
         if (full) {
           const actor = app.world.actors[member.definition.actor];
@@ -384,7 +393,8 @@ export class WorldOutfits {
             const lease = await this.host.loadManualAssets(assets);
             try {
               signal?.throwIfAborted();
-              if (changed()) throw new Error('伙伴状态已改变');
+              if (closed()) throw new DOMException('场景已关闭', 'AbortError');
+              if (stale()) throw new StaleAppearanceError('伙伴状态已改变');
               const previous = this.companionAssets.get(id);
               this.companionAssets.set(id, lease);
               previous?.release();
@@ -402,10 +412,8 @@ export class WorldOutfits {
         );
       })().then(outfit => {
         signal?.throwIfAborted();
-        if (changed()) throw new StaleAppearanceError('伙伴状态已改变');
-        if (sortedSkillSignature(learnedSkillIds(app.battleCatalog, member.classId, member.skills)) !== learnedSignature) {
-          throw new StaleAppearanceError('伙伴技能已改变');
-        }
+        if (closed()) throw new DOMException('场景已关闭', 'AbortError');
+        if (stale()) throw new StaleAppearanceError('伙伴状态已改变');
         if (!full) {
           this.companionPreviews.set(id, { actor: outfit.actor, equipment: signature, learned: learnedSignature });
           return;
@@ -448,7 +456,7 @@ export class WorldOutfits {
     const signal = this.host.requestToken;
     const { session, battleCatalog } = this.host.app;
     const character = session.character;
-    if (!character || !this.wardrobe || !this.host.player) return;
+    if (this.host.destroyed || !character || !this.wardrobe || !this.host.player) return;
     const equipment = session.bag.equipmentItems();
     const equipmentSignature = JSON.stringify(equipment);
     const learned = learnedSkillIds(battleCatalog, character.classId, session.skills);
@@ -467,9 +475,10 @@ export class WorldOutfits {
       },
     );
     signal.throwIfAborted();
+    if (this.host.destroyed || this.host.app.session !== session || signal !== this.host.requestToken) {
+      throw new DOMException('场景已关闭', 'AbortError');
+    }
     if (
-      this.host.destroyed ||
-      this.host.app.session !== session ||
       session.character !== character ||
       character.classId !== classId ||
       request !== this.outfitRequest ||
