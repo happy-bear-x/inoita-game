@@ -10,6 +10,8 @@
   const FATAL_KEY = 'inotia4.diagnostics.fatal.v1';
   /** 页面隐藏时写入的结束标记单独存一份，不占用致命错误的两个应急槽位。 */
   const SESSION_END_KEY = 'inotia4.diagnostics.session-end.v1';
+  /** 独立记录最近会话的生命周期状态（active/hidden/ended），与上传后会被删除的队列解耦。 */
+  const SESSION_STATE_KEY = 'inotia4.diagnostics.session-state.v1';
   const MAX_BATCH_ENTRIES = 20;
   /** 批量预算按编码后的字节算；服务端和 keepalive 都按字节限制。 */
   const MAX_BATCH_BYTES = 48 * 1024;
@@ -27,6 +29,22 @@
   const RECENT_EXPORT_LIMIT = 200;
   const session = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
   const startedAt = Date.now();
+  function readSessionState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SESSION_STATE_KEY) || 'null');
+      if (saved && typeof saved === 'object' && typeof saved.session === 'string' && typeof saved.state === 'string') {
+        return saved;
+      }
+    } catch { /* 存储不可用时退回队列判断。 */ }
+    return null;
+  }
+  function writeSessionState(state) {
+    try {
+      localStorage.setItem(SESSION_STATE_KEY, JSON.stringify({ session, state, at: Date.now() }));
+    } catch { /* 存储不可用时忽略。 */ }
+  }
+  const previousSessionState = readSessionState();
+  writeSessionState(document.visibilityState === 'hidden' ? 'hidden' : 'active');
   const localEndpoint = new URL('./__diagnostics/report', document.currentScript.src).href;
   // 离线 APK 优先走原生桥：旧 WebView 不保证支持 document-start 注入，
   // 同源地址又会被 WebViewAssetLoader 用 204 占位，fetch 会误以为已经上报。
@@ -311,6 +329,25 @@
         if (fallbackAt !== idbAt) return fallbackAt > idbAt ? fallbackCandidate : idbCandidate;
         return (fallbackCandidate.seq ?? 0) >= (idbCandidate.seq ?? 0) ? fallbackCandidate : idbCandidate;
       },
+      async hasFatalInSession(targetSession) {
+        if (fallback.some(item => item.session === targetSession && RECOVERY_FATAL.has(item.kind))) return true;
+        const db = await openDb();
+        if (!db) return false;
+        const operation = new Promise(resolve => {
+          try {
+            const request = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).openCursor(null, 'prev');
+            request.onsuccess = () => {
+              const cursor = request.result;
+              if (!cursor) { resolve(false); return; }
+              const value = cursor.value;
+              if (value.session === targetSession && RECOVERY_FATAL.has(value.kind)) { resolve(true); return; }
+              cursor.continue();
+            };
+            request.onerror = () => resolve(false);
+          } catch { resolve(false); }
+        });
+        return await withTimeout(operation, IDB_TIMEOUT_MS, false);
+      },
       async exportEntries(limit) {
         const db = await openDb();
         const idbEntries = !db ? [] : await withTimeout(new Promise(resolve => {
@@ -417,6 +454,8 @@
     };
   }
 
+  const FATAL = new Set(['window-error', 'unhandled-rejection', 'webgl-context-lost']);
+  const RECOVERY_FATAL = new Set(['window-error', 'unhandled-rejection', 'webgl-context-lost', 'world-failure']);
   const queue = createQueue();
   const ready = (async () => {
     await queue.ready();
@@ -426,10 +465,19 @@
     }, false));
     const previous = await queue.lastOtherSession(session);
     if (previous && previous.kind !== 'session-end') {
-      await queue.add(buildEntry('session-recovered', {
-        previousSession: previous.session, previousKind: previous.kind, previousTime: previous.time,
-        previousSeq: previous.seq, previousSinceStartMs: previous.sinceStartMs,
-      }, false));
+      const recordedState = previousSessionState && previousSessionState.session === previous.session
+        ? previousSessionState.state
+        : null;
+      const endedCleanly = recordedState === 'ended';
+      const backgroundEvicted = (recordedState === 'hidden' || previous.visibility === 'hidden')
+        && !(await queue.hasFatalInSession(previous.session));
+      if (!endedCleanly && !backgroundEvicted) {
+        await queue.add(buildEntry('session-recovered', {
+          previousSession: previous.session, previousKind: previous.kind, previousTime: previous.time,
+          previousSeq: previous.seq, previousSinceStartMs: previous.sinceStartMs,
+          previousState: recordedState,
+        }, false));
+      }
     }
     void queue.prune();
     void flush();
@@ -450,7 +498,6 @@
       || kind === 'unhandled-rejection' || kind === 'world-failure' || kind === 'content-load-error'
       || kind.endsWith('-error') || kind.endsWith('-failed') || kind.endsWith('-failure');
   }
-  const FATAL = new Set(['window-error', 'unhandled-rejection', 'webgl-context-lost']);
   function fingerprint(details) {
     try {
       if (details && typeof details === 'object') {
@@ -645,6 +692,7 @@
   }, true);
   window.addEventListener('unhandledrejection', event => record('unhandled-rejection', { reason: event.reason }));
   window.addEventListener('pagehide', () => {
+    writeSessionState('ended');
     const entry = buildEntry('session-end', { durationMs: Date.now() - startedAt, sequence }, false);
     // 页面可能立刻被系统收回：结束标记同步写一份应急副本，IndexedDB 提交不保证完成。
     // 单独存一个键，避免挤掉可能还没写进 IndexedDB 的致命错误。
@@ -653,6 +701,7 @@
     void ready.then(async () => { await queue.add(entry); await flush(); });
   });
   document.addEventListener('visibilitychange', () => {
+    writeSessionState(document.visibilityState === 'hidden' ? 'hidden' : 'active');
     record('visibility', { state: document.visibilityState }, false);
   });
   window.addEventListener('orientationchange', () => {

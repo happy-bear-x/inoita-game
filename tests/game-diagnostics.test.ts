@@ -244,6 +244,82 @@ test('indexeddb journal survives reload and reports an unfinished session', asyn
     (entry.details as { message?: string }).message === 'idb offline strike'));
 });
 
+test('clean pagehide does not trigger false session-recovered even if an older record lingers', async () => {
+  const fake = fakeIndexedDB();
+  const storage = new Map<string, string>();
+  const first = client(storage, false, { indexedDB: fake.api }); await settle();
+  first.online(false);
+  first.collector.record('heartbeat', { ok: true }, false);
+  await settle();
+  first.windowEvents.emit('pagehide');
+  await settle();
+  // 模拟 session-end 已单独上传删除、旧心跳还留在 IndexedDB，且应急槽被清空。
+  storage.delete('inotia4.diagnostics.session-end.v1');
+  const firstEntries = fake.entries();
+  const endEntry = firstEntries.find(entry => entry.kind === 'session-end');
+  assert.ok(endEntry);
+  const store = (fake.api.open('inotia4.diagnostics', 1) as unknown as { onsuccess?: () => void; result?: { transaction(name: string, mode: string): { objectStore(name: string): { delete(key: number): void } } } });
+  await new Promise<void>(resolve => {
+    store.onsuccess = () => {
+      store.result!.transaction('entries', 'readwrite').objectStore('entries').delete(endEntry.key as number);
+      resolve();
+    };
+  });
+
+  const second = client(storage, false, { indexedDB: fake.api }); await settle();
+  await second.collector.flush(); await settle();
+  assert(second.sent.some(batch => batch.entries.some(entry => entry.kind === 'heartbeat')), '残留日志仍会补传');
+  assert(!second.sent.some(batch => batch.entries.some(entry => entry.kind === 'session-recovered')),
+    '已正常触发 pagehide 的会话不应误报 session-recovered');
+});
+
+test('normal mobile background eviction without fatal errors suppresses false session-recovered', async () => {
+  const fake = fakeIndexedDB();
+  const storage = new Map<string, string>();
+  const first = client(storage, false, { indexedDB: fake.api }); await settle();
+  first.online(false);
+  first.document.visibilityState = 'hidden';
+  first.documentEvents.emit('visibilitychange');
+  await settle();
+  // 手机切后台后系统直接回收标签页，未触发 pagehide。
+  const second = client(storage, false, { indexedDB: fake.api }); await settle();
+  await second.collector.flush(); await settle();
+  assert(second.sent.some(batch => batch.entries.some(entry => entry.kind === 'visibility')), '切后台残留记录仍会补传');
+  assert(!second.sent.some(batch => batch.entries.some(entry => entry.kind === 'session-recovered')),
+    '无致命错误的后台回收不应写错误级 session-recovered');
+});
+
+test('a backgrounded session that suffered a fatal error still reports session-recovered', async () => {
+  const fake = fakeIndexedDB();
+  const storage = new Map<string, string>();
+  const first = client(storage, false, { indexedDB: fake.api }); await settle();
+  first.online(false);
+  first.collector.record('world-failure', { message: 'fatal before hide' });
+  await settle();
+  first.document.visibilityState = 'hidden';
+  first.documentEvents.emit('visibilitychange');
+  await settle();
+
+  const second = client(storage, false, { indexedDB: fake.api }); await settle();
+  await second.collector.flush(); await settle();
+  assert(second.sent.some(batch => batch.entries.some(entry => entry.kind === 'world-failure')));
+  assert(second.sent.some(batch => batch.entries.some(entry => entry.kind === 'session-recovered')),
+    '留有未上传致命错误时仍应上报 session-recovered');
+});
+
+test('an active foreground session killed without pagehide still reports session-recovered', async () => {
+  const fake = fakeIndexedDB();
+  const storage = new Map<string, string>();
+  const first = client(storage, false, { indexedDB: fake.api }); await settle();
+  first.online(false);
+  first.collector.record('combat-tick', { enemies: 5 }, false);
+  await settle();
+
+  const second = client(storage, false, { indexedDB: fake.api }); await settle();
+  await second.collector.flush(); await settle();
+  assert(second.sent.some(batch => batch.entries.some(entry => entry.kind === 'session-recovered')));
+});
+
 test('fatal copies upload even when indexeddb is unavailable', async () => {
   const fatalEntry = { id: 'fatal:1', session: 'old', seq: 1, kind: 'window-error',
     time: '2026-01-01T00:00:00.000Z', details: { message: 'fatal copy' } };

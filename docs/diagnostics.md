@@ -20,7 +20,7 @@ POST /__diagnostics/report
 客户端删除已确认的记录
 ```
 
-IndexedDB 在刷新、页面被杀和 WebView 崩溃后仍保留记录。正常结束会写 `session-end`，并同步留一份应急副本，避免 IndexedDB 提交来不及；下次启动发现上一条会话没有结束标记时，补写 `session-recovered`，并把上次没传完的记录继续传出去。浏览器禁用 IndexedDB 时退回 `localStorage` 队列（写入合并到一秒一次）；进程可能立刻被杀的致命错误另存两行应急记录，下次启动补传。
+IndexedDB 在刷新、页面被杀和 WebView 崩溃后仍保留记录。正常结束会写 `session-end`，并同步留一份应急副本和独立会话状态（`active` / `hidden` / `ended`），避免 IndexedDB 提交来不及或上传删除 `session-end` 后误判；下次启动把上次没传完的记录继续传出去，并只在前台活跃期间异常中断或上一会话留有未上传致命错误（`window-error`、`unhandled-rejection`、`webgl-context-lost`、`world-failure`）时补写错误级 `session-recovered`（页面已切后台被手机系统正常回收且无致命错误时不再误报）。浏览器禁用 IndexedDB 时退回 `localStorage` 队列（写入合并到一秒一次）；进程可能立刻被杀的致命错误另存两行应急记录，下次启动补传。
 
 `public/diagnostics.js` 在游戏模块之前执行，记录 `console.error`、`console.warn`、全局异常、未处理的 Promise 拒绝、页面资源错误和 WebGL 上下文丢失。每条记录都带：
 
