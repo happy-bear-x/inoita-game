@@ -678,17 +678,41 @@ test('createScenePauseCoordinator deduplicates same-frame and already-paused cal
   };
 
   // 启动前尚未进入 running 的场景不应入队暂停。
+  const portA = coordinator.port(fakeScene)!;
+  assert.equal(coordinator.port(fakeScene), portA, '同一场景复用同一个缓存端口实例，不在每次视口同步时新建对象');
+  assert.equal(portA.isActive(), false);
+  assert.equal(portA.isPaused(), false);
   coordinator.setPaused(fakeScene, true);
   assert.deepEqual(ops, []);
 
-  // 同帧多次触发暂停只入队一次，同帧紧跟 pageshow 恢复则仍会补入队 resume。
+  // 同帧多次触发暂停只入队一次，端口有效状态立即反映已排队结果，同帧紧跟 pageshow 恢复则仍会补入队 resume。
   status = 'running';
-  coordinator.setPaused(fakeScene, true);
-  coordinator.setPaused(fakeScene, true);
+  assert.equal(portA.isActive(), true);
+  portA.pause();
+  assert.equal(portA.isActive(), false);
+  assert.equal(portA.isPaused(), true);
+  portA.pause();
   assert.deepEqual(ops, ['pause']);
-  coordinator.setPaused(fakeScene, false);
-  coordinator.setPaused(fakeScene, false);
+  portA.resume();
+  assert.equal(portA.isActive(), true);
+  assert.equal(portA.isPaused(), false);
+  portA.resume();
   assert.deepEqual(ops, ['pause', 'resume']);
+
+  // 切场景（MenuScene -> WorldScene）时，旧场景的排队状态不会污染新场景。
+  const opsB: string[] = [];
+  const fakeSceneB = {
+    sys: { isActive: () => true, isPaused: () => false },
+    scene: { pause() { opsB.push('pause'); }, resume() { opsB.push('resume'); } },
+  };
+  commit('running', 'resume');
+  portA.pause();
+  assert.equal(portA.isPaused(), true);
+  const portB = coordinator.port(fakeSceneB)!;
+  assert.equal(portB.isActive(), true);
+  assert.equal(portB.isPaused(), false, '新场景不应误继承旧场景的已排队暂停状态');
+  assert.deepEqual(opsB, []);
+  portA.resume();
 
   // Phaser 帧提交后按新状态清掉 pending 标记；已暂停时再次暂停直接跳过。
   commit('paused', 'pause');

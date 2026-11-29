@@ -584,7 +584,7 @@ test('loader queue advances on file completion without waiting for animation fra
   });
 
   const lease = await loadSceneAssets(run.scene, batch, { lifetime: 'manual' });
-  assert.ok(updateCalls >= 3, '首批并发之后的待下载文件必须靠文件事件补推 load.update() 完成');
+  assert.equal(updateCalls, 3, '每批并发完成的多次同步 progress/filecomplete 事件应合并为单次微任务推进');
   assert.equal(run.frames.size, batch.length);
   assert.deepEqual(run.load.eventNames(), []);
   lease.release();

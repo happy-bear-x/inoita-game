@@ -360,6 +360,14 @@ test('content timeout pauses while the page is hidden and resumes with a recover
     // 切回前台时至少保留 5 秒恢复窗口（原剩余仅 3 秒，应补足到 5 秒）。
     visibilityState = 'visible';
     emitVisibility();
+    // 恢复窗口内走过 2 秒后再次切后台，剩余时长应从补足后的 5 秒扣减为 3 秒而非清零。
+    t.mock.timers.tick(2_000);
+    visibilityState = 'hidden';
+    emitVisibility();
+    t.mock.timers.tick(10_000);
+    assert.equal(aborted, false);
+    visibilityState = 'visible';
+    emitVisibility();
     t.mock.timers.tick(4_900);
     assert.equal(aborted, false, '切回前台后应保留至少 5 秒恢复窗口');
     t.mock.timers.tick(200);

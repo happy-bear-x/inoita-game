@@ -256,6 +256,12 @@ export interface ScenePauseCoordinator {
   port(scene: PauseCoordinatableScene | undefined): SuspendableScenePort | undefined;
 }
 
+interface CoordinatedSceneState {
+  pending?: 'pause' | 'resume';
+  bound?: boolean;
+  port?: SuspendableScenePort;
+}
+
 /**
  * 协调同一个 Phaser 场景上的所有暂停/恢复入口（页面挂起与压测暂停）。
  *
@@ -265,9 +271,9 @@ export interface ScenePauseCoordinator {
  * 也保证同帧 `pagehide -> pageshow` 能把对应的 `resume()` 排进去。
  */
 export function createScenePauseCoordinator(): ScenePauseCoordinator {
-  const states = new WeakMap<object, { pending?: 'pause' | 'resume'; bound?: boolean }>();
+  const states = new WeakMap<object, CoordinatedSceneState>();
 
-  const stateFor = (scene: PauseCoordinatableScene): { pending?: 'pause' | 'resume'; bound?: boolean } => {
+  const stateFor = (scene: PauseCoordinatableScene): CoordinatedSceneState => {
     let state = states.get(scene);
     if (!state) {
       state = {};
@@ -308,12 +314,32 @@ export function createScenePauseCoordinator(): ScenePauseCoordinator {
 
   const port = (scene: PauseCoordinatableScene | undefined): SuspendableScenePort | undefined => {
     if (!scene) return undefined;
-    return {
-      isActive: () => scene.sys?.isActive() ?? false,
-      isPaused: () => scene.sys?.isPaused() ?? false,
-      pause: () => setPaused(scene, true),
-      resume: () => setPaused(scene, false),
-    };
+    const state = stateFor(scene);
+    if (!state.port) {
+      state.port = {
+        isActive: () => {
+          if (!scene.sys) return state.pending !== 'pause';
+          const active = scene.sys.isActive();
+          const paused = scene.sys.isPaused();
+          if (!active && !paused) return false;
+          if (state.pending === 'pause') return false;
+          if (state.pending === 'resume') return true;
+          return active;
+        },
+        isPaused: () => {
+          if (!scene.sys) return state.pending === 'pause';
+          const active = scene.sys.isActive();
+          const paused = scene.sys.isPaused();
+          if (!active && !paused) return false;
+          if (state.pending === 'pause') return true;
+          if (state.pending === 'resume') return false;
+          return paused;
+        },
+        pause: () => setPaused(scene, true),
+        resume: () => setPaused(scene, false),
+      };
+    }
+    return state.port;
   };
 
   return { setPaused, port };
@@ -338,44 +364,21 @@ export function installPageSuspensionLifecycle(host: PageSuspensionHost): {
   dispose(): void;
 } {
   const portrait = window.matchMedia('(orientation: portrait)');
-  const queued: Record<'current' | 'stage', 'pause' | 'resume' | undefined> = {
-    current: undefined,
-    stage: undefined,
-  };
-  const applyScene = (slot: 'current' | 'stage', scene: SuspendableScenePort | undefined, shouldPause: boolean): void => {
-    if (!scene) {
-      queued[slot] = undefined;
-      return;
-    }
-    const active = scene.isActive();
-    const paused = scene.isPaused();
-    if (!active && !paused) {
-      queued[slot] = undefined;
-      return;
-    }
+  const applyScene = (scene: SuspendableScenePort | undefined, shouldPause: boolean): void => {
+    if (!scene) return;
     if (shouldPause) {
-      if (active || queued[slot] === 'resume') {
-        scene.pause();
-        queued[slot] = 'pause';
-      } else {
-        queued[slot] = undefined;
-      }
+      if (scene.isActive()) scene.pause();
       return;
     }
-    if (paused || queued[slot] === 'pause') {
-      scene.resume();
-      queued[slot] = 'resume';
-    } else {
-      queued[slot] = undefined;
-    }
+    if (scene.isPaused()) scene.resume();
   };
   const setSuspended = (suspended: boolean): void => {
     host.setUiSuspended(suspended);
     const scene = host.currentScene();
-    if (suspended) applyScene('current', scene, true);
-    else if (!host.hasLockOwner('pressure-debug')) applyScene('current', scene, false);
+    if (suspended) applyScene(scene, true);
+    else if (!host.hasLockOwner('pressure-debug')) applyScene(scene, false);
     const stage = host.storyStageScene();
-    applyScene('stage', stage, suspended);
+    applyScene(stage, suspended);
     if (suspended) host.pauseAllSound();
     else host.resumeAllSound();
   };

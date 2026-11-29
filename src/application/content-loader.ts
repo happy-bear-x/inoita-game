@@ -41,6 +41,7 @@ async function withContentTimeout<T>(file: string, controller: AbortController, 
     };
     const arm = (delay: number) => {
       if (settled || timer !== undefined || contentPageHidden()) return;
+      remaining = delay;
       startedAt = Date.now();
       timer = setTimeout(fail, delay);
     };

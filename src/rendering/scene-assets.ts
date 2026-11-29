@@ -111,15 +111,19 @@ function pageHidden(): boolean {
   return typeof document !== 'undefined' && document.visibilityState === 'hidden';
 }
 
+const scheduledLoaderKicks = new WeakSet<object>();
+
 /**
  * Phaser 4 的 LoaderPlugin 只在依赖动画帧的 `SceneEvents.UPDATE` 中续推下载队列。
  * 页面隐藏时浏览器停掉动画帧，首批并发之后的文件会彻底冻住；单文件结束时用微任务补推一次，
- * 让队列推进不再依赖动画帧。
+ * 并把同一轮同步发出的 `progress`/`filecomplete` 合并为单次微任务，让队列推进不再依赖动画帧。
  */
 function kickLoader(load: Phaser.Loader.LoaderPlugin | undefined): void {
-  const candidate = load as Partial<Pick<Phaser.Loader.LoaderPlugin, 'isLoading' | 'update'>> | undefined;
-  if (!candidate || typeof candidate.update !== 'function') return;
+  const candidate = load as (object & Partial<Pick<Phaser.Loader.LoaderPlugin, 'isLoading' | 'update'>>) | undefined;
+  if (!candidate || typeof candidate.update !== 'function' || scheduledLoaderKicks.has(candidate)) return;
+  scheduledLoaderKicks.add(candidate);
   queueMicrotask(() => {
+    scheduledLoaderKicks.delete(candidate);
     if (typeof candidate.isLoading === 'function' && !candidate.isLoading()) return;
     candidate.update?.();
   });
