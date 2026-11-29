@@ -39,6 +39,20 @@ export interface WorldOutfitsHost {
 
 const sortedSkillSignature = (ids: ReadonlySet<string>): string => [...ids].sort().join('|');
 
+/** 异步外观准备期间被更新的状态或请求取代时抛出；属于正常并发失效，而非素材加载故障。 */
+export class StaleAppearanceError extends Error {
+  readonly staleAppearance = true;
+  constructor(message: string) {
+    super(message);
+    this.name = 'StaleAppearanceError';
+  }
+}
+
+export function isStaleAppearanceError(error: unknown): boolean {
+  return error instanceof StaleAppearanceError
+    || (typeof error === 'object' && error !== null && (error as { staleAppearance?: unknown }).staleAppearance === true);
+}
+
 /**
  * 集中管理主角与佣兵衣柜、换装并发令牌、预览 LRU 缓存及剧情投影后的装备刷新，
  * 与具体 Phaser 场景对象通过 `WorldOutfitsHost` 解耦。
@@ -388,9 +402,9 @@ export class WorldOutfits {
         );
       })().then(outfit => {
         signal?.throwIfAborted();
-        if (changed()) throw new Error('伙伴状态已改变');
+        if (changed()) throw new StaleAppearanceError('伙伴状态已改变');
         if (sortedSkillSignature(learnedSkillIds(app.battleCatalog, member.classId, member.skills)) !== learnedSignature) {
-          throw new Error('伙伴技能已改变');
+          throw new StaleAppearanceError('伙伴技能已改变');
         }
         if (!full) {
           this.companionPreviews.set(id, { actor: outfit.actor, equipment: signature, learned: learnedSignature });
@@ -435,17 +449,20 @@ export class WorldOutfits {
     const { session, battleCatalog } = this.host.app;
     const character = session.character;
     if (!character || !this.wardrobe || !this.host.player) return;
-    const revision = session.bag.revision;
-    const skills = session.skills.version;
-    const reset = session.skills.resetVersion;
+    const equipment = session.bag.equipmentItems();
+    const equipmentSignature = JSON.stringify(equipment);
+    const learned = learnedSkillIds(battleCatalog, character.classId, session.skills);
+    const learnedSignature = sortedSkillSignature(learned);
+    const townPose = this.playerTownPose ?? this.host.map?.townPose;
+    const classId = character.classId;
     const request = ++this.outfitRequest;
     const outfit = await this.wardrobe.prepare(
       character.appearance,
-      session.bag.equipmentItems(),
-      character.classId,
+      equipment,
+      classId,
       {
-        townPose: this.playerTownPose ?? this.host.map?.townPose,
-        learnedSkills: learnedSkillIds(battleCatalog, character.classId, session.skills),
+        townPose,
+        learnedSkills: learned,
         signal,
       },
     );
@@ -453,12 +470,14 @@ export class WorldOutfits {
     if (
       this.host.destroyed ||
       this.host.app.session !== session ||
+      session.character !== character ||
+      character.classId !== classId ||
       request !== this.outfitRequest ||
-      revision !== session.bag.revision ||
-      skills !== session.skills.version ||
-      reset !== session.skills.resetVersion
+      JSON.stringify(session.bag.equipmentItems()) !== equipmentSignature ||
+      sortedSkillSignature(learnedSkillIds(battleCatalog, character.classId, session.skills)) !== learnedSignature ||
+      (this.playerTownPose ?? this.host.map?.townPose) !== townPose
     ) {
-      throw new Error('人物状态已改变');
+      throw new StaleAppearanceError('人物状态已改变');
     }
     this.wardrobe.activate(outfit);
     this.equippedActor = outfit.actor;
