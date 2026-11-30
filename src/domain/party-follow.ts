@@ -6,6 +6,14 @@ import type { Combatant } from './combat.ts';
 import type { PartyPort } from './party-port.ts';
 
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
+const FOLLOW_FORWARD:Record<Facing,Point>={
+  north:{x:0,y:-1},south:{x:0,y:1},east:{x:1,y:0},west:{x:-1,y:0},
+};
+/** 队长转身朝近身伙伴走来时的让路半径与夹角余弦（约 41°）；远距离或同向前排不触发急停。 */
+const LEADER_TOWARDS_MAX_GAP_PX=64;
+const LEADER_TOWARDS_MIN_COS=0.75;
+/** 跨帧 A* 搜索期间，若队长目标点已漂移超过该距离则放弃过时搜索重新规划。 */
+const STALE_SEARCH_GOAL_DRIFT_PX=48;
 
 /** 跟随状态不存档；跨图、读档和控制者变化后从当前人物位置重建。 */
 export class PartyFollow {
@@ -49,7 +57,8 @@ export class PartyFollow {
     this.clock+=delta;
     const jumped=this.lastLeaderPoint!==undefined&&distance(this.lastLeaderPoint,leader.position)>128;
     if(this.lastLeader!==leader.id||jumped){
-      if(jumped&&this.lastLeader===leader.id&&distance(actor.position,leader.position)>320&&this.port.regroup?.()===true){
+      const relocated=jumped&&this.lastLeader===leader.id&&distance(actor.position,leader.position)>320&&this.port.regroup?.()===true;
+      if(relocated){
         this.diagnostics.rescues++;this.diagnostics.reason='leader-relocated';
       }
       this.path=[];this.search=undefined;this.searchSince=undefined;this.goal=undefined;this.nextDecision=0;this.stalled=0;
@@ -57,19 +66,32 @@ export class PartyFollow {
       this.attemptStalled=0;
       this.returning=false;this.softSince=this.hardSince=this.nearSince=undefined;this.leaderTowardsAlly=false;
       this.lastLeader=leader.id;
+      if(relocated){
+        // 瞬移拉回已经把角色落到队长身旁；不再拿瞬移前的旧坐标算距离，避免当帧误记远距或从旧起点搜路。
+        this.lastLeaderPoint={...leader.position};
+        this.stanceFacing=this.port.leaderFacing?.()??this.stanceFacing;
+        this.settled=true;
+        return false;
+      }
     }
     const previous=this.lastLeaderPoint;
+    const currentFacing=this.port.leaderFacing?.()??this.stanceFacing;
+    const gap=distance(actor.position,leader.position);
     if(previous===undefined){
-      this.stanceFacing=this.port.leaderFacing?.()??this.stanceFacing;
+      this.stanceFacing=currentFacing;
     }else{
       const dx=leader.position.x-previous.x,dy=leader.position.y-previous.y;
-      const moved=Math.hypot(dx,dy)>.5;
-      const towards=dx*(actor.position.x-leader.position.x)+dy*(actor.position.y-leader.position.y)>0;
-      this.leaderTowardsAlly=moved&&towards;
-      if(moved&&!this.leaderTowardsAlly)this.stanceFacing=this.port.leaderFacing?.()??this.stanceFacing;
+      const stepDist=Math.hypot(dx,dy);
+      const moved=stepDist>.5;
+      const toAllyX=actor.position.x-leader.position.x,toAllyY=actor.position.y-leader.position.y;
+      const forward=FOLLOW_FORWARD[this.stanceFacing];
+      const aheadInCurrentFormation=currentFacing===this.stanceFacing&&(forward.x*toAllyX+forward.y*toAllyY>0);
+      const towards=moved&&gap>.5&&gap<=LEADER_TOWARDS_MAX_GAP_PX&&!aheadInCurrentFormation
+        &&(dx*toAllyX+dy*toAllyY)/(stepDist*gap)>=LEADER_TOWARDS_MIN_COS;
+      this.leaderTowardsAlly=towards;
+      if(moved&&!this.leaderTowardsAlly)this.stanceFacing=currentFacing;
     }
     this.lastLeaderPoint={...leader.position};
-    const gap=distance(actor.position,leader.position);
     this.softSince=gap>192?(this.softSince??this.clock):undefined;
     this.hardSince=gap>320?(this.hardSince??this.clock):undefined;
     if(this.softSince!==undefined&&this.clock-this.softSince>=900||
@@ -85,9 +107,15 @@ export class PartyFollow {
     // 暂停或不能移动期间的等待不算无进展；下次继续搜索时重新计时。
     this.searchSince=undefined;
   }
+  /** 切入追击、救援、撤步或施法攻击等非跟随动作时清掉过期路线与停滞统计，保留队长距离记忆。 */
+  leaveFollow():void {
+    this.path=[];this.search=undefined;this.searchSince=undefined;this.goal=undefined;
+    this.progress=undefined;this.stalled=0;this.attemptStalled=0;this.failures=0;
+    this.routeAroundActors=false;this.settled=false;
+  }
   move(actor:Combatant,leader:Combatant,stance:CompanionStance,delta:number):void {
-    // 队长朝伙伴走来时原地等待；该让路的是队长，伙伴不迎上去也不重新找站位。
-    if(this.leaderTowardsAlly&&!this.returning){
+    // 队长转身朝近身伙伴走来时原地等待（前排伙伴在同向推进时应继续领路，不能停步等被超越）。
+    if(this.leaderTowardsAlly&&!this.returning&&!(stance==='front'&&(this.port.leaderFacing?.()??this.stanceFacing)===this.stanceFacing)){
       this.routeAroundActors=false;
       this.attemptStalled=0;
       this.progress=undefined;this.stalled=0;this.path=[];this.search=undefined;this.searchSince=undefined;this.goal=undefined;this.port.stop();return;
@@ -137,6 +165,16 @@ export class PartyFollow {
         this.settled=true;this.path=[];this.search=undefined;this.searchSince=undefined;this.progress=undefined;this.stalled=0;this.port.stop();return;
       }
       this.settled=false;
+      if(this.search&&this.goal&&distance(this.goal,goal)>=8){
+        if(canTraverse(actor.position,goal,free)){
+          // 跨帧搜索中途队长已回到直线可达位置：立刻取消旧 A* 直接迈步，避免站桩等旧搜索跑完。
+          this.search=undefined;this.searchSince=undefined;
+          this.goal={...goal};this.path=[{...goal}];this.routeAroundActors=false;
+        }else if(distance(this.goal,goal)>=STALE_SEARCH_GOAL_DRIFT_PX){
+          if(this.searchSince!==undefined)this.stalled+=this.clock-this.searchSince;
+          this.search=undefined;this.searchSince=undefined;
+        }
+      }
       if(!this.search&&this.clock>=this.nextRetry){
         const waypoint=this.next();
         const blocked=this.path.length>0&&waypoint===undefined;
@@ -146,6 +184,13 @@ export class PartyFollow {
           if(canTraverse(actor.position,goal,free)){
             this.path=[{...goal}];
             this.routeAroundActors=false;
+          }else if(this.port.sameTerrainRegion&&!this.port.sameTerrainRegion(actor.position,leader.position)&&!this.port.sameTerrainRegion(actor.position,goal)){
+            // 被关门或地形断层彻底隔开时直接记不可达，免去大地图两轮全区域泛洪拖慢 4 秒保底拉回。
+            this.failures++;
+            if(!this.routeAroundActors)this.path=[];
+            this.attemptStalled=0;
+            this.nextRetry=this.clock+600;
+            this.diagnostics.recoveries++;
           }else{
             // 迈不出去时把当前挡路的人物纳入这次搜索，后续重试重新取占位。
             const snapshot=this.routeAroundActors
@@ -156,8 +201,8 @@ export class PartyFollow {
               bounds:snapshot?.bounds??this.port.navigationBounds(),
               canStand,
               canStandXY:snapshot?.canStandXY,
-              isGoal:p=>distance(p,goal)<=12&&canStand(p),
-              heuristic:p=>Math.max(0,distance(p,goal)-12),
+              isGoal:p=>distance(p,goal)<=stop&&canStand(p),
+              heuristic:p=>Math.max(0,distance(p,goal)-stop),
             });
             this.diagnostics.searches++;
           }
@@ -174,7 +219,22 @@ export class PartyFollow {
           this.search=undefined;
           const elapsed=this.searchSince===undefined?0:this.clock-this.searchSince;
           this.searchSince=undefined;
-          if(result.status==='found'){let closest=0;for(let i=1;i<result.path.length;i++){if(distance(actor.position,result.path[i]!)>=distance(actor.position,result.path[closest]!))break;closest=i;}this.path=result.path.slice(closest);}
+          if(result.status==='found'){
+            let joinIndex=-1,bestDist=Infinity;
+            for(let i=0;i<result.path.length;i++){
+              const d=distance(actor.position,result.path[i]!);
+              if(d<bestDist&&canTraverse(actor.position,result.path[i]!,free)){bestDist=d;joinIndex=i;}
+            }
+            if(joinIndex>=0)this.path=result.path.slice(joinIndex);
+            else if(!result.path.length)this.path=[];
+            else{
+              this.failures++;
+              this.stalled+=elapsed;
+              this.attemptStalled=0;
+              this.nextRetry=this.clock+120;
+              this.diagnostics.recoveries++;
+            }
+          }
           else{
             this.failures++;
             // 人物占位只属于这次搜索；旧路线仍逐步查实时碰撞，挡路者移开后可以继续走。

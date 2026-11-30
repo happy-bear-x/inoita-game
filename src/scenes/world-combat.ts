@@ -311,6 +311,15 @@ export class WorldCombat {
   /** 跟随长时间没有进展、被传送到队长身边的次数；用于上报排查。 */
   private followerCatchUps = 0;
   private readonly regroupCooldowns = new Map<string, number>();
+  /** 同一逻辑帧与受控脚点共享一份待触发禁区列表，避免寻路采样点逐次重算剧情条件。 */
+  private forbiddenRegionsCache?: {
+    tick: number;
+    questVersion: number;
+    storyWorldRevision: number;
+    leaderX: number;
+    leaderY: number;
+    regions: readonly GameRectangle[];
+  };
 
   constructor(scene: CombatWorldHost, app: CombatServices, roster: WorldEnemyRoster, hero: BattleCharacter, drops: DropCatalog) {
     this.scene = scene;
@@ -990,6 +999,8 @@ export class WorldCombat {
       this.wipeoutPending = false;
       this.wipeoutPosition = undefined;
       this.partyActionsSuspended = false;
+      this.regroupCooldowns.clear();
+      this.forbiddenRegionsCache = undefined;
       // 恢复会按 roster 重建同一批召唤物；它们的会话状态来自存档，不能在这里清掉。
       this.clearEnemies(true, true);
       if (breakableRolls) {
@@ -2187,6 +2198,7 @@ export class WorldCombat {
         (this.partyControllers.get(key)?.basicAttackRange ?? controller.basicAttackRange) +
         this.stats.actorAttribute(key, 'attackRangeBonusUnits'),
       navigationBounds: () => this.movement.navigation.bounds,
+      sameTerrainRegion: (from, to) => this.movement.navigation.sameTerrainRegion(from, to),
       pathBudget: this.pathBudget,
       navigationSnapshot: () => {
         const snapshot = this.movement.navigation.captureStandability(this.movement.actor(visual));
@@ -2369,6 +2381,7 @@ export class WorldCombat {
         this.deathTweens.get(ally.id)?.stop();
         this.deathTweens.delete(ally.id);
         this.fallen.delete(ally.id);
+        this.regroupCooldowns.delete(ally.id);
         ally.ai.dispose();
         ally.presenter.clear();
         ally.overhead.destroy();
@@ -2438,12 +2451,12 @@ export class WorldCombat {
           continue;
         }
         actor = this.scene.equipmentAppearance(id) ?? actor;
-        // 上阵落点以主角为锚点，与当前操控者是谁无关；整盒判定避免身体压进地形。
-        // 整张图都没有整盒空位时退到主角脚点：队友之间不占位，移动体会在下一步自愈，
-        // 不因为一个队员的落点中断剧情或战斗。
-        const landing = this.partyLanding({ collision: actor.collision }, undefined, id);
+        // 上阵落点优先锚在当前在场的受控角色旁（初进图且受控伙伴尚未建好时自动退回主角脚点）；整盒判定避免身体压进地形。
+        // 整张图都没有整盒空位时退到锚点脚下：队友之间不占位，移动体会在下一步自愈，不因为落点中断剧情或战斗。
+        const spawnLeader = this.controlledVisual ?? this.scene.player;
+        const landing = this.partyLanding({ collision: actor.collision }, undefined, id, spawnLeader);
         if (!landing) globalThis.storyDiagnostics?.record('party-landing-fallback', { map: this.scene.map?.id, id });
-        const position = landing ?? this.movement.position(this.player);
+        const position = landing ?? this.movement.position(spawnLeader);
         const visual = createCharacter(this.scene.phaserScene, actor, { id, actor: actor.id, ...position });
         const body = this.movement.register(visual, true, true, 'party');
         const presenter = new CombatPresenter(
@@ -2519,8 +2532,35 @@ export class WorldCombat {
 
   private forbiddenRegionsForFollower(anchor?: Point): readonly GameRectangle[] {
     if (!this.scene.activeStoryRegions || !this.movement) return [];
-    const leader = anchor ?? (this.controlledVisual ? this.movement.position(this.controlledVisual) : undefined);
-    return this.scene.activeStoryRegions(leader);
+    const defaultLeader = this.controlledVisual ? this.movement.position(this.controlledVisual) : undefined;
+    const leader = anchor ?? defaultLeader;
+    if (!leader) return this.scene.activeStoryRegions(undefined);
+    const tick = this.app.session?.combatTick ?? -1;
+    const questVersion = this.app.session?.questBook?.stateVersion ?? -1;
+    const storyWorldRevision = this.app.session?.storyWorld?.revision ?? -1;
+    const cached = this.forbiddenRegionsCache;
+    if (
+      cached &&
+      cached.tick === tick &&
+      cached.questVersion === questVersion &&
+      cached.storyWorldRevision === storyWorldRevision &&
+      cached.leaderX === leader.x &&
+      cached.leaderY === leader.y
+    ) {
+      return cached.regions;
+    }
+    const regions = this.scene.activeStoryRegions(leader);
+    if (defaultLeader && leader.x === defaultLeader.x && leader.y === defaultLeader.y) {
+      this.forbiddenRegionsCache = {
+        tick,
+        questVersion,
+        storyWorldRevision,
+        leaderX: leader.x,
+        leaderY: leader.y,
+        regions,
+      };
+    }
+    return regions;
   }
 
   private isBlockedByStoryRegion(point: Point, regions: readonly GameRectangle[]): boolean {
@@ -2611,17 +2651,20 @@ export class WorldCombat {
   ): Point | undefined {
     if (!this.movement || !leader) return undefined;
     const anchor = this.movement.position(leader);
-    // 补位偏移也要按实际队长重新排左右，不能沿用固定名册槽位。
+    // 补位偏移与朝向都跟实际锚点队长走，不能在锚定主角时误读受控佣兵的朝向。
     const leaderId = leader === this.player ? 'player' : this.controlledId;
+    const leaderFacing = leader === this.player ? this.scene.facing : this.facingOfControlled();
     const slot = id ? this.app.session.party?.followSlotOf(leaderId, id) : undefined;
-    const offset = slot === undefined ? undefined : followOffset(this.facingOfControlled(), 'back', slot);
+    const offset = slot === undefined ? undefined : followOffset(leaderFacing, 'back', slot);
     const preferred = offset ? { x: anchor.x + offset.x, y: anchor.y + offset.y } : undefined;
     const regions = this.forbiddenRegionsForFollower(anchor);
     const allowed = regions.length ? (point: Point) => !this.isBlockedByStoryRegion(point, regions) : undefined;
-    // 主角不是 `allies` 的一员；操控佣兵时补位必须把主角也列为避让点，否则会瞬移叠到主角身上。
+    // 主角不是 `allies` 的一员；操控佣兵给其他队员补位时必须把存活主角列为避让点，但重摆主角自身时要排除 ignore。
     const avoid = [
       anchor,
-      ...(leader === this.player || !this.hero.player.health || this.fallen.has('player') ? [] : [this.movement.position(this.player)]),
+      ...(leader === this.player || this.movement.actor(this.player) === ignore || !this.hero.player.health || this.fallen.has('player')
+        ? []
+        : [this.movement.position(this.player)]),
       ...this.allies
         .filter(ally => this.movement.actor(ally.visual) !== ignore && ally.member.player.health > 0 && !this.fallen.has(ally.id))
         .map(ally => this.movement.position(ally.visual)),
@@ -2641,6 +2684,7 @@ export class WorldCombat {
    */
   regroupPartyAroundHero(anchorHero = true): void {
     if (this.closed || !this.movement) return;
+    this.forbiddenRegionsCache = undefined;
     const leaderId = anchorHero ? 'player' : this.controlledId;
     const leaderVisual = anchorHero ? this.scene.player : (this.controlledVisual ?? this.scene.player);
     if (!leaderVisual) return;
@@ -2691,6 +2735,7 @@ export class WorldCombat {
    */
   settleFriendlyUnitsAroundHero(): void {
     if (this.closed || !this.movement) return;
+    this.forbiddenRegionsCache = undefined;
     const leaderId = this.controlledId;
     const leaderVisual = this.controlledVisual ?? this.scene.player;
     if (!leaderVisual) return;
@@ -2792,9 +2837,12 @@ export class WorldCombat {
     const previous = this.controlledVisual;
     if (!this.app.session.party?.switchControl(id)) return false;
     this.movement.stop(previous);
-    // 切人保留已经在播放的攻击动画，但取消尚未出手的手动追近，交给队友 AI 的安全寻路接管。
+    // 切人保留已经在播放的攻击动画，但取消尚未出手的追近，并清掉新受控角色残留的 AI 跟随路线。
     const previousController = this.partyControllers.get(previousId);
     if (previousController?.actionState() === 'approaching') previousController.cancel(false, false);
+    const nextController = this.partyControllers.get(id);
+    if (nextController?.actionState() === 'approaching') nextController.cancel(false, false);
+    (id === 'player' ? this.heroAi : combatActor(this.allies, id, actor => actor.id)?.ai)?.handoffToPlayer();
     this.syncControlled(false);
     return true;
   }
@@ -3638,6 +3686,7 @@ export class WorldCombat {
       return;
     }
     this.partyActionsSuspended = false;
+    this.forbiddenRegionsCache = undefined;
     this.diagnosticElapsedMs += delta;
     if (this.diagnosticElapsedMs >= 5000) {
       this.diagnosticElapsedMs = 0;

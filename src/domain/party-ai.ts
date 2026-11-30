@@ -130,6 +130,9 @@ export class PartyController {
   }
   cancel():void {this.resetTactics();this.follower.reset();this.combatController.cancel(true);this.clearRoute();this.targetId=undefined;this.chaseProgress=undefined;
     this.chaseRecoveryUntil=0;this.flankFailedUntil=0;this.accumulator=0;}
+  /** 玩家接管操控权时清掉 AI 残留的跟随与移动路线，不打断正在播放的攻击或施法动画。 */
+  handoffToPlayer():void {this.resetTactics();this.follower.reset();this.clearRoute(false);this.targetId=undefined;this.chaseProgress=undefined;
+    this.chaseRecoveryUntil=0;this.flankFailedUntil=0;this.accumulator=0;}
   disable():void {this.cancel();}
   reset():void {this.cancel();this.combatController.reset();}
   dispose():void {this.cancel();this.disposed=true;this.combatController.dispose();}
@@ -144,26 +147,34 @@ export class PartyController {
     this.clock+=LOGIC_FRAME_MS;this.tick();
   }
   private tick():void {
-    const actor=this.port.actor(this.id);
+    let actor=this.port.actor(this.id);
     if(!actor){this.port.stop();return;}
     const leader=this.port.leader();
     const returning=leader?this.follower.tick(actor,leader,LOGIC_FRAME_MS):false;
+    actor=this.port.actor(this.id);
+    if(!actor){this.port.stop();return;}
     const critical=this.port.hasCriticalAlly?.()??false;
     const becameCritical=critical&&!this.criticalAlly;
     this.criticalAlly=critical;
     if(becameCritical)this.nextCriticalScanAt=0;
-    if(returning&&this.combatController.actionState()==='approaching')this.combatController.cancel(true);
+    const capabilities=combatStateCapabilities(actor.states??[]);
+    if(returning&&capabilities.canMove&&this.combatController.actionState()==='approaching')this.combatController.cancel(true);
     this.combatController.update();
-    if(!combatStateCapabilities(actor.states??[]).canAct){
+    if(!capabilities.canAct){
       this.clearRoute();this.follower.suspend();return;
     }
     const actionState=this.combatController.actionState();
     if(actionState==='approaching'){
+      this.follower.leaveFollow();
       this.trackChaseProgress(actor,this.combatController.selectedTargetId()??'approach');
       return;
     }
-    if(actionState!=='idle'){this.follower.suspend();return;}
-    if(returning){this.targetId=undefined;this.clearRoute();this.follow(actor);return;}
+    if(actionState!=='idle'){this.follower.leaveFollow();return;}
+    if(returning){
+      if(capabilities.canMove){this.targetId=undefined;this.clearRoute();this.follow(actor);return;}
+      // 被定身无法走回队长身边时，停掉移动但允许继续原地治疗队友或还击射程内敌人。
+      this.follower.leaveFollow();this.clearRoute();
+    }
     const target=this.selectTarget(actor);
     if(this.port.inCombat()){
       const rescuing=this.destinationTarget && this.port.actor(this.destinationTarget)?.team===actor.team;
@@ -171,20 +182,30 @@ export class PartyController {
         this.nextTacticsAt=this.clock+TACTIC_INTERVAL_MS;
         this.tacticsTarget=target?.id;
         const action=choosePartyAction(actor,target,this.port,this.combatController);
-        if(action && 'rescue' in action && this.approachForRescue(actor,action.rescue,action.range))return;
+        if(action && 'rescue' in action && this.approachForRescue(actor,action.rescue,action.range)){this.follower.leaveFollow();return;}
         if(action && 'skill' in action){
-          if(!action.urgent && this.retreatFromThreat(actor,target))return;
+          if(!action.urgent && this.retreatFromThreat(actor,target)){this.follower.leaveFollow();return;}
           if(this.combatController.request(action.skill,action.targetId)==='started'){
-            this.clearRoute(false);this.nextTacticsAt=0;return;
+            this.follower.leaveFollow();this.clearRoute(false);this.nextTacticsAt=0;return;
           }
         }
       }else if(target && attackDistance(actor.position,actor.bounds,target.position,target.bounds)<=this.port.attackRange()){
         // 下一次战术判断前保留当前移动，避免普攻抢占刚进入射程的技能。
         return;
       }
-      if(this.retreatFromThreat(actor,target))return;
+      if(this.retreatFromThreat(actor,target)){this.follower.leaveFollow();return;}
     }
-    if(target){this.chase(actor,target);return;}
+    if(target){
+      this.follower.leaveFollow();
+      if(!capabilities.canMove){
+        if(attackDistance(actor.position,actor.bounds,target.position,target.bounds)<=this.port.attackRange()){
+          this.chaseProgress=undefined;this.clearRoute();
+          this.combatController.requestTarget(target.id);
+        }else this.port.stop();
+        return;
+      }
+      this.chase(actor,target);return;
+    }
     this.chaseProgress=undefined;
     this.follow(actor);
   }
@@ -287,7 +308,8 @@ export class PartyController {
   /** 后排只尝试能立即走通的短撤步。走廊无安全落点时可在这一帧还击。 */
   private retreatFromThreat(actor:Combatant,target:Combatant|undefined):boolean {
     const range=this.port.attackRange();
-    if(!target||range<=PARTY_RANGED_RANGE_UNITS||!combatStateCapabilities(actor.states??[]).canAutoApproach)return false;
+    const capabilities=combatStateCapabilities(actor.states??[]);
+    if(!target||range<=PARTY_RANGED_RANGE_UNITS||!capabilities.canMove||!capabilities.canAutoApproach)return false;
     if(this.retreatTarget){
       const next=this.nextWaypoint();
       if(this.retreatTarget===target.id&&next&&attackDistance(next,actor.bounds,target.position,target.bounds)<=range){

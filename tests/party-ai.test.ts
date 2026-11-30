@@ -300,3 +300,39 @@ test('single-step decisions read session cooldowns without advancing their share
   run.finish();run.time.frame=duration;run.ai.step();run.ai.step();
   assert.equal(run.plays.filter(play=>play.skill).length,2);
 });
+
+test('entering combat clears pending follow search/stall state so exiting combat does not false-teleport',()=>{
+  const run=setup();
+  let regroups=0;
+  run.port.regroup=()=>{regroups++;run.ai.cancel();run.member.position={...run.leader.position};return true;};
+  // 先在跟随态启动一轮慢速跨帧 A* 搜索并累计 1 次失败
+  let blockFollow=true;
+  run.port.canStand=p=>p.x>=0&&p.x<=400&&p.y>=0&&p.y<=400&&!(blockFollow&&p.x>60&&p.x<90);
+  run.port.pathBudget={take:()=>2};
+  run.ai.update(60);
+  // 此时切入长达 5 秒（85 帧）的战斗追击/攻击
+  blockFollow=false;
+  run.enemy.position={x:48,y:32};
+  run.focus('enemy');
+  for(let frame=0;frame<85;frame++)run.ai.update(60);
+  // 战斗结束，切回普通跟随：绝不能把 5 秒战斗耗时算进跟随卡死而触发瞬移拉回
+  run.focus(undefined);
+  run.enemy.position={x:390,y:390};
+  for(let frame=0;frame<5;frame++)run.ai.update(60);
+  assert.equal(regroups,0,'脱战恢复跟随首帧不得因战前残留的跟随搜索耗时误触发瞬移拉回');
+});
+
+test('an immobilized companion during forced return still heals wounded allies and shoots in-range enemies',()=>{
+  const run=setup();
+  run.member.position={x:32,y:32};
+  run.leader.position={x:260,y:32}; // 距离 > 192px，持续超过 900ms 进入 returning = true
+  for(let frame=0;frame<20;frame++)run.ai.update(60);
+  // 佣兵被定身（immobilized：canMove=false, canAct=true），队长进入治疗射程并残血
+  run.member.states=['immobilized'];
+  run.leader.position={x:72,y:32};
+  run.vitals.set('player',{health:20,maxHealth:100});
+  run.fighting();
+  run.skill('prayer-of-recovery',1);
+  run.ai.update(60);
+  assert.equal(run.plays.at(-1)?.skill?.id,'prayer-of-recovery','被定身无法归队时仍须原地施放治疗救援队友');
+});

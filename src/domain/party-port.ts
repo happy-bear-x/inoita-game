@@ -25,6 +25,8 @@ export interface PartyPort extends CombatPort {
   inCombat(): boolean;
   navigationBounds(): GameRectangle;
   navigationSnapshot?(): Pick<PathQuery, 'bounds' | 'canStand' | 'canStandXY'>;
+  /** 常数时间判断两点是否处于同一块可站立地形；被关门或断崖彻底隔开时免跑全图泛洪搜索。 */
+  sameTerrainRegion?(from: Point, to: Point): boolean;
   /** 每渲染帧共享的寻路扩展预算；缺省时按单次上限同步搜索（测试与无场景调用）。 */
   pathBudget?: { take(owner: string, limit: number): number };
   followPath(next: () => Point | undefined, speedScale?: number): void;

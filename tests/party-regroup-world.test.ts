@@ -386,3 +386,32 @@ test('the AI-controlled hero can recover beside a controlled mercenary',async()=
   assert.notDeepEqual(f.positionOf('player'),f.positionOf(f.first.id));
   f.combat.destroy();
 });
+
+test('deploying a new companion while hero is fallen spawns beside the controlled companion and caches forbidden regions per tick',async()=>{
+  const f=await regroupFixture();
+  // 主角在 (80, 80) 阵亡，玩家操控 first 在 (500, 500)
+  f.placeActor('player',{x:80,y:80});
+  f.placeActor(f.first.id,{x:500,y:500});
+  f.hero.setHealth(0);
+  for(let step=0;step<12;step++)f.combat.update(60,true);
+  assert.equal(f.combat.controlledId,f.first.id);
+
+  // 先下阵 second 再重新上阵，检查落点在当前受控的 first 旁边而非远处死主角尸体旁
+  f.party.reserve(f.second.id);
+  f.combat.update(60,true);
+  f.party.deployFirstAvailable(f.second.id);
+  await (f.combat as unknown as {syncAllies():Promise<void>}).syncAllies();
+  const spawned=f.positionOf(f.second.id);
+  assert.ok(Math.hypot(spawned.x-500,spawned.y-500)<=80,`新上阵伙伴应落在受控角色旁而非死主角尸体旁，实际 (${spawned.x},${spawned.y})`);
+
+  // 同一逻辑帧内多次调用 followCanStand 只求值一次 activeStoryRegions
+  let regionQueries=0;
+  f.world.scene.activeStoryRegions=()=>{
+    regionQueries++;
+    return [{x:0,y:0,width:32,height:32}];
+  };
+  f.combat.update(60,true);
+  const queriesInSingleTick=regionQueries;
+  assert.ok(queriesInSingleTick<=2,`同一逻辑帧内禁区查询应被缓存复用，实际调用 ${queriesInSingleTick} 次`);
+  f.combat.destroy();
+});

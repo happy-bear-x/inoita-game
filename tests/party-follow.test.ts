@@ -257,3 +257,58 @@ test('a large room with a permanently blocked doorway still rescues within the s
   assert.equal(run.rescues(),1,`门口一直堵住时应在 400 帧内拉回，实际 ${frames} 帧内没有拉回`);
   assert(frames<400);
 });
+
+test('a front-row melee companion advances smoothly ahead of a walking leader without leapfrog stutter',()=>{
+  const f=setup();
+  f.leader.position={x:100,y:128};
+  // 前排槽位 0 在东向队长右前方 (120, 106) 或正前方 (120, 128)
+  f.actor.position={x:120,y:128};
+  let stoppedFrames=0;
+  for(let i=0;i<60;i++){
+    f.leader.position.x+=5;
+    const before=f.actor.position.x;
+    f.follower.tick(f.actor,f.leader,60);
+    f.follower.move(f.actor,f.leader,'front',60);
+    // 驱动一步移动
+    const stepPoint=(f.follower as unknown as {next():Point|undefined}).next();
+    if(stepPoint){
+      const dx=stepPoint.x-f.actor.position.x,dy=stepPoint.y-f.actor.position.y,d=Math.hypot(dx,dy);
+      if(d)f.actor.position={x:f.actor.position.x+dx/d*Math.min(d,5),y:f.actor.position.y+dy/d*Math.min(d,5)};
+    }
+    if(i>=3&&f.actor.position.x===before)stoppedFrames++;
+  }
+  assert.equal(stoppedFrames,0,'前排近战伙伴在队长直走推进时不得因误判迎面而停步抽搐');
+});
+
+test('an in-flight A* search cancels immediately when the moving leader re-enters clear line of sight',()=>{
+  const wall=(p:Point)=>p.x>=88&&p.x<=104&&p.y>=60&&p.y<=200;
+  const f=setup(wall);
+  f.actor.position={x:56,y:128};
+  f.leader.position={x:160,y:128};
+  // 极小预算让 A* 挂起在半途
+  f.port.pathBudget={take:()=>2};
+  f.step();
+  assert.equal(f.follower.diagnostics.searches,1);
+  // 队长绕回同一侧的直线可见区域 (56, 220)
+  f.leader.position={x:56,y:220};
+  for(let i=0;i<3;i++)f.step();
+  assert(f.actor.position.y>134,'队长回到直线可见处后应立刻取消旧搜索并迈步，不再死等旧 A* 跑完');
+});
+
+test('sameTerrainRegion fast-fails disconnected terrain without flood-filling the map and returning goal accepts 24px ring',()=>{
+  const f=setup(p=>p.x>=180&&p.x<=200); // 整道纵墙把地图隔成左右两半
+  f.actor.position={x:40,y:128};
+  f.leader.position={x:380,y:128};
+  // 1. 完全不连通的地形跳过 A* 扩展，在约 4 秒时准时触发拉回
+  f.port.sameTerrainRegion=()=>false;
+  for(let i=0;i<75&&f.rescues()===0;i++)f.step();
+  assert.equal(f.rescues(),1,'地形不连通时应在 4 秒窗口准时拉回');
+  assert.equal(f.follower.diagnostics.expanded,0,'地形已判定不连通时不应浪费 A* 节点扩展');
+
+  // 2. 连通但队长贴身 12px 内被怪围满：强制归队 (returning) 的 A* 仍能落进 24px 停步圈内
+  const g=setup(p=>(p.x>=120&&p.x<=136&&p.y>=80&&p.y<=176)||Math.hypot(p.x-500,p.y-128)<15);
+  g.actor.position={x:40,y:128};
+  g.leader.position={x:500,y:128};
+  for(let i=0;i<160;i++)g.step();
+  assert(Math.hypot(g.actor.position.x-500,g.actor.position.y-128)<=24,'归队 A* 应接受 24px 停步圈内的可站点');
+});
