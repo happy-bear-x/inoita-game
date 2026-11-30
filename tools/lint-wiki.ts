@@ -19,7 +19,11 @@ export interface WikiLintResult {
   agentFiles: string[];
 }
 
+export const MAX_ROOT_AGENTS_LINES = 220;
+export const MAX_SUBDIR_AGENTS_LINES = 60;
+
 const VALID_TYPES = new Set<string>(['architecture', 'subsystem', 'operations', 'governance']);
+const CHECKED_CODE_PATH_PREFIX = /^(?:src|tools|tests|docs|config|public\/content)\/[a-zA-Z0-9._/-]+$/;
 const IGNORED_DIRS = new Set<string>([
   '.git',
   'node_modules',
@@ -49,6 +53,20 @@ function unquoteYaml(raw: string): string {
     return trimmed.slice(1, -1).trim();
   }
   return trimmed;
+}
+
+function stripFencedCodeBlocks(markdown: string): string {
+  return markdown.replace(/^(?:```|~~~)[\s\S]*?^(?:```|~~~)[ \t]*$/gm, '');
+}
+
+function stripCodeFromMarkdown(markdown: string): string {
+  return stripFencedCodeBlocks(markdown).replace(/`[^`\n]+`/g, '');
+}
+
+function countLines(content: string): number {
+  const normalized = content.replace(/\r\n/g, '\n');
+  if (!normalized) return 0;
+  return normalized.replace(/\n$/, '').split('\n').length;
 }
 
 export function parseWikiFrontmatter(
@@ -140,11 +158,6 @@ export function parseWikiFrontmatter(
   };
 }
 
-function stripCodeFromMarkdown(markdown: string): string {
-  const withoutFences = markdown.replace(/^(?:```|~~~)[\s\S]*?^(?:```|~~~)[ \t]*$/gm, '');
-  return withoutFences.replace(/`[^`\n]+`/g, '');
-}
-
 export function extractRelativeMarkdownLinks(markdown: string): string[] {
   const stripped = stripCodeFromMarkdown(markdown.replace(/\r\n/g, '\n'));
   const targets: string[] = [];
@@ -170,6 +183,53 @@ export function extractRelativeMarkdownLinks(markdown: string): string[] {
     if (cleanPath) targets.push(cleanPath);
   }
   return targets;
+}
+
+/** 提取文档正文行内反引号中的仓库相对路径（排除代码块、通配符与占位符）。 */
+export function extractRepoCodePaths(markdown: string): string[] {
+  const withoutFences = stripFencedCodeBlocks(markdown.replace(/\r\n/g, '\n'));
+  const paths: string[] = [];
+  const seen = new Set<string>();
+  for (const match of withoutFences.matchAll(/`([^`\n]+)`/g)) {
+    const raw = match[1]!.trim();
+    if (!raw || /\s/.test(raw) || /[*{}<>]/.test(raw) || raw.includes('...')) continue;
+    const withoutAnchor = raw.split('#')[0]!.replace(/\/+$/, '');
+    if (!CHECKED_CODE_PATH_PREFIX.test(withoutAnchor)) continue;
+    if (!seen.has(withoutAnchor)) {
+      seen.add(withoutAnchor);
+      paths.push(withoutAnchor);
+    }
+  }
+  return paths;
+}
+
+/** 提取文档中引用的 `npm run <script>` 命令名（跳过 `{...}` 展开与 `<...>` 占位符）。 */
+export function extractNpmRunScripts(markdown: string): string[] {
+  const normalized = markdown.replace(/\r\n/g, '\n');
+  const scripts: string[] = [];
+  const seen = new Set<string>();
+  const pattern = /\bnpm\s+run\s+([^\s`"')\]}>,.;，。：；、]+)/g;
+  for (const match of normalized.matchAll(pattern)) {
+    const token = match[1]!.replace(/:+$/, '');
+    if (!token || /[*{}<>]/.test(token) || token.includes('...')) continue;
+    if (!seen.has(token)) {
+      seen.add(token);
+      scripts.push(token);
+    }
+  }
+  return scripts;
+}
+
+function readPackageScripts(rootDir: string): Set<string> | undefined {
+  const pkgFile = path.join(rootDir, 'package.json');
+  if (!fs.existsSync(pkgFile)) return undefined;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8')) as { scripts?: Record<string, unknown> };
+    if (!pkg.scripts || typeof pkg.scripts !== 'object') return new Set<string>();
+    return new Set(Object.keys(pkg.scripts));
+  } catch {
+    return undefined;
+  }
 }
 
 function scanAgentAndClaudeFiles(
@@ -292,6 +352,25 @@ export function lintWiki(rootDir: string): WikiLintResult {
   const agentDirSet = new Set(agentFiles.map((file) => path.posix.dirname(file)));
 
   for (const agentRel of agentFiles) {
+    const absAgent = path.join(resolvedRoot, agentRel);
+    const agentContent = fs.readFileSync(absAgent, 'utf8');
+    const lines = countLines(agentContent);
+    const maxLines = agentRel === 'AGENTS.md' ? MAX_ROOT_AGENTS_LINES : MAX_SUBDIR_AGENTS_LINES;
+    if (lines > maxLines) {
+      errors.push(`${agentRel}: 行数超出护栏上限（当前 ${lines} 行，上限 ${maxLines} 行，请精简或上收至 docs/）`);
+    }
+
+    if (agentRel !== 'AGENTS.md') {
+      const hasWikiLink = extractRelativeMarkdownLinks(agentContent).some((rawLink) => {
+        const resolvedLink = path.resolve(path.dirname(absAgent), rawLink);
+        const relToRoot = toPosix(path.relative(resolvedRoot, resolvedLink));
+        return relToRoot.startsWith('docs/') && fs.existsSync(resolvedLink);
+      });
+      if (!hasWikiLink) {
+        errors.push(`${agentRel}: 子目录护栏缺少指向 docs/ 概念页的有效相对链接`);
+      }
+    }
+
     const dirRel = path.posix.dirname(agentRel);
     const claudeAbs = path.join(resolvedRoot, dirRel === '.' ? '' : dirRel, 'CLAUDE.md');
     const claudeRel = dirRel === '.' ? 'CLAUDE.md' : `${dirRel}/CLAUDE.md`;
@@ -344,6 +423,7 @@ export function lintWiki(rootDir: string): WikiLintResult {
     }
   }
 
+  const packageScripts = readPackageScripts(resolvedRoot);
   const markdownFilesToCheck = [
     ...docEntries.map((name) => `docs/${name}`),
     ...agentFiles,
@@ -359,6 +439,24 @@ export function lintWiki(rootDir: string): WikiLintResult {
       const resolvedLink = path.resolve(path.dirname(absMd), rawLink);
       if (!fs.existsSync(resolvedLink)) {
         errors.push(`${relMd}: 存在失效的相对链接 "${rawLink}"`);
+      }
+    }
+
+    // 历史演进日志可能记录已删除旧文件，正文代码路径检查仅作用于活跃文档与护栏。
+    if (relMd !== 'docs/log.md') {
+      for (const codePath of extractRepoCodePaths(content)) {
+        const target = path.resolve(resolvedRoot, codePath);
+        if (!fs.existsSync(target)) {
+          errors.push(`${relMd}: 正文引用的代码路径不存在 "${codePath}"`);
+        }
+      }
+    }
+
+    if (packageScripts) {
+      for (const scriptName of extractNpmRunScripts(content)) {
+        if (!packageScripts.has(scriptName)) {
+          errors.push(`${relMd}: 引用的 npm 脚本不存在 "npm run ${scriptName}"`);
+        }
       }
     }
   }
@@ -382,7 +480,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exitCode = 1;
   } else {
     console.log(
-      `LLM Wiki 巡检通过：${result.wikiPages.length} 篇概念页、${result.agentFiles.length} 个 AGENTS.md 护栏、全部链接与源码锚点有效。`,
+      `LLM Wiki 巡检通过：${result.wikiPages.length} 篇概念页、${result.agentFiles.length} 个 AGENTS.md 护栏、全部路径、命令与链接有效。`,
     );
   }
 }

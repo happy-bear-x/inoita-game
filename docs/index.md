@@ -23,11 +23,11 @@
 | 查 443/4014/4004/4003 端口、服务地址注入、静态缓存或线上部署 | [本地端口、服务地址注入、静态服务与部署缓存](deployment-and-endpoints.md) | [config/AGENTS.md](../config/AGENTS.md)、[tools/AGENTS.md](../tools/AGENTS.md) | `npm test -- tests/endpoints.test.ts tests/serve-built.test.ts` |
 | 改 Android Cefrium 壳、刷新率同步、热更新签名清单或看门狗回退 | [Android Cefrium 宿主壳与增量热更新](android-and-update.md) | [android/AGENTS.md](../android/AGENTS.md) | `npm test -- tests/update-manifest.test.ts`、`npm run verify:apk` |
 | 用 GM 调现场、改因果任务跳转推导，或查手机端 `.diagnostics` 报错 | [GM 调试、因果任务跳转与手机诊断日志](debugging-and-diagnostics.md) | [debug/AGENTS.md](../src/debug/AGENTS.md)、[application/AGENTS.md](../src/application/AGENTS.md) | `npm test -- tests/gm-actions.test.ts tests/gm-quest-jump.test.ts`、`npm run diag:list` |
-| 查 Phaser 补丁、存档修补准入标准，或核对普通 Bug 收尾要求 | [长期补丁管理与 Bug Done 清单](patches.md) | [AGENTS.md](../AGENTS.md) | `npm test -- tests/phaser-framebuffer.test.ts` |
+| 查 Phaser 4.2.1 补丁与引擎坑、存档修补标准，或核对 Bug 收尾要求 | [长期补丁、引擎坑与 Bug Done 清单](patches.md) | [AGENTS.md](../AGENTS.md) | `npm test -- tests/phaser-framebuffer.test.ts` |
 
 ---
 
-## 2. 编译型 Wiki 概念页总表（共 11 篇 + 日志）
+## 2. 编译型 Wiki 概念页总表（概念页与演进日志）
 
 ### 架构总览（`architecture`）
 - [architecture.md](architecture.md) — `StoryApp` 5 段装配与 `session-lifecycle` 协调器、全仓 0-SCC 无环分层、`Session` 五协作者与原子事务、规则/物理双坐标、三套时钟与版本号缓存模式。
@@ -46,12 +46,12 @@
 - [debugging-and-diagnostics.md](debugging-and-diagnostics.md) — `gm-actions` 零 Phaser 单一实现、任务页因果历史推导引擎、客户端 IndexedDB 抗崩溃诊断队列、`load-ready` 加载剖析与 `.diagnostics/` 双流轮转。
 
 ### 治理与演进日志（`governance` & `log`）
-- [patches.md](patches.md) — Active 长期补丁台账（P-001 / C-001 / S-001 / S-002）、上线存档修补 7 条标准与普通 Bug Done 清单。
+- [patches.md](patches.md) — Active 长期补丁台账（P-001 / P-002 / C-001 / S-001 / S-002）、Phaser 4.2.1 已知引擎坑速查、上线存档修补 7 条标准与普通 Bug Done 清单。
 - [log.md](log.md) — 追加式 LLM Wiki 知识编译、重构与巡检审计日志。
 
 ---
 
-## 3. 全仓目录护栏（20 个 `AGENTS.md`）与项目技能索引
+## 3. 全仓目录护栏（各目录 `AGENTS.md`）与项目技能索引
 
 每个代码与配置目录均配有精简的局部护栏文件（同目录含 `CLAUDE.md -> AGENTS.md` 符号链接），只规定该目录的文件职责、不可逾越的依赖/状态红线与验证命令：
 
@@ -64,7 +64,7 @@
 - [src/AGENTS.md](../src/AGENTS.md) — 启动装配根（`main.ts` / `app.ts` / `session-lifecycle.ts`）与跨子目录依赖总方向。
 - [src/domain/AGENTS.md](../src/domain/AGENTS.md) — 纯 TS 领域规则层（零 Phaser、零 SCC 环路、`Session` 事务与修订号契约）。
 - [src/application/AGENTS.md](../src/application/AGENTS.md) — 端口契约、内容加载/校验、存档存储、云同步与浏览器能力适配。
-- [src/scenes/AGENTS.md](../src/scenes/AGENTS.md) — Phaser 场景生命周期编排与 `WorldScene` 六个纯 TS 协作者。
+- [src/scenes/AGENTS.md](../src/scenes/AGENTS.md) — Phaser 场景生命周期编排与 `WorldScene` 零 Phaser 协作者。
 - [src/rendering/AGENTS.md](../src/rendering/AGENTS.md) — 世界/角色/特效绘制、`OutfitPool` 外观所有权与 `loadSceneAssets` 生命周期。
 - [src/ui/AGENTS.md](../src/ui/AGENTS.md) — 界面布局、页面控制器、显式签名更新与 8 类提示通道护栏。
   - [src/ui/dom/AGENTS.md](../src/ui/dom/AGENTS.md) — DOM/CSS/SVG 基础组件、指针捕获、文字排版与图片池。
@@ -83,4 +83,4 @@
 
 ### 项目内置 Agent 技能（`.agents/skills/`）
 - [角色动画与特效工坊（character-animation-craft）](../.agents/skills/character-animation-craft/SKILL.md) — 2.5D 像素角色纸娃娃握把、遮挡层序、刀光/枪芒特效制作与 `inspect-animation-quality.ts` 自动化几何验收（改角色动作或新做武器样板前必读）。
-- **Phaser 4.2.1 专项开发技能（共 28 项）**：位于 `.agents/skills/`（含 `scenes`、`sprites-and-images`、`animations`、`physics-arcade`、`cameras`、`filters-and-postfx`、`render-textures`、`v3-to-v4-migration` 等，通过 `.claude/skills` 软链同步暴露）。
+- **Phaser 4.2.1 专项开发技能集**：位于 `.agents/skills/`（覆盖 `scenes`、`sprites-and-images`、`animations`、`physics-arcade`、`cameras`、`filters-and-postfx`、`render-textures`、`v3-to-v4-migration` 等，通过 `.claude/skills` 软链同步暴露）。

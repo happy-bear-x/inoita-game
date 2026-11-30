@@ -41,3 +41,12 @@
 
 - **领域与内容契约**：在 `src/domain/content.ts` 增加语义化 `WeatherKind`、`MapWeatherPlacement` 与可选 `WorldMap.weather`，导入原版 129 张地图共 465 处摆放并接入 `content-validation.ts` 校验；新增零 Phaser 的 `src/domain/weather.ts` 承接原版漂移方向、速率（`1000/120 px/s`）与 `[-50, mapWidth + 50]` 绕回规则。
 - **程序化纹理与渲染集成**：新增 `src/rendering/weather-textures.ts` 与 `src/rendering/map-weather.ts`，用纯代码合成 6 种天气 `CanvasTexture` 并以 `MAP_WEATHER_DEPTH = 10000.5` 接入 `WorldScene` 与 `StoryStageScene`；同步更新 `displaySettings.weather` 与「环境设置 → 天气效果」开关，以及 [ui-and-rendering.md](ui-and-rendering.md)、[src/domain/AGENTS.md](../src/domain/AGENTS.md) 与 [src/rendering/AGENTS.md](../src/rendering/AGENTS.md)。
+
+---
+
+## [2026-11-30] update | 精简大目录 AGENTS.md、沉淀 Phaser 4.2.1 引擎坑并加固 lint:wiki 门禁
+
+- **消除易漂移工程计数与笔误**：修正 [index.md](index.md) 中 `WorldScene` 协作者个数偏差，清理 `docs/index.md`、[AGENTS.md](../AGENTS.md)、[architecture.md](architecture.md) 与 `README*.md` 中随增删变化的页面数/护栏数/技能数表述（保留游戏与协议不变量数字）。
+- **大目录护栏瘦身与单行红线拆分**：将 `src/`、`src/domain/`、`src/application/`、`src/rendering/`、`src/scenes/`、`src/ui/`、`src/ui/dom/`、`src/ui/panels/`、`tools/` 的 `AGENTS.md` 从逐一抄录几十个文件名收敛为「职责分组 + 核心入口/前缀」，并把每条红线拆成独立短句。
+- **沉淀 Phaser 4.2.1 已知引擎坑**：在 [patches.md](patches.md) 补录 `P-002`（`WebGLRenderer.addBlendMode` 返回值 off-by-one 绕过）并新增 5 条已证实的 Phaser 4.2.1 行为陷阱速查表。
+- **加固 `lint:wiki` 并接入发版/部署门禁**：[lint-wiki.ts](../tools/lint-wiki.ts) 新增正文行内代码路径校验、`npm run` 脚本名校验、子目录护栏 `docs/` 双向互链与行数上限（根 ≤ 220、子目录 ≤ 60）；将 `lintWiki` 接入 `tools/deploy.ts` 与 `package.json` 的 `release:story`，并补齐 [wiki-lint.test.ts](../tests/wiki-lint.test.ts) 回归用例。

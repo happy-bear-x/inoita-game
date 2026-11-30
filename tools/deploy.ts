@@ -8,6 +8,7 @@ import type { BuildMeta } from './build-version.ts';
 import { BUILD_META_FILENAME } from './build-version.ts';
 import { parseManifest, parsePointer, sha256Hex, verifyBytes, type UpdatePointer } from './update-manifest.ts';
 import { readUpdatePublicKey } from './update-key.ts';
+import { lintWiki } from './lint-wiki.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -152,6 +153,12 @@ async function main(): Promise<number> {
   if (!skipBuild) {
     try {
       run(process.execPath, [path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc'), '--noEmit']);
+      const wiki = lintWiki(ROOT);
+      if (!wiki.ok) {
+        console.error(`LLM Wiki 巡检失败（共 ${wiki.errors.length} 处问题）：`);
+        for (const err of wiki.errors) console.error(`  - ${err}`);
+        return 1;
+      }
       // 走 npm run build，确保 prebuild 的图集生成先执行；直接调 build.mjs 会跳过它。
       run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build']);
     } catch (error) {

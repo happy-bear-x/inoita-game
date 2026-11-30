@@ -49,7 +49,7 @@ npm run serve
 | `npm run dev` | 启动开发服务，端口 4003。 |
 | `npm run build` | 校验内容，构建到 `dist/`，并裁剪未使用的素材。 |
 | `npm run serve` | 提供构建好的 `dist/` 目录，端口 4004。 |
-| `npm run deploy` | 类型检查、构建，并核对线上正在提供的是不是这次构建。 |
+| `npm run deploy` | 类型检查、Wiki 巡检、构建，并核对线上正在提供的是不是这次构建。 |
 | `npm run typecheck` | 只做 TypeScript 类型检查。 |
 | `npm test -- tests/combat.test.ts` | 先做类型检查，再运行指定测试文件。 |
 | `npm run test:all` | 运行全量单元测试。 |
@@ -119,7 +119,7 @@ android/            Android 自带 Chromium 156 的壳
 
 ## Phaser 技能
 
-仓库自带 28 个 Phaser 4 开发技能与角色动画工坊技能，位于 `.agents/skills/`，Claude Code 通过 `.claude/skills` 符号链接读取。技能覆盖场景、动画、物理、相机、瓦片地图、输入、文本、粒子、滤镜、缩放与 Phaser 4 新特性。
+仓库自带 Phaser 4 专项开发技能集与角色动画工坊技能，位于 `.agents/skills/`，Claude Code 通过 `.claude/skills` 符号链接读取。技能覆盖场景、动画、物理、相机、瓦片地图、输入、文本、粒子、滤镜、缩放与 Phaser 4 新特性。
 
 实现功能时按这个顺序找解法：
 

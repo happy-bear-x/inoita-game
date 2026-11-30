@@ -49,7 +49,7 @@ Open http://127.0.0.1:4004/ in a browser.
 | `npm run dev` | Start the development server on port 4003. |
 | `npm run build` | Validate content, build into `dist/`, and prune unused assets. |
 | `npm run serve` | Serve the built `dist/` folder on port 4004. |
-| `npm run deploy` | Type-check, build, and confirm the deployed site serves this build. |
+| `npm run deploy` | Type-check, lint Wiki, build, and confirm the deployed site serves this build. |
 | `npm run typecheck` | Type-check TypeScript only. |
 | `npm test -- tests/combat.test.ts` | Type-check, then run the named test file. |
 | `npm run test:all` | Run the full unit test suite. |
@@ -121,7 +121,7 @@ Screen UI uses DOM, CSS, and SVG components; Phaser draws the map, characters, a
 
 ## Phaser skills
 
-The repository includes 28 Phaser 4 development skills plus the character animation workshop skill in `.agents/skills/`. Claude Code reads them through the `.claude/skills` symlink. The skills cover scenes, animation, physics, cameras, tilemaps, input, text, particles, filters, scaling, and Phaser 4 features.
+The repository includes Phaser 4 development skills plus the character animation workshop skill in `.agents/skills/`. Claude Code reads them through the `.claude/skills` symlink. The skills cover scenes, animation, physics, cameras, tilemaps, input, text, particles, filters, scaling, and Phaser 4 features.
 
 When implementing a feature, look for a solution in this order:
 

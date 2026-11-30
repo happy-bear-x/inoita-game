@@ -22,8 +22,8 @@ Phaser 4.2.1 + TypeScript 的艾诺迪亚4重制版。源码、内容、素材�
 Agent 在日常开发中严格遵循三个动作：
 
 - **Query（开发前查阅）**：接手不熟悉的模块或跨模块任务时，先读 [docs/index.md](docs/index.md) 按任务路由定位 1–2 篇概念页与目标子目录 `AGENTS.md`，再顺着页头 `sources` 直达源码与测试，避免全仓盲搜。
-- **Ingest / Update（变更后编译）**：当架构分层、状态所有权、内容字段契约、构建/部署链路或跨模块规则发生变化时，把最新事实**编译整合进对应的 `docs/*.md` 概念页**（更新正文与页头 `updated` / `sources`），文件增删或职责变化同步更新局部 `AGENTS.md` 与 `docs/index.md`，并在 `docs/log.md` 追加一条记录。纯单点缺陷修复且未改变既有契约时，写清测试与 Git 提交说明即可，不向 Wiki 或 `AGENTS.md` 塞碎片补丁记录。一次性排查交接做完即删，不进 `docs/`。
-- **Lint（巡检门禁）**：改动任何 `docs/*.md`、`AGENTS.md`、`README*.md` 或重命名/删除核心源码路径后，运行 `npm run lint:wiki`，确保 Frontmatter、源码锚点、零孤儿页、相对链接与 `CLAUDE.md` 软链全部通过；发现陈腐矛盾时直接修正，不留“已废弃”墓碑。
+- **Ingest / Update（变更后编译）**：当架构分层、状态所有权、内容字段契约、构建/部署链路或跨模块规则发生变化时，把最新事实**编译整合进对应的 `docs/*.md` 概念页**（更新正文与页头 `updated` / `sources`），目录职责或核心入口变化同步更新局部 `AGENTS.md` 与 `docs/index.md`，并在 `docs/log.md` 追加一条记录。目录 `AGENTS.md` 超过 15 个文件时按「职责分组 + 核心入口/命名前缀」索引（不手工抄全辅助文件名），每条红线独立成行且严控行数上限；正文与标题只保留游戏/协议不变量数字，不写死会随文件增删漂移的页面数、协作者数或技能数。纯单点缺陷修复且未改变既有契约时，写清测试与 Git 提交说明即可，不向 Wiki 或 `AGENTS.md` 塞碎片补丁记录。一次性排查交接做完即删，不进 `docs/`。
+- **Lint（巡检门禁）**：改动任何 `docs/*.md`、`AGENTS.md`、`README*.md` 或重命名/删除核心源码路径后，运行 `npm run lint:wiki`（`npm run deploy` 与 `npm run release:story` 会自动执行），确保 Frontmatter、源码锚点、正文代码路径、`npm run` 命令名、零孤儿页、双向互链、体量上限与 `CLAUDE.md` 软链全部通过；发现陈腐矛盾时直接修正，不留“已废弃”墓碑。
 
 ## 沟通
 
@@ -67,7 +67,7 @@ npm test -- tests/combat.test.ts
 - 内容、校验器或素材引用有变化时运行 `npm run validate:content`。
 - 素材引用或图集映射变化时运行 `npm run audit:assets`（只检查保留集，不移动文件）。
 - 内容构建链路（`tools/content-build.ts`、`tools/content-manifest.ts`、`tools/build.mjs`）变化时运行 `npm run test:content-build`。
-- 文档、`AGENTS.md` 或被引用源码路径变化时运行 `npm run lint:wiki`。
+- 文档、`AGENTS.md` 或被引用源码路径变化时运行 `npm run lint:wiki`（`npm run deploy` 与 `npm run release:story` 自动串行拦截）。
 - 相关检查通过后继续完成任务；只有新改动、新失败或尚未解决的疑点才扩大测试。全量单测 `npm run test:all` 仅在用户明确要求时运行；独立安装验收用 `npm run test:standalone`。
 
 **验证不主动调用浏览器。** Playwright、headless Chrome 及等价手段都不自行启动；界面与真机运行效果交给用户验收，只有用户明确要求时才用浏览器。
@@ -98,7 +98,7 @@ src/                   游戏源码（分层护栏见 src/AGENTS.md）
   session-lifecycle.ts 纯 TS 会话、读档与压测切换协调器
   application/         端口契约、内容加载/校验、存档与浏览器适配（AGENTS.md）
   domain/              会话、剧情、任务、通行、战斗与物品纯规则（AGENTS.md）
-  scenes/              Phaser 场景生命周期与七个零 Phaser 世界协作者（AGENTS.md）
+  scenes/              Phaser 场景生命周期与零 Phaser 世界协作者（AGENTS.md）
   rendering/           世界、纸娃娃衣柜、战斗表现与贴图租约（AGENTS.md）
   ui/                  布局、控制器与 dom/panels/hud/phaser 四子层（AGENTS.md）
   debug/               GM 动作层与因果任务跳转推导（AGENTS.md）
@@ -119,7 +119,7 @@ android/               自带 Chromium 156 的 Cefrium Android 壳（AGENTS.md�
 ```bash
 npm test -- tests/combat.test.ts   # 类型检查 + 指定用例
 npm run typecheck                  # 只做类型检查
-npm run lint:wiki                  # 校验 LLM Wiki frontmatter、索引覆盖、死链与 CLAUDE.md 软链
+npm run lint:wiki                  # 校验 Wiki frontmatter、路径/命令锚点、互链、体量上限与软链
 npm run validate:content           # 内容、校验器或素材引用变化时
 npm run audit:assets               # 只检查素材保留集，不裁剪
 npm run atlas:all                  # 重新生成图标/物件/界面/特效/角色全部无损 WebP 图集
@@ -127,14 +127,14 @@ npm run test:content-build         # 真实内容编译后跑最小战斗与剧�
 npm run report:assets              # 素材源重复与生产构建口径报告
 npm run audit:story                # 剧情角色台账与舞台演出内容审计
 npm run audit:story:full           # 剧情审计 + 487 任务全闭环 E2E 回归
-npm run release:story              # 剧情发版门禁：内容校验 + 全闭环审计 + 存档测试 + 构建
+npm run release:story              # 剧情发版门禁：Wiki 巡检 + 内容校验 + 全闭环审计 + 存档测试 + 构建
 npm run diag:list                  # 查看最近的手机端/客户端诊断会话
 npm run diag:session -- <会话 id>   # 查看单个诊断会话完整时间线
 npm run test:all                   # 用户明确要求全量单元测试时
 npm run test:standalone            # 独立安装、类型检查与构建验收
 npm run build                      # 校验、编译替换 dist/，并将未引用素材移入 asset-archive/
 npm run build -- --no-prune        # 保留全部素材，仅执行引用检查
-npm run deploy                     # 类型检查 + 构建 + 核对线上 HTTPS 入口与热更清单签名
+npm run deploy                     # 类型检查 + Wiki 巡检 + 构建 + 核对线上 HTTPS 入口与热更清单签名
 npm run serve                      # 前台启动本地打包静态服务（默认 4004）
 npm run dev                        # 启动开发服务器 http://localhost:4003/
 npm run apk                        # 打包 Android 安装包（Cefrium/Chromium 156，需 JDK 25）

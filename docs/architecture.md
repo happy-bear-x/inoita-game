@@ -41,7 +41,7 @@ domain/        纯 TypeScript 规则层：零 Phaser 依赖，不反向引入任
   ├── application/ 端口契约、内容加载/校验、IndexedDB 存档、云同步与浏览器适配（仅 game-audio/game-timing 引 Phaser）
   ├── rendering/   Phaser 世界、角色、衣柜合成与战斗表现（仅 pickup-messages.ts 允许依赖 ui/item-name-color.ts 与 ui/dom/dom-ui.ts）
   ├── ui/          布局计算、页面控制器与 4 个子层（dom/、panels/、hud/ 严禁引 Phaser；仅 phaser/ 放 3 个画布适配）
-  └── scenes/      Phaser 场景生命周期与 7 个零 Phaser 协作者（6 个 world-* 协调器 + interaction-index.ts；不写业务规则，经 application/ports.ts 取能力）
+  └── scenes/      Phaser 场景生命周期与零 Phaser 世界协作者（world-* 协调器 + interaction-index.ts；不写业务规则，经 application/ports.ts 取能力）
         ▲
         └── app.ts + session-lifecycle.ts + main.ts（装配根与纯 TS 会话切换协调器）
 ```
@@ -59,7 +59,7 @@ domain/        纯 TypeScript 规则层：零 Phaser 依赖，不反向引入任
 
 ## 3. `Session`：游戏事实总账本与事务边界
 
-`Session`（`src/domain/session.ts`）是规则层的唯一权威入口，Phaser 场景只投影其状态而不直接拥有业务事实。为保持零环路与职责清晰，内部拆分为 5 个协作者：
+`Session`（`src/domain/session.ts`）是规则层的唯一权威入口，Phaser 场景只投影其状态而不直接拥有业务事实。为保持零环路与职责清晰，内部拆分为以下核心协作者：
 
 | 协作者模块 | 核心职责 |
 |---|---|
