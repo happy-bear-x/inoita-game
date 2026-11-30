@@ -109804,8 +109804,8 @@
             {
               "type": "stage",
               "map": "berkelen-knights-headquarters-8ee0e218",
-              "x": 88,
-              "y": 152,
+              "x": 200,
+              "y": 408,
               "facing": "south",
               "playerVisible": false,
               "cast": [
@@ -110042,31 +110042,16 @@
               "durationMs": 120
             },
             {
-              "type": "appear",
-              "target": "player",
-              "mode": "reuse",
-              "x": 88,
-              "y": 152,
-              "facing": "south"
-            },
-            {
-              "type": "face",
-              "target": "player",
-              "ensure": true,
-              "facing": "north"
-            },
-            {
               "type": "wait",
               "durationMs": 420
             },
             {
-              "type": "walk",
+              "type": "appear",
               "target": "player",
-              "ensure": true,
+              "mode": "reuse",
               "x": 200,
               "y": 408,
-              "speedPxPerSecond": 133.33333333333334,
-              "followCamera": false
+              "facing": "north"
             },
             {
               "type": "walk",

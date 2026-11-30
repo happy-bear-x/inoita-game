@@ -214,6 +214,7 @@ test('纯画外音 NPC 与远程切镜/回忆过场不会在地图角落实体�
   assert.equal(ev402s3.presentation.some(action => action.type === 'appear' && action.target === 'player'), false);
 
   for (const [scriptId, nodeId, expectXY] of [
+    ['event-182', 'scene-3', [200, 408]],
     ['event-260', 'scene-6', [168, 216]],
     ['event-347', 'scene-2', [328, 56]],
     ['event-348', 'scene-2', [24, 264]],
@@ -234,6 +235,26 @@ test('纯画外音 NPC 与远程切镜/回忆过场不会在地图角落实体�
     const after = replayUntil(scriptId, nodeId, entranceIndex + 1);
     assert.deepEqual([after.playerVisible, after.x, after.y], [true, expectXY[0], expectXY[1]]);
   }
+});
+
+test('前往神圣骑士团（event-182/scene-3）：主角直接从底部入口走廊朝北现身入列，不再从大厅左上方绕路', () => {
+  const { stage, presentation } = stageOf('event-182', 'scene-3');
+  assert.deepEqual([stage.x, stage.y, stage.playerVisible], [200, 408, false]);
+  assert.equal(
+    presentation.some(
+      action => (action.type === 'appear' || action.type === 'walk') && action.target === 'player' && action.x === 88 && action.y === 152,
+    ),
+    false,
+    '不应残留左上角墙内坐标吸附产生的 (88, 152) 假现身点',
+  );
+  const entranceIndex = presentation.findIndex(action => action.type === 'appear' && action.target === 'player');
+  assert.ok(entranceIndex > 0);
+  const afterEntrance = replayUntil('event-182', 'scene-3', entranceIndex + 1);
+  assert.deepEqual([afterEntrance.playerVisible, afterEntrance.x, afterEntrance.y, afterEntrance.facing], [true, 200, 408, 'north']);
+
+  const firstDialogueIndex = presentation.findIndex(action => action.type === 'dialogue');
+  const inFormation = replayUntil('event-182', 'scene-3', firstDialogueIndex);
+  assert.deepEqual([inFormation.playerVisible, inFormation.x, inFormation.y, inFormation.facing], [true, 216, 328, 'north']);
 });
 
 test('全战役所有静态舞台与动态舞台不再残留原版地图外哨兵坐标', () => {
@@ -348,4 +369,36 @@ test('validateStoryPerformance rejects out-of-bounds static stage and appear coo
       actions: [{ type: 'appear', target: 'guard', x: 488, y: 488, facing: 'south' }],
     },
   ]) as never, subset), /人物出场坐标越界/);
+
+  // 4. 镜头已在入口，演员却在远离镜头的室内角落 appear 后长距离绕回入口（直写与 parallel）
+  const hqId = 'berkelen-knights-headquarters-8ee0e218';
+  const hqMap = maps.get(hqId)!;
+  const hqSubset = new Map([[hqId, hqMap]]);
+  const makeHqCampaign = (presentation: PerformanceAction[]) => ({
+    start: { map: hqId, x: 200, y: 408, facing: 'south', actor: 'kiyan' },
+    events: [],
+    quests: [],
+    placements: [],
+    scripts: {
+      sample: {
+        entry: 'n1',
+        nodes: [{ id: 'n1', presentation, commands: [], exit: { type: 'end' } }],
+      },
+    },
+  });
+
+  assert.throws(() => validateStoryPerformance(world, makeHqCampaign([
+    { type: 'stage', map: hqId, x: 88, y: 152, facing: 'south', playerVisible: false, cast: [] },
+    { type: 'camera-point', x: 168, y: 408, motion: 'pan' },
+    { type: 'appear', target: 'player', x: 88, y: 152, facing: 'south' },
+    { type: 'face', target: 'player', facing: 'north' },
+    { type: 'walk', target: 'player', x: 200, y: 408, speedPxPerSecond: 133.3 },
+  ]) as never, hqSubset), /人物出场位置偏离当前镜头并触发长距离折返走位/);
+
+  assert.throws(() => validateStoryPerformance(world, makeHqCampaign([
+    { type: 'stage', map: hqId, x: 88, y: 152, facing: 'south', playerVisible: false, cast: [] },
+    { type: 'camera-point', x: 168, y: 408, motion: 'pan' },
+    { type: 'parallel', actions: [{ type: 'appear', target: 'player', x: 88, y: 152, facing: 'north' }] },
+    { type: 'parallel', actions: [{ type: 'walk', target: 'player', x: 200, y: 408, speedPxPerSecond: 133.3 }] },
+  ]) as never, hqSubset), /人物出场位置偏离当前镜头并触发长距离折返走位/);
 });

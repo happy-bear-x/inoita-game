@@ -37,6 +37,8 @@ export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, 
     let mapId = campaign.start.map, dynamicMap = false;
     interface Member { actor:string; x:number; y:number; visible:boolean; unpositioned?:boolean; characterId?:string; worldEntityId?:string; scenery?:boolean }
     const cast = new Map<string, Member>();
+    let cameraFocus: { x: number; y: number } | undefined;
+    const freshAppears = new Map<string, { x: number; y: number; camera: { x: number; y: number } }>();
     let navigation: NavigationWorld | undefined;
     const participants = new Map<string, NavigationActor>();
     const ensure = (condition: unknown, message: string): void => { if (!condition) throw new Error(`剧情 ${name}: ${message}`); };
@@ -44,9 +46,18 @@ export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, 
       if (action.type === 'parallel') {
         const flattened = (a: PerformanceAction): Exclude<PerformanceAction, {type:'parallel'}>[] => a.type === 'parallel' ? a.actions.flatMap(flattened) : [a];
         const children = action.actions.flatMap(flattened), before = new Map(cast);
+        const beforeCamera = cameraFocus ? { ...cameraFocus } : undefined;
+        const beforeFresh = new Map(freshAppears);
         // 各路线读取同一组起点；所有终点一起校验，不依赖子动作的排列顺序。
-        for (const child of children) { cast.clear(); for (const [id, member] of before) cast.set(id, member); visit(child, false); }
+        for (const child of children) {
+          cast.clear(); for (const [id, member] of before) cast.set(id, member);
+          cameraFocus = beforeCamera ? { ...beforeCamera } : undefined;
+          freshAppears.clear(); for (const [id, entry] of beforeFresh) freshAppears.set(id, entry);
+          visit(child, false);
+        }
         cast.clear(); for (const [id, member] of before) cast.set(id, member);
+        cameraFocus = beforeCamera ? { ...beforeCamera } : undefined;
+        freshAppears.clear(); for (const [id, entry] of beforeFresh) freshAppears.set(id, entry);
         for (const child of children) updatePosition(child);
         validatePositions(); return;
       }
@@ -62,6 +73,8 @@ export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, 
         ensure(world.maps.some(m => m.id === action.map), `地图缺失 ${action.map}`);
         dynamicMap = action.mapFromWorld === true; navigation = undefined;
         mapId = action.map; cast.clear(); participants.clear();
+        cameraFocus = action.camera ? { x: action.camera.x, y: action.camera.y } : { x: action.x, y: action.y };
+        freshAppears.clear();
         cast.set('player', { actor: campaign.start.actor, x: action.x, y: action.y, visible: action.playerVisible });
         for (const member of action.cast) {
           ensure(!cast.has(member.id), `出场标识重复 ${member.id}`);
@@ -120,6 +133,7 @@ export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, 
         if (action.target) ensure(cast.has(action.target), `人物未出场 ${action.target}`);
         updatePosition(action); return;
       }
+      if (action.type === 'camera-point') { updatePosition(action); return; }
       if (!('target' in action)) return;
       const target = cast.get(action.target);
       ensure(target, `人物未出场 ${action.target}`);
@@ -137,11 +151,24 @@ export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, 
       if (action.type === 'walk' && maps && !dynamicMap && !target.unpositioned) {
         const path = navigation!.path(participants.get(action.target)!, action);
         ensure(path, `道路不可达 ${action.target} (${target.x},${target.y}) → (${action.x},${action.y})`);
+        const fresh = freshAppears.get(action.target);
+        if (fresh) {
+          const appearDist = Math.abs(fresh.x - fresh.camera.x) + Math.abs(fresh.y - fresh.camera.y);
+          const walkDist = Math.abs(action.x - fresh.camera.x) + Math.abs(action.y - fresh.camera.y);
+          const span = Math.abs(action.x - fresh.x) + Math.abs(action.y - fresh.y);
+          ensure(!(appearDist > 160 && walkDist < appearDist && span >= 160),
+            `人物出场位置偏离当前镜头并触发长距离折返走位 ${action.target} (${fresh.x},${fresh.y}) → (${action.x},${action.y})，镜头 (${fresh.camera.x},${fresh.camera.y})`);
+        }
       }
       updatePosition(action);
       if (validateEnd) validatePositions();
     };
     const updatePosition = (action: Exclude<PerformanceAction, {type:'parallel'}>): void => {
+      if (action.type === 'camera-point') {
+        cameraFocus = { x: action.x, y: action.y };
+        freshAppears.clear();
+        return;
+      }
       if (action.type === 'world-object') {
         const command = action.command;
         if (command.kind === 'place' && action.target) {
@@ -162,11 +189,26 @@ export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, 
       }
       if (!('target' in action)) return;
       const target = cast.get(action.target); if (!target) return;
+      if (action.type === 'camera') {
+        if (!target.unpositioned) cameraFocus = { x: target.x, y: target.y };
+        freshAppears.clear();
+        return;
+      }
       if (action.type === 'walk' && target.unpositioned) return;
       if (action.type === 'walk' || action.type === 'appear') cast.set(action.target, { ...target, x: action.x, y: action.y, visible: action.type === 'appear' || target.visible,
         unpositioned:action.type==='appear'?false:target.unpositioned });
+      if (action.type === 'appear') {
+        if (!dynamicMap && cameraFocus) freshAppears.set(action.target, { x: action.x, y: action.y, camera: { ...cameraFocus } });
+      }
+      if (action.type === 'walk') {
+        freshAppears.delete(action.target);
+        if (action.followCamera) cameraFocus = { x: action.x, y: action.y };
+      }
       if (action.type === 'show') cast.set(action.target, { ...target, visible: true });
-      if (action.type === 'leave') cast.set(action.target, { ...target, visible: false });
+      if (action.type === 'leave') {
+        freshAppears.delete(action.target);
+        cast.set(action.target, { ...target, visible: false });
+      }
     };
     const validatePositions = (): void => {
       if (!navigation) return;
@@ -176,10 +218,11 @@ export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, 
         ensure(member.scenery || !member.visible || navigation.canPlace(actor.shape(), member, actor, placements), `人物落位被地形或其他人物阻挡 ${id} (${member.x},${member.y})`);
       }
     };
-    interface StageState { dynamicMap: boolean; map: string; members: [string, Member][] }
-    const snapshot = (): StageState => ({ dynamicMap, map: mapId, members: [...cast].map(([id, member]) => [id, { ...member }]) });
+    interface StageState { dynamicMap: boolean; map: string; camera?: { x: number; y: number }; members: [string, Member][] }
+    const snapshot = (): StageState => ({ dynamicMap, map: mapId, ...(cameraFocus ? { camera: { ...cameraFocus } } : {}), members: [...cast].map(([id, member]) => [id, { ...member }]) });
     const restore = (state: StageState): void => {
-      dynamicMap = state.dynamicMap; mapId = state.map; cast.clear(); participants.clear(); navigation = undefined;
+      dynamicMap = state.dynamicMap; mapId = state.map; cameraFocus = state.camera ? { ...state.camera } : undefined;
+      freshAppears.clear(); cast.clear(); participants.clear(); navigation = undefined;
       for (const [id, member] of state.members) cast.set(id, { ...member });
       if (maps && cast.size && !dynamicMap) {
         const map = maps.get(mapId); ensure(map, `地图未载入 ${mapId}`);
@@ -214,14 +257,16 @@ export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, 
         validateMarkup('对白', line.text);
       };
       for (const action of node.presentation) {
-        if (action.type === 'dialogue') validateLine(action);
+        if (action.type === 'dialogue') { freshAppears.clear(); validateLine(action); }
         else if (action.type === 'choice') {
+          freshAppears.clear();
           validateMarkup('选项提示', action.prompt);
           validateMarkup('选项说明', action.description);
           for (const option of action.options) validateMarkup('选项标签', option.label);
           action.options.flatMap(option => option.lines ?? []).forEach(validateLine);
         }
         else if (action.type === 'quest-popup') {
+          freshAppears.clear();
           // 日志外任务不进任务日志，也不弹任务面板；脚本里不该为它安排面板动作。
           const quest = campaign.quests.find(quest => quest.id === action.quest);
           ensure(quest?.journal !== false, `日志外任务不应有任务面板 ${action.quest}`);
