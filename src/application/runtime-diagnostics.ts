@@ -259,6 +259,7 @@ export class RuntimeDiagnosticsController {
       renderScale: displaySettings.renderScale,
       fpsReadout: displaySettings.fps,
       textureBatching: displaySettings.textureBatching,
+      weather: displaySettings.weather,
     },
     document: {
       hidden: typeof document === 'undefined' ? false : document.hidden,

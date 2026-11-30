@@ -49,6 +49,8 @@ import type { RecoveryResult } from '../domain/recovery-items.ts';
 import { characterAssets, characterSceneClips } from '../rendering/combat-asset-descriptors.ts';
 import { characterAnimationState, createCharacter, PLAYER_MOVE_SPEED, setCharacterClip } from '../rendering/characters.ts';
 import { drawMapLayers, type MapLayerHandles } from '../rendering/map-layers.ts';
+import { createMapWeather, type MapWeatherHandle } from '../rendering/map-weather.ts';
+import { displaySettings } from '../application/display-settings.ts';
 import type { CharacterVisual } from '../rendering/characters.ts';
 import { loadSceneAssets, missingSceneAssets, retainLoadedSceneAssets } from '../rendering/scene-assets.ts';
 import type { ShortcutSlot } from '../ui/hud/action-controls.ts';
@@ -167,6 +169,9 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
   private entryInputGate = false;
   /** 当前地图的静态层；离开或重建时连图带合成纹理一起释放。 */
   private mapLayers?: MapLayerHandles;
+  /** 当前地图的环境雾与光影层；游玩时推进漂移，菜单与剧情时保持静态显示。 */
+  private mapWeather?: MapWeatherHandle;
+  private unsubscribeWeather?: () => void;
   private unsubscribe?: () => void;
   combat?: WorldCombat;
   dropCatalog?: DropCatalog;
@@ -268,6 +273,10 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.outfits.reset();
     this.request.abort();
     this.request = new AbortController();
+    this.unsubscribeWeather?.();
+    this.unsubscribeWeather = undefined;
+    this.mapWeather?.destroy();
+    this.mapWeather = undefined;
     this.mapLayers?.destroy();
     this.mapLayers = undefined;
     this.player = undefined;
@@ -356,6 +365,10 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
       this.prefetch.reset();
       this.movement?.destroy();
       this.movement = undefined;
+      this.unsubscribeWeather?.();
+      this.unsubscribeWeather = undefined;
+      this.mapWeather?.destroy();
+      this.mapWeather = undefined;
       this.mapLayers?.destroy();
       this.mapLayers = undefined;
       this.worldHud?.destroy();
@@ -581,6 +594,8 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.shortcuts.refreshLoadout();
     this.layoutHud();
     this.mapLayers = drawMapLayers(this, map, { keyPrefix: `${map.id}-dodge` });
+    this.mapWeather = createMapWeather(this, map, { enabled: displaySettings.weather });
+    this.unsubscribeWeather = displaySettings.subscribeWeather(enabled => this.mapWeather?.setEnabled(enabled));
     this.groundLootView = new GroundLootView(this, this.app.items, (clip, x, y) => createEffect(this, clip, x, y, true));
     this.loot.refresh();
     this.pickupMessages = new PickupMessages(this, this.app.items, {
@@ -1994,7 +2009,10 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     );
     this.worldHud?.updateStatus();
     this.groundLootView?.setPaused(!this.canCombatControl);
-    if (this.canCombatControl) this.loot.advance(stepDelta);
+    if (this.canCombatControl) {
+      this.loot.advance(stepDelta);
+      this.mapWeather?.update(stepDelta);
+    }
     this.refreshCombatHudIfTickChanged();
     if (!this.canControl) {
       this.movement.stop(controlled);

@@ -682,10 +682,11 @@ test('character resource labels and values align with their gauges below the por
 
 test('system exposes load alongside save while settings keeps the working display and audio preferences',t=>{
   displaySettings.setCriticalDecorations(true);
+  displaySettings.setWeather(true);
   displaySettings.setFrameRateLimit(60);
   displaySettings.setTextureBatching('auto');
   displaySettings.setRenderScale(1);
-  t.after(()=>{displaySettings.setCriticalDecorations(true);displaySettings.setFrameRateLimit(60);displaySettings.setTextureBatching('auto');displaySettings.setRenderScale(1);});
+  t.after(()=>{displaySettings.setCriticalDecorations(true);displaySettings.setWeather(true);displaySettings.setFrameRateLimit(60);displaySettings.setTextureBatching('auto');displaySettings.setRenderScale(1);});
   const f=fixture();t.after(f.cleanup);
   const audio={settings:{music:1,effects:1},setVolume(channel:'music'|'effects',value:number){this.settings[channel]=value;}};
   Object.defineProperty(f.app,'audio',{value:audio});
@@ -705,8 +706,8 @@ test('system exposes load alongside save while settings keeps the working displa
   assert.deepEqual(sliders.map(slider=>slider.label),['music','effects']);
   assert.equal(sliders[0]!.value,1);assert.equal(sliders[1]!.value,1);
   const toggle=(y:number)=>f.scene.buttons('开启').concat(f.scene.buttons('关闭')).find(node=>node.y===y)!;
-  const rows={fps:260,critical:620} as const;
-  assert(toggle(rows.fps));assert(toggle(rows.critical));
+  const rows={fps:260,critical:620,weather:710} as const;
+  assert(toggle(rows.fps));assert(toggle(rows.critical));assert(toggle(rows.weather));
   const batching=()=>f.scene.nodes.find(node=>node.shown&&String(node.getData('label')).startsWith('纹理批次：'))!;
   assert.equal(batching().getData('label'),'纹理批次：自动');
   f.scene.click(batching());
@@ -769,6 +770,10 @@ test('system exposes load alongside save while settings keeps the working displa
   assert.equal(displaySettings.criticalDecorations,false);
   assert.equal(toggle(rows.critical).getData('label'),'关闭');
   assert.equal(toggle(rows.fps).getData('label'),'开启','暴击光效与帧率显示互不影响');
+  assert.equal(toggle(rows.weather).getData('label'),'开启','天气效果默认开启');
+  f.scene.click(toggle(rows.weather));
+  assert.equal(displaySettings.weather,false);
+  assert.equal(toggle(rows.weather).getData('label'),'关闭');
   assert.equal(audio.settings.music,0);assert.equal(audio.settings.effects,.25);
 });
 

@@ -5,7 +5,7 @@ Phaser 4 世界表现层：将 `domain/` 状态只读绘制为地图图层、纸
 ## 文件
 
 - 角色与物理移动：`characters.ts`、`arcade-movement.ts`、`movement-world.ts`、`movement-interpolation.ts`、`character-visibility.ts`、`control-skin.ts`、`depths.ts`。
-- 地图、图集与加载：`map-layers.ts`、`map-assets.ts`、`prop-atlas.ts`、`character-atlas.ts`、`scene-assets.ts`、`story-map-view.ts`、`appearance-ownership.ts`、`texture-lifecycle.ts`。
+- 地图、图集与加载：`map-layers.ts`、`map-assets.ts`、`map-weather.ts`、`weather-textures.ts`、`prop-atlas.ts`、`character-atlas.ts`、`scene-assets.ts`、`story-map-view.ts`、`appearance-ownership.ts`、`texture-lifecycle.ts`。
 - 衣柜合成与恢复：`wardrobe.ts`、`outfit-pool.ts`、`wardrobe-cache.ts`、`composition-budget.ts`、`webgl-recovery.ts`。
 - 战斗与剧情视觉：`combat-presenter.ts`、`combat-effects.ts`、`combat-feedback.ts`、`combat-outcomes.ts`、`combat-assets.ts`、`combat-asset-descriptors.ts`、`resident-combat-assets.ts`、`combat-status-visuals.ts`、`combat-visual-coverage.ts`、`buff-loop-renderer.ts`、`state-markers.ts`、`status-color.ts`、`status-hud.ts`、`overhead-status.ts`、`target-focus*.ts`、`effects.ts`、`effect-animations.ts`、`effect-colors.ts`、`blend-modes.ts`、`story-presenter.ts`、`ground-loot.ts`、`pickup-messages.ts`、`quest-marker.ts`。
 

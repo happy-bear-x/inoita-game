@@ -140,6 +140,16 @@ interface MapReference {
   file: string;
 }
 
+/** 地图环境雾与光影类型，对应原版天气层的六种表现。 */
+export type WeatherKind = 'fog' | 'sunspot' | 'sunbeam' | 'shade' | 'lantern-glow' | 'cloud-shadow';
+
+/** 地图上的一处环境雾或光影摆放点，坐标为世界像素。 */
+export interface MapWeatherPlacement {
+  kind: WeatherKind;
+  x: number;
+  y: number;
+}
+
 /** 地图上的一个贴图，按 y 排序参与遮挡。 */
 export interface MapFeature {
   texture: string;
@@ -279,6 +289,8 @@ export interface WorldMap {
   ground: string;
   canopy: string;
   features: MapFeature[];
+  /** 地图环境雾与光影摆放点；没有天气效果的地图省略。 */
+  weather?: MapWeatherPlacement[];
   entities: EntityPlacement[];
   enemySpawns?: EnemySpawn[];
   /** 地图的生成槽替换分支；缺省表示只生成箱子。 */

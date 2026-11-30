@@ -34,3 +34,10 @@
 - **存档、运维、Android、诊断与目录护栏对齐**：
   - 修正 [android-and-update.md](android-and-update.md) 中的 APK 验证路径（`Inotia-4-2.0.0.apk`）、`AGP 9.4.0` 与 `targetSdk 34`；
   - 修正 [save-and-cloud.md](save-and-cloud.md)、[deployment-and-endpoints.md](deployment-and-endpoints.md)、[debugging-and-diagnostics.md](debugging-and-diagnostics.md) 及局部 `AGENTS.md` 中的不可读槽底图与 `localStorage` 降级路径、`npm run deploy` 实测路径、`setAutomaticEventFilter` 清理时序、GM 预算/复活条件、诊断心跳/Native 3 条批次及 `src/domain/AGENTS.md` 全文件覆盖清单。
+
+---
+
+## [2026-11-30] update | 补齐原版地图环境雾与光影（天气层）子系统
+
+- **领域与内容契约**：在 `src/domain/content.ts` 增加语义化 `WeatherKind`、`MapWeatherPlacement` 与可选 `WorldMap.weather`，导入原版 129 张地图共 465 处摆放并接入 `content-validation.ts` 校验；新增零 Phaser 的 `src/domain/weather.ts` 承接原版漂移方向、速率（`1000/120 px/s`）与 `[-50, mapWidth + 50]` 绕回规则。
+- **程序化纹理与渲染集成**：新增 `src/rendering/weather-textures.ts` 与 `src/rendering/map-weather.ts`，用纯代码合成 6 种天气 `CanvasTexture` 并以 `MAP_WEATHER_DEPTH = 10000.5` 接入 `WorldScene` 与 `StoryStageScene`；同步更新 `displaySettings.weather` 与「环境设置 → 天气效果」开关，以及 [ui-and-rendering.md](ui-and-rendering.md)、[src/domain/AGENTS.md](../src/domain/AGENTS.md) 与 [src/rendering/AGENTS.md](../src/rendering/AGENTS.md)。

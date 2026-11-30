@@ -10,3 +10,6 @@ export const CHARACTER_FOOT_DEPTH_OFFSET = 0.5;
 
 /** 特效容器的深度取世界 y 加 1，画在同脚点的人物（y + 0.5）之上。 */
 export const EFFECT_DEPTH_OFFSET = 1;
+
+/** 地图环境雾与光影画在树冠（10000）之上、头顶任务图标（10001）之下。 */
+export const MAP_WEATHER_DEPTH = 10000.5;

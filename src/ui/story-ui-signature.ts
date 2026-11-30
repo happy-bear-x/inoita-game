@@ -20,6 +20,7 @@ export interface StoryMenuSettingsView {
   renderScale: RenderScale;
   textureBatching: TextureBatching;
   criticalDecorations: boolean;
+  weather: boolean;
   fullscreen: FullscreenStatus;
   fullscreenActive: boolean;
   controlMode: ControlMode;

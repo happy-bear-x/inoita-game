@@ -43,7 +43,7 @@ function fixture() {
   const readings = new Map<number | 'auto', SlotSummaryReading>([
     ['auto', { kind: 'ok', summary: { classId: 'dark-knight', className: '暗骑士', portrait: 'a.png', level: 5, mapId: 'map', mapName: '地图', savedAt: 10 } }]
   ]);
-  const settings: StoryMenuSettingsView = { music: 0.5, effects: 0.8, fps: true, frameRateLimit: 60, renderScale: 1, textureBatching: 'auto', criticalDecorations: true,
+  const settings: StoryMenuSettingsView = { music: 0.5, effects: 0.8, fps: true, frameRateLimit: 60, renderScale: 1, textureBatching: 'auto', criticalDecorations: true, weather: true,
     fullscreen: 'available', fullscreenActive: false, controlMode: 'stick' };
   const learn = { entryId: 'book-1', selected: 'fireball', message: '' };
   const forge = { targetId: 'sword', tab: 'enchant', confirming: false };
@@ -128,6 +128,9 @@ test('设置页、技能书页和调试页各自的显式状态进入签名', ()
   const settingsAfter = storyMenuSignature(f.source('settings'));
   f.settings.controlMode = 'keyboard';
   assert.notEqual(storyMenuSignature(f.source('settings')), settingsAfter, '操作方式变化要重绘设置页');
+  const settingsBeforeWeather = storyMenuSignature(f.source('settings'));
+  f.settings.weather = false;
+  assert.notEqual(storyMenuSignature(f.source('settings')), settingsBeforeWeather, '天气开关变化要重绘设置页');
 
   const learnBefore = storyMenuSignature(f.source('learn'));
   f.mutable.bag.revision += 1;

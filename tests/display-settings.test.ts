@@ -31,6 +31,7 @@ test('display settings default both switches on and upgrade an old fps-only reco
   let settings=(await freshSettings()).displaySettings;
   assert.equal(settings.fps,true);
   assert.equal(settings.criticalDecorations,true);
+  assert.equal(settings.weather,true);
   assert.equal(settings.frameRateLimit,60);
   assert.equal(settings.renderScale,1);
   assert.equal(settings.textureBatching,'auto');
@@ -39,6 +40,7 @@ test('display settings default both switches on and upgrade an old fps-only reco
   settings=(await freshSettings()).displaySettings;
   assert.equal(settings.fps,false);
   assert.equal(settings.criticalDecorations,true,'旧记录没有新字段时默认开启');
+  assert.equal(settings.weather,true,'旧记录没有天气开关时默认开启');
   assert.equal(settings.frameRateLimit,60);
   assert.equal(settings.renderScale,1,'旧记录没有画面精度时默认 1×');
   assert.equal(settings.textureBatching,'auto','旧记录没有纹理批次时默认自动');
@@ -50,9 +52,30 @@ test('critical decorations persist without dropping the fps preference',async t=
   const {displaySettings}=await freshSettings();
   displaySettings.setCriticalDecorations(false);
   assert.equal(displaySettings.criticalDecorations,false);
-  assert.deepEqual(JSON.parse(entries.get(KEY)!),{fps:true,criticalDecorations:false,frameRateLimit:60,renderScale:1,textureBatching:'auto'});
+  assert.deepEqual(JSON.parse(entries.get(KEY)!),{fps:true,criticalDecorations:false,weather:true,frameRateLimit:60,renderScale:1,textureBatching:'auto'});
   displaySettings.setFps(false);
-  assert.deepEqual(JSON.parse(entries.get(KEY)!),{fps:false,criticalDecorations:false,frameRateLimit:60,renderScale:1,textureBatching:'auto'});
+  assert.deepEqual(JSON.parse(entries.get(KEY)!),{fps:false,criticalDecorations:false,weather:true,frameRateLimit:60,renderScale:1,textureBatching:'auto'});
+});
+
+test('weather preference persists, short-circuits same value, and notifies subscribers',async t=>{
+  t.after(restoreStorage);
+  const entries=installStorage();
+  const {displaySettings}=await freshSettings();
+  const changes:boolean[]=[];
+  const unsubscribe=displaySettings.subscribeWeather(enabled=>changes.push(enabled));
+  displaySettings.setWeather(true);
+  assert.deepEqual(changes,[]);
+  displaySettings.setWeather(false);
+  displaySettings.setWeather(false);
+  assert.deepEqual(changes,[false]);
+  assert.equal(JSON.parse(entries.get(KEY)!).weather,false);
+  assert.equal((await freshSettings()).displaySettings.weather,false);
+  displaySettings.setWeather(true);
+  assert.deepEqual(changes,[false,true]);
+  unsubscribe();
+  displaySettings.setWeather(false);
+  assert.deepEqual(changes,[false,true],'退订只停通知，不影响写盘');
+  assert.equal((await freshSettings()).displaySettings.weather,false);
 });
 
 test('frame rate preference persists, notifies immediately, and rejects invalid stored values',async t=>{

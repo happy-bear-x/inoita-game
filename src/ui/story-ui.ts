@@ -867,7 +867,7 @@ export class StoryUI {
       slotReading:ref=>this.app.saves.peek(ref),
       settings:()=>({
         music:this.app.audio?.settings.music??0,effects:this.app.audio?.settings.effects??0,
-        fps:displaySettings.fps,frameRateLimit:displaySettings.frameRateLimit,renderScale:displaySettings.renderScale,textureBatching:displaySettings.textureBatching,criticalDecorations:displaySettings.criticalDecorations,
+        fps:displaySettings.fps,frameRateLimit:displaySettings.frameRateLimit,renderScale:displaySettings.renderScale,textureBatching:displaySettings.textureBatching,criticalDecorations:displaySettings.criticalDecorations,weather:displaySettings.weather,
         fullscreen:fullscreenStatus(),fullscreenActive:fullscreenActive(),controlMode:controlSettings.mode
       }),
       learn:()=>this.skillBook?.viewModel??{entryId:'',message:''},

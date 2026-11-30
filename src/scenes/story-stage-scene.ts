@@ -15,6 +15,8 @@ import { characterSceneClips } from '../rendering/combat-asset-descriptors.ts';
 import { loadSceneAssets, type PendingAsset } from '../rendering/scene-assets.ts';
 import { drawStoryCharacters, drawStoryMap } from '../rendering/story-map-view.ts';
 import { mapSurfaceAssets } from '../rendering/map-layers.ts';
+import { createMapWeather, type MapWeatherHandle } from '../rendering/map-weather.ts';
+import { displaySettings } from '../application/display-settings.ts';
 import { worldZoom } from '../ui/viewport.ts';
 import { Wardrobe } from '../rendering/wardrobe.ts';
 
@@ -33,6 +35,8 @@ export class StoryStageScene extends Phaser.Scene {
   private readonly actorLeases = new Set<AssetLease>();
   private readonly preparedAssetKeys = new Set<string>();
   private clearMap?: () => void;
+  private mapWeather?: MapWeatherHandle;
+  private unsubscribeWeather?: () => void;
   private revision = 0;
   /** 舞台是否已经用不透明底色完全盖住正式世界。 */
   private covered = false;
@@ -137,6 +141,7 @@ export class StoryStageScene extends Phaser.Scene {
     const outfits: { wardrobe: Wardrobe; outfit: Awaited<ReturnType<Wardrobe['prepare']>> }[] = [];
     const createdWardrobes = new Map<string, Wardrobe>();
     let nextLayers: (() => void) | undefined;
+    let nextWeather: MapWeatherHandle | undefined;
     let nextMovement: MovementWorld | undefined;
     let nextCharacters = new Map<string, CharacterVisual>();
     try {
@@ -162,6 +167,7 @@ export class StoryStageScene extends Phaser.Scene {
         guard(); appearances.set(actor.id, outfit.actor); outfits.push({ wardrobe, outfit });
       }
       nextLayers = drawStoryMap(this, map);
+      nextWeather = createMapWeather(this, map, { enabled: displaySettings.weather });
       nextMovement = new MovementWorld(this, new NavigationWorld(map));
       nextCharacters = drawStoryCharacters(this, actors, appearances);
       const bound = new Set(stage.bindings.map(([, id]) => id));
@@ -176,6 +182,7 @@ export class StoryStageScene extends Phaser.Scene {
     } catch (error) {
       nextMovement?.destroy();
       for (const visual of nextCharacters.values()) if (visual.container.scene) visual.container.destroy();
+      nextWeather?.destroy();
       nextLayers?.();
       for (const [id, wardrobe] of createdWardrobes) {
         wardrobe.destroy();
@@ -184,7 +191,9 @@ export class StoryStageScene extends Phaser.Scene {
       lease.release(); throw error;
     }
     this.releaseStage(true);
-    this.lease = lease; this.map = map; this.clearMap = nextLayers; this.movement = nextMovement;
+    this.lease = lease; this.map = map; this.clearMap = nextLayers; this.mapWeather = nextWeather;
+    this.unsubscribeWeather = displaySettings.subscribeWeather(enabled => this.mapWeather?.setEnabled(enabled));
+    this.movement = nextMovement;
     for (const [id, visual] of nextCharacters) this.characters.set(id, visual);
     this.player = this.characters.get('player');
     for (const [id, wardrobe] of createdWardrobes) this.wardrobes.set(id, wardrobe);
@@ -330,6 +339,8 @@ export class StoryStageScene extends Phaser.Scene {
       for (const wardrobe of this.wardrobes.values()) wardrobe.destroy();
       this.wardrobes.clear();
     }
+    this.unsubscribeWeather?.(); this.unsubscribeWeather = undefined;
+    this.mapWeather?.destroy(); this.mapWeather = undefined;
     this.clearMap?.(); this.clearMap = undefined;
     this.lease?.release(); this.lease = undefined; this.map = undefined;
     for (const lease of this.actorLeases) lease.release();

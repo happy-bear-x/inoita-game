@@ -76,8 +76,15 @@ export class SettingsPage {
       decorationsButton.setData('label',displaySettings.criticalDecorations?'开启':'关闭');
       this.host.menuText?.renderPage('settings');
     },{parent:content}).setData('label',decorations?'开启':'关闭');
+    // 天气效果控制原版环境雾与光影，默认开启；关闭后立即隐藏并暂停漂移。
+    const weather=displaySettings.weather;
+    const weatherButton=v.button('',485,710,220,66,()=>{
+      displaySettings.setWeather(!displaySettings.weather);
+      weatherButton.setData('label',displaySettings.weather?'开启':'关闭');
+      this.host.menuText?.renderPage('settings');
+    },{parent:content}).setData('label',weather?'开启':'关闭');
     // 全屏是浏览器能力；不支持的环境显示为不可用，APK 壳已经隐藏系统栏，显示为已全屏。
-    let rowTop=710;
+    let rowTop=800;
     const fullscreen=fullscreenStatus();
     if(fullscreen==='available'){
       const active=fullscreenActive();
@@ -130,7 +137,9 @@ export class SettingsPage {
     add('texture-batching-toggle',batchingLabel,615,563,22,.5,.5);
     add('critical-label','暴击光效',260,635,25);
     add('critical-toggle',displaySettings.criticalDecorations?'开启':'关闭',595,653,22,.5,.5);
-    let rowTop=710;
+    add('weather-label','天气效果',260,725,25);
+    add('weather-toggle',displaySettings.weather?'开启':'关闭',595,743,22,.5,.5);
+    let rowTop=800;
     add('fullscreen-label','全屏',260,rowTop+15,25);
     const fullscreen=fullscreenStatus();
     add('fullscreen-toggle',fullscreen==='available'?(fullscreenActive()?'开启':'关闭'):(fullscreen==='packaged'?'已全屏':'不支持'),
