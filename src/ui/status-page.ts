@@ -30,6 +30,10 @@ import { TEXT_COLORS } from './text-style.ts';
 import type { WorldIndex, ActorDefinition } from '../domain/content.ts';
 
 const AREA_TEXT=TEXT_COLORS.primary;
+const ATTRIBUTE_HEADER_X=496;
+const ATTRIBUTE_HEADER_HEIGHT=53;
+const ATTRIBUTE_ADJUST_BUTTON_SIZE=44;
+const ATTRIBUTE_ADJUST_BUTTON_RIGHT_PADDING=6;
 
 export type StatusMember=NonNullable<Session['hero']>|CompanionMember;
 export interface StatusPageHost {
@@ -107,8 +111,8 @@ private renderStatusRight():void{
     // 加点时属性栏宽 409（画到 x=905），常态宽 224，战斗指标栏固定在 `+0xe2`(226) 处、224 宽。
     // 两种视图都由 53 高的标题和 y=49 起的内容框相接，宽度分别为 224、409。
     const attributeWidth=this.adjusting?409:224;
-    drawSolidBorder(v,panels.assets,496,0,attributeWidth,53);
-    v.border(panels.assets,496,49,attributeWidth,382);
+    drawSolidBorder(v,panels.assets,ATTRIBUTE_HEADER_X,0,attributeWidth,ATTRIBUTE_HEADER_HEIGHT);
+    v.border(panels.assets,ATTRIBUTE_HEADER_X,49,attributeWidth,382);
     // 加点视图那五行按原版排：行距 64（`Scene_Draw_... 0x1e761c` 的 `x21 += 0x40`），
     // 每行一条 (519, 行顶+75, 364, 48) 的压暗圆角带（强度 50），名字从 (531, 行顶+85) 起、
     // 数值右对齐于 751、行顶 +84；加减按钮是两个 51×58 的列，减在 630、加在 822（`Scene_Init`
@@ -142,7 +146,14 @@ private renderStatusRight():void{
           .setData('label',`输入${attribute.name}加点`);
       }
     });
-    this.statusAdjustButton=v.button('',this.adjusting?846:661,0,67,67,()=>this.toggleAllocation(),{image:panels.assets[this.adjusting?'confirm':'character-adjust'],disabled:!hero}).setData('label',this.adjusting?'确认属性加点':'查看属性加点');
+    // 标题栏高 53（内框 35），加号/对钩圆钮缩放到 44×44 垂直居中放进标题栏右侧，避免超出底边或压到右侧战斗指标栏。
+    const adjustButtonX=ATTRIBUTE_HEADER_X+attributeWidth-ATTRIBUTE_ADJUST_BUTTON_SIZE-ATTRIBUTE_ADJUST_BUTTON_RIGHT_PADDING;
+    const adjustButtonY=(ATTRIBUTE_HEADER_HEIGHT-ATTRIBUTE_ADJUST_BUTTON_SIZE)/2;
+    this.statusAdjustButton=v.button('',adjustButtonX,adjustButtonY,ATTRIBUTE_ADJUST_BUTTON_SIZE,ATTRIBUTE_ADJUST_BUTTON_SIZE,()=>this.toggleAllocation(),{
+      image:panels.assets[this.adjusting?'confirm':'character-adjust'],
+      pressed:panels.assets['close-pressed'],
+      disabled:!hero,
+    }).setData('label',this.adjusting?'确认属性加点':'查看属性加点');
     if(!this.adjusting){
       const values=this.statusCombatValues(member);
       v.border(panels.assets,722,0,224,431);

@@ -658,6 +658,27 @@ test('character titles stay clear of content-frame shadows and all attribute lab
   }
 });
 
+test('status adjust plus and confirm icons fit centered inside the stat-points header bar',t=>{
+  const f=fixture();t.after(f.cleanup);
+  f.menu.show('status');
+  for(const [adjusting,label,headerWidth,assetKey] of [
+    [false,'查看属性加点',224,'character-adjust'],
+    [true,'确认属性加点',409,'confirm'],
+  ] as const){
+    if(adjusting)f.scene.click(f.scene.button('查看属性加点'));
+    const button=f.scene.button(label);
+    const face=button.getData('face') as Display;
+    const highlight=button.getData('highlight') as Display;
+    assert.deepEqual([button.width,button.height],[44,44],`${label} 图标尺寸与标题栏高度匹配`);
+    assert.deepEqual([face.width,face.height],[44,44],`${label} 底图按 44×44 绘制`);
+    assert.equal(`interface:${face.getData('file')}`,`interface:${panels.assets[assetKey]}`);
+    assert.equal(`interface:${highlight.getData('file')}`,`interface:${panels.assets['close-pressed']}`);
+    assert.equal(button.y,(53-44)/2,`${label} 垂直居中于 53 高的能力点标题栏`);
+    assert.ok(button.y>=0&&button.y+button.height<=49,`${label} 不压到下方属性内容框顶边`);
+    assert.ok(button.x>=496&&button.x+button.width<=496+headerWidth,`${label} 完整落在标题栏宽度内，不越界`);
+  }
+});
+
 test('character resource labels and values align with their gauges below the portrait',t=>{
   const f=fixture();t.after(f.cleanup);
   f.menu.show('status');
