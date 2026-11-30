@@ -679,6 +679,21 @@ test('status adjust plus and confirm icons fit centered inside the stat-points h
   }
 });
 
+test('framed menu confirmation modals keep their opaque fill strictly inside the rounded gold border',t=>{
+  const f=fixture();t.after(f.cleanup);f.hero.addExperience(f.hero.player.nextLevelExperience);
+  f.menu.show('status');
+  f.scene.click(f.scene.button('查看属性加点'));
+  f.scene.click(f.scene.button('增加力量'));
+  f.scene.click(f.scene.button('确认属性加点'));
+  const modal=f.internals.modal;
+  const fill=modal.root.list.find(node=>node!==modal.staticRoot&&!node.getData('file')&&!node.getData('uiAction'))!;
+  assert.ok(fill,'加点确认弹窗包含内部不透明底');
+  assert.deepEqual([fill.x,fill.y,fill.width,fill.height],[10,10,698,395],'确认弹窗黑底内缩 10px，不向圆角边框外溢出黑边');
+  assert.equal(fill.element.style.background,'rgba(0,0,0,1)');
+  assert.equal(fill.element.style.borderRadius,'5px');
+  f.scene.click(f.scene.button('取消'));
+});
+
 test('character resource labels and values align with their gauges below the portrait',t=>{
   const f=fixture();t.after(f.cleanup);
   f.menu.show('status');
@@ -3531,8 +3546,10 @@ test('key binding editor keeps its text inside the framed page', t => {
   }
   assert.equal(domLabel(f,'W')!.style.textAlign,'center','绑定值在按钮中间');
   assert.equal(visibleDomLabels(f).find(value=>value.text.startsWith('Ctrl/Alt/Command'))!.style.textAlign,'center','底部说明居中');
-  assert.ok(editor.canvas.root.list.some(node=>node.width>=editor.canvas.width&&node.height>=editor.canvas.height),
-    '整页有底板，文字不再浮在游戏画面上');
+  const frameFill=editor.canvas.root.list.find(node=>node!==editor.canvas.staticRoot&&!node.getData('file')&&!node.getData('uiAction'));
+  assert.ok(frameFill,'整页有底板，文字不再浮在游戏画面上');
+  assert.deepEqual([frameFill.x,frameFill.y,frameFill.width,frameFill.height],
+    [10,10,editor.canvas.width-20,editor.canvas.height-20],'底板内缩在圆角金框之内，不向外露黑边');
   const binding=f.scene.button('向上移动：W'),reset=f.scene.button('恢复默认'),nodes=editor.canvas.root.list.slice();
   f.scene.click(binding);assert.equal(f.scene.button('向上移动：按下按键…'),binding);
   f.scene.key('KeyZ');assert.equal(f.scene.button('向上移动：Z'),binding);

@@ -8,6 +8,9 @@ import { VolumeSlider } from './volume-slider.ts';
 
 /** 图框边框的厚度：四条边与四个角共用同一尺寸。 */
 const FRAME_BORDER_SIZE = 24;
+/** 图框内缩底色的边距与圆角：贴合圆角金边内沿，避免底色向圆角边框外露黑边。 */
+const FRAME_FILL_INSET = 10;
+const FRAME_FILL_RADIUS = 5;
 
 export interface UiFocusSurface {
   readonly buttons: readonly UiNode[];
@@ -154,7 +157,12 @@ export class UiSurface {
     for(const[part,dx,dy]of [['nw',0,0],['ne',width-border,0],['sw',0,height-border],['se',width-border,height-border]]as const)
       this.image(assets[`corner-${part}`]!,x+dx,y+dy,border,border,parent);
   }
-  frame(assets:Record<string,string>,x:number,y:number,width:number,height:number,alpha=.96):void{this.rect(x,y,width,height,0x15100b,alpha);this.border(assets,x,y,width,height);}
+  frame(assets:Record<string,string>,x:number,y:number,width:number,height:number,alpha=.96):void{
+    const inset=assets['corner-nw']?FRAME_FILL_INSET:0;
+    const fill=this.rect(x+inset,y+inset,Math.max(0,width-inset*2),Math.max(0,height-inset*2),0x000000,alpha);
+    if(inset)fill.element.style.borderRadius=`${FRAME_FILL_RADIUS}px`;
+    this.border(assets,x,y,width,height);
+  }
   scroll(x:number,y:number,width:number,height:number,bleed=0,bar?:ScrollBarOptions):ScrollArea{const scroll=new ScrollArea(this,x,y,width,height,bleed,bar);this.scrolls.push(scroll);return scroll;}
   slider(label:string,x:number,y:number,width:number,value:number,onChange:(value:number)=>void,parent=this.root):VolumeSlider{const slider=new VolumeSlider(this.scene,parent,label,x,y,width,value,onChange,()=>this.enabled()&&this.root.shown&&parent.shown);this.sliders.push(slider);return slider;}
 }

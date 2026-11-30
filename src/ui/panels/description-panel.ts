@@ -38,7 +38,8 @@ interface DescriptionDomTarget {
 export function drawDescriptionPanel(v: UiSurface, assets: Record<string, string>, x: number, y: number, width: number,
   height = DESCRIPTION_PANEL.height, backgroundAlpha = DESCRIPTION_PANEL.backgroundAlpha): void {
   const { inset, background } = DESCRIPTION_PANEL;
-  v.rect(x + inset, y + inset, width - inset * 2, height - inset * 2, background, backgroundAlpha);
+  const fill = v.rect(x + inset, y + inset, width - inset * 2, height - inset * 2, background, backgroundAlpha);
+  if (fill?.element?.style) fill.element.style.borderRadius = '5px';
   v.border(assets, x, y, width, height);
 }
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { installMenuDom, domWindow } from './support/menu-dom.ts';
 import { NumberPrompt } from '../src/ui/number-prompt.ts';
 import { PasswordChangePrompt } from '../src/ui/password-change-prompt.ts';
@@ -102,4 +103,17 @@ test('password prompt preserves mismatch validation and native form submission',
   form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
   assert.deepEqual(submitted,[['old-password','new-password']]);assert.equal(prompt.active,false);
   await settle();
+});
+
+test('native prompt stylesheet keeps outer form transparent and insets fill inside the gold frame',()=>{
+  const css=readFileSync(new URL('../src/game.css',import.meta.url),'utf8');
+  const formRule=css.match(/\.text-prompt form\{[^}]*\}/)?.[0]??'';
+  const fillRule=css.match(/\.text-prompt-frame::before\{[^}]*\}/)?.[0]??'';
+  const tileRule=css.match(/\.text-prompt-frame>span\{[^}]*\}/)?.[0]??'';
+  assert.match(formRule,/background:transparent/,'外层表单自身透明，不在圆角金框外露出黑色矩形边角');
+  assert.ok(!/background:#000\b/.test(formRule),'禁止给 .text-prompt form 直接铺黑底');
+  assert.match(fillRule,/inset:10px/,'黑底内缩 10px 贴合金框内沿');
+  assert.match(fillRule,/border-radius:5px/,'内缩底带圆角避免高分屏边角溢出');
+  assert.match(fillRule,/z-index:0/);
+  assert.match(tileRule,/z-index:1/,'金框边角图始终压在内缩底之上');
 });

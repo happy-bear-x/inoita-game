@@ -273,3 +273,26 @@ test('quest confirmation stays above the input blocker and accepts one tap',t=>{
   f.send(button,'pointerdown',x,y);f.send(button,'pointerup',x,y);
   assert.equal(confirmed,1,'关闭后不会再次确认');
 });
+
+test('framed popup surfaces inset their interior fill inside the rounded border',t=>{
+  const f=fixture();t.after(f.cleanup);
+  const assets={
+    'corner-nw':'assets/ui/menus/corner-nw.png',
+    'corner-ne':'assets/ui/menus/corner-ne.png',
+    'corner-sw':'assets/ui/menus/corner-sw.png',
+    'corner-se':'assets/ui/menus/corner-se.png',
+    'edge-horizontal':'assets/ui/menus/edge-horizontal.png',
+    'edge-vertical':'assets/ui/menus/edge-vertical.png',
+  };
+  f.surface.frame(assets,40,30,400,260,1);
+  const fill=f.surface.root.list.find(node=>node!==f.surface.staticRoot&&!(node instanceof UiImage))!;
+  assert.ok(fill,'带图框弹层存在内部不透明底板');
+  assert.deepEqual([fill.x,fill.y,fill.width,fill.height],[50,40,380,240],'底板四边内缩 10px，不向圆角边框外漏出黑边');
+  assert.equal(fill.element.style.background,'rgba(0,0,0,1)');
+  assert.equal(fill.element.style.borderRadius,'5px');
+
+  f.surface.clear();
+  f.surface.frame({},40,30,400,260,.96);
+  const fallback=f.surface.root.list.find(node=>node!==f.surface.staticRoot&&!(node instanceof UiImage))!;
+  assert.deepEqual([fallback.x,fallback.y,fallback.width,fallback.height],[40,30,400,260],'无图框素材时按整框兜底');
+});
