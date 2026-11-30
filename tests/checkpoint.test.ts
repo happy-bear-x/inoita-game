@@ -8,7 +8,7 @@ import type { Campaign } from '../src/domain/campaign.ts';
 import type { ItemCatalog } from '../src/domain/items.ts';
 import type { CompanionCatalog } from '../src/domain/party.ts';
 import { Session } from '../src/domain/session.ts';
-import { SessionCheckpoint } from '../src/domain/session-checkpoint.ts';
+import { SessionCheckpoint, mergePreservedCheckpointProgress } from '../src/domain/session-checkpoint.ts';
 import { groundLootFor } from '../src/domain/ground-loot.ts';
 import { healerRevivalQuote, reviveAtHealer } from '../src/domain/party-revival.ts';
 import { StoryDirector } from '../src/domain/story-director.ts';
@@ -24,24 +24,27 @@ function createSession(withParty=false):Session {
 
 test('a checkpoint rolls back rewards, growth, equipment and skills together and leaves its snapshot detached',()=>{
   const session=createSession(),hero=session.hero!,checkpoints=new SessionCheckpoint<{positions:{x:number;y:number}[]}>();
-  const location={map:campaign.start.map,x:64,y:80};
-  session.enterMap(location.map);session.accept('grafton-mission');session.trackQuest('grafton-mission');
+  const summary={mapId:campaign.start.map,mapName:'起点地图',savedAt:1_700_000_000_000};
+  session.enterMap(summary.mapId);session.accept('grafton-mission');session.trackQuest('grafton-mission');
   hero.addExperience(stats.experience[0]!);hero.allocate('strength',1);hero.setHealth(7);hero.setMana(3);
   session.skills.setShortcutPage(hero.classId,1);session.gainMoney(123);
-  const before=session.captureState(),revision=session.bag.revision;
-  checkpoints.capture(session,location,{positions:[{x:10,y:12}]});
+  const before=session.capturePersistentState(),revision=session.bag.revision;
+  checkpoints.capture(session,summary,{positions:[{x:10,y:12}]});
+  assert.deepEqual(checkpoints.summary,summary);
   session.enemyDefeated({id:'earl',enemyId:'enemy-earl-grafton-1',x:0,y:0});assert.equal(session.complete('grafton-mission'),true);
   session.mark('after-checkpoint');hero.addExperience(1000);hero.grantSkillPoint();hero.resetAttributes();
   session.bag.unequip('main-hand');session.skills.setShortcutPage(hero.classId,0);hero.setHealth(0);
   const peek=checkpoints.peek()!;peek.session.money=999999;peek.world.positions[0].x=999;
-  const restored=checkpoints.restore(session)!;
-  assert.deepEqual(restored,{location,world:{positions:[{x:10,y:12}]}});
-  assert.deepEqual(session.captureState(),before);
+  const restored=checkpoints.peek()!;
+  session.restoreState(restored.session);
+  assert.deepEqual(restored.summary,summary);
+  assert.deepEqual(restored.world,{positions:[{x:10,y:12}]});
+  assert.deepEqual(session.capturePersistentState(),before);
   assert.equal(session.complete('grafton-mission'),false);
   assert.ok(session.bag.revision>revision);assert.equal(session.restorationVersion,1);
   assert.equal(hero.player.health,7);assert.equal(hero.player.mana,3);
   restored.world.positions[0].x=44;
-  checkpoints.restore(session);assert.deepEqual(session.captureState(),before);
+  session.restoreState(checkpoints.peek()!.session);assert.deepEqual(session.capturePersistentState(),before);
   assert.equal(checkpoints.peek()!.world.positions[0].x,10);
 });
 
@@ -56,13 +59,13 @@ test('restoring rolls back dropped rewards, opened chests, store stock and remai
   session.chests.open(map,'first-chest',{x:16,y:16},()=>({rewards:[],enemies:[battle.enemies[0].id]}));
   const stock=session.shops.open('fixture-shop',()=>[{id:session.shops.identity(),instance:session.bag.entries[0],limited:true,concealed:false,sold:false}]);
   const loot=groundLootFor(session);loot.add(map,100,120,[{kind:'money',amount:25}]);
-  const checkpoint=new SessionCheckpoint();checkpoint.capture(session,{map,x:80,y:80},undefined);
-  const before=session.captureState(),cooldown=session.recovery.cooldown;
+  const checkpoint=new SessionCheckpoint();checkpoint.capture(session,{mapId:map,mapName:'起点地图',savedAt:1_700_000_001_000},undefined);
+  const before=session.capturePersistentState(),cooldown=session.recovery.cooldown;
   session.advanceGameTime(10000);assert.equal(session.canRespawnEnemy(spawn),true);
   stock[0].sold=true;loot.collectNearby(map,100,120,reward=>{if(reward.kind==='money')session.gainMoney(reward.amount);});
   session.chests.open(map,'second-chest',{x:24,y:24},()=>({rewards:[],enemies:[]}));
-  let updates=0;session.subscribe(()=>updates++);checkpoint.restore(session);
-  assert.equal(updates,1);assert.deepEqual(session.captureState(),before);
+  let updates=0;session.subscribe(()=>updates++);session.restoreState(checkpoint.peek()!.session);
+  assert.equal(updates,1);assert.deepEqual(session.capturePersistentState(),before);
   assert.deepEqual(session.recovery.cooldown,cooldown);
   assert.equal(session.chests.isOpened(map,'first-chest'),true);assert.equal(session.chests.isOpened(map,'second-chest'),false);
   assert.equal(session.shops.open('fixture-shop',()=>{throw new Error('stock should be restored');})[0].sold,false);
@@ -148,22 +151,24 @@ test('checkpoint restores buff resource limits before applying the saved combat 
   assert.deepEqual(session.captureState(),before);
 });
 
-test('a death checkpoint does not bring consumed ancient swords back',()=>{
+test('a death checkpoint preserves both previously pulled and newly pulled ancient swords into a fresh session',()=>{
   const session=createSession(),checkpoint=new SessionCheckpoint<undefined>();
   session.legendaryWeapons.markPulled('map-a','sword-001');
-  checkpoint.capture(session,{map:campaign.start.map,x:16,y:24},undefined);
+  checkpoint.capture(session,{mapId:campaign.start.map,mapName:'起点地图',savedAt:1_700_000_002_000},undefined);
   session.legendaryWeapons.markPulled('map-a','sword-002');
-  checkpoint.restore(session);
-  assert.equal(session.legendaryWeapons.isPulled('map-a','sword-001'),true);
-  assert.equal(session.legendaryWeapons.isPulled('map-a','sword-002'),true);
+  const fresh=createSession();
+  const merged=mergePreservedCheckpointProgress(checkpoint.peek()!.session,session);
+  fresh.restoreState(merged);
+  assert.equal(fresh.legendaryWeapons.isPulled('map-a','sword-001'),true,'新会话保留检查点前已拔出的剑');
+  assert.equal(fresh.legendaryWeapons.isPulled('map-a','sword-002'),true,'新会话合并检查点后新拔出的剑，不能靠阵亡反复拔取');
 });
 
 test('a wiped party never replaces the last living checkpoint',()=>{
   const session=createSession(),hero=session.hero!,checkpoint=new SessionCheckpoint<undefined>();
-  const location={map:campaign.start.map,x:16,y:24};
-  assert.equal(checkpoint.capture(session,location,undefined),true);
+  const summary={mapId:campaign.start.map,mapName:'起点地图',savedAt:1_700_000_003_000};
+  assert.equal(checkpoint.capture(session,summary,undefined),true);
   const snapshot=checkpoint.peek();
   hero.setHealth(0);
-  assert.equal(checkpoint.capture(session,{...location,x:32},undefined),false);
+  assert.equal(checkpoint.capture(session,{...summary,savedAt:summary.savedAt+1000},undefined),false);
   assert.deepEqual(checkpoint.peek(),snapshot);
 });

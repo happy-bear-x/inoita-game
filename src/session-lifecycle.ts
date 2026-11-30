@@ -8,7 +8,7 @@ import {
   type GmWorldScenePort,
 } from './application/gm-session-bridge.ts';
 import { SavedGameLoader } from './application/saved-game-loader.ts';
-import { prepareSavedGame } from './application/saved-game.ts';
+import { prepareCheckpointGame, prepareSavedGame } from './application/saved-game.ts';
 import { SCENE_KEYS } from './application/scene-keys.ts';
 import type { StoryWorldViewSnapshot } from './application/world-snapshot.ts';
 import type { BattleStatKey } from './domain/battle-semantics.ts';
@@ -23,6 +23,7 @@ import {
 import type { RecoveryResult } from './domain/recovery-items.ts';
 import { AUTO_SAVE_SLOT, type SaveGame, type SaveSlotRef } from './domain/save-game.ts';
 import type { Session } from './domain/session.ts';
+import { hasLivingParty } from './domain/session-checkpoint.ts';
 import { newStorySession, visibleStoryClasses } from './domain/story-class.ts';
 import { StoryDirector } from './domain/story-director.ts';
 import type { StoryPresentationPort } from './domain/story-performance.ts';
@@ -153,6 +154,13 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
     return lifetime.current.signal;
   }
 
+  function stopStoryStage(): void {
+    const stage = app.game?.scene.getScene(SCENE_KEYS.storyStage);
+    if (stage && (stage.sys.isActive() || stage.sys.isPaused() || stage.sys.isSleeping())) {
+      app.game!.scene.stop(SCENE_KEYS.storyStage);
+    }
+  }
+
   function stopCurrentWork(): void {
     rawWorldScene()?.discardWorldWork();
     stopAutoSave();
@@ -235,6 +243,7 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
         stopCurrent: async () => {
           cancelCommonPreload();
           stopCurrentWork();
+          stopStoryStage();
           const stopped = new Promise<void>(resolve => sourceScene.events.once(SCENE_SHUTDOWN_EVENT, () => resolve()));
           game.scene.stop(sourceScene.sys.settings?.key ?? SCENE_KEYS.world);
           await stopped;
@@ -305,15 +314,136 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
     }
   }
 
-  function installSession(session: Session, keepMapFile?: string): void {
+  /**
+   * 阵亡返回检查点：与正式读档共用「先原子准备候选会话与地图，再停旧场景并干净重启」链路。
+   * 准备期失败不触碰当前会话或阵亡面板；安装时保留原检查点、当前手动槽与同职业常驻资源缓存。
+   */
+  async function restoreCheckpoint(signal?: AbortSignal): Promise<void> {
+    if (app.pressureMode) throw new Error('挑战模式没有检查点');
+    const game = app.game;
+    const sourceScene = currentScene();
+    const sourceSession = app.session;
+    const sourceLifetime = lifetime.current;
+    if (
+      !game ||
+      app.mode !== 'game' ||
+      app.suspended ||
+      !ui.ready ||
+      !sourceScene ||
+      (!sourceScene.sys.isActive() && !sourceScene.sys.isPaused()) ||
+      rawWorldScene()?.loadingWorld
+    ) {
+      throw new Error('当前无法返回检查点');
+    }
+    const sourceClassId = sourceSession?.hero?.classId ?? sourceSession?.character?.classId;
+    const isCurrent = () =>
+      lifetime.current === sourceLifetime &&
+      app.mode === 'game' &&
+      currentScene() === sourceScene &&
+      app.session === sourceSession &&
+      (sourceScene.sys.isActive() || sourceScene.sys.isPaused());
+    const started = performance.now();
+    globalThis.storyDiagnostics?.record('checkpoint-restore-start', {
+      map: app.checkpoint.summary?.mapId ?? null,
+    }, false);
+    try {
+      await savedGameLoader.run({
+        isCurrent,
+        prepare: async request => {
+          const snapshot = app.checkpoint.peek();
+          if (!snapshot) throw new Error('没有可恢复的检查点');
+          if (!hasLivingParty(snapshot.session)) throw new Error('检查点里没有可战斗的队员');
+          request.throwIfAborted();
+          if (!app.storyClasses) app.storyClasses = await app.content.storyClasses(request);
+          request.throwIfAborted();
+          await prepareStory(request);
+          request.throwIfAborted();
+          const candidate = prepareCheckpointGame(snapshot, app, sourceSession);
+          await app.content.map(candidate.map.file, request);
+          request.throwIfAborted();
+          await prepareMenuCore(request);
+          request.throwIfAborted();
+          return candidate;
+        },
+        stopCurrent: async () => {
+          cancelCommonPreload();
+          stopCurrentWork();
+          stopStoryStage();
+          const stopped = new Promise<void>(resolve => sourceScene.events.once(SCENE_SHUTDOWN_EVENT, () => resolve()));
+          game.scene.stop(sourceScene.sys.settings?.key ?? SCENE_KEYS.world);
+          await stopped;
+        },
+        install: (candidate, request) => {
+          lifetime.current = request;
+          const { session, world } = candidate;
+          const location = world.location;
+          const nextClassId = session.hero?.classId ?? session.character?.classId;
+          const preserveAssetCaches = !!sourceClassId && sourceClassId === nextClassId;
+          app.mode = 'game';
+          ui.setMode('game');
+          ui.loading('正在返回检查点…');
+          installSession(session, {
+            keepMapFile: candidate.map.file,
+            preserveCheckpoint: true,
+            preserveAssetCaches,
+          });
+          recordSceneChange(SCENE_KEYS.world, { map: location.map, source: 'checkpoint' });
+          game.scene.start(SCENE_KEYS.world, {
+            map: location.map,
+            x: location.x,
+            y: location.y,
+            facing: location.facing,
+            initialEntry: true,
+            suppressEntry: true,
+            resumeStory: true,
+            fromCheckpoint: true,
+            signal: request.signal,
+            checkpoint: world.world,
+            generatedEntities: world.generatedEntities,
+            preparedScene: world.scene,
+            triggerContacts: world.triggerContacts,
+            onReady: () => {
+              if (request.signal.aborted) return;
+              globalThis.storyDiagnostics?.record('checkpoint-restore-ready', {
+                map: location.map,
+                readyMs: Math.round((performance.now() - started) * 10) / 10,
+              }, false);
+              remeasureRefreshAfterStart?.();
+              if (world.audio) app.audio?.restoreStoryAudio(world.audio);
+            },
+          });
+        },
+      }, signal, '正在返回检查点，请稍候。');
+    } catch (error) {
+      const cancelled = !!signal?.aborted || (typeof error === 'object' && error !== null
+        && (error as { name?: string }).name === 'AbortError');
+      if (cancelled) {
+        globalThis.storyDiagnostics?.record('checkpoint-restore-cancel', {}, false);
+      } else {
+        globalThis.storyDiagnostics?.record('checkpoint-restore-error', {
+          elapsedMs: Math.round((performance.now() - started) * 10) / 10,
+          error,
+        });
+      }
+      throw error;
+    }
+  }
+
+  function installSession(
+    session: Session,
+    options?: string | { keepMapFile?: string; preserveCheckpoint?: boolean; preserveAssetCaches?: boolean },
+  ): void {
+    const resolved = typeof options === 'string' ? { keepMapFile: options } : (options ?? {});
     stopAutoSave();
     detachGmSessionBridge(app);
     app.director?.dispose();
-    // 会话可能换了职业；旧常驻包、历史地图纹理和会话级内容解析结果都不再复用。
-    app.releaseResidentCombat();
-    app.clearMapHistory();
+    if (!resolved.preserveAssetCaches) {
+      // 会话可能换了职业；旧常驻包、历史地图纹理和会话级内容解析结果都不再复用。
+      app.releaseResidentCombat();
+      app.clearMapHistory();
+    }
     app.clearStoryPrefetch();
-    app.content.clearSessionCaches(keepMapFile);
+    app.content.clearSessionCaches(resolved.keepMapFile);
     app.outfits?.destroy();
     app.outfits = createOutfits?.();
     const campaign = app.campaign;
@@ -336,7 +466,7 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
       if (!scene) throw new Error('请等待地图加载');
       return scene;
     };
-    app.checkpoint.clear();
+    if (!resolved.preserveCheckpoint) app.checkpoint.clear();
     app.summonLampMerchant = (entry, entrySignal) => requireWorldScene().summonLampMerchant(entry, entrySignal);
     app.changeEquipment = async (entry, slot, entrySignal, memberId) =>
       requireWorldScene().changeEquipment(entry, slot, entrySignal, memberId);
@@ -673,10 +803,7 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
     detachGmSessionBridge(app);
     const scene = currentScene();
     const releaseSessionAssets = () => { app.releaseSession(departedSession); };
-    const stage = app.game?.scene.getScene(SCENE_KEYS.storyStage);
-    if (stage && (stage.sys.isActive() || stage.sys.isPaused() || stage.sys.isSleeping())) {
-      app.game!.scene.stop(SCENE_KEYS.storyStage);
-    }
+    stopStoryStage();
     if (scene?.sys.isActive() || scene?.sys.isPaused()) {
       // 场景还活着时不能提前删纹理；等 WorldScene/当前场景真正 shutdown 后再释放。
       scene.events.once(SCENE_SHUTDOWN_EVENT, releaseSessionAssets);
@@ -695,6 +822,7 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
   return {
     install: installSession,
     load: resumeSlot,
+    restoreCheckpoint,
     prepareCandidate,
     beginEntry,
     enterGame,

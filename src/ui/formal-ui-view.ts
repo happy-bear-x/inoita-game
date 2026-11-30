@@ -92,10 +92,10 @@ export class FormalUiView implements GameUiView {
     if(this.app.ui.keyBindingEditing)return false;
     // 游戏内菜单打开时由 StoryUI 的 menu 作用域接管，正式界面不抢先处理 Tab/Enter。
     if(this.app.storyUI?.menuOpen)return false;
-    if(this.app.ui.defeated&&event.key==='Escape'){event.preventDefault();this.app.ui.cancelDefeatConfirmation();return true;}
+    if(this.app.ui.defeatState&&event.key==='Escape'){event.preventDefault();this.app.ui.cancelDefeatConfirmation();return true;}
     if(this.app.ui.quest){this.questPopup.key(event);return true;}
     if(event.key==='Enter'||event.key===' '){if(this.app.ui.canSkip){event.preventDefault();this.app.ui.advance();return true;}}
-    if(this.app.ui.loadingState||this.app.ui.defeated||(typeof window!=='undefined'&&window.innerHeight>window.innerWidth))return this.modalView.key(event);
+    if(this.app.ui.loadingState||this.app.ui.defeatState||(typeof window!=='undefined'&&window.innerHeight>window.innerWidth))return this.modalView.key(event);
     return this.app.ui.choices?this.choiceView.key(event):this.surface.key(event);
   };
   resetInput():void{this.scene.game?.events?.emit(UI_EVENTS.cancelInput);}

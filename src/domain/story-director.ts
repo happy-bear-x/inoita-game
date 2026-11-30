@@ -47,6 +47,8 @@ export class StoryDirector {
   readonly runtime: StoryRuntime;
   private manualBusy = false;
   private manualPlayed = false;
+  /** 手动交互（治疗师、旅馆、无脚本任务交付等）完成后需要补抓一次检查点。 */
+  private manualCheckpoint = false;
   private deferManualTriggers = false;
   private manual = new AbortController();
   private skipping = false;
@@ -137,7 +139,7 @@ export class StoryDirector {
         if (commit.eventId && run?.status === 'completed') this.completedEventPending = commit.eventId;
         const handingBack = run?.status !== 'running';
         if (handingBack) this.onSkipProgress?.('logic-complete');
-        await this.project(context.signal);
+        await this.project(context.signal, false);
         if (handingBack) this.onSkipProgress?.('world-ready');
         this.notifyCompletedEvent();
       },
@@ -177,7 +179,7 @@ export class StoryDirector {
       });
     });
     this.runtime.restore(session.runtimeState);
-    this.projectionPending = session.runtimeState.runs.length > 0;
+    this.projectionPending = session.runtimeState.runs.some(run => run.status === 'running');
     for (const event of campaign.events) {
       const key = `${event.source}\0${event.key ?? ''}`;
       const list = this.eventsByKey.get(key);
@@ -193,7 +195,8 @@ export class StoryDirector {
         if (!this.restoring) {
           this.restorationVersion = session.restorationVersion;
           this.deferredTriggers.length = 0; this.deferManualTriggers = false;
-          this.runtime.restore(session.runtimeState); this.recovery = undefined; this.completedEventPending = undefined; this.projectionPending = true;
+          this.runtime.restore(session.runtimeState); this.recovery = undefined; this.completedEventPending = undefined;
+          this.projectionPending = session.runtimeState.runs.some(run => run.status === 'running');
           this.projectionStage = undefined; this.travelPending = undefined; this.travelApplied = false;
         }
         this.observeChanges(false); this.observedVisitorReleaseRevision = session.visitorReleaseRevision; return;
@@ -396,8 +399,15 @@ export class StoryDirector {
       }
       this.recovery = undefined;
     }
-    await this.project(signal);
+    await this.project(signal, !this.runtime.snapshot().runs.some(run => run.status === 'running'));
     this.notifyCompletedEvent();
+  }
+  /** 世界场景已经按存档/检查点/回滚快照完整重建后调用，避免随后的 `retry()` 重复投影并覆写检查点。 */
+  acknowledgeWorldRestored(): void {
+    this.projectionPending = false;
+    this.projectionStage = undefined;
+    this.travelPending = undefined;
+    this.travelApplied = false;
   }
   private notifyCompletedEvent(): void {
     const event = this.completedEventPending;
@@ -559,10 +569,10 @@ export class StoryDirector {
   private queueProjection(): void {
     this.projectionPending = true;
     if (this.manual.signal.aborted) this.manual = new AbortController();
-    this.cleanup = this.cleanup.catch(() => {}).then(() => this.project(this.manual.signal));
+    this.cleanup = this.cleanup.catch(() => {}).then(() => this.project(this.manual.signal, false));
     void this.cleanup.catch(error => { if (this.onError) this.onError(error, () => this.retry()); else console.error(error); });
   }
-  private async project(signal: AbortSignal): Promise<void> {
+  private async project(signal: AbortSignal, checkpointAfter = false): Promise<void> {
     if (!this.projectionPending && !this.travelPending) return;
     signal.throwIfAborted();
     // `onTravel` 成功之后就记下来：随后 `world.project` 失败时，重试只重做投影。
@@ -573,7 +583,10 @@ export class StoryDirector {
     }
     await this.world?.project(this.projectionStage, signal); signal.throwIfAborted();
     if (this.travelPending && this.presenting) { await this.presentation?.release?.(); this.presenting = false; this.presentationRun = undefined; }
-    this.world?.checkpoint(); this.projectionPending = false; this.projectionStage = undefined; this.travelPending = undefined; this.travelApplied = false;
+    this.projectionPending = false; this.projectionStage = undefined; this.travelPending = undefined; this.travelApplied = false;
+    if (checkpointAfter && !this.runtime.snapshot().runs.some(run => run.status === 'running')) {
+      this.world?.checkpoint();
+    }
   }
   private occurrence(source: StoryTriggerSource, key?: string, map?: string, entity?: string): StoryOccurrence {
     const state = this.runtime.snapshot();
@@ -674,22 +687,25 @@ export class StoryDirector {
   async run(work: () => Promise<unknown>): Promise<boolean> {
     if (this.busy || this.disposed || this.deferManualTriggers) return false;
     const manual = new AbortController();
-    this.manual = manual; this.manualBusy = true; this.manualPlayed = false; this.deferManualTriggers = true;
+    this.manual = manual; this.manualBusy = true; this.manualPlayed = false; this.manualCheckpoint = false; this.deferManualTriggers = true;
     this.resetPlayback(); this.setLocked(true);
     try {
       try { await work(); manual.signal.throwIfAborted(); }
       finally { this.manualBusy = false; this.release(); await this.cleanup; }
     } catch (error) {
       this.manualPlayed = false;
+      this.manualCheckpoint = false;
       if (manual.signal.aborted || error instanceof DOMException && error.name === 'AbortError') {
         this.flushDeferredTriggers(); return false;
       }
       throw error;
     }
     const played = this.manualPlayed;
+    const needsCheckpoint = played || this.manualCheckpoint;
     this.manualPlayed = false;
-    if (played && !manual.signal.aborted && !this.disposed) {
-      await this.world?.settle?.();
+    this.manualCheckpoint = false;
+    if (needsCheckpoint && !manual.signal.aborted && !this.disposed) {
+      if (played) await this.world?.settle?.();
       if (!manual.signal.aborted && !this.disposed) this.world?.checkpoint?.();
     }
     this.flushDeferredTriggers();
@@ -703,6 +719,7 @@ export class StoryDirector {
       if (answer.value !== 'revive') return;
       if (this.session.money < healerRevivalQuote(this.session).cost) { await this.dialogue({ actor: actor.id, speaker: actor.name, text: '金币不足，无法治疗受伤的灵魂。' }); return; }
       revive();
+      this.manualCheckpoint = true;
     });
   }
 
@@ -713,6 +730,7 @@ export class StoryDirector {
       const answer = await this.choice('是否现在休息？', [{ label: '休息', value: 'rest' }, { label: '离开', value: 'cancel' }], description);
       if (answer.value !== 'rest') return;
       rest();
+      this.manualCheckpoint = true;
     });
   }
   interact(entity: EntityPlacement, actor: ActorDefinition): Promise<boolean> {
@@ -736,7 +754,7 @@ export class StoryDirector {
       // 说完这句话交互本身就算数：进行中任务里指到这个 NPC（它的 `actor`）的对话／交互目标
       // 各记一次。中途取消或失败抛出的这一行到不了，目标不会被提前消耗。
       this.session.interact(entity.actor, entity.id, entity.characterId);
-      if(entity.id.startsWith('quest-target:')){this.projectionPending=true;await this.project(this.manual.signal);}
+      if(entity.id.startsWith('quest-target:')){this.projectionPending=true;await this.project(this.manual.signal,false);this.manualCheckpoint=true;}
     });
   }
   /** 跟一个 NPC 说话：有任务按发布者状态走接取／交付／追进度，没有就说一句闲话。 */
@@ -759,11 +777,11 @@ export class StoryDirector {
     }
     if (status === 'available') {
       if (quest.offerScript) await this.script(quest.offerScript);
-      else { this.session.accept(quest.id); await this.notice('start', quest); }
+      else { this.session.accept(quest.id); this.manualCheckpoint = true; await this.notice('start', quest); }
     } else if (status === 'ready') {
       await this.settle(quest);
       // 有交付脚本时由脚本里的 quest-popup 负责提示，避免同一个窗弹两次。
-      if (!quest.completeScript) await this.notice('complete', quest);
+      if (!quest.completeScript) { this.manualCheckpoint = true; await this.notice('complete', quest); }
     } else await this.dialogue({ actor: entity.actor, speaker: actor.name, text: quest.progressText });
   }
   /** 剧情脚本之外的接取/交付提示：与 `present()` 的 quest-popup 动作同一套窗口。 */

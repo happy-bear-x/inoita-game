@@ -145,6 +145,7 @@ export class CombatThreatSystem {
     return !!source?.active&&source.team!==owner.team&&combatStateCapabilities(source.states??[]).canTarget;
   }
 
+  get active():boolean { return this.ledger.hasEntries; }
   has(ownerId:string,sourceId:string):boolean {return this.ledger.score(ownerId,sourceId)!==undefined;}
   clearOwner(ownerId:string):void {this.ledger.clearOwner(ownerId);}
   removeActor(actorId:string):void {this.ledger.removeActor(actorId);}

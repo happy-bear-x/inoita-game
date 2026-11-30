@@ -6,6 +6,7 @@ sources:
   - src/domain/save-game.ts
   - src/domain/session-checkpoint.ts
   - src/domain/cloud-save.ts
+  - src/session-lifecycle.ts
   - src/application/save-storage.ts
   - src/application/saved-game.ts
   - src/application/saved-game-loader.ts
@@ -17,6 +18,8 @@ sources:
   - tools/cloud-save-service.ts
   - tests/save-game.test.ts
   - tests/saved-game.test.ts
+  - tests/checkpoint.test.ts
+  - tests/checkpoint-rewrite.test.ts
   - tests/save-storage-idb.test.ts
   - tests/cloud-save-service.test.ts
   - tests/cloud-save-sync.test.ts
@@ -38,7 +41,7 @@ related:
   - **正式版升格式不写迁移**：已有正式存档后，一旦存档结构、内容恢复引用或校验口径发生变更，直接将 `SAVE_FORMAT` 加一；旧格式不再读取，不维护迁移链或旧档兼容分支（上线后同格式内的已知坏状态修补按 [补丁管理](patches.md) 的存档修补标准管理）。
 - **有效存档前提与体积裁剪**：
   - 仅在队伍至少有一人存活时允许写存档与检查点；读档遇到全灭存档、已删除任务/事件引用或散装剧情专属装备时直接拒绝。
-  - **持久快照剥离可重建外观**：运行时内存检查点与舞台快照保留演员 `appearance` 引用（`StoryRuntimeSnapshot` v2）；写盘存档（`captureSaveWorld` / `StoryRuntimeSnapshot` v3）剥离主角、伙伴、怪物和地图实体的可重建外观，读档进图时由衣柜与 `world.actors` 重新解析，大幅压缩存档体积。
+  - **持久快照剥离可重建外观**：仅运行中的剧情舞台快照保留演员 `appearance` 引用（`StoryRuntimeSnapshot` v2）；写盘存档（`captureSaveWorld`）与内存检查点（`captureCheckpoint`）统一采用 `capturePersistentState()` + `captureStoryWorld(false)`（`StoryRuntimeSnapshot` v3），剥离主角、伙伴、怪物和地图实体的可重建外观，读档或回检查点重建场景时由衣柜与 `world.actors` 重新解析。
   - `summary` 在保存时即展开职业名、地图名、等级、立绘路径、`savedAt`、手动槽名（仅保留中英文与数字，覆盖保存沿用原槽名）以及可选游戏画面缩略图（Phaser 画布 JPEG data URL，同局共享 `game-thumbnail.ts`，DOM 菜单不入镜），标题页无需加载世界目录即可渲染槽位列表。
 
 ## 2. 本机 `IndexedDB` 镜像存储、检查点与自动存档
@@ -47,7 +50,10 @@ related:
   - 10 个手动槽为 `inotia4.story.v1.slot0..9`（可读、可覆盖、可删除、可改名），唯一自动槽为 `inotia4.story.v1.auto`（固定在**读档列表与游戏内手动存档页首行**；手动存档页仅作只读展示，不可覆盖、删除或改名）。
   - 存储采用**内存同步镜像 + IndexedDB 异步事务落盘**（浏览器禁用或 4 秒超时无法打开 IndexedDB 时自动降级读写 **`localStorage`**；若 `localStorage` 也不可用，写入/删除直接抛 `'当前环境不支持本地存档'`）。标题页启动时并行等待 `saves.ready()` 完成预热及旧版 `localStorage` 存档一次性搬迁清理（补丁 S-002）；手动保存、删除、改名与云端恢复均等待 `saves.flush()` 落盘确认后才更新成功状态。
 - **内存安全检查点 vs 自动存档合并去抖**：
-  - **检查点（`session-checkpoint.ts`）**：仅存于当次运行内存，要求角色可操作且无待处理战斗工作；进图兜底抓取成功即清除 `checkpointPending`，等待剧情战斗期间仅在本图存在挂起遭遇（`hasWaitingEncounterOnMap`）时冻结战前检查点，不跨图阻断其他地图更新。
+  - **检查点（`session-checkpoint.ts`、`saved-game.ts`、`session-lifecycle.ts`）**：
+    - 仅存于当次运行内存，附带 `CheckpointSummary`（地图名与记录时刻，供阵亡面板与确认弹窗展示），与持久存档共用 v3 快照格式并统一走 `WorldScene.captureCheckpoint()` 守卫入口；捕获前先调 `settleForSave()` 冲刷待结算死亡单。
+    - **安全门控与记录时机**：严禁在压测模式、调试跳转事务（`storyJumpActive`）、场景未就绪、演出/菜单锁定或运行中剧情、本图挂起等待遭遇（`hasWaitingEncounterOnMap`）、全队阵亡或存在活跃战斗工作时覆盖检查点。常规新图落地立即先抓安全入口点（待触发 `map-entry` 剧情的地图除外，保留进图前检查点防软锁）；剧情播完或神官/旅店/非演出任务推进解完锁后、拔出远古武器后、手动存档成功后均尝试刷新；探索期间每隔 60 秒且脱战安全健康（无仇恨、主控血量 ≥ 50%、存活全员无有害持续伤害或硬控）且关键进度有变化时自动前推检查点。
+    - **原子重建恢复**：全队阵亡选择「返回检查点」走 `session-lifecycle.ts` 的 `restoreCheckpoint` + `prepareCheckpointGame`，与读档共用「隔离候选会话校验与预加载目标地图 → 停止旧舞台/世界场景 → 洁净重建 `WorldScene`」流水线；成功切换时保留当前检查点、`saveSlot` 与同职业常驻战斗/地图资源缓存，通过 `mergePreservedCheckpointProgress` 保留已拔出的远古武器且不触发 `autoSave`，中途失败或取消不污染原局。
   - **自动存档（`auto-save.ts`、`session-auto-save.ts`）**：在进新图、剧情事件播完（世界投影后）、任务接取/完成及每 5 分钟定时触发，在 **1.2 秒窗口内合并去抖**（两次写入至少间隔 2 秒），并通过子系统版本号复用未变部分的深拷贝（`captureStateWith(..., true)`）。演出、菜单锁定、调试跳转事务期间或进图加载页未收起时推迟写入；**常规走 `writeAsync` 等一帧截图，页面切后台触发 `flushForBackground` 时跳过去抖与截图等待，沿用本局最近截图同步写盘**，并用写入代次守卫防止早先挂起的异步截图反向覆盖新进度。
 
 ## 3. 旁路云存档协议、鉴权与安全边界（`/__cloud`）

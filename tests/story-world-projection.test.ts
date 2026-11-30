@@ -281,22 +281,19 @@ test('a same-map projection keeps a drunk spring as the waterless well',async()=
   assert.equal(created.actor.id,'well-7abb1f76');
 });
 
-test('defeat checkpoint restores complete world state and closes its panel before resuming the stable story cursor',async()=>{
+test('defeat checkpoint delegates restoration to the unified session lifecycle entry after liveness validation',async()=>{
   const calls:string[]=[];let restore:undefined|(()=>Promise<void>);
   const world={location:{map:'home',x:10,y:20,facing:'south'},generatedEntities:[],audio:{music:'story-theme',ambience:null}};
   const scene=buildTestWorldScene(WorldScene,{
     map:{id:'home'},destroyed:false,
-    app:{storySignal:new AbortController().signal,checkpoint:{peek:()=>({session:{},world})},
-      session:{bag:{entries:[]},restoreState(){calls.push('session');}},
-      director:{runtime:{snapshot:()=>({runs:[]})},cancel(){calls.push('cancel');},async retry(){calls.push('retry');return false;}},
-      ui:{showDefeat(actions:{restore():Promise<void>}){restore=actions.restore;},closeDefeat(){calls.push('close');}}},
-    sceneOverrides:{
-      resetInput(){calls.push('input');},
-      async restoreStoryWorld(value:unknown){assert.equal(value,world);calls.push('world');},
+    app:{
+      checkpoint:{peek:()=>({session:{hero:{health:10}},summary:{mapId:'home',mapName:'Home',savedAt:1},world})},
+      async restoreCheckpoint(){calls.push('restore-checkpoint');},
+      ui:{showDefeat(actions:{restore():Promise<void>}){restore=actions.restore;},closeDefeat(){calls.push('close');}},
     },
   });
   scene.handleCombatDefeat();assert.ok(restore);await restore();
-  assert.deepEqual(calls,['input','cancel','session','world','close','retry']);
+  assert.deepEqual(calls,['restore-checkpoint']);
 });
 
 test('restoring a save or checkpoint clears the scene outcome guard',async()=>{

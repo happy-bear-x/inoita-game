@@ -95,7 +95,14 @@ export class AutoSaver<World = unknown> {
   watchQuests(session:Session):()=>void {
     let statuses=new Map<string,string>([...session.quests].map(([id,state])=>[id,state.status]));
     let version=session.questBook.version;
+    let restoration=session.restorationVersion;
     return session.subscribe(()=>{
+      if(session.restorationVersion!==restoration){
+        restoration=session.restorationVersion;
+        version=session.questBook.version;
+        statuses=new Map<string,string>([...session.quests].map(([id,state])=>[id,state.status]));
+        return;
+      }
       if(session.questBook.version===version)return;
       version=session.questBook.version;
       let changed=false;

@@ -138,6 +138,11 @@ export class PickupMessages {
     if(!this.active.delete(entry))return;
     entry.tween?.remove();entry.dom.remove();
   }
+  clear():void {
+    if(this.destroyed)return;
+    this.next?.remove(false);this.next=undefined;this.pending.length=0;
+    for(const entry of [...this.active])this.remove(entry);
+  }
   destroy():void {
     if(this.destroyed)return;
     this.destroyed=true;this.next?.remove(false);this.next=undefined;this.pending.length=0;

@@ -1,7 +1,6 @@
 import { StoryExecutionBudgetError } from '../domain/story-runtime.ts';
 import { pressureEnemy } from '../domain/pressure-enemies.ts';
 import { summonLampMerchant } from '../domain/lamp-merchant.ts';
-import { prepareCombatRestore } from '../domain/combat-snapshot.ts';
 import type { SceneActorState, SceneSnapshot } from '../domain/scene-snapshot.ts';
 import { generateMapEntities } from '../domain/scene-visit.ts';
 import { placementMayBeInactive, resolveMapActors } from '../domain/map-placement.ts';
@@ -71,6 +70,16 @@ const MAX_FRAME_DELTA_MS = 120;
 const PRESSURE_SPAWN_INTERVAL_MS = 900;
 /** 小地图敌人标记最多每 100 毫秒刷新一次。 */
 const MINIMAP_ENEMY_REFRESH_MS = 100;
+/** 大图平静探索时的检查点刷新周期；无进度变化或处于交战/低血量时跳过。 */
+const PERIODIC_CHECKPOINT_INTERVAL_MS = 60_000;
+
+export type CheckpointCaptureReason =
+  | 'entry'
+  | 'story'
+  | 'manual-save'
+  | 'legendary-sword'
+  | 'periodic'
+  | 'gm';
 
 /** 角色头顶和小地图都会显示的任务图标；锁定与已完成不显示。 */
 function hasQuestIcon(status: QuestStatus | null, marked: boolean): status is 'available' | 'active' | 'ready' {
@@ -86,6 +95,8 @@ export interface SceneOptions {
   silentEntry?: boolean;
   /** 读档进场：不跑开场，恢复完接着走存档里的剧情游标。 */
   resumeStory?: boolean;
+  /** 从检查点恢复进场：保留原检查点且不触发自动存档。 */
+  fromCheckpoint?: boolean;
   onReady?: () => void;
   onError?: (error: unknown) => void;
   signal?: AbortSignal;
@@ -184,6 +195,7 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
   /** 任务完成/进度提示的上次状态；按任务簿版本对比，不在每次会话通知里扫全部任务。 */
   private questStatuses = new Map<string, QuestNoticeState>();
   private questStatusVersion?: number;
+  private questRestorationVersion?: number;
   /** 首次刷新只建基线，避免进图时把已有进度当成刚变化。 */
   private questNoticesReady = false;
   /** 普攻连打门控：发起过一次普攻后，站定就自动接下一击，摇杆一动即停。 */
@@ -191,6 +203,8 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
   checkpointPending = false;
   /** 同一段等待遭遇只记一条诊断；条件解除后重新允许记录。 */
   private checkpointWaitLogged = false;
+  private lastCheckpointAt = 0;
+  private lastCheckpointProgress = '';
 
   constructor(app: StoryContext) {
     super({ key: SCENE_KEYS.world, physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 0 }, debug: false } } });
@@ -294,8 +308,10 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.movement = undefined;
     this.lastPlayerPosition = undefined;
     this.combat = undefined;
-    this.checkpointPending = !options.checkpoint;
+    this.checkpointPending = !options.checkpoint && !options.fromCheckpoint;
     this.checkpointWaitLogged = false;
+    this.lastCheckpointAt = 0;
+    this.lastCheckpointProgress = '';
     this.shortcuts.reset();
     this.dropCatalog = undefined;
     this.springCatalog = undefined;
@@ -304,6 +320,7 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.loot.reset();
     this.questStatuses.clear();
     this.questStatusVersion = undefined;
+    this.questRestorationVersion = undefined;
     this.questNoticesReady = false;
     this.prefetch.reset();
     this.triggers.reset(options.triggerContacts);
@@ -393,7 +410,10 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
       this.unsubscribe = undefined;
       this.questStatuses.clear();
       this.questStatusVersion = undefined;
+      this.questRestorationVersion = undefined;
       this.questNoticesReady = false;
+      this.lastCheckpointAt = 0;
+      this.lastCheckpointProgress = '';
       Reflect.deleteProperty(this, 'options');
     });
     this.worldHud = new WorldHud(this, this.app.domUi);
@@ -685,9 +705,14 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.app.audio?.enterMap(map.id);
     this.trimTextures();
     this.app.syncLifecycle?.();
-    if (!this.app.checkpoint.available) this.captureEntryCheckpoint();
+    const entryStoryPending = !options.suppressEntry && this.hasPendingEntryStory(map.id);
+    // 正常切进无进门剧情的新图时，在敌人还未接敌前立即记下本图入口检查点；
+    // 若还没有任何检查点（新局/读档），同样先落一份兜底检查点；从检查点恢复时保留原检查点不动。
+    if (!options.fromCheckpoint && (!this.app.checkpoint.available || (!options.checkpoint && !options.silentEntry && !entryStoryPending))) {
+      this.captureEntryCheckpoint();
+    }
     options.onReady?.();
-    if (!options.resumeStory) this.app.autoSave?.();
+    if (!options.resumeStory && !options.fromCheckpoint && !options.checkpoint) this.app.autoSave?.();
     this.lastProjectedLocation = this.locationProjectionSignature();
     this.app.session.setStoryWorldContext(() =>
       this.triggers.storyWorldContext(this.map, (this.combat?.controlledVisual ?? this.player)?.container, this.near, this.app.campaign));
@@ -701,6 +726,10 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
       }
     }
     const director = this.app.director;
+    if (options.resumeStory || options.fromCheckpoint) {
+      // 读档/检查点进图已经按快照还原完整个世界与站位，避免随后的 retry() 触发重复投影或覆写检查点。
+      director.acknowledgeWorldRestored?.();
+    }
     let entryStory: (() => Promise<boolean>) | undefined;
     if (!options.suppressEntry && !director.busy && this.openingPending()) {
       entryStory = () => director.start();
@@ -720,6 +749,19 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
   private openingPending(): boolean {
     const completed = this.app.session.runtimeState.completedEvents;
     return this.app.campaign.events.some(event => event.source === 'start' && !completed.includes(event.id));
+  }
+
+  /** 本次进图是否马上会触发开场或进图剧情（如进门即 Boss 战），这类地图不提前覆写进门前检查点。 */
+  private hasPendingEntryStory(mapId: string): boolean {
+    if (this.openingPending()) return true;
+    const completed = this.app.session.runtimeState?.completedEvents ?? [];
+    return this.app.campaign.events.some(
+      event =>
+        event.source === 'map-entry' &&
+        (event.map === mapId || event.key === mapId) &&
+        (!completed.includes(event.id) || !!event.repeat) &&
+        (!event.condition || this.app.session.evaluateCondition(event.condition)),
+    );
   }
 
   loadAssets(needed: PendingAsset[]): Promise<AssetLease> {
@@ -804,20 +846,10 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
       this.app.session.storyWorld.entity(entity.id)?.facing ??
       (entity.flip && actor.clips['idle-east'] ? 'east' : undefined);
     if (facing) this.setClip(character, `idle-${facing}`);
-    const container = character.container;
     const player = entity.id === 'player';
     this.movement!.register(character, player, player, player ? 'party' : 'neutral');
     if (actor.chest) {
-      const clip = actor.clips['idle-south']!;
-      const left = -clip.frameWidth * (character.flipped ? 1 - clip.originX : clip.originX);
-      container.setInteractive(
-        new Phaser.Geom.Rectangle(left, -clip.frameHeight * clip.originY, clip.frameWidth, clip.frameHeight),
-        Phaser.Geom.Rectangle.Contains,
-      );
-      container.on('pointerdown', (_pointer: Phaser.Input.Pointer, _x: number, _y: number, event: Phaser.Types.Input.EventData) => {
-        event.stopPropagation();
-        this.openChest(character);
-      });
+      this.bindChestInteraction(character);
     }
     if (entity.id === 'player') {
       this.overheadStatus?.destroy();
@@ -827,6 +859,23 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
       this.overheadStatus.setVisible(false);
     }
     return character;
+  }
+
+  /** 为未开启的宝箱挂上点击命中区；同图快照恢复复用旧容器时也可重新启用交互。 */
+  private bindChestInteraction(character: Character): void {
+    const clip = character.actor.clips['idle-south'];
+    if (!clip) return;
+    const container = character.container;
+    const left = -clip.frameWidth * (character.flipped ? 1 - clip.originX : clip.originX);
+    container.setInteractive(
+      new Phaser.Geom.Rectangle(left, -clip.frameHeight * clip.originY, clip.frameWidth, clip.frameHeight),
+      Phaser.Geom.Rectangle.Contains,
+    );
+    container.off('pointerdown');
+    container.on('pointerdown', (_pointer: Phaser.Input.Pointer, _x: number, _y: number, event: Phaser.Types.Input.EventData) => {
+      event.stopPropagation();
+      this.openChest(character);
+    });
   }
 
   /** 任务标记按需创建：任务可能在进图后才变为可接取，不能只在建角色时判断一次。 */
@@ -925,18 +974,23 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.worldHud.minimap.updateInteractions(markers);
   }
 
-  /** 任务完成和进度只在任务簿版本变化时对比；完成优先，同一轮不再发进度。 */
+  /** 任务完成和进度只在任务簿版本变化时对比；完成优先，同一轮不再发进度。会话整体恢复时静默重建基线。 */
   noticeQuestChanges(): void {
-    const version = this.app.session.questBook.version;
-    if (version === this.questStatusVersion) return;
+    const session = this.app.session;
+    if (!session?.questBook) return;
+    const restoration = session.restorationVersion ?? 0;
+    const version = session.questBook.version;
+    const restored = this.questRestorationVersion !== undefined && restoration !== this.questRestorationVersion;
+    if (!restored && version === this.questStatusVersion) return;
     const { snapshot, completions, progress } = questNotices(
-      this.questStatuses,
-      this.app.session.quests,
-      id => this.app.session.definition(id),
+      restored ? new Map() : this.questStatuses,
+      session.quests,
+      id => session.definition(id),
     );
     this.questStatuses = snapshot;
     this.questStatusVersion = version;
-    if (!this.questNoticesReady) {
+    this.questRestorationVersion = restoration;
+    if (!this.questNoticesReady || restored) {
       this.questNoticesReady = true;
       return;
     }
@@ -1160,11 +1214,11 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
       );
       if (result.success) this.app.audio?.effect('UI_Ground_sword');
       this.app.ui.showInstant(result.message);
-      this.app.autoSave?.();
-      this.checkpointStoryWorld();
       this.refreshState();
       this.updateInteractionTarget();
       this.syncHud();
+      this.app.autoSave?.();
+      this.checkpointStoryWorld('legendary-sword');
       return true;
     });
   }
@@ -1174,7 +1228,6 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
       this.app.director.visitInnkeeper(target.actor, quote, () => {
         payForInnRest(this.app.session, quote);
         this.app.autoSave?.();
-        this.checkpointStoryWorld();
         this.app.ui.showInstant('已恢复全部的生命和魔法。');
         this.syncHud();
       }),
@@ -1542,8 +1595,37 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     return this.app.pressureMode && !this.destroyed ? (this.combat?.pressureEnemyCount() ?? 0) : 0;
   }
 
-  captureCheckpoint(): boolean {
-    if (this.app.pressureMode) return false;
+  private checkpointProgressSignature(): string {
+    const session = this.app.session;
+    return [
+      this.map?.id ?? '',
+      session.questBook?.stateVersion ?? 0,
+      session.storyWorld?.revision ?? 0,
+      session.bag?.revision ?? 0,
+      session.money ?? 0,
+      session.hero?.level ?? 0,
+      session.hero?.player.experience ?? 0,
+      session.chests?.revision ?? 0,
+      session.enemySpawnRevision ?? 0,
+      session.party?.activeRevision ?? 0,
+    ].join('|');
+  }
+
+  private shouldRefreshPeriodicCheckpoint(): boolean {
+    if (this.app.pressureMode || this.app.storyJumpActive) return false;
+    const now = this.time?.now ?? 0;
+    if (now - this.lastCheckpointAt < PERIODIC_CHECKPOINT_INTERVAL_MS) return false;
+    const signature = this.checkpointProgressSignature();
+    if (signature === this.lastCheckpointProgress) {
+      this.lastCheckpointAt = now;
+      return false;
+    }
+    return this.combat?.isHealthyForPeriodicCheckpoint !== false;
+  }
+
+  captureCheckpoint(options: { reason?: CheckpointCaptureReason } = {}): boolean {
+    if (this.app.pressureMode || this.app.storyJumpActive) return false;
+    const reason = options.reason ?? 'story';
     const waitingOnMap = this.map
       ? (this.app.session.hasWaitingEncounterOnMap?.(this.map.id) ?? this.app.session.hasWaitingStoryRun)
       : this.app.session.hasWaitingStoryRun;
@@ -1556,19 +1638,44 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     }
     this.checkpointWaitLogged = false;
     if (!this.worldReady() || !this.combat) return false;
+    const hasRunningRun = this.app.session.runtimeState?.runs?.some(run => run.status === 'running') === true;
+    // 演出进行中或舞台遮罩尚未撤下时不覆写已有安全点；只在完全没有检查点时的进图兜底放行。
+    if ((this.stageOccluded || this.app.director?.busy || hasRunningRun) && (this.app.checkpoint.available || reason !== 'entry')) {
+      if (reason === 'entry' || reason === 'story') this.checkpointPending = true;
+      return false;
+    }
     if (!this.app.session.hasLivingMember) {
       globalThis.storyDiagnostics?.record('checkpoint-skipped-no-survivor', { map: this.map!.id });
       return false;
     }
-    this.combat.settleForSnapshot();
-    if (!this.app.checkpoint.capture(this.app.session, { map: this.map!.id, ...this.movement!.position(this.player!) }, this.captureStoryWorld())) {
+    // 交战中途不覆写已有安全检查点：改排待办，等脱战平稳后再刷，避免拍出「复活即暴毙」死循环。
+    if (this.combat.canCheckpoint === false && this.app.checkpoint.available) {
+      if (reason !== 'periodic') this.checkpointPending = true;
+      return false;
+    }
+    if (reason === 'periodic' && this.combat.isHealthyForPeriodicCheckpoint === false) return false;
+    if (this.combat.settleForSave) this.combat.settleForSave();
+    else this.combat.settleForSnapshot?.();
+    if (!this.app.session.hasLivingMember) {
+      globalThis.storyDiagnostics?.record('checkpoint-skipped-no-survivor', { map: this.map!.id });
+      return false;
+    }
+    const summary = {
+      mapId: this.map!.id,
+      mapName: this.map!.name || this.map!.id,
+      savedAt: Date.now(),
+    };
+    if (!this.app.checkpoint.capture(this.app.session, summary, this.captureStoryWorld(false))) {
       return false;
     }
     this.checkpointPending = false;
+    this.lastCheckpointAt = this.time?.now ?? 0;
+    this.lastCheckpointProgress = this.checkpointProgressSignature();
+    globalThis.storyDiagnostics?.record('checkpoint-captured', { map: this.map!.id, reason }, false);
     return true;
   }
-  captureEntryCheckpoint(): void { this.checkpointPending = !this.captureCheckpoint(); }
-  checkpointStoryWorld(): void { this.captureCheckpoint(); }
+  captureEntryCheckpoint(): void { this.checkpointPending = !this.captureCheckpoint({ reason: 'entry' }); }
+  checkpointStoryWorld(reason: CheckpointCaptureReason = 'story'): void { this.captureCheckpoint({ reason }); }
 
   async normalizeForStory(signal: AbortSignal): Promise<void> {
     this.resetInput();
@@ -1684,15 +1791,32 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.discardWorldWork();
     this.triggers.encounterResults.clear();
     if (this.map?.id === state.location.map && !this.loadingWorld) {
+      for (const tween of this.chestFades.values()) tween.stop();
+      this.chestFades.clear();
+      this.autoAttack.release();
+      this.pickupMessages?.clear();
       this.baseEntities = structuredClone(state.generatedEntities);
-      await this.projectStoryWorld(undefined, signal, state.location);
-      if (state.world) await this.combat?.restoreState(state.world, signal);
+      await this.projectStoryWorld(undefined, signal, state.location, { restoring: !!state.world });
+      if (state.world) await this.combat?.restoreState(state.world, signal, state.scene?.visit?.breakableRolls);
       if (state.scene) {
         this.restoreScenePositions(state.scene);
         await this.projectEquipment(signal);
       }
+      // 复用旧容器的未开启宝箱必须重新开启鼠标点击交互，并按最新会话状态刷新可见性（如已拔古剑）。
+      if (this.app.session) {
+        for (const character of this.characters) {
+          if (character.actor.chest && !this.chestOpened(character)) {
+            character.container.setAlpha(1);
+            this.bindChestInteraction(character);
+          }
+        }
+        this.refreshStateSignatureValue = undefined;
+        this.refreshState();
+        this.loot.refresh();
+      }
       this.syncControlledCharacter(true);
       this.restoreTriggerContacts(state.triggerContacts);
+      this.app.director?.acknowledgeWorldRestored?.();
       signal.throwIfAborted();
       if (state.audio) this.app.audio?.restoreStoryAudio(state.audio);
       return;
@@ -1703,6 +1827,7 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
       preparedScene: state.scene,
       triggerContacts: state.triggerContacts,
     });
+    this.app.director?.acknowledgeWorldRestored?.();
     signal.throwIfAborted();
     if (state.audio) this.app.audio?.restoreStoryAudio(state.audio);
   }
@@ -1714,7 +1839,12 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.combat.settleFriendlyUnitsAroundHero();
   }
 
-  async projectStoryWorld(stage: StoryStageSnapshot | undefined, signal: AbortSignal, restoredLocation?: TravelDestination): Promise<void> {
+  async projectStoryWorld(
+    stage: StoryStageSnapshot | undefined,
+    signal: AbortSignal,
+    restoredLocation?: TravelDestination,
+    options?: { restoring?: boolean },
+  ): Promise<void> {
     signal.throwIfAborted();
     const location = this.app.session.storyWorld.currentLocation;
     const signature = this.locationProjectionSignature();
@@ -1803,7 +1933,7 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     }
     const previousControl = this.combat?.syncedControlledMemberId;
     this.entities = projected;
-    await this.combat?.projectStoryEnemies(signal);
+    await this.combat?.projectStoryEnemies(signal, options);
     this.app.director.onSkipProgress?.('assets-ready');
     const nextTownPose =
       stage && stage.scene.map === this.map?.id
@@ -1838,26 +1968,8 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
         const checkpoint = this.app.checkpoint.peek();
         if (!checkpoint) throw new Error('没有可恢复的检查点');
         if (!hasLivingParty(checkpoint.session)) throw new Error('检查点里没有可战斗的队员');
-        const signal = this.app.storySignal ?? this.request.signal;
-        signal.throwIfAborted();
-        this.resetInput();
-        this.app.director.cancel();
-        this.discardWorldWork();
-        const world = checkpoint.world.world
-          ? {
-              ...checkpoint.world,
-              world: prepareCombatRestore(
-                checkpoint.world.world,
-                this.app.battleCatalog,
-                checkpoint.session.party?.slots.filter((id): id is string => !!id) ?? [],
-              ),
-            }
-          : checkpoint.world;
-        this.app.session.restoreState(checkpoint.session);
-        await this.restoreStoryWorld(world, signal);
-        signal.throwIfAborted();
-        this.app.ui.closeDefeat();
-        this.playStory(() => this.app.director.retry());
+        if (!this.app.restoreCheckpoint) throw new Error('当前环境无法返回检查点');
+        await this.app.restoreCheckpoint();
       },
     });
   }
@@ -2004,7 +2116,13 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     if (!this.player || !this.movement) return;
     const controlled = this.combat?.controlledVisual ?? this.player;
     this.pickupMessages?.setPaused(!this.canCombatControl);
-    if (this.checkpointPending && this.canControl && !this.app.director.busy && this.combat?.canCheckpoint) this.captureCheckpoint();
+    if (this.canControl && !this.app.director.busy && this.combat?.canCheckpoint) {
+      if (this.checkpointPending) {
+        this.captureCheckpoint({ reason: 'entry' });
+      } else if (this.shouldRefreshPeriodicCheckpoint()) {
+        this.captureCheckpoint({ reason: 'periodic' });
+      }
+    }
     this.combat?.update(stepDelta, this.canCombatControl);
     this.triggers.settleCompletedEncounters(
       this.canCombatControl,

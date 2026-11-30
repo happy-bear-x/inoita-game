@@ -385,6 +385,16 @@ export class CombatConditions {
     return states;
   }
   hasBuff(actorId:string,id:BattleBuffKey):boolean{return this.buffs.get(actorId)?.has(id)??false;}
+  /** 角色身上是否仍有会持续扣血的周期效果（用于定时检查点避开带毒/流血濒死现场）。 */
+  hasHarmfulPeriodic(actorId:string):boolean {
+    const own=this.buffs.get(actorId);
+    if(!own)return false;
+    for(const buff of own.values()){
+      if(buff.effect.tickMs<=0)continue;
+      if(buff.effect.periodic.some(item=>item.kind!=='healing'))return true;
+    }
+    return false;
+  }
   /** 结算内部复用只读定义；计时和叠层保存在 StoredBuff，不修改反应描述。 */
   activeBuffReactions(actorId:string):readonly BuffReaction[] {
     const buffs=this.buffs.get(actorId);

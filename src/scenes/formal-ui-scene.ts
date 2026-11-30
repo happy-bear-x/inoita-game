@@ -27,7 +27,8 @@ export class FormalUiScene extends Phaser.Scene implements GameUiView {
     window.addEventListener('keydown',this.bridgeKey);
     const unregister=this.app.inputRouter.register('modal',event=>view.key(event),{
       active:()=>this.app.ui.mode==='game',
-      exclusive:()=>this.app.ui.suspended||this.app.ui.worldRebuildCover||this.app.ui.defeated
+      // 阵亡面板让位给读档页时 `defeatState` 隐藏，此时不能继续独占键盘，否则读档页收不到任何按键。
+      exclusive:()=>this.app.ui.suspended||this.app.ui.worldRebuildCover||!!this.app.ui.defeatState
         ||!!this.app.ui.quest||!!this.app.ui.loadingState||!!this.app.ui.choices
     });
     this.game.canvas.addEventListener('pointercancel',cancel);

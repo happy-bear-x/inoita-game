@@ -6,6 +6,20 @@ import { surfaceScreenPoint } from './panels/modal-placement.ts';
 import type { DomLabel } from './dom/dom-ui.ts';
 import { frameRect } from './viewport.ts';
 
+/** 检查点记录时间：`19:35:08`；手工补零，不依赖 Intl。 */
+function formatCheckpointClock(savedAt?:number):string {
+  if(typeof savedAt!=='number'||!Number.isFinite(savedAt))return '';
+  const date=new Date(savedAt),pad=(value:number)=>String(value).padStart(2,'0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+/** 拼出检查点摘要标签（地图名与记录时刻），没有摘要时返回空串。 */
+function checkpointSummaryLabel(summary?:{mapName:string;savedAt:number}):string {
+  if(!summary?.mapName)return '';
+  const clock=formatCheckpointClock(summary.savedAt);
+  return clock?`${summary.mapName} · ${clock}`:summary.mapName;
+}
+
 /** 加载、阵亡和横屏提示共用互斥显示层，持有自己的节点与文字。 */
 export class FormalModalView {
   private readonly scene:UiSceneHost;
@@ -54,7 +68,8 @@ export class FormalModalView {
     const visible=portrait||!!ui.loadingState||!!ui.defeatState;
     this.surface.enabled=()=>!ui.suspended;
     this.surface.visible(visible);
-    const signature=JSON.stringify([portrait,cover,ui.loadingState?.label,!!ui.loadingState?.retry,ui.canReturn,ui.defeatState,!!this.app.checkpoint?.available,!!this.app.resumeSlot]);
+    const checkpointSummary=this.app.checkpoint?.summary;
+    const signature=JSON.stringify([portrait,cover,ui.loadingState?.label,!!ui.loadingState?.retry,ui.canReturn,ui.defeatState,!!this.app.checkpoint?.available,checkpointSummary?.mapName??null,checkpointSummary?.savedAt??null,!!this.app.resumeSlot]);
     const progress=Math.max(0,Math.min(1,ui.loadingState?.progress??0));
     if(signature!==this.signature){
       this.signature=signature;this.surface.clear();this.surface.layout(0);this.progressBar=undefined;
@@ -68,7 +83,7 @@ export class FormalModalView {
     }else if(defeat){
       v.frame(this.app.storyInterface?.assets??{},142,142,676,356);
       const guard=()=>!ui.suspended&&!ui.defeatState?.busy;
-      // 读档进入剧情战斗时可能还没有任何检查点；按钮直接禁用，避免点下去才发现回不去。
+      // 尚未建立任何检查点时直接禁用按钮，避免点下去才提示回不去。
       const noCheckpoint=!this.app.checkpoint.available;
       if(defeat.confirmation){
         v.button('',235,397,220,60,()=>ui.cancelDefeatConfirmation(),{disabled:defeat.busy,guard}).setData('label','取消');
@@ -118,12 +133,14 @@ export class FormalModalView {
     const title=this.surfacePoint(480,172);
     this.domDefeatTitle?.setText('队伍全员阵亡').setPosition(title.x,title.y)
       .setStyle({fontSize:`${34*scale}px`,color:'#e4c58b'}).setVisible(true);
+    const summaryLabel=checkpointSummaryLabel(this.app.checkpoint?.summary);
     if(defeat.confirmation){
-      const message=this.surfacePoint(190,242);
+      const message=this.surfacePoint(190,236);
+      const target=summaryLabel?`（${summaryLabel}）`:'';
       this.domDefeatMessage?.setAnchor(0,0)
-        .setText('返回最近的检查点？此后的物品、经验、金钱和任务进度将回退。')
+        .setText(`返回最近的检查点${target}？此后的物品、经验、金钱和任务进度将回退。`)
         .setPosition(message.x,message.y)
-        .setStyle({fontSize:`${25*scale}px`,color:'#f5eedf',width:`${580*scale}px`,whiteSpace:'pre-wrap',
+        .setStyle({fontSize:`${24*scale}px`,color:'#f5eedf',width:`${580*scale}px`,whiteSpace:'pre-wrap',
           overflowWrap:'break-word',lineHeight:`${30*scale}px`}).setVisible(true);
       this.placeDefeatButton(this.domDefeatCancel,'取消',this.surfacePoint(345,427),scale,defeat.busy);
       this.placeDefeatButton(this.domDefeatConfirm,defeat.busy?'正在恢复…':'确认',
@@ -132,8 +149,11 @@ export class FormalModalView {
       this.domDefeatLoad?.setVisible(false);
     }else{
       const noCheckpoint=!this.app.checkpoint.available,message=this.surfacePoint(480,230);
+      const hint=noCheckpoint
+        ?'没有可返回的检查点，请读取存档。'
+        :summaryLabel?`最近检查点：${summaryLabel}`:'选择处理方式';
       this.domDefeatMessage?.setAnchor(.5,0)
-        .setText(defeat.error??(noCheckpoint?'没有可返回的检查点，请读取存档。':'选择处理方式'))
+        .setText(defeat.error??hint)
         .setPosition(message.x,message.y)
         .setStyle({fontSize:`${23*scale}px`,color:defeat.error?'#eb9587':'#f5eedf',width:`${570*scale}px`,
           whiteSpace:'pre-wrap',overflowWrap:'break-word',lineHeight:`${28*scale}px`}).setVisible(true);

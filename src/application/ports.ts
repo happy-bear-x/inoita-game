@@ -75,7 +75,11 @@ export interface StoryContext {
   readonly keyBindings:KeyBindingPreferences;
   gmNoclip?: boolean;
   gmSpeedMultiplier?: number;
+  /** 剧情跳转事务进行中：暂停自动存档与常规检查点写入。 */
+  readonly storyJumpActive?: boolean;
   readonly checkpoint:import('../domain/session-checkpoint.ts').SessionCheckpoint<import('./world-snapshot.ts').StoryWorldViewSnapshot>;
+  /** 阵亡返回检查点：经会话生命周期原子准备并重建世界，与读档共用同一套干净交接。 */
+  restoreCheckpoint?: (signal?: AbortSignal) => Promise<void>;
   readonly storySignal?:AbortSignal;
   useRecoveryItem?: (entry:string,memberId?:string)=>RecoveryResult;
   readonly audio?: GameAudio;
@@ -145,6 +149,8 @@ export interface StoryUIContext {
   /** 存档槽读写；三个槽的本地持久化由它独占。 */
   readonly saves: import('../domain/save-game.ts').SaveSlots<import('./world-snapshot.ts').StoryWorldViewSnapshot>;
   saveSlot?:number;
+  /** 手动存档落盘后尝试刷新安全检查点，避免检查点旧于玩家刚刚保存的进度。 */
+  checkpointAfterManualSave?: () => void;
   /** 当前地图与世界的存档快照；地图或战斗还没就绪时没有可存的东西。摘要由界面按菜单内容补上。 */
   captureSaveWorld?: () => SaveWorldResult;
   /** 保存时截当前游戏画面作为存档缩略图；失败或环境不支持时返回 undefined。 */

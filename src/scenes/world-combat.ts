@@ -787,6 +787,19 @@ export class WorldCombat {
     );
   }
 
+  /** 定时探索刷新检查点的额外健康门槛：无残留仇恨、受控存活角色血量不低于一半且无持续掉血/失控状态。 */
+  get isHealthyForPeriodicCheckpoint(): boolean {
+    if (!this.canCheckpoint || this.threat.active) return false;
+    const controlled = this.memberOf(this.controlledId);
+    if (!controlled || controlled.player.health <= 0) return false;
+    if (controlled.player.health * 2 < controlled.player.maxHealth) return false;
+    for (const id of this.activeParty) {
+      if ((this.memberOf(id)?.player.health ?? 0) <= 0) continue;
+      if (this.conditions.hasHarmfulPeriodic(id) || this.conditions.cannotAct(id)) return false;
+    }
+    return true;
+  }
+
   adoptStoryPositions(actors: readonly SceneActorState[]): void {
     const placements: { visual: CharacterVisual; position: { x: number; y: number }; enabled: boolean }[] = [];
     for (const actor of actors) {
@@ -910,7 +923,7 @@ export class WorldCombat {
     };
   }
 
-  async restoreState(state: WorldCombatState, signal?: AbortSignal): Promise<void> {
+  async restoreState(state: WorldCombatState, signal?: AbortSignal, breakableRolls?: readonly [string, string][]): Promise<void> {
     signal?.throwIfAborted();
     // 恢复跨多个 await；期间暂停战斗推进，旧的截止帧就不能结算到已经替换的会话上。
     // 成功时才清空旧死亡单和运行时；无论成功、取消还是异常，finally 都会恢复推进。
@@ -933,11 +946,26 @@ export class WorldCombat {
       }
       this.restoredAssets?.release();
       this.restoredAssets = lease;
+      // 同图原地恢复（如 GM 跳转回滚或演出取消）时，先对齐伙伴实例，避免引用已失效的旧对象。
+      const party = this.app.session.party;
+      if (
+        party &&
+        (party.activeRevision !== this.syncedPartyRevision ||
+          this.allies.some(ally => ally.member !== party.get(ally.id)) ||
+          party.activeIds.slice(1).some(id => !this.allies.some(ally => ally.id === id)))
+      ) {
+        await this.syncAllies();
+        if (this.closed || signal?.aborted) {
+          signal?.throwIfAborted();
+          return;
+        }
+      }
       // 旧现场可能还有正在消散的死亡单；先取消对应的 tween，再清空队列。
       for (const key of this.pendingDefeats.keys()) this.outcomes.cancelDeath(key);
       this.runtime.reset();
       this.pendingDefeats.clear();
       this.partyDefeatWork.clear();
+      this.settlement.clear();
       this.summonAwareness = new SummonCombatAwareness(this.app.session.combatTick * LOGIC_FRAME_MS);
       this.combatEffects.clear();
       this.statusVisuals.clearBuffLoops();
@@ -947,12 +975,17 @@ export class WorldCombat {
       this.fallen.clear();
       this.defeated = false;
       this.wipeoutPending = false;
+      this.wipeoutPosition = undefined;
+      this.partyActionsSuspended = false;
       // 恢复会按 roster 重建同一批召唤物；它们的会话状态来自存档，不能在这里清掉。
       this.clearEnemies(true, true);
-      this.roster.restoreState(state.roster);
+      if (breakableRolls) {
+        this.roster.adoptPreparedState({ roster: state.roster, breakableRolls: breakableRolls.map(([k, v]) => [k, v]) });
+      } else {
+        this.roster.restoreState(state.roster);
+      }
       this.conditions.restoreState(state.conditions);
       // 菜单里改队伍后立即保存时，名册人数可能还是旧值；读档以当前上阵人数为准重新缩放敌人。
-      const party = this.app.session.party;
       if (party) {
         this.roster.setPartySize(party.activeSize, this.app.battleCatalog.enemies);
         this.syncedPartyRevision = party.activeRevision;
@@ -2287,7 +2320,8 @@ export class WorldCombat {
     this.pausedValue = undefined;
     const active = new Set(party.activeIds.slice(1));
     for (const ally of [...this.allies]) {
-      if (!active.has(ally.id) || !this.partyControllers.has(ally.id)) {
+      // 同图会话恢复会重建 CompanionMember 实例：成员引用变化时必须拆掉旧载体与旧血条闭包再重建。
+      if (!active.has(ally.id) || !this.partyControllers.has(ally.id) || ally.member !== party.get(ally.id)) {
         this.deathTweens.get(ally.id)?.stop();
         this.deathTweens.delete(ally.id);
         this.fallen.delete(ally.id);
@@ -2859,14 +2893,14 @@ export class WorldCombat {
   }
 
   /** Load encounter resources before creating physical enemies in the formal map. */
-  async projectStoryEnemies(signal: AbortSignal): Promise<void> {
+  async projectStoryEnemies(signal: AbortSignal, options?: { restoring?: boolean }): Promise<void> {
     signal.throwIfAborted();
     const definitions = [...new Set(this.roster.spawns.map(spawn => spawn.enemyId))].map(id => {
       const definition = this.app.battleCatalog.enemies.find(enemy => enemy.id === id);
       if (!definition) throw new Error(`剧情敌人缺少定义：${id}`);
       return definition;
     });
-    const buffs = this.app.session.storyWorld.pendingPartyBuffs;
+    const buffs = options?.restoring ? [] : this.app.session.storyWorld.pendingPartyBuffs;
     const effects = Object.fromEntries(
       buffs.flatMap(value => {
         const effect = this.app.battleCatalog.statusAttackBuffs?.[value.buff]?.applicationEffect;
@@ -2885,6 +2919,13 @@ export class WorldCombat {
     }
     this.storyAssets?.release();
     this.storyAssets = lease;
+    if (options?.restoring) {
+      // 快照恢复紧接着会调 `restoreState()` 整份重装敌人、条件和队伍复活态：
+      // 这里只同步伙伴载体，绝不提前触发 `reviveMember` 清掉已恢复的冷却与增益血蓝上限。
+      await this.syncAllies();
+      signal.throwIfAborted();
+      return;
+    }
     applyStoryEnemyRemovals(
       this.app.session,
       this.scene.map!.id,

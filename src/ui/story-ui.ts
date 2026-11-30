@@ -190,7 +190,7 @@ export class StoryUI {
       busy:()=>this.busy,
       setItemNotice:message=>{this.itemNotice=message;},
       updateNotice:()=>this.updateItemNotice(),
-      afterManualSave:()=>this.completePendingStoryJump(),
+      afterManualSave:()=>{this.app.checkpointAfterManualSave?.();this.completePendingStoryJump();},
       modal:()=>this.modal!,
       modalWriter:()=>this.saveModalWriter(),
       beginModal:(width,height)=>this.beginModal(width,height),

@@ -112,6 +112,10 @@ export class StoryApp {
   prefetchCommon?: () => void;
   /** 标题页与游戏内设置共用的读档入口，装配点在 `main.ts`。 */
   resumeSlot?: (slot: import('./domain/save-game.ts').SaveSlotRef, signal?: AbortSignal) => Promise<void>;
+  /** 阵亡界面「返回检查点」入口，装配点在 `main.ts`。 */
+  restoreCheckpoint?: (signal?: AbortSignal) => Promise<void>;
+  /** 手动存档落盘后尝试刷新安全检查点，装配点在 `main.ts`。 */
+  checkpointAfterManualSave?: () => void;
   syncLifecycle?: () => void;
   startPressureTest?: () => Promise<void>;
   changePressureClass?: (classId: string) => Promise<void>;

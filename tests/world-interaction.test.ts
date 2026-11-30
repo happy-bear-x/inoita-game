@@ -149,13 +149,12 @@ test('an ancient sword is consumed and saved when the hero does not meet the map
   } finally { Math.random=original; }
 });
 
-test('the innkeeper confirmation charges, restores and autosaves',()=>{
+test('the innkeeper confirmation charges, restores and autosaves (checkpoint deferred to director settle)',()=>{
   const current=session();current.gainMoney(100);current.hero!.setHealth(1);current.hero!.setMana(1);
   const {calls}=pressAttack('kamuran-village-inn-29c0e2b1',current,map=>innkeeper(map));
   assert.ok(calls.some(call=>call.startsWith('visitInnkeeper:innkeeper-ad05fa66:1')));
   assert.ok(calls.includes('autosave'));
   assert.ok(calls.some(call=>call.startsWith('instant:已恢复全部的生命和魔法。')));
-  assert.ok(calls.includes('checkpoint'));
   assert.equal(current.money,99);
   assert.equal(current.hero!.player.health,current.hero!.player.maxHealth);
   assert.equal(current.hero!.player.mana,current.hero!.player.maxMana);

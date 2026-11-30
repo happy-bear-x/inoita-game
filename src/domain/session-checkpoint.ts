@@ -1,34 +1,52 @@
 import type { Session, SessionState } from './session.ts';
 
-export interface CheckpointLocation { map:string; x:number; y:number }
-export interface CheckpointSnapshot<WorldState> { session:SessionState; location:CheckpointLocation; world:WorldState }
+/** 检查点摘要：用于阵亡界面展示回退位置与记录时刻，不必深拷贝整份快照。 */
+export interface CheckpointSummary {
+  mapId: string;
+  mapName: string;
+  savedAt: number;
+}
 
-/** One in-memory checkpoint. Scene code supplies only its explicit, serializable world state. */
+export interface CheckpointSnapshot<WorldState> {
+  session: SessionState;
+  summary: CheckpointSummary;
+  world: WorldState;
+}
+
+type CheckpointSessionSource = Pick<Session, 'hasLivingMember' | 'capturePersistentState'>;
+
+/** 合并当前会话的存档级不可回滚进度（已拔出的古老武器），避免死亡回滚让同一把剑被反复拔取。 */
+export function mergePreservedCheckpointProgress(
+  target: SessionState,
+  current?: Pick<Session, 'legendaryWeapons'>,
+): SessionState {
+  if (!current) return target;
+  const currentUsed = current.legendaryWeapons.captureState().used;
+  if (!currentUsed.length) return target;
+  const merged = new Set<string>(target.legendaryWeapons?.used ?? []);
+  for (const key of currentUsed) merged.add(key);
+  return { ...target, legendaryWeapons: { used: [...merged].sort() } };
+}
+
+/** 单格内存安全检查点：使用与持久存档一致的紧凑会话快照，只由世界侧提供可序列化现场。 */
 export class SessionCheckpoint<WorldState = undefined> {
-  private snapshot?:CheckpointSnapshot<WorldState>;
-  get available():boolean { return !!this.snapshot; }
-  peek():CheckpointSnapshot<WorldState>|undefined { return this.snapshot?structuredClone(this.snapshot):undefined; }
+  private snapshot?: CheckpointSnapshot<WorldState>;
+  get available(): boolean { return !!this.snapshot; }
+  get summary(): CheckpointSummary | undefined { return this.snapshot ? { ...this.snapshot.summary } : undefined; }
+  peek(): CheckpointSnapshot<WorldState> | undefined { return this.snapshot ? structuredClone(this.snapshot) : undefined; }
   /** 装回一份先前 `peek()` 出来的快照（剧情跳转前后恢复）；传 `undefined` 等价于清空。 */
-  install(snapshot:CheckpointSnapshot<WorldState>|undefined):void {
-    this.snapshot=snapshot?structuredClone(snapshot):undefined;
+  install(snapshot: CheckpointSnapshot<WorldState> | undefined): void {
+    this.snapshot = snapshot ? structuredClone(snapshot) : undefined;
   }
-  capture(session:Session,location:CheckpointLocation,world:WorldState):boolean {
+  capture(session: CheckpointSessionSource, summary: CheckpointSummary, world: WorldState): boolean {
     // 全灭状态不是安全点：保留上一份快照，别让死亡面板恢复回来又立刻全灭。
-    if(!session.hasLivingMember)return false;
-    const state=session.captureState();
-    // 已拔出的古老武器是存档级进度；死亡检查点不回滚它，否则同一存档能反复拔同一把剑。
-    delete state.legendaryWeapons;
-    // 各子系统 `captureState()` 已经产出独立对象；location/world 也是调用方刚捕获的视图。
-    this.snapshot={session:state,location,world};
+    if (!session.hasLivingMember) return false;
+    // 复用持久态快照（带子系统版本号缓存并剥离演出演员外观），避免热路径全量深拷贝。
+    const state = session.capturePersistentState();
+    this.snapshot = { session: state, summary: { ...summary }, world };
     return true;
   }
-  restore(session:Session):{location:CheckpointLocation;world:WorldState}|undefined {
-    if(!this.snapshot)return;
-    const restored=structuredClone(this.snapshot);
-    session.restoreState(restored.session);
-    return {location:restored.location,world:restored.world};
-  }
-  clear():void { this.snapshot=undefined; }
+  clear(): void { this.snapshot = undefined; }
 }
 
 /**

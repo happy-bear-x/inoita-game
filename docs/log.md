@@ -50,3 +50,10 @@
 - **大目录护栏瘦身与单行红线拆分**：将 `src/`、`src/domain/`、`src/application/`、`src/rendering/`、`src/scenes/`、`src/ui/`、`src/ui/dom/`、`src/ui/panels/`、`tools/` 的 `AGENTS.md` 从逐一抄录几十个文件名收敛为「职责分组 + 核心入口/前缀」，并把每条红线拆成独立短句。
 - **沉淀 Phaser 4.2.1 已知引擎坑**：在 [patches.md](patches.md) 补录 `P-002`（`WebGLRenderer.addBlendMode` 返回值 off-by-one 绕过）并新增 5 条已证实的 Phaser 4.2.1 行为陷阱速查表。
 - **加固 `lint:wiki` 并接入发版/部署门禁**：[lint-wiki.ts](../tools/lint-wiki.ts) 新增正文行内代码路径校验、`npm run` 脚本名校验、子目录护栏 `docs/` 双向互链与行数上限（根 ≤ 220、子目录 ≤ 60）；将 `lintWiki` 接入 `tools/deploy.ts` 与 `package.json` 的 `release:story`，并补齐 [wiki-lint.test.ts](../tests/wiki-lint.test.ts) 回归用例。
+
+---
+
+## [2026-11-30] update | 重写检查点记录与原子重建恢复管线
+
+- **统一检查点与读档恢复架构**：在 `src/domain/session-checkpoint.ts`、`src/application/saved-game.ts` 与 `src/session-lifecycle.ts` 将死亡回检查点统一收敛至「隔离候选会话校验与预加载 → 停旧舞台/世界场景 → 洁净重建 `WorldScene`」原子流水线，移除死代码 `SessionCheckpoint.restore()` 与 `CheckpointLocation`，统一采用 v3 持久快照并保留同职业资产缓存与已拔出远古武器进度。
+- **统一记录入口与多处边界修复**：`WorldScene.captureCheckpoint()` 收拢压测/调试跳转/演出中/挂起遭遇/战斗活跃守卫并补齐 60 秒脱战安全健康巡检与手动存档/治疗/任务完成更新；同步修复 `StoryDirector` 演出中误抓检查点与恢复后假挂起投影、`AutoSaver.watchQuests` 与 `noticeQuestChanges` 忽略 `restorationVersion`、`WorldCombat` 同图恢复伙伴引用错位与技能冷却被误清、以及阵亡读档页键盘锁死问题，更新 [save-and-cloud.md](save-and-cloud.md)、[combat-and-ai.md](combat-and-ai.md) 与 [architecture.md](architecture.md)。

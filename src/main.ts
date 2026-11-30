@@ -205,6 +205,8 @@ function boot(): void {
   app.pressureEnemyCount = () => worldScene()?.pressureEnemyCount() ?? 0;
   app.pausePressure = sessionLifecycle.pausePressure;
   app.resumeSlot = sessionLifecycle.load;
+  app.restoreCheckpoint = sessionLifecycle.restoreCheckpoint;
+  app.checkpointAfterManualSave = () => { worldScene()?.captureCheckpoint({ reason: 'manual-save' }); };
   app.validateCloudSave = async (game, signal, slot) => { await sessionLifecycle.prepareCandidate(game, signal, slot); };
   app.prefetchCommon = bootstrap.prefetchCommon;
   app.captureSaveWorld = () => app.pressureMode

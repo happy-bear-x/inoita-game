@@ -147,6 +147,7 @@ export class ThreatLedger {
     return source.map(entry=>({...entry}));
   }
 
+  get hasEntries():boolean { return this.records.length>0; }
   clearOwner(ownerId:string):void {this.removeWhere(entry=>entry.ownerId===ownerId);}
   removeActor(id:string):void {this.removeWhere(entry=>entry.ownerId===id||entry.sourceId===id);}
   clear():void {this.records=[];this.index.clear();}
