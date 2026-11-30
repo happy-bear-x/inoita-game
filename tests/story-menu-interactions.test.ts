@@ -679,6 +679,40 @@ test('status adjust plus and confirm icons fit centered inside the stat-points h
   }
 });
 
+test('status stat-points and skills skill-points headers render as single seamless pills without stitched tiles',t=>{
+  const f=fixture();t.after(f.cleanup);
+  const solidFiles=new Set(['solid-nw','solid-ne','solid-sw','solid-se','solid-edge'].map(key=>panels.assets[key]));
+  const roundFiles=new Set(['round-nw','round-ne','round-sw','round-se'].map(key=>panels.assets[key]));
+  const bodyNodes=()=>f.internals.body.root.list as unknown as (Display & {element:{style:Record<string,string>}})[];
+
+  f.menu.show('status');
+  for(const [adjusting,expectedWidth,expectedRowWidth] of [[false,224,190],[true,409,364]] as const){
+    if(adjusting)f.scene.click(f.scene.button('查看属性加点'));
+    const nodes=bodyNodes();
+    assert.equal(nodes.filter(node=>solidFiles.has(node.getData('file'))).length,0,'人物页能力点顶栏不再拼接多块贴图');
+    assert.equal(nodes.filter(node=>roundFiles.has(node.getData('file'))).length,0,'人物页属性行底带不再拼接九宫格贴图');
+    const pills=nodes.filter(node=>!node.getData('file')&&!node.getData('uiAction')&&node.element.style.background==='rgba(105,80,49,1)');
+    assert.equal(pills.length,1,'人物页能力点顶栏只生成 1 个连续节点');
+    assert.deepEqual([pills[0].x,pills[0].y,pills[0].width,pills[0].height],[501,5,expectedWidth-10,43]);
+    assert.equal(pills[0].element.style.border,'2px solid #ae9b7c');
+    assert.equal(pills[0].element.style.borderRadius,'19px');
+    const bands=nodes.filter(node=>!node.getData('file')&&!node.getData('uiAction')&&node.element.style.background==='rgba(111,111,111,0.5)');
+    assert.equal(bands.length,5,'五条主属性底带各为 1 个连续圆角节点');
+    assert.ok(bands.every(band=>band.width===expectedRowWidth&&band.height===48&&band.element.style.borderRadius==='15px'));
+  }
+
+  f.menu.show('skills');
+  const skillNodes=bodyNodes();
+  assert.equal(skillNodes.filter(node=>solidFiles.has(node.getData('file'))).length,0,'技能页技能点顶栏不再拼接多块贴图');
+  const skillPills=skillNodes.filter(node=>!node.getData('file')&&!node.getData('uiAction')&&node.element.style.background==='rgba(105,80,49,1)');
+  assert.equal(skillPills.length,1,'技能页技能点顶栏只生成 1 个连续节点');
+  assert.deepEqual([skillPills[0].x,skillPills[0].y,skillPills[0].width,skillPills[0].height],[542,5,399,43]);
+  assert.equal(skillPills[0].element.style.border,'2px solid #ae9b7c');
+  assert.equal(skillPills[0].element.style.borderRadius,'19px');
+  const rightCorner=skillNodes.find(node=>node.getData('file')===panels.assets['corner-nw']&&node.x===537);
+  assert.equal(rightCorner?.y,49,'技能页右侧说明框从 y=49 起紧贴技能点顶栏底边');
+});
+
 test('framed menu confirmation modals keep their opaque fill strictly inside the rounded gold border',t=>{
   const f=fixture();t.after(f.cleanup);f.hero.addExperience(f.hero.player.nextLevelExperience);
   f.menu.show('status');

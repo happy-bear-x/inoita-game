@@ -193,10 +193,10 @@ export class PartyPanel {
     v.border(assets,482,0,409,431);
     // 面板里那条压暗的圆角带：`UIMercenary_Draw @0x151ae4` 画在 `(x+34, y+136, 341, 101)`、强度 50。
     let bandStart=v.root.list.length;
-    drawRoundBand(v,assets,516,136,341,101,50);
+    drawRoundBand(v,516,136,341,101,50);
     this.bands.plain=v.root.list.slice(bandStart);
     bandStart=v.root.list.length;
-    drawRoundBand(v,assets,516,136,341,101,50,{x:623,y:124,width:127,height:114});
+    drawRoundBand(v,516,136,341,101,50,{x:623,y:124,width:127,height:114});
     this.bands.equipment=v.root.list.slice(bandStart);
     this.bands.plain.forEach(node=>node.setVisible(this.tab!=='equipment'));
     this.bands.equipment.forEach(node=>node.setVisible(this.tab==='equipment'));

@@ -97,8 +97,9 @@ export class SkillsPage {
     this.skillTextSpecs=[];this.skillTabs.clear();this.skillCells.clear();
     const v=this.host.body!,panels=this.app.menuPanels;
     // 原版技能页也只调 `UI_DrawBorderRect`（`UISkill_Draw @0x163e6c`），左栏与右栏的标题条、
-    // 内容区各是一块图框；面板里露出的是黑色 65% 遮罩下的世界画面。
-    v.border(panels.assets,85,0,409,431);drawSolidBorder(v,panels.assets,537,0,409,53);v.border(panels.assets,537,53,409,378);
+    // 内容区各是一块图框；面板里露出的是黑色 65% 遮罩下的世界画面。右栏内容框从 y=49 起
+    // （`0x16421c` 的 `y + 0x31`、高 `0x17e` = 382），与人物页一致，紧贴技能点顶栏底边。
+    v.border(panels.assets,85,0,409,431);drawSolidBorder(v,537,0,409,53);v.border(panels.assets,537,49,409,382);
     this.host.drawPartyColumn(v);
     (['directory','ai','settings'] as const).forEach((section,index)=>{const button=v.button('',486,38+index*118,46,118,()=>{if(this.skillSection===section)return;this.skillSection=section;const detail=this.host.scrollNames.get('description');if(detail)detail.scrollTop=0;this.host.scrollOffsets.delete('skills:description');this.updateSkillsMember();},{image:panels.assets[`skill-tab-${section}`],disabled:section!=='directory'&&(!this.session!.party||(section==='settings'&&!this.skillProgression()))}).setData('label',{directory:'技能目录',ai:'AI 设置',settings:'设置'}[section]);this.skillTabs.set(section,button);});
     this.renderSkillContent();

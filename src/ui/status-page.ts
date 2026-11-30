@@ -111,7 +111,7 @@ private renderStatusRight():void{
     // 加点时属性栏宽 409（画到 x=905），常态宽 224，战斗指标栏固定在 `+0xe2`(226) 处、224 宽。
     // 两种视图都由 53 高的标题和 y=49 起的内容框相接，宽度分别为 224、409。
     const attributeWidth=this.adjusting?409:224;
-    drawSolidBorder(v,panels.assets,ATTRIBUTE_HEADER_X,0,attributeWidth,ATTRIBUTE_HEADER_HEIGHT);
+    drawSolidBorder(v,ATTRIBUTE_HEADER_X,0,attributeWidth,ATTRIBUTE_HEADER_HEIGHT);
     v.border(panels.assets,ATTRIBUTE_HEADER_X,49,attributeWidth,382);
     // 加点视图那五行按原版排：行距 64（`Scene_Draw_... 0x1e761c` 的 `x21 += 0x40`），
     // 每行一条 (519, 行顶+75, 364, 48) 的压暗圆角带（强度 50），名字从 (531, 行顶+85) 起、
@@ -124,8 +124,8 @@ private renderStatusRight():void{
       const stat=PRIMARY_STATS[index],adjusting=this.adjusting;
       // 两档的行距与落点不同：加点视图 64 行距、名字 531、数值右对齐 751、圆角带 364 宽；
       // 总览视图 69 行距、名字 525、数值右对齐 684、圆角带 (513, 行顶+75, 190, 48)。
-      if(adjusting)drawRoundBand(v,panels.assets,519,index*64+75,364,48,50);
-      else drawRoundBand(v,panels.assets,513,index*69+75,190,48,50);
+      if(adjusting)drawRoundBand(v,519,index*64+75,364,48,50);
+      else drawRoundBand(v,513,index*69+75,190,48,50);
       const nameX=adjusting?531:525,nameY=adjusting?index*64+85:index*69+85;
       this.addStatusText(`attribute-${stat}-name`,attribute.name,nameX,nameY,23);
       this.addStatusText(`attribute-${stat}-value`,String(attributes[stat]),adjusting?751:684,adjusting?index*64+84:index*69+84,23,GOLD,1,0);

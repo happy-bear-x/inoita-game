@@ -1,28 +1,47 @@
+import type { UiNode } from '../dom/node.ts';
 import type { UiSurface } from '../widgets.ts';
 
-/** 四角件宽 24；上边高 27、下边高 26，和四角原始图对齐。 */
-const CORNER_WIDTH = 24;
-const TOP_EDGE_HEIGHT = 27;
-const BOTTOM_EDGE_HEIGHT = 26;
+/**
+ * 原版 `UI_FillBorderRect @0x1438dc` 的像素几何（由四角 24×27 / 24×26 与横条 361×24 实测）：
+ * - 四周外侧 4px 为柔和黑色外阴影，第 5px（索引 4）为 1px 纯黑外描边；
+ * - 紧贴黑边内侧为 2px 金米色亮边 `#ae9b7c`（索引 5..6）；
+ * - 内部纯色填充 `#695031`（原版尾调用 `GRPX_FillRect(..., 0xff315069)`）；
+ * - 圆角圆心落在 `(x+24, y+24)`，因此内缩 5px 后的边框盒外半径恰好为 `24 - 5 = 19px`。
+ */
+const OUTER_INSET = 5;
+const RIM_WIDTH = 2;
+const BORDER_RADIUS = 19;
+const FILL_COLOR = 0x695031;
+const RIM_COLOR = '#ae9b7c';
+const OUTER_SHADOW = '0 0 0 1px #000000, 0 0 4px 1px rgba(0, 0, 0, .95)';
 
 /**
- * 用实心条画的那种边框，原版 `UI_FillBorderRect @0x1438dc`。名字带 Fill，但里面没有填充：
- * 它与 `UI_DrawBorderRect` 的差别只在美术——四角是图组 15 索引 27 左上／28 右上／32 左下／33 右下
- * （24×27 与 24×26），上下边取自 `UI_003.png` 的 (2,483) 那块 361×24 实心横条。
+ * 实心圆角金边条，对应原版 `UI_FillBorderRect @0x1438dc`（人物页「能力点」、技能页「技能点」顶栏）。
  *
- * 原版在这种框上画的上下边用 `GRPX_DrawPartEx(src(2,483), dst(宽−48, 24))`、左右边另有一块
- * 竖条（源 (289,231)），左右的绘制高度是 `高−53`，所以 53 像素高的标题条上没有左右边——
- * 本作目前只用它画 53 高的标题条（技能页与人物页加点时的属性栏顶条），左右边因此省略。
- *
- * 横条要按四角的高度铺满（上 27、下 26），不能按素材原始高度 24 画：上条只铺到 `y+24` 而四角
- * 到 `y+27`，四角之间就留一条 3 像素的横缝，透出背后的世界画面。素材是纯色横条，纵向拉伸无差别。
+ * 原先用 4 块角图 + 2 块纵向拉伸的 24px 横条拼接：既漏掉了原版中段 `#695031` 填充、把带描边的
+ * 横条拉变形造成四角错位台阶，又在 DOM 缩放容器下于多节点接缝处产生亚像素裂缝。
+ * 改为单个 DOM 矢量圆角节点绘制，在任意尺寸与屏幕缩放倍率下完全无缝、无拉伸错位。
  */
-export function drawSolidBorder(v: UiSurface, assets: Record<string, string>, x: number, y: number, width: number, height: number): void {
-  const span = width - CORNER_WIDTH * 2, right = x + width - CORNER_WIDTH, bottom = y + height - BOTTOM_EDGE_HEIGHT;
-  v.image(assets['solid-nw'], x, y, CORNER_WIDTH, TOP_EDGE_HEIGHT);
-  v.image(assets['solid-ne'], right, y, CORNER_WIDTH, TOP_EDGE_HEIGHT);
-  v.image(assets['solid-sw'], x, bottom, CORNER_WIDTH, BOTTOM_EDGE_HEIGHT);
-  v.image(assets['solid-se'], right, bottom, CORNER_WIDTH, BOTTOM_EDGE_HEIGHT);
-  v.image(assets['solid-edge'], x + CORNER_WIDTH, y, span, TOP_EDGE_HEIGHT);
-  v.image(assets['solid-edge'], x + CORNER_WIDTH, bottom, span, BOTTOM_EDGE_HEIGHT).setFlipY(true);
+export function drawSolidBorder(
+  v: UiSurface,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): UiNode | undefined {
+  if (width <= 0 || height <= 0) return undefined;
+  const inset = Math.min(OUTER_INSET, width / 2, height / 2);
+  const innerWidth = Math.max(0, width - inset * 2);
+  const innerHeight = Math.max(0, height - inset * 2);
+  const radius = Math.min(BORDER_RADIUS, innerWidth / 2, innerHeight / 2);
+  const node = v.rect(x + inset, y + inset, innerWidth, innerHeight, FILL_COLOR, 1);
+  if (node.element?.style) {
+    Object.assign(node.element.style, {
+      boxSizing: 'border-box',
+      border: `${RIM_WIDTH}px solid ${RIM_COLOR}`,
+      borderRadius: `${radius}px`,
+      boxShadow: OUTER_SHADOW,
+    });
+  }
+  return node;
 }
