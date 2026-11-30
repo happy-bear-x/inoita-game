@@ -7,6 +7,8 @@ import { layoutDescriptionTextForSurface, writeDescriptionText, type SurfaceText
 
 /** 正文行高与行距；断行和 DOM 落字共用。 */
 const DESCRIPTION_BODY_SIZE = 22, DESCRIPTION_ROW_GAP = 5;
+/** 内缩黑底的圆角半径，与 `UiSurface.frame` 一致，防止高分屏圆角外缘透黑角。 */
+const DESCRIPTION_FILL_RADIUS = 5;
 /** 正文与属性块之间的点线：8 像素一步、每步 5 像素实线，浅蓝色。 */
 const DOTTED_LINE_STEP = 8, DOTTED_LINE_DASH = 5, DOTTED_LINE_COLOR = 0x8caace;
 
@@ -37,9 +39,13 @@ interface DescriptionDomTarget {
  */
 export function drawDescriptionPanel(v: UiSurface, assets: Record<string, string>, x: number, y: number, width: number,
   height = DESCRIPTION_PANEL.height, backgroundAlpha = DESCRIPTION_PANEL.backgroundAlpha): void {
-  const { inset, background } = DESCRIPTION_PANEL;
-  const fill = v.rect(x + inset, y + inset, width - inset * 2, height - inset * 2, background, backgroundAlpha);
-  if (fill?.element?.style) fill.element.style.borderRadius = '5px';
+  const { inset: targetInset, background } = DESCRIPTION_PANEL;
+  const inset = Math.min(targetInset, Math.max(0, width) / 2, Math.max(0, height) / 2);
+  const fillWidth = Math.max(0, width - inset * 2), fillHeight = Math.max(0, height - inset * 2);
+  const fill = v.rect(x + inset, y + inset, fillWidth, fillHeight, background, backgroundAlpha);
+  if (fill?.element?.style) {
+    fill.element.style.borderRadius = `${Math.min(DESCRIPTION_FILL_RADIUS, fillWidth / 2, fillHeight / 2)}px`;
+  }
   v.border(assets, x, y, width, height);
 }
 

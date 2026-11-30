@@ -33,7 +33,8 @@ export function drawRoundBand(
   hole?: RoundBandHole,
 ): void {
   if (width <= 0 || height <= 0) return;
-  const alpha = strength / FULL_STRENGTH;
+  const alpha = Math.max(0, Math.min(1, strength / FULL_STRENGTH));
+  if (alpha <= 0) return;
   const radius = Math.min(CORNER_RADIUS, width / 2, height / 2);
 
   if (hole) {

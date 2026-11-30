@@ -292,6 +292,11 @@ test('framed popup surfaces inset their interior fill inside the rounded border'
   assert.equal(fill.element.style.borderRadius,'5px');
 
   f.surface.clear();
+  f.surface.frame(assets,40,30,12,8,1);
+  const tiny=f.surface.root.list.find(node=>node!==f.surface.staticRoot&&!(node instanceof UiImage))!;
+  assert.deepEqual([tiny.x,tiny.y,tiny.width,tiny.height],[44,34,4,0],'极小尺寸下内缩不超过半边，不越界不负值');
+
+  f.surface.clear();
   f.surface.frame({},40,30,400,260,.96);
   const fallback=f.surface.root.list.find(node=>node!==f.surface.staticRoot&&!(node instanceof UiImage))!;
   assert.deepEqual([fallback.x,fallback.y,fallback.width,fallback.height],[40,30,400,260],'无图框素材时按整框兜底');

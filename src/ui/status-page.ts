@@ -146,7 +146,7 @@ private renderStatusRight():void{
           .setData('label',`输入${attribute.name}加点`);
       }
     });
-    // 标题栏高 53（内框 35），加号/对钩圆钮缩放到 44×44 垂直居中放进标题栏右侧，避免超出底边或压到右侧战斗指标栏。
+    // 标题栏高 53（内部棕色填充高 39，44×44 圆钮有效直径约 35），加号/对钩圆钮垂直居中放进标题栏右侧，避免超出底边或压到右侧战斗指标栏。
     const adjustButtonX=ATTRIBUTE_HEADER_X+attributeWidth-ATTRIBUTE_ADJUST_BUTTON_SIZE-ATTRIBUTE_ADJUST_BUTTON_RIGHT_PADDING;
     const adjustButtonY=(ATTRIBUTE_HEADER_HEIGHT-ATTRIBUTE_ADJUST_BUTTON_SIZE)/2;
     this.statusAdjustButton=v.button('',adjustButtonX,adjustButtonY,ATTRIBUTE_ADJUST_BUTTON_SIZE,ATTRIBUTE_ADJUST_BUTTON_SIZE,()=>this.toggleAllocation(),{

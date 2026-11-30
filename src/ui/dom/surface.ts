@@ -158,9 +158,13 @@ export class UiSurface {
       this.image(assets[`corner-${part}`]!,x+dx,y+dy,border,border,parent);
   }
   frame(assets:Record<string,string>,x:number,y:number,width:number,height:number,alpha=.96):void{
-    const inset=assets['corner-nw']?FRAME_FILL_INSET:0;
-    const fill=this.rect(x+inset,y+inset,Math.max(0,width-inset*2),Math.max(0,height-inset*2),0x000000,alpha);
-    if(inset)fill.element.style.borderRadius=`${FRAME_FILL_RADIUS}px`;
+    const inset=assets['corner-nw']?Math.min(FRAME_FILL_INSET,Math.max(0,width)/2,Math.max(0,height)/2):0;
+    const fillWidth=Math.max(0,width-inset*2),fillHeight=Math.max(0,height-inset*2);
+    const fill=this.rect(x+inset,y+inset,fillWidth,fillHeight,0x000000,alpha);
+    if(inset&&fill?.element?.style){
+      const radius=Math.min(FRAME_FILL_RADIUS,fillWidth/2,fillHeight/2);
+      fill.element.style.borderRadius=`${radius}px`;
+    }
     this.border(assets,x,y,width,height);
   }
   scroll(x:number,y:number,width:number,height:number,bleed=0,bar?:ScrollBarOptions):ScrollArea{const scroll=new ScrollArea(this,x,y,width,height,bleed,bar);this.scrolls.push(scroll);return scroll;}

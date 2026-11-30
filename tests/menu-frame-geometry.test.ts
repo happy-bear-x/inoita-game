@@ -90,3 +90,18 @@ test('带内部挖空的圆角带在单节点上用轴对齐 evenodd 路径挖�
     'polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 20px, 40px 20px, 40px 60px, 120px 60px, 120px 20px, 0 20px)',
   );
 });
+
+test('实心金边条与压暗圆角带正确处理退化尺寸与越界强度', () => {
+  const surface = new Surface();
+  drawSolidBorder(surface as never, 0, 0, 0, 53);
+  drawSolidBorder(surface as never, 0, 0, 200, -1);
+  drawRoundBand(surface as never, 0, 0, 100, 48, 0);
+  drawRoundBand(surface as never, 0, 0, 100, 48, -20);
+  drawRoundBand(surface as never, 0, 0, 0, 48, 50);
+  assert.equal(surface.rects.length, 0, '非正尺寸或零强度不生成无效节点');
+
+  drawRoundBand(surface as never, 10, 20, 80, 20, 150);
+  assert.equal(surface.rects.length, 1);
+  assert.equal(surface.rects[0]!.alpha, 1, '强度超过 100 夹紧到 1');
+  assert.equal(surface.rects[0]!.style.borderRadius, '10px', '圆角半径不超过半高');
+});
