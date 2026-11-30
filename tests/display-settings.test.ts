@@ -165,6 +165,11 @@ test('broken storage falls back to defaults and write failures keep the in-memor
   settings=(await freshSettings()).displaySettings;
   assert.doesNotThrow(()=>settings.setCriticalDecorations(false));
   assert.equal(settings.criticalDecorations,false,'写盘失败时本次会话仍生效');
+  const weatherChanges:boolean[]=[];
+  settings.subscribeWeather(enabled=>weatherChanges.push(enabled));
+  assert.doesNotThrow(()=>settings.setWeather(false));
+  assert.equal(settings.weather,false,'写盘失败时天气开关在本次会话仍生效');
+  assert.deepEqual(weatherChanges,[false],'写盘失败时仍通知天气订阅者');
   settings.setFrameRateLimit(30);
   assert.equal(settings.frameRateLimit,30);
   settings.setRenderScale(3);

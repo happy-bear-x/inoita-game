@@ -192,7 +192,9 @@ export class StoryStageScene extends Phaser.Scene {
     }
     this.releaseStage(true);
     this.lease = lease; this.map = map; this.clearMap = nextLayers; this.mapWeather = nextWeather;
-    this.unsubscribeWeather = displaySettings.subscribeWeather(enabled => this.mapWeather?.setEnabled(enabled));
+    if (map.weather?.length) {
+      this.unsubscribeWeather = displaySettings.subscribeWeather(enabled => this.mapWeather?.setEnabled(enabled));
+    }
     this.movement = nextMovement;
     for (const [id, visual] of nextCharacters) this.characters.set(id, visual);
     this.player = this.characters.get('player');

@@ -9,7 +9,11 @@ export const WEATHER_MAX_COUNT = 32;
 /** 原版每 2 个逻辑帧（2 × 60 ms）水平移动 1 地图像素。 */
 export const WEATHER_DRIFT_SPEED = 1000 / 120;
 
-/** 原版水平漂移绕回时在地图左右外扩的像素边距（[-50, mapWidth + 50]）。 */
+/**
+ * 原版水平漂移绕回时在地图左右外扩的像素边距（[-50, mapWidth + 50]）。
+ * 保持与原版 `WEATHERSYSTEM_Process @0x1b1cf4 / 0x1b1d0c` 完全一致（白雾宽 197px，
+ * 绕回瞬间边缘会有轻度截断，属刻意保留的原版节拍与范围）。
+ */
 export const WEATHER_WRAP_MARGIN = 50;
 
 export type WeatherBlendStrategy = 'screen' | 'multiply' | 'add' | 'color-dodge' | 'color-dodge-2x';
@@ -79,7 +83,15 @@ export function advanceWeatherInstances(
   deltaMs: number,
   mapWidth: number,
 ): boolean {
-  if (!(deltaMs > 0) || !instances.length) return false;
+  if (
+    !Number.isFinite(deltaMs)
+    || deltaMs <= 0
+    || !Number.isFinite(mapWidth)
+    || mapWidth <= 0
+    || !instances.length
+  ) {
+    return false;
+  }
   const step = (deltaMs / 1000) * WEATHER_DRIFT_SPEED;
   const minX = -WEATHER_WRAP_MARGIN;
   const maxX = mapWidth + WEATHER_WRAP_MARGIN;
@@ -98,4 +110,75 @@ export function advanceWeatherInstances(
     moved = true;
   }
   return moved;
+}
+
+export interface WeatherCropRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** 整张纹理完全位于地图范围内，无需裁切。 */
+  full: boolean;
+  /** 整张纹理完全位于地图范围之外，应当隐藏。 */
+  empty: boolean;
+}
+
+/**
+ * 计算天气精灵相对纹理左上角的地图边界裁切矩形（原地写入 `out`，热路径零分配）。
+ *
+ * 宽屏或手机横屏下小地图两侧有黑色留边，`SCREEN` 与 `ADD` 在黑底上仍会亮起；
+ * 将天气精灵裁切到 `[0, mapWidth] × [0, mapHeight]` 可彻底杜绝白雾与光束溢出到黑边。
+ */
+export function writeWeatherCropRect(
+  out: WeatherCropRect,
+  kind: WeatherKind,
+  x: number,
+  y: number,
+  mapWidth: number,
+  mapHeight: number,
+): WeatherCropRect {
+  if (
+    !Number.isFinite(x)
+    || !Number.isFinite(y)
+    || !Number.isFinite(mapWidth)
+    || !Number.isFinite(mapHeight)
+    || mapWidth <= 0
+    || mapHeight <= 0
+  ) {
+    out.x = 0; out.y = 0; out.width = 0; out.height = 0;
+    out.full = false; out.empty = true;
+    return out;
+  }
+  const spec = WEATHER_SPECS[kind];
+  const left = x - spec.originX * spec.width;
+  const top = y - spec.originY * spec.height;
+  const cropX = Math.max(0, -left);
+  const cropY = Math.max(0, -top);
+  const cropRight = Math.min(spec.width, mapWidth - left);
+  const cropBottom = Math.min(spec.height, mapHeight - top);
+  const cropWidth = cropRight - cropX;
+  const cropHeight = cropBottom - cropY;
+  if (cropWidth <= 0 || cropHeight <= 0) {
+    out.x = 0; out.y = 0; out.width = 0; out.height = 0;
+    out.full = false; out.empty = true;
+    return out;
+  }
+  out.x = cropX;
+  out.y = cropY;
+  out.width = cropWidth;
+  out.height = cropHeight;
+  out.full = cropX === 0 && cropY === 0 && cropWidth === spec.width && cropHeight === spec.height;
+  out.empty = false;
+  return out;
+}
+
+/** 返回新建裁切矩形对象的便捷入口（供非热路径与单测调用）。 */
+export function weatherCropRect(
+  kind: WeatherKind,
+  x: number,
+  y: number,
+  mapWidth: number,
+  mapHeight: number,
+): WeatherCropRect {
+  return writeWeatherCropRect({ x: 0, y: 0, width: 0, height: 0, full: false, empty: false }, kind, x, y, mapWidth, mapHeight);
 }

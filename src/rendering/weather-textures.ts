@@ -145,7 +145,7 @@ export function synthesizeWeatherPixels(kind: WeatherKind): ProceduralWeatherPix
         const cloud = fbm((x + wx) * 0.034, (y + wy) * 0.042, 4, 307);
         const wisps = 0.58 + 0.42 * smoothstep(0.15, 0.82, cloud);
         const coreBoost = 0.85 + 0.15 * (1 - smoothstep(0, 0.8, baseR));
-        const intensity = clamp01(Math.pow(radial, 1.0) * wisps * coreBoost * guard);
+        const intensity = clamp01(radial * wisps * coreBoost * guard);
         const luma = intensity * 146;
         writeRgb(data, (y * width + x) * 4, luma * 0.99, luma, luma * 0.99);
       }
@@ -309,7 +309,7 @@ export function ensureWeatherTexture(scene: Phaser.Scene, kind: WeatherKind): st
 
 interface CustomBlendRenderer {
   gl?: { DST_COLOR?: number; ONE?: number; FUNC_ADD?: number };
-  blendModes?: { func?: number[] }[];
+  blendModes?: { func?: number[]; equation?: number | number[] }[];
   addBlendMode?(func: number[], equation: number): number;
 }
 
@@ -317,26 +317,32 @@ interface CustomBlendRenderer {
  * 解析硬件颜色减淡混合模式（`gl.blendFunc(gl.DST_COLOR, gl.ONE)`，`out = dst * (1 + src)`）。
  *
  * 注意：Phaser 4.2.1 的 `WebGLRenderer.addBlendMode` 存在返回值多减 1 的缺陷，
- * 这里直接取新压入的 `blendModes.length - 1` 并核验 `func`，避免误用前一个槽位。
+ * 这里直接取新压入的 `blendModes.length - 1` 并严格核验 `func` 与 `equation`，避免误用前一个或空槽位。
  */
 export function resolveColorDodgeBlendMode(scene: Phaser.Scene): Phaser.BlendModes | number {
   const renderer = scene.game?.renderer as unknown as CustomBlendRenderer | undefined;
   if (!renderer || typeof renderer.addBlendMode !== 'function' || !Array.isArray(renderer.blendModes)) {
     return Phaser.BlendModes.ADD;
   }
-  const cached = colorDodgeBlendModes.get(renderer);
-  if (cached !== undefined && renderer.blendModes[cached]) return cached;
 
   const dstColor = renderer.gl?.DST_COLOR ?? GL_DST_COLOR;
   const one = renderer.gl?.ONE ?? GL_ONE;
   const funcAdd = renderer.gl?.FUNC_ADD ?? GL_FUNC_ADD;
+  const matches = (index: number): boolean => {
+    const entry = renderer.blendModes?.[index];
+    if (!entry || !Array.isArray(entry.func)) return false;
+    if (entry.func[0] !== dstColor || entry.func[1] !== one) return false;
+    if (Array.isArray(entry.equation)) return entry.equation[0] === funcAdd;
+    if (typeof entry.equation === 'number') return entry.equation === funcAdd;
+    return true;
+  };
+
+  const cached = colorDodgeBlendModes.get(renderer);
+  if (cached !== undefined && matches(cached)) return cached;
+
   const beforeLength = renderer.blendModes.length;
   const returned = renderer.addBlendMode([dstColor, one], funcAdd);
   const pushedIndex = renderer.blendModes.length - 1;
-  const matches = (index: number): boolean => {
-    const entry = renderer.blendModes?.[index];
-    return !!entry && (!entry.func || (entry.func[0] === dstColor && entry.func[1] === one));
-  };
   let resolved: number | undefined;
   if (pushedIndex >= beforeLength && matches(pushedIndex)) resolved = pushedIndex;
   else if (returned >= 0 && matches(returned)) resolved = returned;

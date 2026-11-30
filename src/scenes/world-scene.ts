@@ -594,8 +594,13 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.shortcuts.refreshLoadout();
     this.layoutHud();
     this.mapLayers = drawMapLayers(this, map, { keyPrefix: `${map.id}-dodge` });
+    this.unsubscribeWeather?.();
+    this.unsubscribeWeather = undefined;
+    this.mapWeather?.destroy();
     this.mapWeather = createMapWeather(this, map, { enabled: displaySettings.weather });
-    this.unsubscribeWeather = displaySettings.subscribeWeather(enabled => this.mapWeather?.setEnabled(enabled));
+    if (map.weather?.length) {
+      this.unsubscribeWeather = displaySettings.subscribeWeather(enabled => this.mapWeather?.setEnabled(enabled));
+    }
     this.groundLootView = new GroundLootView(this, this.app.items, (clip, x, y) => createEffect(this, clip, x, y, true));
     this.loot.refresh();
     this.pickupMessages = new PickupMessages(this, this.app.items, {

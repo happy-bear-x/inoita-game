@@ -12,7 +12,7 @@ import { StoryWorldState } from '../src/domain/story-world.ts';
 import type { Campaign } from '../src/domain/campaign.ts';
 import type {ChoiceAction, ClipName, DialogueLine, WorldIndex, WorldMap} from '../src/domain/content.ts';
 import type { StoryStage } from '../src/domain/story-performance.ts';
-import { parseCampaign, parseItemCatalog, parseStoryInterface, validateStoryItems } from '../src/application/content-validation.ts';
+import { parseCampaign, parseItemCatalog, parseMap, parseStoryInterface, validateStoryItems } from '../src/application/content-validation.ts';
 import { PROP_ATLAS_BY_KEY } from '../src/generated/prop-atlas.ts';
 import { UI_ATLAS_FRAMES } from '../src/generated/ui-atlas.ts';
 import { sourceAssetPath } from '../tools/asset-source.ts';
@@ -328,6 +328,31 @@ test('content validation rejects broken story interface assets, invalid quest qu
   const target=(copy.quests as {id:string;interactionEvent?:string}[]).find(q=>q.id==='quest-371')!;
   target.interactionEvent=value;
   assert.throws(()=>parseCampaign(copy),/剧情交互/);
+ }
+});
+
+test('parseMap rejects invalid weather entries, empty arrays, over-cap counts, and out-of-bounds coordinates',()=>{
+ const base=read<WorldMap>('content/maps/shadow-camp.json');
+ assert.equal(parseMap(structuredClone(base)).weather?.length,3);
+
+ const empty=structuredClone(base);empty.weather=[];
+ assert.throws(()=>parseMap(empty),/省略 weather/);
+
+ const tooMany=structuredClone(base);
+ tooMany.weather=Array.from({length:33},(_,index)=>({kind:'fog' as const,x:index*8,y:64}));
+ assert.throws(()=>parseMap(tooMany),/不得超过 32/);
+
+ const badKind=structuredClone(base) as unknown as {weather:unknown[]};
+ badKind.weather=[{kind:'snow',x:64,y:64}];
+ assert.throws(()=>parseMap(badKind),/fog\/sunspot/);
+
+ for(const badPoint of [{x:-1,y:16},{x:base.width,y:16},{x:16,y:-1},{x:16,y:base.height}]){
+  const copy=structuredClone(base);copy.weather=[{kind:'fog',...badPoint}];
+  assert.throws(()=>parseMap(copy),/天气摆放坐标超出地图/);
+ }
+ for(const badNum of [Number.NaN,Number.POSITIVE_INFINITY]){
+  const copy=structuredClone(base);copy.weather=[{kind:'fog',x:badNum,y:16}];
+  assert.throws(()=>parseMap(copy),/有限数字/);
  }
 });
 

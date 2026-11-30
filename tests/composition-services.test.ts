@@ -377,6 +377,18 @@ test('RuntimeDiagnosticsController suppresses idle low-fps alerts and respects t
     diagnostics.tick();
     assert.equal(recorded.filter(entry => entry.kind === 'performance-low-fps').length, 2);
   });
+
+  // metrics().settings.weather 与 displaySettings.weather 实时同步。
+  const { displaySettings } = await import('../src/application/display-settings.ts');
+  const prevWeather = displaySettings.weather;
+  try {
+    displaySettings.setWeather(true);
+    assert.equal((diagnostics.metrics().settings as { weather: boolean }).weather, true);
+    displaySettings.setWeather(false);
+    assert.equal((diagnostics.metrics().settings as { weather: boolean }).weather, false);
+  } finally {
+    displaySettings.setWeather(prevWeather);
+  }
 });
 
 test('attachGmSessionBridge and detachGmSessionBridge manage globalThis.gm and world port bindings', async () => {

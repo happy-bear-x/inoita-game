@@ -4,8 +4,9 @@ import { feedbackEffects, type CombatFeedbackDefinition } from '../domain/combat
 import { STATUS_PARTS, type HudCenteredRect, type HudGauge, type HudInset, type HudRect, type StatusHudSkin } from '../domain/status-hud.ts';
 import { CHARACTER_ASSETS, ITEM_ACTION_ASSETS, SKILL_ASSETS, SKILL_AI_ASSETS, QUEST_ASSETS, PARTY_ASSETS, type MenuPanels } from '../domain/menu-panels.ts';
 import { CONTROL_PARTS, type ControlSkin } from '../domain/control-skin.ts';
-import type { ActorDefinition, WorldIndex, WorldMap, AnimationClip, DialogueAction, EffectClip, EffectLayer } from '../domain/content.ts';
+import type { ActorDefinition, WorldIndex, WorldMap, AnimationClip, DialogueAction, EffectClip, EffectLayer, MapWeatherPlacement } from '../domain/content.ts';
 import { STORY_POSE_NAMES } from '../domain/content.ts';
+import { WEATHER_KINDS, WEATHER_MAX_COUNT } from '../domain/weather.ts';
 import type { Campaign } from '../domain/campaign.ts';
 import type { ActionDispatchDefinition, BasicAttackBinding, BasicAttackComboStep, BasicAttackDefinition, BattleBuffEffect, BattleCatalog, EffectPlacement, EnemyBehavior, ResolvedBasicAttack, SkillAction, SkillAfterimages, SkillCharge, SkillEffectCue, SkillTransition, SkillVisualEffect, StateDurationProfile } from '../domain/battle.ts';
 import { COMBAT_OUTCOME_EFFECTS } from '../domain/combat-outcomes.ts';
@@ -575,7 +576,7 @@ const entity={...visibility,actor:text,characterId:optional(text),authority:opti
 const enemySpawn={respawn:optional((v,p)=>requireValue(v===false,p,'一次性敌人不可刷新')),id:text,enemyId:text,x:number,y:number,breakableEligible:optional(boolean)};
 const campaignEnemy={...enemySpawn,map:text,activeQuest:text,rewardItem:text,respawn:(value:unknown,path:string)=>requireValue(value===false,path,'任务敌人不可刷新')};
 const world=shape<WorldIndex>({storyEffects:optional(record(object({clips:record(effectClip),placement:optional(oneOf('ground','above-characters'))}))),version:integer,maps:array(object({id:text,name:text,file})),actors:record(actor),portraits:record(object({file,width:positive,height:positive})),props:array(object({key:text,file}))});
-const weatherPlacement=object({kind:oneOf('fog','sunspot','sunbeam','shade','lantern-glow','cloud-shadow'),x:number,y:number});
+const weatherPlacement=shape<MapWeatherPlacement>({kind:oneOf(...WEATHER_KINDS),x:number,y:number});
 const map=shape<WorldMap>({townPose:optional(boolean),lootLevel:optional(integer),chestLevel:optional(integer),chestLevelSource:optional(oneOf('native','neighbor','floor','override')),id:text,name:text,width:positive,height:positive,tileSize:positive,columns:positive,rows:positive,blocked:array(boolean),water:optional(array(integer)),ground:file,canopy:file,
   features:array(object({texture:text,x:number,y:number,offsetX:number,offsetY:number,width:positive,flip:boolean,blend:oneOf('normal','screen','add','multiply','color-dodge')})),weather:optional(array(weatherPlacement)),entities:array(object(entity)),enemySpawns:optional(array(object(enemySpawn))),breakableSpawn:optional(oneOf('bush','jar')),
   questItemSpawns:optional(array(object({id:text,quest:text,item:text,x:number,y:number,respawnFrames:count}))),
@@ -945,6 +946,14 @@ export function parseMap(value:unknown):WorldMap{
   unique((result.questItemSpawns??[]).map(spawn=>spawn.id),`map.${result.id}.questItemSpawns`);
   for(const spawn of result.questItemSpawns??[])
     requireValue(spawn.x>=0&&spawn.x<result.width&&spawn.y>=0&&spawn.y<result.height,spawn.id,'任务物品生成点超出地图');
+  if(result.weather!==undefined){
+    requireValue(result.weather.length>0,`map.${result.id}.weather`,'无天气效果的地图应省略 weather 字段');
+    requireValue(result.weather.length<=WEATHER_MAX_COUNT,`map.${result.id}.weather`,`地图天气摆放不得超过 ${WEATHER_MAX_COUNT} 处`);
+    for(let index=0;index<result.weather.length;index++){
+      const item=result.weather[index]!;
+      requireValue(item.x>=0&&item.x<result.width&&item.y>=0&&item.y<result.height,`map.${result.id}.weather[${index}]`,'天气摆放坐标超出地图');
+    }
+  }
   return result;
 }
 export function parseCampaign(value:unknown):Campaign {
