@@ -441,7 +441,7 @@ export class CombatActorStats {
   enemyFighter(key: string, definition: EnemyDefinition, playerLevel: number): PhysicalFighter | undefined {
     if (this.port.isPendingDefeat?.(key) || !this.port.isEnemyPresent(key, definition.id)) return;
     const stats = this.port.enemySnapshot(key, definition, playerLevel);
-    if (!stats || stats.health <= 0) return;
+    if (!stats || (stats.health <= 0 && !this.port.hitResolution?.()?.isAwaitingDefeat(key))) return;
     return this.port.conditions.fighter(key, {
       level: stats.level,
       physicalAttack: stats.physicalAttack,

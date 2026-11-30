@@ -6,6 +6,7 @@ import { memberSkillGrowth } from '../domain/battle.ts';
 
 import { AttributeAllocation } from '../domain/attribute-allocation.ts';
 import { effectiveCharacterPanel, PRIMARY_STATS, type PrimaryStat } from '../domain/character-stats.ts';
+import { equipmentCombatProcs } from '../domain/equipment-combat-procs.ts';
 import type { BattleStatKey } from '../domain/battle-semantics.ts';
 import { memberCombatModifiers } from '../domain/party-combat.ts';
 import { memberArt as memberArtwork } from '../domain/menu-panels.ts';
@@ -277,12 +278,15 @@ updateStatusMember():void{
     this.statusCombatValues(member).forEach((value,index)=>text(`combat-${index}-value`,value));
     this.host.menuText?.renderPage('status');this.host.sync();
   }
-private statusCombatValues(member:StatusMember):string[]{
-    const equipped=member.bag.equipmentItems(member.bag.equipmentFor(this.host.selectedMemberId)),items=this.host.session!.bag.catalog.items,main=equipped['main-hand'];
+  private statusCombatValues(member:StatusMember):string[]{
+    const equipment=member.bag.equipmentFor(this.host.selectedMemberId);
+    const equipped=member.bag.equipmentItems(equipment),items=this.host.session!.bag.catalog.items,main=equipped['main-hand'];
+    const instances=Object.values(equipment).map(id=>id?member.bag.get(id):undefined);
+    const zealotRate=equipmentCombatProcs(instances).zealotRate;
     const modifiers=memberCombatModifiers({catalog:this.host.app.battleCatalog,classId:member.classId,loadout:this.configuration().draft(this.host.app.battleCatalog,member.classId),
       weaponKind:main?items[main]?.kind??'unarmed':'unarmed',armorKind:equipped.body?items[equipped.body].kind:'',health:member.player.health,maxHealth:member.player.maxHealth,
       groupEffects:this.host.session!.party?.groupModifiers()??{},growth:memberSkillGrowth(this.host.selectedMemberId),stealthed:this.host.app.combatStealthed?.(this.host.selectedMemberId)??false});
     const combatAttribute=this.host.app.combatAttribute,resolve=combatAttribute?(key:string,base:number)=>combatAttribute(this.host.selectedMemberId,key as BattleStatKey,base,modifiers):undefined;
-    return characterCombatValues(effectiveCharacterPanel(member.panel,member.level,modifiers,resolve));
+    return characterCombatValues(effectiveCharacterPanel(member.panel,member.level,modifiers,resolve,zealotRate));
   }
 }

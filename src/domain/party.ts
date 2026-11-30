@@ -193,11 +193,21 @@ export class CompanionMember {
   addExperience(amount:number):number {
     const next=experienceAfterReward(this.stats,this.currentLevel,this.currentExperience,amount);
     if(!next)return 0;
+    const prevPanel=next.gained&&this.combatResourceLimits?this.panel:undefined;
     this.currentLevel=next.level;this.currentExperience=next.experience;
     if(next.gained){
       this.skills.updateLevel(next.level);
       const extra=this.bonusSkillPointsPerLevel?.()??0;
       if(Number.isSafeInteger(extra)&&extra>0)this.skills.grantBonusPoints(next.gained*extra);
+      if(prevPanel&&this.combatResourceLimits){
+        const nextPanel=this.panel;
+        const scale=(limit:number,prevBase:number,nextBase:number)=>
+          prevBase>0?Math.max(limit+Math.max(0,nextBase-prevBase),Math.trunc(limit*nextBase/prevBase)):nextBase;
+        this.combatResourceLimits={
+          maxHealth:Math.max(0,scale(this.combatResourceLimits.maxHealth,prevPanel.maxHealth,nextPanel.maxHealth)),
+          maxMana:Math.max(0,scale(this.combatResourceLimits.maxMana,prevPanel.maxMana,nextPanel.maxMana)),
+        };
+      }
       this.onLevelUp?.();
     }
     if(next.gained&&this.alive)this.recover();else this.changed();

@@ -73,7 +73,10 @@ export function calculateMagicResistance(resistance:number):number {
 }
 
 function criticalDamage(damage:number,attacker:PhysicalFighter,target:PhysicalFighter):number {
-  return div(div(damage*(PER_MILLE+attacker.criticalDamage),PER_MILLE)*(PER_MILLE-target.criticalDamageResistance),PER_MILLE);
+  if(damage<=0)return 0;
+  const critMultiplier=Math.max(0,PER_MILLE+attacker.criticalDamage);
+  const resistMultiplier=Math.max(0,PER_MILLE-target.criticalDamageResistance);
+  return div(div(damage*critMultiplier,PER_MILLE)*resistMultiplier,PER_MILLE);
 }
 /** 原版盾挡把格挡值按 `20×等级+60` 折算成防御，再按 `防御/(防御+20×(等级+3))` 减伤。 */
 function shieldDamage(damage:number,target:PhysicalFighter):number {

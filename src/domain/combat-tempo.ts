@@ -29,5 +29,5 @@ export function combatMovementSpeed(
 ): number {
   const mult = options.gmSpeedMultiplier ?? 1;
   const water = !!options.onWater && !options.waterImmune;
-  return Math.max(0, Math.trunc(baseSpeed * mult * (moveSpeedRate / FULL_ATTACK_SPEED_RATE) * (water ? 0.5 : 1)));
+  return Math.max(0, Math.trunc((baseSpeed * mult * moveSpeedRate) / (FULL_ATTACK_SPEED_RATE * (water ? 2 : 1))));
 }

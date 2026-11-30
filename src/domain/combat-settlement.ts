@@ -346,10 +346,18 @@ export class CombatSettlementEngine {
   }
 
   applyTaunt(sourceId: string, targetId: string): void {
-    const decision = resolveStateApplication({ ...this.stateApplicationRequest(sourceId, targetId, 'taunted'), kind: 'buff' });
+    const decision = resolveStateApplication(
+      { ...this.stateApplicationRequest(sourceId, targetId, 'taunted'), kind: 'buff' },
+      () => this.random(),
+    );
     if (!decision.allowed) return;
     const lifetime = selectStateDurationProfile(
-      { normal: { lastActiveFrame: TAUNT_FRAMES }, targetShortened: { lastActiveFrame: TAUNT_SHORTENED_FRAMES } },
+      {
+        normal: { lastActiveFrame: TAUNT_FRAMES },
+        buffShortened: { lastActiveFrame: TAUNT_SHORTENED_FRAMES },
+        targetShortened: { lastActiveFrame: TAUNT_SHORTENED_FRAMES },
+        buffAndTargetShortened: { lastActiveFrame: TAUNT_SHORTENED_FRAMES },
+      },
       decision,
     );
     this.port.conditions.applyStateFrames(targetId, 'taunted', lifetime.lastActiveFrame, sourceId);
@@ -676,7 +684,7 @@ export class CombatSettlementEngine {
       const amount = actionDamage(profile.damage, 1, damageSource);
       const hit =
         profile.damage.effect === 'magic'
-          ? rollMagicHit(source, target, amount)
+          ? rollMagicHit(source, target, amount, () => this.random())
           : rollPhysicalHit(source, target, () => this.random(), amount, rear);
       this.resolveHitReactions(event, hit, profile.damage.effect, 'basic-attack', targetPosition);
       this.settleHit(event, hit, targetEnemy, { style: profile?.hitEffectStyle ?? 'weapon', sound: true });
@@ -700,6 +708,7 @@ export class CombatSettlementEngine {
     presentation: { style?: HitEffectStyle; periodic?: boolean; sound?: boolean } = {},
   ): void {
     if (
+      this.port.isFallen(event.targetId) ||
       this.port.isPendingDefeat(event.targetId) ||
       !this.port.conditions.canLoseHealth(event.targetId) ||
       (targetEnemy && !this.port.isEnemyPresent(targetEnemy.key, targetEnemy.definition.id))
@@ -709,6 +718,11 @@ export class CombatSettlementEngine {
     let damageDealt = 0;
     let damageTaken = 0;
     this.port.recordSummonContact?.(event.casterId, event.targetId);
+    // GM 一击必杀：非落空命中即按目标当前生命结算，即便原本高防/格挡后伤害被压成 0 也不漏判。
+    if (targetEnemy && hit.kind !== 'miss' && this.port.isOneHitKill(event.casterId)) {
+      const before = this.port.enemySnapshot(targetEnemy.key, targetEnemy.definition, this.heroLevel);
+      if (before) hit.damage = Math.max(hit.damage, before.health);
+    }
     if (hit.damage) {
       if (hit.damage > 0) this.port.conditions.removeState(event.targetId, 'sleep');
       const recipient = this.port.memberOf(event.targetId);
@@ -727,8 +741,6 @@ export class CombatSettlementEngine {
         }
       } else if (targetEnemy) {
         const before = this.port.enemySnapshot(targetEnemy.key, targetEnemy.definition, this.heroLevel)!;
-        // GM 一击必杀：命中后按目标当前生命结算，跳过防御与减伤；未命中的攻击仍然落空。
-        if (this.port.isOneHitKill(event.casterId)) hit.damage = Math.max(hit.damage, before.health);
         const proposed = Math.max(0, before.health - hit.damage);
         const outcome =
           hit.damage > 0
@@ -1245,8 +1257,14 @@ export class CombatSettlementEngine {
 
   periodicTick(tick: PeriodicTick): void {
     if (this.port.isDefeated() || this.port.isClosed() || this.port.isPendingDefeat(tick.targetId)) return;
-    const attributes = this.stats.actorAttributes(tick.sourceId);
     const effect = tick.effect;
+    if (
+      effect.kind === 'magic-curse' &&
+      (!this.port.conditions.canLoseHealth(tick.targetId) || !this.port.conditions.canReceiveDamage(tick.targetId))
+    ) {
+      return;
+    }
+    const attributes = this.stats.actorAttributes(tick.sourceId);
     if (!attributes && !['normal-damage', 'visual', 'fixed-damage'].includes(effect.kind)) return;
     const commands = resolvePeriodicEffect(effect, {
       buffId: tick.buffId,

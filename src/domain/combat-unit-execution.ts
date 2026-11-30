@@ -42,9 +42,11 @@ export function executeSkillUnits(request:Omit<SkillExecution,'cueIndex'>,port:S
           const id=port.currentTargetId?.()??selectedTargetId;
           const current=id?port.actor(id):undefined;
           const candidates=port.candidates();
-          const selection=selectAttackSplashCenter(caster,current?[current]:candidates,Math.floor(cue.targetRangePx/PIXELS_PER_DISTANCE_UNIT),{currentTargetId:current?.id});
+          const rangeUnits=Math.floor(cue.targetRangePx/PIXELS_PER_DISTANCE_UNIT)+Math.max(0,port.rangeBonusUnits?.(casterId)??0);
+          const selection=selectAttackSplashCenter(caster,current?[current]:candidates,rangeUnits,{currentTargetId:current?.id});
           if(selection.targetId)port.selectTarget?.(selection.targetId);
-          return targets=attackSplashTargets(caster,selection.targetId?selection.center:origin,candidates,Math.floor(cue.targetRangePx/PIXELS_PER_DISTANCE_UNIT)).map(actor=>actor.id);
+          const splashed=attackSplashTargets(caster,selection.targetId?selection.center:origin,candidates,rangeUnits);
+          return targets=(cue.maxTargets!==undefined?splashed.slice(0,cue.maxTargets):splashed).map(actor=>actor.id);
         }
         const selected=selectedTargetId?port.actor(selectedTargetId):undefined;
         return targets=cue.target==='none'?[casterId]:resolveCueTargets(cue,source,selected,port.candidates(),

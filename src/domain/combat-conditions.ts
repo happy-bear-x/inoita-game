@@ -196,7 +196,11 @@ export class CombatConditions {
     this.temporary.delete(actorId);
   }
   private invalidateBuffAttributes(actorId:string,effect:BuffEffect):void {
-    const attributes=new Set([...effect.modifiers.map(modifier=>modifier.attribute),...effect.invalidatesAttributes??[]]);
+    const attributes=new Set([
+      ...effect.modifiers.map(modifier=>modifier.attribute),
+      ...(effect.attributeRamps??[]).map(ramp=>ramp.attribute),
+      ...effect.invalidatesAttributes??[],
+    ]);
     for(const attribute of attributes){
       this.clearTemporaryAttribute(actorId,attribute);
       if(['physicalAttack','physicalDamageRate','magicAttack','magicDamageRate'].includes(attribute))
@@ -213,6 +217,14 @@ export class CombatConditions {
     const previous=own.get(id);
     if(previous&&previous.strength>strength)return false;
     const stackCount=Math.min((previous?.stackCount??0)+1,effect.maxStacks??1);
+    const preservedStates=new Map<BattleStateKey,StoredState>();
+    if(previous){
+      const currentStates=this.states.get(actorId);
+      for(const state of effect.states){
+        const existing=currentStates?.get(state);
+        if(existing)preservedStates.set(state,existing);
+      }
+    }
     this.removeBuff(actorId,id);
     const buff:StoredBuff={id,sourceId,strength,stackCount,effect,remainingMs:effect.durationMs,elapsedMs:0,nextTickMs:0,
       ...(effect.simulationFrames?{nextFrameAge:0}:{})};
@@ -224,6 +236,11 @@ export class CombatConditions {
       if(initializeState){
         const timing=initializeState(state);
         if(timing)this.applyStateFrames(actorId,state,timing.lastActiveFrame,sourceId);
+        else{
+          // 同名 Buff 刷新时先经过了 removeBuff；若本次刷新被目标抵抗，必须恢复原有同名控制节点而非意外解控。
+          const preserved=preservedStates.get(state);
+          if(preserved)this.storeState(actorId,preserved);
+        }
       }else if(effect.stateDurationProfiles?.[state]){
         this.applyStateFrames(actorId,state,effect.stateDurationProfiles[state]!.normal.lastActiveFrame,sourceId);
       }else if(effect.simulationFrames){
@@ -324,7 +341,14 @@ export class CombatConditions {
       for(const {actorId,own,state} of stateEntries){
         if(this.states.get(actorId)!==own||own.get(state.id)!==state)continue;
         const age=state.nextFrameAge??0;
-        if(age>state.simulationFrames!.lastActiveFrame){if(own.delete(state.id)){this.stateCount--;this.changed(actorId);}this.invalidateStateAttributes(actorId,state.id);}
+        if(age>state.simulationFrames!.lastActiveFrame){
+          if(own.delete(state.id)){
+            this.stateCount--;
+            this.changed(actorId);
+            if(!own.size)this.states.delete(actorId);
+          }
+          this.invalidateStateAttributes(actorId,state.id);
+        }
         else state.nextFrameAge=age+1;
       }
       for(const {actorId,own,buff} of entries){

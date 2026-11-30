@@ -118,11 +118,14 @@ function evasionRateFor(evasionBonus:number,dexterity:number,level:number):numbe
  * 避免同一份被动算两次。菜单打开时战斗已暂停，调用方每次重绘读一次即可，不需要逐帧刷新。
  */
 export function effectiveCharacterPanel(panel:CharacterPanel,level:number,modifiers:readonly AttributeModifier[],
-  resolve?:(key:string,base:number)=>number):CharacterPanel {
+  resolve?:(key:string,base:number)=>number,baseZealotRate=0):CharacterPanel {
   const value=resolve??((key:string,base:number)=>applyAttributeModifiers(key,base,modifiers));
   const defense=Math.max(0,value('defense',panel.baseDefense));
   const defenseRate=Math.max(0,value('defenseRate',panel.defenseRate));
   const effectiveDefense=calculateEffectiveDefense(defense,defenseRate);
+  const rawPhysicalResistance=physicalResistanceFor(effectiveDefense,level)+value('physicalResistanceBonus',0);
+  const zealotRate=Math.max(0,value('zealotRate',baseZealotRate));
+  const physicalResistance=rawPhysicalResistance-trunc(Math.max(0,rawPhysicalResistance)*zealotRate/PER_MILLE);
   const hitBase=value('hitBase',panel.hitBase),hitBonus=Math.max(0,value('hitBonus',panel.hitBonus));
   const evasionBase=value('evasionBase',panel.evasionBase);
   const evasionBonus=Math.max(0,Math.min(RATE_CAP,value('evasionBonus',panel.evasionBonus)));
@@ -136,7 +139,7 @@ export function effectiveCharacterPanel(panel:CharacterPanel,level:number,modifi
     criticalDamageResistance:Math.max(0,value('criticalDamageResistance',panel.criticalDamageResistance)),
     hitBase,hitBonus,hitRate:hitRateFor(hitBase,hitBonus,level),
     defense:effectiveDefense,defenseRate,
-    physicalResistance:physicalResistanceFor(effectiveDefense,level)+value('physicalResistanceBonus',0),
+    physicalResistance,
     magicResistance:calculateMagicResistance(value('magicResistance',panel.baseMagicResistance)),
     evasionBase,evasionBonus,evasionRate:evasionRateFor(evasionBonus,evasionBase,level),
     weaponBlock:Math.max(0,value('weaponBlock',panel.weaponBlock)),
@@ -384,10 +387,20 @@ export class BattleCharacter {
   addExperience(amount:number):number {
     const next=experienceAfterReward(this.catalog,this.level,this.experience,amount);
     if(!next)return 0;
+    const prevPanel=next.gained&&this.combatResourceLimits?this.panel:undefined;
     this.currentLevel=next.level;this.experience=next.experience;
     if(next.gained){
       const extra=this.bonusSkillPointsPerLevel?.()??0;
       if(Number.isSafeInteger(extra)&&extra>0)this.bonusSkillPoints+=next.gained*extra;
+      if(prevPanel&&this.combatResourceLimits){
+        const nextPanel=this.panel;
+        const scale=(limit:number,prevBase:number,nextBase:number)=>
+          prevBase>0?Math.max(limit+Math.max(0,nextBase-prevBase),trunc(limit*nextBase/prevBase)):nextBase;
+        this.combatResourceLimits={
+          maxHealth:Math.max(0,scale(this.combatResourceLimits.maxHealth,prevPanel.maxHealth,nextPanel.maxHealth)),
+          maxMana:Math.max(0,scale(this.combatResourceLimits.maxMana,prevPanel.maxMana,nextPanel.maxMana)),
+        };
+      }
       this.refill();
     }
     this.changed();return next.gained;
