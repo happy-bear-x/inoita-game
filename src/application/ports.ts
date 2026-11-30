@@ -180,7 +180,7 @@ export interface StoryUIContext {
 export interface MenuContext {
   readonly inputRouter: InputRouter;
   readonly ui: Pick<GameUI,'setMode'|'loading'|'menuLoaded'|'error'|'ready'|'suspended'>;
-  /** GM（调试）开关：标题页的隐藏手势与角落指示读它，见 `docs/debugging.md`。 */
+  /** GM（调试）开关：标题页的隐藏手势与角落指示读它，见 `docs/debugging-and-diagnostics.md`。 */
   readonly gmMode?: { readonly on: boolean; toggle(): boolean };
   /** 标题页更新日志：点开弹窗才请求，关闭后释放缓存。 */
   loadChangelog?: (signal?: AbortSignal) => Promise<import('../domain/changelog.ts').ChangelogCatalog>;

@@ -2,21 +2,34 @@
 
 Phaser 4.2.1 + TypeScript 的艾诺迪亚4重制版。源码、内容、素材和测试都在本仓库内。
 
-**游戏行为以 `src/`、`public/content/` 和 `tests/` 为准。** 规则不清楚时读现有实现、内容定义和测试；不要依赖仓库外的资料。
+**游戏行为以 `src/`、`public/content/` 和 `tests/` 为准。** 规则不清楚时先查 [LLM Wiki 总目录](docs/index.md)，再读对应源码、内容定义和测试；不要依赖仓库外的资料。
 
-## 规则层级
+## 规则层级与分支
 
-- 本文件是全局规则；各代码目录的 `AGENTS.md` 只补该目录的局部约束，不整段复制全局规则。
-- **默认在 `main` 分支开发。** 没有特殊要求时，改动直接提交到 `main`；只有用户主动要求时才新建或切换到其他分支。
+- 本文件是全局宪法；各代码与配置目录的 `AGENTS.md` 只写该目录的**文件职责、不可逾越的依赖/状态红线与验证命令**，不整段复制全局规则，也严禁把单次修 Bug 的过程流水账堆进 `AGENTS.md`。
+- **默认在 `main` 分支开发。** 没有特殊要求时改动直接提交到 `main`；只有用户主动要求时才新建或切换到其他分支。
 - 冲突时以离被改文件最近的 `AGENTS.md` 为准；聊天里的明确指令优先。
-- 每个含 `AGENTS.md` 的目录同时有一个指向它的 `CLAUDE.md` 符号链接。规则只改 `AGENTS.md`，`CLAUDE.md` 不单独维护。新增代码子目录时补一对。
-- 游戏实现改了，就同步更新对应的 `AGENTS.md`；文件增删、命令变化和约束变化都算。
+- 每个含 `AGENTS.md` 的目录同时有一个指向它的 `CLAUDE.md` 符号链接。规则只改 `AGENTS.md`，`CLAUDE.md` 不单独维护；新增代码子目录时成对补齐。
+
+## LLM Wiki 知识库协议（Schema）
+
+本仓库采用编译型 **LLM Wiki** 管理跨模块工程知识，分三层协同：
+
+1. **权威事实源（Truth）**：`src/`、`public/content/`、`tests/`、`tools/`、`android/`、`config/`。
+2. **编译型知识库（Wiki，`docs/`）**：跨文件心智模型、状态所有权、子系统契约与平台运维说明。全局唯一入口为 [docs/index.md](docs/index.md)，演进审计日志为 [docs/log.md](docs/log.md)，每篇概念页顶部带标准 YAML Frontmatter（`type`、`title`、`updated`、`sources`、`related`）。
+3. **目录护栏（`AGENTS.md`）**：根与子目录的精简边界契约，与对应 Wiki 概念页双向互链。
+
+Agent 在日常开发中严格遵循三个动作：
+
+- **Query（开发前查阅）**：接手不熟悉的模块或跨模块任务时，先读 [docs/index.md](docs/index.md) 按任务路由定位 1–2 篇概念页与目标子目录 `AGENTS.md`，再顺着页头 `sources` 直达源码与测试，避免全仓盲搜。
+- **Ingest / Update（变更后编译）**：当架构分层、状态所有权、内容字段契约、构建/部署链路或跨模块规则发生变化时，把最新事实**编译整合进对应的 `docs/*.md` 概念页**（更新正文与页头 `updated` / `sources`），文件增删或职责变化同步更新局部 `AGENTS.md` 与 `docs/index.md`，并在 `docs/log.md` 追加一条记录。纯单点缺陷修复且未改变既有契约时，写清测试与 Git 提交说明即可，不向 Wiki 或 `AGENTS.md` 塞碎片补丁记录。一次性排查交接做完即删，不进 `docs/`。
+- **Lint（巡检门禁）**：改动任何 `docs/*.md`、`AGENTS.md`、`README*.md` 或重命名/删除核心源码路径后，运行 `npm run lint:wiki`，确保 Frontmatter、源码锚点、零孤儿页、相对链接与 `CLAUDE.md` 软链全部通过；发现陈腐矛盾时直接修正，不留“已废弃”墓碑。
 
 ## 沟通
 
 讨论剧情直接使用游戏里的任务名。重名时，用任务组、地点或阶段区分。参与剧情推进但不显示在任务日志里的任务，统一称为“日志外任务”。
 
-面向用户的解释里禁止直接使用未经解释的内部简称。先用日常语言说清它解决什么问题，再出现技术词。
+面向用户的解释里禁止直接使用未经解释的内部简称。先用日常语言说清它解决什么问题，再出现技术词：
 
 - 「同值短路」要说成「值没变就直接跳过后面的写入」。
 - 「增量更新」要说成「只改变化的部分，没变的不重建」。
@@ -25,22 +38,20 @@ Phaser 4.2.1 + TypeScript 的艾诺迪亚4重制版。源码、内容、素材�
 
 ## 1. 按画面职责选择实现层
 
-屏幕界面的文字、图片、按钮、滚动、拖拽和布局编辑由 DOM、CSS 与必要的 SVG 承担。地图、角色、镜头、物理、角色头顶血条、伤害数字和战斗特效由 Phaser 承担。游戏世界实现优先用 Phaser 4.2.1 内置 API，再查技能和对应版本文档。场景只编排生命周期，游戏规则保持在领域层。分层与 import 方向见 `src/AGENTS.md`。
+屏幕界面的文字、图片、按钮、滚动、拖拽和布局编辑由 DOM、CSS 与必要的 SVG 承担。地图、角色、镜头、物理、角色头顶血条、伤害数字和战斗特效由 Phaser 承担。游戏世界实现优先用 Phaser 4.2.1 内置 API，再查 `.agents/skills/` 技能和对应版本文档。场景只编排生命周期，游戏规则保持在领域层。分层与无环依赖方向见 [src/AGENTS.md](src/AGENTS.md) 与 [架构总览](docs/architecture.md)。
 
-引擎版本以 `package.json` 为准；升级 Phaser 时同步更新 `README.md` 和本规则。
+引擎版本以 `package.json` 为准；升级 Phaser 时先核对 [补丁管理](docs/patches.md) 中的 P-001 锚点，再同步更新 `README.md`、`README.zh-CN.md` 和本规则。
 
 ## 2. 先定义游戏语义，再写实现代码
 
-游戏代码里只出现有语义的名字，不出现解析过程的中间产物；命名示例和分层说明见 `src/AGENTS.md`。
+游戏代码里只出现有语义的名字，不出现解析过程的中间产物（如动画叫 `walk-east` / `idle-south`，地图属性叫 `blocked` / `exits` / `entities`，剧情行为叫 `dialogue` / `choice`）。
 
-- **工程自包含**。运行、测试和普通构建只读取本目录的源码、`public/`、`asset-source/` 和测试。
-- **素材优先用原版**。素材缺失时先查 `../inoita` 工程的原版图集与切片表；没有就用该工程里的逆向技能从原版 APK 提取；确实没有时单独汇报缺口，不用临时生成图或职业图冒充。取到的素材复制进本仓库，构建仍只读本仓库。
-- **内容直接在本仓库维护**。`public/content/` 是剧情、任务、地图和战斗数据的唯一源文件。发现和原版不一致时，去 `../inoita` 对照原版实现和素材，然后把修正直接写进本仓库对应的 JSON、类型或代码；后续内容变更也以本仓库的 JSON 和代码为起点。增删物品定义时，同步核对剧情与掉落引用和背包分类统计。
-- **剧情独立创作**。`public/content/campaign.json` 是剧情、任务和角色摆放的源文件；新增字段先定义游戏含义、单位和消费方式，内容加载和构建共用校验器。多张地图共用同一种祭坛时，地点限定写进近身事件的 `map`，任务指引使用同一张图。剧情改变地图人物的显隐时，沿用地图或剧情实际摆放的那个人物编号。
-- **名字用游戏里的概念**。动画叫 `walk-east`、`idle-south`，地图属性叫 `blocked`、`exits`、`entities`，剧情行为叫 `dialogue`、`choice`。
-- 演出以伙伴入队或人物退场收尾、之后就交还操作时，在执行这个动作的节点结束剧情，让存档同时记住人物变化和事件完成。
-- **首次发行的存档格式为 1，正式版不兼容任何旧存档**。默认从空槽开始，本地与云端均读写格式 1。更早的格式按空槽处理，更新的格式按不可读取处理；内容变更使旧存档引用不存在的任务或事件时，整份存档按无效处理。已有正式存档后，结构变化时升格式，旧格式不再读取，不写迁移或兼容代码。读取范围在 `src/domain/save-game.ts`，读取校验在 `src/application/saved-game.ts`。
-- **服务地址分开发与部署**。网页始终同源，页面不写域名；Android 壳由内置内容服务在页面脚本前注入 `__inoitaEndpoints` 和原生桥。环境根地址只维护 `config/endpoints.json`：网页根地址为空，Android 发布写 `https://catgo.online`；调试约定用 `adb reverse` 指向本机 4003，当前 Gradle 尚未按 buildType 切换，接线见 `config/AGENTS.md`。云存档 `/__cloud`、诊断 `/__diagnostics/report` 路径固定。热更新检查地址从同一根地址派生 `/update/latest.json`，自测通道用 `/update/latest-staging.json`；下载走原生 HTTP，不需要 CORS。细则见 `config/AGENTS.md`、`src/application/AGENTS.md`、`android/AGENTS.md`。
+- **工程自包含**：运行、测试和普通构建只读取本仓库的源码、`public/`、`asset-source/` 和测试。
+- **素材优先用原版**：素材缺失时先查 `../inoita` 工程的原版图集与切片表；没有就用该工程里的逆向技能从原版 APK 提取；确实没有时单独汇报缺口，不用临时生成图或职业图冒充。取到的素材复制进本仓库，构建仍只读本仓库。角色动作与武器像素特效制作先读 [角色动画工坊技能](.agents/skills/character-animation-craft/SKILL.md)。
+- **内容直接在本仓库维护**：`public/content/` 是剧情、任务、地图和战斗数据的唯一源文件。发现和原版不一致时，去 `../inoita` 对照原版实现和素材，把修正直接写进本仓库的 JSON、类型或代码。增删物品定义时，同步核对剧情与掉落引用和背包分类统计（细则见 [物品与经济系统](docs/items-and-economy.md)）。
+- **剧情独立创作**：`public/content/campaign.json` 是剧情、任务和角色摆放的源文件；新增字段先定义游戏含义、单位和消费方式，内容加载和构建共用校验器（细则见 [剧情与任务](docs/story-and-quests.md)）。
+- **首次发行的存档格式为 1，正式版不兼容任何旧存档**：默认从空槽开始，本地（IndexedDB）与云端均读写格式 1；已有正式存档后结构变化直接递增 `SAVE_FORMAT`，旧格式不再读取，不写迁移代码（细则见 [本地存档与云存档](docs/save-and-cloud.md)）。
+- **服务地址分开发与部署**：网页始终同源，不硬编码域名；Android 壳由内置内容服务在页面脚本前注入 `__inoitaEndpoints` 和原生桥，环境根地址统一维护在 `config/endpoints.json`（细则见 [部署与服务地址](docs/deployment-and-endpoints.md) 与 [Android 宿主与热更新](docs/android-and-update.md)）。
 
 ## 3. 测试与验证
 
@@ -50,16 +61,16 @@ Phaser 4.2.1 + TypeScript 的艾诺迪亚4重制版。源码、内容、素材�
 npm test -- tests/combat.test.ts
 ```
 
-该命令先做一次类型检查，再用 `node:test` 运行指定文件；不带文件参数时输出用法并退出。自动化测试只写在 `tests/*.test.ts`。
+该命令先做一次类型检查，再用 `node:test` 运行指定文件；不带文件参数时输出用法并退出。自动化测试平铺在 `tests/*.test.ts`（写法见 [tests/AGENTS.md](tests/AGENTS.md)）。
 
 - TypeScript 改动需要类型检查；没有相关用例时运行 `npm run typecheck`。
-- 内容、内容校验器或素材引用有变化时运行 `npm run validate:content`。
-- 素材引用或图集映射变化时运行 `npm run audit:assets`；它只检查保留集，不移动文件。
-- 内容构建链路（`tools/content-build.ts`、`tools/content-manifest.ts`、`tools/build.mjs`）有变化时运行 `npm run test:content-build`，它会用真实内容编译到临时目录并跑一场最小战斗和一个剧情节点。
-- 相关检查通过后继续完成任务；只有新改动、新失败或尚未解决的疑点才扩大测试。
-- 全量单元测试只在用户明确要求时使用 `npm run test:all`；独立安装与构建验收用 `npm run test:standalone`。测试写法见 `tests/AGENTS.md`。
+- 内容、校验器或素材引用有变化时运行 `npm run validate:content`。
+- 素材引用或图集映射变化时运行 `npm run audit:assets`（只检查保留集，不移动文件）。
+- 内容构建链路（`tools/content-build.ts`、`tools/content-manifest.ts`、`tools/build.mjs`）变化时运行 `npm run test:content-build`。
+- 文档、`AGENTS.md` 或被引用源码路径变化时运行 `npm run lint:wiki`。
+- 相关检查通过后继续完成任务；只有新改动、新失败或尚未解决的疑点才扩大测试。全量单测 `npm run test:all` 仅在用户明确要求时运行；独立安装验收用 `npm run test:standalone`。
 
-**验证不主动调用浏览器。** Playwright、headless Chrome 以及任何等价手段都不自行启动；界面与实际运行效果交给用户验收。只有用户明确要求时才用浏览器。
+**验证不主动调用浏览器。** Playwright、headless Chrome 及等价手段都不自行启动；界面与真机运行效果交给用户验收，只有用户明确要求时才用浏览器。
 
 每修复一个独立问题，完成代码/内容修正及必要验证后单独创建 Git 提交，提交说明写清修复行为和验证结果。
 
@@ -67,22 +78,12 @@ npm test -- tests/combat.test.ts
 
 | 端口 | 服务 | 启动方式 | 地址 |
 |---|---|---|---|
-| 443 | HTTPS 入口（nginx 终止 TLS，转发到 4014） | 系统 nginx | https://catgo.online/ |
-| 4014 | 生产打包静态服务（`dist/`，仅本机） | `inoita-game-v2.service` | http://127.0.0.1:4014/ |
-| 4004 | 本地打包静态服务（`dist/`，仅本机，`npm run serve` 默认端口） | `npm run serve` | http://127.0.0.1:4004/ |
-| 4003 | Vite 开发服务（代码读源码，内容按生产规则编译） | `npm run dev` | http://localhost:4003/ |
+| 443 | HTTPS 生产入口（nginx 终止 TLS，转发到 4014） | 系统 nginx | https://catgo.online/ |
+| 4014 | 生产打包静态服务（直读 `dist/`，仅本机） | `inoita-game-v2.service` | http://127.0.0.1:4014/ |
+| 4004 | 本地打包静态服务（直读 `dist/`，`npm run serve` 默认） | `npm run serve` | http://127.0.0.1:4004/ |
+| 4003 | Vite 开发服务（代码读源码，`/content` 实时编译） | `npm run dev` | http://localhost:4003/ |
 
-端口上已经有监听就说明服务已经启动，直接访问即可，不要再起一个。重复启动只会撞端口失败。不确定当前跑着什么时先看：
-
-```bash
-ss -ltnp | grep -E '4003|4004|4014'
-```
-
-在根目录运行 `npm run build` 生成 `dist/`；`npm run deploy` 会做类型检查、构建，并通过 `https://catgo.online` 核对正在提供的版本。4014 静态服务直接读磁盘，构建完成即生效，不需要重启；只有静态服务自身改动才需要重启。
-
-本地调试用 4003；生产部署链路是 443 → 4014，4004 是本地打包静态服务的默认端口。Android 调试通过 `adb reverse tcp:4003 tcp:4003` 复用 4003，不把开发地址写进 release 包。
-
-4003 的代码仍从源码加载；`/content` 请求由开发服务用 `buildContent` 生成临时目录后提供，内容改动自动重建，所以素材口径与生产/APK 一致——同样的场景不会因为开发模式多加载重复贴图。
+不确定端口占用时先执行 `ss -ltnp | grep -E '4003|4004|4014'`；已有监听直接复用，不要重复启动撞端口。4014 直接读磁盘 `dist/`，前端与内容 `npm run deploy` 构建完即生效，仅静态服务/云存档服务端代码改动才需重启进程。完整部署与缓存细则见 [部署与服务地址](docs/deployment-and-endpoints.md)。
 
 ## 5. 目录导航
 
@@ -91,89 +92,72 @@ package.json           依赖与命令；Phaser 版本以这里为准
 index.html             页面入口，Vite 从这里打包
 vite.config.ts         开发服务 4003；打包产物放 dist/
 tsconfig.json          类型检查；只用可擦除语法，测试用 node --test 直接跑 .ts
-src/                   游戏源码（规则见 src/AGENTS.md）
-  app.ts               启动装配；场景与界面使用 application/ports.ts 的能力接口
-  main.ts              游戏配置与启动
-  application/         端口装配、内容加载、存档读取（AGENTS.md）
-  scenes/              地图、剧情舞台与菜单（AGENTS.md）
-  domain/              内容类型、会话状态、剧情调度、通行、战斗规则（AGENTS.md）
-  rendering/           角色、世界、战斗与特效表现（AGENTS.md）
-  ui/                  菜单、HUD、对话与界面逻辑（AGENTS.md；dom/panels/hud 纯 DOM 界面，phaser 少量场景画布适配）
-  debug/               GM 动作层与调试开关（AGENTS.md）
-  generated/           图集常量，生成物（AGENTS.md）
-public/                运行时静态资源和内容（图集页、地图、音频、未进图集的例外图片）
-  content/             剧情、任务、地图（`content/maps/`）、战斗、物品、音频等内容 JSON
-  assets/              运行时图片与音频素材
-config/                环境服务根地址（AGENTS.md；网页固定同源，Android 调试/发布分环境）
-asset-source/          图集生成与内容去重的源素材（进 Git；运行时原图只从这里读取）
-asset-archive/         构建裁剪出的运行时旧图副本（不进 Git）
-tests/                 单元测试（AGENTS.md；helpers、support、fixtures 另有）
-tools/                 构建、校验、图集、素材、静态服务、诊断、云存档、热更新与 APK 打包（AGENTS.md）
-deploy/                nginx 站点等部署配置（当前入口 `catgo.online-web.conf`）
-docs/                  架构、模块原理、剧情创作、音频、掉落、云存档、部署、服务地址、热更新、调试、诊断与补丁管理
-android/               Android 自带 Chromium 156 的壳（minSdk 29，规则见 AGENTS.md）
-.agents/skills/        Phaser 4 开发技能与项目内动画工坊技能（`character-animation-craft`）
-.claude/skills         指向 ../.agents/skills 的符号链接
+docs/                  LLM Wiki 编译型工程知识库（总入口见 docs/index.md，日志见 docs/log.md）
+src/                   游戏源码（分层护栏见 src/AGENTS.md）
+  app.ts / main.ts     运行上下文与瘦装配根
+  session-lifecycle.ts 纯 TS 会话、读档与压测切换协调器
+  application/         端口契约、内容加载/校验、存档与浏览器适配（AGENTS.md）
+  domain/              会话、剧情、任务、通行、战斗与物品纯规则（AGENTS.md）
+  scenes/              Phaser 场景生命周期与七个零 Phaser 世界协作者（AGENTS.md）
+  rendering/           世界、纸娃娃衣柜、战斗表现与贴图租约（AGENTS.md）
+  ui/                  布局、控制器与 dom/panels/hud/phaser 四子层（AGENTS.md）
+  debug/               GM 动作层与因果任务跳转推导（AGENTS.md）
+  generated/           五类图集紧凑映射生成物（AGENTS.md）
+public/                运行时静态资源（图集页、地图、音频）与 content/*.json 唯一内容源
+asset-source/          图集打包与内容去重用的原始源图（进 Git，不进发布包）
+asset-archive/         构建裁剪移出的未引用运行时旧图副本（不进 Git）
+config/                环境服务根地址 endpoints.json（AGENTS.md）
+tests/                 平铺单元测试、helpers/ 与 support/ 闭环底座（AGENTS.md）
+tools/                 构建、内容编译、图集、静态服务、云存档、热更新、APK 与 lint-wiki（AGENTS.md）
+deploy/                nginx 站点配置（入口 deploy/nginx/catgo.online-web.conf）
+android/               自带 Chromium 156 的 Cefrium Android 壳（AGENTS.md）
+.agents/skills/        Phaser 4 技能集与角色动画工坊技能（.claude/skills 软链同步）
 ```
-
-`docs/` 只放长期维护的开发说明；一次性的交接、排查记录和已完成方案写进提交说明，做完即删。
 
 ## 6. 常用命令
 
 ```bash
 npm test -- tests/combat.test.ts   # 类型检查 + 指定用例
 npm run typecheck                  # 只做类型检查
+npm run lint:wiki                  # 校验 LLM Wiki frontmatter、索引覆盖、死链与 CLAUDE.md 软链
 npm run validate:content           # 内容、校验器或素材引用变化时
 npm run audit:assets               # 只检查素材保留集，不裁剪
-npm run atlas:all                  # 重新生成图标/道具/界面/特效/角色全部图集
+npm run atlas:all                  # 重新生成图标/物件/界面/特效/角色全部无损 WebP 图集
 npm run test:content-build         # 真实内容编译后跑最小战斗与剧情节点
 npm run report:assets              # 素材源重复与生产构建口径报告
-npm run audit:story                # 剧情角色与演出内容审计
-npm run release:story              # 剧情发版门禁：内容校验 + 审计 + 存档测试 + 构建
-npm run diag:list                  # 查看最近的诊断会话
-npm run diag:session -- <会话 id>   # 查看单个会话的完整时间线
+npm run audit:story                # 剧情角色台账与舞台演出内容审计
+npm run audit:story:full           # 剧情审计 + 487 任务全闭环 E2E 回归
+npm run release:story              # 剧情发版门禁：内容校验 + 全闭环审计 + 存档测试 + 构建
+npm run diag:list                  # 查看最近的手机端/客户端诊断会话
+npm run diag:session -- <会话 id>   # 查看单个诊断会话完整时间线
 npm run test:all                   # 用户明确要求全量单元测试时
 npm run test:standalone            # 独立安装、类型检查与构建验收
-npm run build                      # 校验、替换 dist/，并把未引用素材移进 asset-archive/
-npm run build -- --no-prune        # 保留全部素材，只做引用检查
-npm run deploy                     # 类型检查 + 构建 + 核对 HTTPS 入口版本
-npm run serve                      # 前台启动打包静态服务（默认 4004）
-npm run dev                        # 开发服务器 http://localhost:4003/
-npm run apk                        # 打包 Android 安装包（Cefrium/Chromium 156，需要 JDK 25）
+npm run build                      # 校验、编译替换 dist/，并将未引用素材移入 asset-archive/
+npm run build -- --no-prune        # 保留全部素材，仅执行引用检查
+npm run deploy                     # 类型检查 + 构建 + 核对线上 HTTPS 入口与热更清单签名
+npm run serve                      # 前台启动本地打包静态服务（默认 4004）
+npm run dev                        # 启动开发服务器 http://localhost:4003/
+npm run apk                        # 打包 Android 安装包（Cefrium/Chromium 156，需 JDK 25）
 npm run verify:apk                 # 校验 APK 产物
 npm run update:key                 # 首次生成热更新签名密钥（私钥在仓库外）
-npm run patch:phaser               # 手动重跑 Phaser 动态缓冲区补丁
-npm run verify:update -- --apk <APK 路径> --url <线上基址>  # 核对 APK 基线与线上清单的差量
+npm run patch:phaser               # 手动应用 Phaser 4.2.1 动态缓冲与帧缓冲清理补丁（P-001）
+npm run verify:update -- --apk <APK 路径> --url <线上基址>
 ```
 
-## 7. 性能优化
+## 7. 性能优化九类总纲
 
-性能差不一定只是每帧跑得太多。按下面九类逐类看，哪类命中就改哪类。
+先问四个数：**多久做一次、每次碰多少对象、每次造多少临时对象、占多少内存。** 只要有一项随玩家进度增长，就改成缓存、索引、降频、复用或设上限；一次只改一类并单独提交，在线上入口/APK 实测确认无回退：
 
-- **跑得太勤。** 每秒跑 60 次的东西只留必须每秒做的事。AI、寻路、界面刷新能 0.1 秒一次就不要每帧一次；背包、任务面板变了才刷新。
-- **一次碰太多对象。** 一个函数本身不慢，乘以每帧 1000 个对象就慢了。只碰附近、活着、在屏幕上的对象，不要每帧遍历全图。
-- **找得太慢。** 每次都从头翻名单，人一多就慢。常用名单提前做成 `Map`/`Set` 或静态索引，按名字直接取，不要 `find` 全队。
-- **重复算。** 同一道题每帧重算。数据没变就保留上次结果；数据变了再用“变了才加一”的版本号通知重算。技能表、队伍加成、条件、HUD 都属于这类。
-- **不停造垃圾。** 每帧新建对象、数组、闭包、字符串，浏览器要不停回收，回收时就会卡。能复用就复用；子弹、伤害数字这类高频对象提前建好一批反复用。
-- **画得太多或反复重建。** 同一张图能一起画就别拆开；方向没变就只挪位置，不要删掉重做；数字文字不要每帧重画。
-- **占内存太多。** 不用的图、声音、地图要能释放；常用素材只留当前进度需要的；缓存要有上限，最久没用的先删。换图、回菜单、新开一局都是清理时机。
-- **存档、加载、解析太重。** 这些活放到进图、回菜单、读档时做，不要塞进游戏循环；存档只写变化的部分，不要每次全量复制。
-- **内容本身太重。** 同一张图按方向存好几份、没用到的素材也打包进去，构建时就能去重和瘦身。`npm run build` 会按运行时引用裁剪 `dist/assets`，把未引用文件移进 `asset-archive/`；图集源图在 `asset-source/`，构建运行时只加载图集页。
-
-**先问四个数：** 这件事多久做一次、每次碰多少对象、每次造多少临时对象、占多少内存。只要有一项随玩家进度增长，就改成缓存、索引、降频、复用或上限。
-
-**不用等基线才动手。** 按上面的类别先改，一次只改一类，单独提交；改完在线上入口/APK 上实测，确认没有把别的指标弄坏。各目录已有的索引、版本缓存和素材占用登记继续沿用，具体机制见对应 `AGENTS.md`。
-
-### Phaser 动态缓冲区补丁
-
-安卓战斗掉帧（安卓浏览器和 APK 都掉，iOS 不卡）采用 [Phaser PR #7420](https://github.com/phaserjs/phaser/pull/7420)：它改 `WebGLBufferWrapper.update`，动态缓冲区从偏移 0 上传时改用 `bufferData` 重新分配存储，让驱动丢弃旧缓冲，避免同一帧前面的 draw call 还在用的缓冲被复制或同步；常规局部更新仍走 `bufferSubData`，容量变化时重新分配。早期版本 [PR #7345](https://github.com/phaserjs/phaser/pull/7345) 没有处理局部更新，不单独采用。
-
-补丁已固化在 `tools/patch-phaser.mjs`，由 `postinstall`、`predev` 和 `prebuild` 自动应用；Phaser 锁 `4.2.1`，补丁打在 `node_modules/phaser/dist/phaser.esm.js`，构建和 APK 都会带它。升级 Phaser 时先核对 PR #7420 和脚本里的补丁锚点，再更新版本检查。
-
-同一脚本还给绘图缓冲创建失败补资源清理：构造器抛错前释放已申请的颜色纹理和缓冲，避免进图重试累积显存；验证见 `tests/phaser-framebuffer.test.ts`。
-
-验证方式：同一台安卓设备、同一张地图和战斗，对比补丁前后的实际帧率。菜单和静态地图不掉、只有战斗掉且随同屏敌人/特效增加而变差，才更像这个补丁能解决的「批次缓冲复制」问题。
+- **跑得太勤**：60 FPS 循环只留每帧必需项；AI、寻路、面板按周期或版本号变化才刷新。
+- **一次碰太多对象**：只查附近、存活或视野内候选，禁止每帧扫全图。
+- **找得太慢**：高频查找建 `Map`/`Set`、空间格或静态索引，禁止 `find` 全表。
+- **重复算**：用单调递增修订号通知重算，输入未变直接复用上次结果。
+- **不停造垃圾**：每帧热路径零临时对象/闭包分配；飞弹、伤害数字、命中特效走对象池复用。
+- **画得太多或反复重建**：方向未变只移坐标不重建图层，纵深未变不写 `depth`，屏外跳过特效。
+- **占内存太多**：纹理、音频、衣柜合成外观设租约与 LRU 上限，换图/回菜单及时归还。
+- **存档、加载、解析太重**：放进切图、菜单或后台，不进帧循环；自动存档按子系统版本复用快照。
+- **内容本身太重**：源图去重装入无损 WebP 图集，构建自动裁剪未引用资源。
 
 ## 8. 补丁管理
 
-长期补丁登记在 `docs/patches.md`。按该文件的分类、必须做到与结束条件执行；普通 bug 另走 Done 清单。补丁退役时删除代码、测试和登记，不保留墓碑。正式版存档修补只针对上线后当前格式的已知坏状态。
+长期运行时补丁（含 Phaser PR #7420 动态缓冲补丁 P-001）、内容待核项与上线存档修补统一登记在 [docs/patches.md](docs/patches.md)，严格按该文件的准入标准、Done 清单与退役删除条件执行。

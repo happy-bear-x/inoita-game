@@ -1,24 +1,18 @@
 # tests/helpers
 
-剧情测试的共用驱动：自动推进剧情路线、装配剧情舞台，避免每个用例重复搭场景。
+无头剧情测试共用驱动：自动推进剧情路线并生成舞台快照，避免各用例重复搭建导演与舞台接线。
 
 ## 文件
 
-- `story-playthrough.ts`：剧情自动跑图驱动，导出无头内容 `headlessContent` 和入口 `playthrough`，用 StoryDirector 沿路线推进。
-- `story-stage.ts`：剧情舞台测试装配，导出 `stageSnapshot`，把舞台状态整理成快照供断言使用。
+- `story-playthrough.ts`：导出 `headlessContent` 与 `playthrough`，通过 `StoryDirector` 与 `WorldEnemyRoster.isPresent` 沿路线确定性推进。
+- `story-stage.ts`：导出 `stageSnapshot`，将舞台状态整理为可断言快照。
 
-## 规则
+## 红线与不变量
 
-- 剧情用例优先复用这两个驱动，不复制内容加载、舞台搭建和 Phaser 短路代码。
-- 驱动保持确定性：用注入的时钟、固定内容和显式输入推进，不依赖真实计时器、渲染或随机数。
-- 这里只做装配和驱动；游戏规则调用 `src/domain/` 的导出函数，不在此另写一份。
-- 剧情跑图驱动从 `WorldEnemyRoster.isPresent` 选择当前可战斗的实例，与正式战斗共用任务恢复和剧情退场规则。验证战后剧情时，把击杀时的名册传给 `updateWorld`，由正式场景更新上报胜利。
-- 调试跳转用例传送后调用 `landPlayer`，按正式地图的角色碰撞体寻找可站立的位置，再从那里走向下一个触发点。
-- 扩展驱动时保持已有调用方式稳定，新能力通过可选参数加入。
+- **确定性无头驱动**：统一使用注入时钟、固定内容与显式输入推进，不依赖真实定时器、渲染器或非受控随机数。
+- **不复制业务规则**：本目录只做测试装配，判定与状态迁移一律调用 `src/domain/` 导出函数；扩展能力用可选参数保持现有调用面兼容。
 
-## 验证
+## 关联 Wiki 与验证
 
-```bash
-npm test -- tests/story-runtime.test.ts
-npm test -- tests/story-playthrough-rewards.test.ts
-```
+- 关联概念页：[剧情编排、任务状态机与电影舞台](../../docs/story-and-quests.md)。
+- 验证：`npm test -- tests/story-runtime.test.ts tests/story-playthrough-rewards.test.ts`。

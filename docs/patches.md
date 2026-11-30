@@ -1,54 +1,62 @@
-# 补丁管理
+---
+type: governance
+title: 长期补丁管理与 Bug Done 清单
+updated: 2026-11-30
+sources:
+  - tools/patch-phaser.mjs
+  - src/domain/save-game.ts
+  - src/domain/session.ts
+  - src/application/save-storage.ts
+  - public/content/campaign.json
+  - tests/phaser-framebuffer.test.ts
+  - tests/waiting-encounter-settlement.test.ts
+  - tests/save-storage-idb.test.ts
+  - tests/movement-world.test.ts
+related:
+  - architecture.md
+  - save-and-cloud.md
+  - audio-and-assets.md
+  - android-and-update.md
+---
 
-本文件只记录 active/待处理补丁和补丁规则。补丁退役时删除代码、测试和本文件对应条目；git 历史就是记录，不保留“已废弃”清单。
+# 长期补丁管理与 Bug Done 清单
 
-## 分类与规矩
+本文件只记录 **Active / 待处理长期补丁** 与缺陷处置规矩。补丁达到退役条件时，在同一提交内一并删除修补代码、专项测试与本表对应条目；Git 提交历史即为归档记录，仓库内不保留“已废弃”墓碑。
 
-| 类型 | 例子 | 必须做到 | 结束条件 |
-| --- | --- | --- | --- |
-| 运行时/上游 | `tools/patch-phaser.mjs` | 锁定版本、记录上游 PR、幂等应用、锚点检查、测试、登记 | 上游包含修复或升级后 |
-| 存档修补 | 已发布存档的已知坏状态 | 只修当前格式的已知坏状态；检测、修复、诊断、上线后 fixture、幂等；不扩大成迁移链 | 兼容窗口结束 |
-| 内容/数据 | 剧情坐标、掉落表 | 改 `public/content/`，跑 `validate:content` 和剧情测试；不用代码兜底代替内容修复 | 根因内容修好 |
-| 普通 bug | 今天的修复 | 一个 bug 一个提交；先写失败用例；修根因；清理死代码/临时诊断 | 修复完成即结束 |
+## 1. 补丁分类与准入规矩
 
-首次发行从空槽开始，读写格式 1，正式版不兼容任何旧存档。比 1 更早的存档显示为空槽，更新的格式显示为不可读取；内容变更导致旧存档引用不存在的任务或事件时按无效处理。
+| 类型 | 典型例子 | 必须做到 | 退役结束条件 |
+|---|---|---|---|
+| **运行时 / 上游补丁** | `tools/patch-phaser.mjs` | 锁定上游包版本、记录上游 PR、脚本幂等应用与锚点检查、专项单测、登记本表 | 上游发版包含修复并完成引擎升级后 |
+| **存档修补** | 已上线当前格式的已知坏状态 | 只检测并修当前格式的已知坏状态；最小动作、幂等、写单条 `save-repaired-*` 诊断、复现 fixture；不扩成迁移链 | 兼容窗口结束且线上不再出现该诊断后 |
+| **内容 / 数据待核项** | 剧情走位坐标、掉落表偏差 | 直接修正 `public/content/`，跑 `validate:content` 与剧情回归；禁止用运行时代码兜底掩盖内容错误 | 根因内容核对修正后 |
+| **普通 Bug** | 日常功能与交互修复 | 一问题一提交；先复现/写失败用例；修根因；清死代码与临时日志 | 修复提交合入即结束（不进本表） |
 
-## Active / 待处理补丁
+## 2. Active / 待处理补丁台账
 
-| ID | 类型 | 范围 | 引入 | 原因/上游 | 应用与验证 | 退役条件 | 状态 | 复核 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| P-001 | 运行时/上游 | Phaser 4.2.1 动态缓冲区 + 绘图缓冲失败清理 | `tools/patch-phaser.mjs` | 上游 PR #7420；绘图缓冲清理同脚本 | `postinstall`/`predev`/`prebuild` 自动应用；`tests/phaser-framebuffer.test.ts`；升级时核对锚点 | Phaser 包含修复或升级到已修复版本后 | active | 2026-11-17 |
-| C-001 | 内容/数据 | `event-145`/`event-341`/`event-342` 固定走位落点 | `public/content/campaign.json` / 舞台地图 | 目标格受阻时演出按实际地图就近落位，作者预期的站位仍待核对 | `npm run validate:content`；`tests/movement-world.test.ts` 及剧情测试 | 三处坐标核对/修正后 | active | 2026-11-17 |
-| S-001 | 存档修补 | 读档结清已被后续战斗剧情收尾的残留 `waiting` 遭遇 | `src/domain/save-game.ts` / `src/domain/session.ts` (`repairSupersededWaitingEncounters`) | 旧版 `waitEncounter` 在 `health-below-30:`/`defeat:` 或击杀切图后未结清，导致 `hasWaitingStoryRun` 常真 | `restoreSaveGame` 幂等结清并记 `save-repaired-waiting-encounters`（内部 `Session.restoreState` 沙盒/检查点不触发）；`tests/waiting-encounter-settlement.test.ts` | 兼容窗口结束、线上不再出现该诊断后删除 `repairSupersededWaitingEncounters` 入口（保留运行时实时结清） | active | 2026-11-28 |
-| S-002 | 存档修补 | 启动时将 `localStorage` 旧键 `inotia4.story.v1.*` 搬迁至 IndexedDB 并清理 | `src/application/save-storage.ts` | 旧版将 11 个存档槽存于 `localStorage` 触顶 5 MiB 配额 | `saves.ready()` 比较 `savedAt` 搬入 IndexedDB 后删除旧键并记 `save-storage-migrated`；`tests/save-storage-idb.test.ts` | 兼容窗口结束、线上不再出现 `save-storage-migrated` 后删除 `localStorage` 搬迁分支 | active | 2026-11-28 |
+| ID | 类型 | 作用范围 | 落地位置 | 根因 / 上游参考 | 应用与自动化验证 | 退役条件 | 状态 | 最近复核 |
+|---|---|---|---|---|---|---|---|---|
+| **P-001** | 运行时/上游 | Phaser 4.2.1 动态缓冲区重分配 + 帧缓冲构造失败显存清理 | `tools/patch-phaser.mjs` | 安卓战斗掉帧采用上游 [Phaser PR #7420](https://github.com/phaserjs/phaser/pull/7420)（偏移 0 上传改 `bufferData` 弃旧缓冲，局部更新仍走 `bufferSubData`）；同脚本补 `WebGLFramebufferWrapper` 抛错前释放颜色纹理与缓冲 | `postinstall` / `predev` / `prebuild` 自动幂等执行；`tests/phaser-framebuffer.test.ts`；升级 Phaser 时先核对锚点 | 升级至已合入修复的 Phaser 版本后 | active | 2026-11-17 |
+| **C-001** | 内容/数据 | `event-145` / `event-341` / `event-342` 固定走位落点待核 | `public/content/campaign.json` | 目标格受阻时演出已按实际地图就近可站点落位，但剧本原始预期站位仍待人工核对 | `npm run validate:content`、`tests/movement-world.test.ts` 及剧情测试 | 三处剧本坐标核对修正后 | active | 2026-11-17 |
+| **S-001** | 存档修补 | 读档结清已被后续战斗剧情接管的残留 `waiting` 遭遇 | `src/domain/save-game.ts`、`src/domain/session.ts` | 旧版 `waitEncounter` 在 `health-below-30:` / `defeat:` 或击杀切图后未结清，导致 `hasWaitingStoryRun` 常真 | `restoreSaveGame` 幂等调 `repairSupersededWaitingEncounters` 并记 `save-repaired-waiting-encounters`；`tests/waiting-encounter-settlement.test.ts` | 兼容窗口结束、线上不再出现该诊断后删除读档修补入口（保留运行时实时结清） | active | 2026-11-28 |
+| **S-002** | 存档修补 | 启动时将 `localStorage` 旧键 `inotia4.story.v1.*` 搬迁至 `IndexedDB` 并清理 | `src/application/save-storage.ts` | 旧版将 11 个存档槽存于 `localStorage` 触顶浏览器 5 MiB 配额 | `saves.ready()` 比较 `savedAt` 搬入 IndexedDB 后删旧键并记 `save-storage-migrated`；`tests/save-storage-idb.test.ts` | 兼容窗口结束、线上不再出现 `save-storage-migrated` 后删除搬迁分支 | active | 2026-11-28 |
 
-## 存档修补标准
+## 3. 上线后存档修补 7 条标准
 
-上线后的新档如果遇到可持久化的坏状态，按同一套做：
+1. **只命中已知坏状态**：精确写出任务、事件、遭遇、死亡记录与地图访问组合条件，健康存档与正常通关档零改动。
+2. **最小修复动作**：优先清除过期的永久死亡/挂起遭遇让事件可重新触发；仅在击杀已确认且不会重复发奖时才补结算。
+3. **严格幂等**：反复存读同一份档不重复发奖、不污染其他字段。
+4. **可观测诊断**：每次触发只记一条精简 `save-repaired-...` 诊断，不附全量存档正文。
+5. **复现 Fixture**：在测试中先复现坏档卡死，再断言修补后可正常推进且健康档不受影响。
+6. **格式号边界**：同结构值级修补留在当前 `SAVE_FORMAT`；结构变更按 [本地存档与云存档](save-and-cloud.md) 升格式号。
+7. **到期彻底清理**：兼容窗口结束后整块删除修补分支、测试、诊断与本表行。
 
-1. **只检测已知坏状态**：完整写出旧档判断条件（任务状态、事件/遭遇状态、敌人死亡记录、地图访问），健康档和已完成档不得改动。
-2. **修复选最小动作**：优先清掉过期的永久死亡/遭遇状态并让事件重新可触发；只有在死亡已确认且不产生重复奖励时，才补结算遭遇/任务。不要顺手改别的字段。
-3. **幂等**：重复读档不能重复发奖励、不能把健康档改坏。
-4. **诊断**：每次修补只写一条 `save-repaired-...`，带必要字段；不写完整快照。
-5. **上线后 fixture**：用当前构建制造或复现坏状态；先证明能复现，再证明修补后能继续，健康档不变。
-6. **版本**：值级修补留在当前格式，不升格式；只有结构变化才升格式并保留上一版可读。
-7. **退役**：兼容窗口结束（例如经过一个发布周期、旧档不再需要）时，删除修补代码、测试、诊断和本表整行。
+## 4. 普通 Bug 的 Done 清单
 
-## 普通 bug 的 Done 清单
-
-1. 先复现：失败测试或可复现诊断。
-2. 修根因，不复制旧实现，不为“保险”加第二套兼容分支。
-3. 同一提交删除临时诊断、死代码、注释掉的旧实现、未使用导入；不留“已废弃/不要 XXX”墓碑。
-4. 确实需要兜底或兼容代码时：命名、测试、登记退役条件；否则不进主干。
-5. 同步对应 `AGENTS.md`、`docs/` 和 `public/content/changelog.json`。
-6. 验证：`npm run typecheck` + 相关测试；内容改动跑 `validate:content`。
-7. 高风险修复做 code review；运行时补丁在线上入口/APK 实测；不主动部署、不主动开浏览器。
-8. 合并后删除修复分支；不长期保留补丁分支，登记表才是长期记录。
-
-## 发布通道
-
-- **网页 JS/内容/UI**：走现有热更新（`dist/`、`/update/latest.json`，注意 `MIN_SHELL`）。
-- **Android 原生/壳/Cefrium/权限/迁移代码**：必须发新 APK（`npm run apk`、`npm run verify:apk`）；热更新换不了原生层。
-- **Phaser 补丁**：构建时烘焙进 `dist/`，网页热更可带；APK 也包含同一份构建产物。
-- **存档修补**：属于网页 JS，可随热更新发布；如果同时改了原生壳/迁移代码，则需要 APK。
-- 没有明确命令时，不执行构建或部署。
+1. **先复现**：写出失败单测或拿到明确可复现的诊断轨迹。
+2. **修根因**：不复制第二套旧实现，不为“以防万一”留无条件兜底分支。
+3. **当场打扫干净**：同一提交内删掉临时日志、死代码、注释块与未用导入，不留“已废弃 / 不要用 XXX”墓碑注释。
+4. **确需兼容或兜底时**：明确命名、补单测并登记入本表第 2 节及退役条件；否则不进主干。
+5. **知识同步**：若改动了模块职责、跨文件契约、命令或内容规则，同步编译进对应 [Wiki 概念页](index.md) / 局部 `AGENTS.md`（需要面向玩家说明时更新 `public/content/changelog.json`），并运行 `npm run lint:wiki`。
+6. **最小充分验证**：运行 `npm run typecheck` + 相关单测；涉及内容或素材引用额外跑 `npm run validate:content` / `npm run audit:assets`。
+7. **严守验收边界**：不自行启动浏览器自动化，未获指令不主动执行部署或打 APK。

@@ -1,169 +1,25 @@
 # src/domain
 
-剧情调用允许嵌套 32 层。运行、读档检查、预取地图和构建校验统一从 `story-graph.ts` 取得上限。
-
-判断角色是否被剧情指定了外观使用 `StoryWorldState.hasAppearanceOverride`，直接查询当前角色。
-
-主角和伙伴用同一张经验表计算升级后的等级与剩余经验。队伍决定谁获得奖励，角色各自处理回血、技能和通知。
-
-`equipment-modifiers.ts` 按属性合计装备和宝石的词条，保留正负值。真实面板、宝石预览和战斗加成都读取这份计算。
-
-面板、受状态影响的战斗角色、敌人和盾牌格挡都用 `physicalResistanceFor` 把有效防御换算成减伤率。
-
-任务簿为对话、击杀等每种来源记录最近的任务事件序号。格式 1 存档保留两处序号，读取时对每个来源取较大值。
-
-「圣徒之牺牲」的资格、物理门槛、魔法抗性和伤害分摊由 `resolveHolySacrifice` 判定。
-
-`Session.openChest` 一次提交开启记录、箱中敌人、保底和掉落。地面物品由 `Session.placeGroundRewards` 按背包规则生成实例。每张受影响的地图只保存一次原状，外层结算失败时也能还原物品和编号。
-
-剧情离队时，会话只记下离队伙伴原先的技能冷却和狂暴动作帧数。撤销剧情时连同队伍一起还原。
-
-存档摘要、完整读取和原始备份都通过 `readSaveRecord` 判断格式与外层字段。
-
-游戏规则的家：会话、剧情、战斗、物品、导航和存档都在这里，全部是纯 TypeScript。
+纯 TypeScript 游戏规则核心层：持有会话事实、剧情与任务调度、战斗与 AI、背包与掉落、通行寻路及存档格式契约。
 
 ## 文件
 
-- 内容与共享基础契约：`content.ts`（零导入叶子节点：世界、地图、对白/选项动作、`StoryCondition`、任务与奖励类型；完整脚本联合体 `ScriptAction` 位于 `story-performance.ts`）、`item-stats.ts`（属性常量、`EquipmentGradeSeed`、`ItemNumbers` 等无环基础数值类型）、`battle-buff-types.ts`（增益/反应共享类型与 `LEARNED_REACTION_SKILLS`）、`party-port.ts`（队友 AI 共享端口）。
-- 会话与协作模块：`session.ts`（对外会话入口、通知批处理与 `atomic` 事务协调），拆出 `session-enemies.ts`（`SessionEnemyStore` 血蓝/复活/捕捉状态与修订号分离）、`session-quests.ts`（`SessionQuestCoordinator` 任务投影缓存/收据/交付人释放）、`session-state-validation.ts`（读档/检查点校验）、`session-story-commands.ts`（剧情子系统回滚矩阵与角色/离队命令执行）与 `session-settlement.ts`（击杀奖励、开箱、地面掉落与越界落位修正）。
-- 剧情：`story-director.ts`、`story-runtime.ts`、`story-graph.ts`、`story-condition.ts`、`story-scene.ts`、`story-script.ts`、`campaign.ts`、`scene-plan.ts`，以及同前缀的 `story-*.ts`、`scene-*.ts`、`actor-census.ts`、`actor-authority.ts`；开发/测试模式开关与快照冻结在 `dev-mode.ts`，存档检查点的写时复制在 `playback-checkpoint.ts`。
-- 挑战刷怪：`pressure-enemies.ts` 按主角等级筛选普通战斗怪并随机选择，同时定义挑战调试的怪物数量上限与固定血量边界及归一化函数；`EnemyRoster.setEnemyMaxHealthOverride` 负责覆写/还原单个敌人的最大血量并刷新活怪当前血量。
-- 战斗：`combat-*.ts`、`combatant.ts`、`combat-targeting.ts`、`combat-actor-stats.ts`、`combat-settlement.ts`、`battle.ts`、`action-*.ts`、`attack-*.ts`、`buff-*.ts`、`skill-*.ts`、`enemy-*.ts`；其中 `CombatActorStats` 负责纯属性聚合与缓存，`CombatSettlementEngine` 负责受击/反应/召唤等纯战斗结算，`combatMovementSpeed`（`combat-tempo.ts`）与 `equipmentAttackFor`（`wardrobe.ts`）提供纯移动速度与武器攻击计算；击杀奖励结算在 `combat-rewards.ts`。
-- 队伍人数变化时按单位实际生命上限保持血量比例，主人派生的召唤物生命上限沿用召唤属性。
-- 敌人的一次性技能在动作开始播放时计为已使用，追近目标期间保留使用机会。
-- 佣兵按冲锋或绕后的实际可达落点评估技能覆盖，与战斗执行共用落点计算。近身冲锋在命中前回到起点，按返回位置评分。冲锋备用落点逐像素检查身体、地形连通和沿途内容阻挡，停在最后一个可达点。
-- 队友刚进入危急状态时立即选取威胁，此后每 120ms 复查。没有新威胁时继续追击有效的原目标。
-- 技能实际选择治疗目标时才构建治疗候选名单。
-- 物品/背包：`items.ts`、`inventory.ts`、`bag.ts`、`drops.ts`、`loot-pity.ts`、`ground-loot.ts`、`crafting.ts`、`enhancement.ts`、`equipment-*.ts`、`shop.ts`、`money.ts`（金额拆分与显示文本）。
-- 队伍/召唤：`party*.ts`、`companion-progression.ts`、`friendly-summon-ai.ts`、`summon-*.ts`；召唤物的归属分组、顶替、寿命与退场在 `summon-lifecycle.ts`。
-- 导航/地图：`navigation.ts`、`navigation-world.ts`、`pathfinding.ts`、`path-budget.ts`、`walk-route.ts`、`map-placement.ts`、`minimap.ts`。
-- 存档/状态：`save-game.ts`、`cloud-save.ts`（云存档账号、密码、槽位与锁定规则）、`state-application.ts`、`key-bindings.ts`、`control-skin.ts`、`legendary-weapon.ts`（拔剑判定、奖励与已拔状态）、`inns.ts`（旅店休息费用与恢复）。
-- 任务/文本：`quest-*.ts`、`menu-panels.ts`、`text-markup.ts`、`description-text.ts`；世界交互判定在 `interaction.ts`；其余文件按前缀或符号搜索，例如 `combat-runtime.ts`、`story-entry.ts`。
+- 零导入叶子、底层类型与共享端口：`content.ts`（世界/地图/条件/任务，零导入）、`battle-semantics.ts` / `chaos-equipment.ts` / `combat-operation.ts` / `navigation.ts` / `shortcut-bar.ts`（零导入叶子）；底层共享类型 `item-stats.ts`、`battle-buff-types.ts`；上层端口 `party-port.ts`。
+- 会话与五协作者：`session.ts`（对外入口、`batchNotifications`、`atomic` 与两阶段 `applyStoryCommands`），配合 `session-enemies.ts`、`session-quests.ts`、`session-state-validation.ts`、`session-story-commands.ts`、`session-settlement.ts`、`session-checkpoint.ts`。
+- 剧情与舞台：`campaign.ts`、`story-*.ts`（`story-director.ts`、`story-runtime.ts`、`story-world.ts`、`story-graph.ts` 32 层上限、`story-scene.ts`、`story-commit.ts`、`story-condition.ts`、`story-entry.ts`、`story-interface.ts`、`story-performance.ts`、`story-preparation.ts`、`story-script.ts`、`story-class.ts`、`story-trigger-*.ts`）、`actor-ref.ts`、`actor-authority.ts`、`actor-census.ts`、`scene-plan.ts`、`scene-snapshot.ts`、`scene-delta.ts`、`scene-visit.ts`、`playback-checkpoint.ts`、`dev-mode.ts`。
+- 战斗与成长：`battle.ts`、`combat*.ts`、`basic-attack*.ts`、`skill-*.ts`、`action-*.ts`、`attack-*.ts`、`buff-*.ts`、`target-charge.ts`、`rear-teleport.ts`、`story-skills.ts`、`companion-progression.ts`、`character-stats.ts`、`attribute-allocation.ts`、`passive-skills.ts`、`physical-hit.ts`、`dual-wield.ts`、`frenzy-animation.ts`、`heal-target.ts`、`mana-drain.ts`、`molten-armor.ts`、`disturbance.ts`、`pressure-enemies.ts`。
+- 队伍、敌人与寻路：`party*.ts`、`enemy-*.ts`、`world-enemies.ts`、`quest-enemies.ts`、`friendly-summon-ai.ts`、`summon-*.ts`、`navigation.ts`、`navigation-world.ts`、`pathfinding.ts`、`flow-field.ts`、`path-budget.ts`、`walk-route.ts`、`map-placement.ts`、`minimap.ts`、`rect-distance.ts`、`interaction.ts`、`stable-seed.ts`。
+- 物品、经济与存档：`items.ts`、`inventory.ts`、`bag.ts`、`drops.ts`、`loot-pity.ts`、`ground-loot.ts`、`equipment-*.ts`、`chaos-equipment.ts`、`shop.ts`、`crafting.ts`、`enhancement.ts`、`recovery-items.ts`、`mana-gems.ts`、`lamp-merchant.ts`、`springs.ts`、`chests.ts`、`inns.ts`、`legendary-weapon.ts`、`economy.ts`、`money.ts`、`save-game.ts`、`cloud-save.ts`、`state-application.ts`、`control-skin.ts`、`key-bindings.ts`、`quest-*.ts`、`menu-panels.ts`、`text-markup.ts`、`description-text.ts`、`status-color.ts`、`status-hud.ts`、`wardrobe.ts`、`changelog.ts`。
 
-## 规则
+## 红线与不变量
 
-- 任务的接取和交付各有独立的剧情时间点。恢复调试现场时，任务簿保存该时点的进度，后续交付的旧收据随回跳清除，玩家已取得的资产保留。
-- 待交付任务的交付人可以解除本次进图的临时缺席。取消剧情时，任务和人物可见性一起恢复到这段剧情开始前。拾取引起的任务刷新也在通知界面前完成这个交接。解除缺席会推进 `Session.visitorReleaseRevision`，剧情导演据此请求一次世界投影，把已经被清场投影删除的人物重建回场景；演出进行中先记下，交还操作权后再投影。该版本随 `storyWorld` 一起参与事务回滚。
-- 剧情确认入口用任务定义的 `interactionEvent` 指定处理点击的近身事件；点击与靠近都携带选中的事件编号和地图实体编号，只播放该事件。运行时复查地图、条件和重复执行规则。此类任务由剧情 `script-complete` 结算，任务簿保护普通交付入口；取消确认后保留再次进入的资格。是否显示任务日志只影响展示。
+- **绝对纯净与零环路（0 SCC）**：严禁引入 `phaser`、DOM/浏览器全局对象或任何上层目录（`application`、`scenes`、`rendering`、`ui`、`debug`）；目录内部（含动态 `import('...')`）禁止出现任何循环依赖，被 `session.ts`、`battle.ts`、`bag.ts`、`character-stats.ts`、`party-ai.ts`、`scene-snapshot.ts` 依赖的模块严禁反向引入它们（须提炼最小 `*Port` 或沉入叶子契约）。
+- **事务分级**：仅合并 UI 通知用 `Session.batchNotifications`（失败不回滚）；多步原子修改走 `Session.atomic(op, touched)` 显式声明触碰的子系统（若任务刷新释放交付人需包含 `storyWorld`；`Session.applyStoryCommands` 因需两阶段 `deferFinalize: true` `StoryCommitReceipt` 改走同源 `captureStoryCommandBaseline` + `batchNotifications`），禁止为局部操作深拷贝整份 `Session`。
+- **单调修订号缓存契约**：新增状态写入入口时必须同步递增对应只读修订号；严格区分 `QuestBook.version`（任务状态/进度变化，供界面与交互复用）与 `QuestBook.stateVersion`（含事件序号推进的一切写入，供存档/检查点复用），以及 `enemyRevision`（血蓝变化）与 `enemySpawnRevision`（死亡期限与生成资格变化）。
+- **状态不可变与确定性**：`StoryRuntime` 快照写入只替换引用不原地改写（开发/测试态 `freezeSnapshot` 冻结）；随机源与时钟通过参数注入以保证纯 Node 测试可确定性重放；领域层只返回结果数据，不发任何界面提示（已彻底移除 `QuestGoal.feedbackText` 与 `toast`）。
+- **核心业务铁律**：金额一律按铜币整数存储并经 `money.ts` 展示；`SAVE_FORMAT = 1` 正式版不兼容旧档、不在全灭时存档、散装格严禁混入 `storyEquipment`；演员唯一身份认 `ActorRef` 与 `authority`，禁止把 `characterId` 当唯一实例键。
 
-- 地图和剧情舞台按掉落、物品和敌人目录对象身份共享已校验掉落表；内容目录替换时重新校验。
+## 关联 Wiki 与验证
 
-- 进图剧情素材按可触发事件筛选，已完成且不可重复的事件不再加入；正在执行的剧情由入口单独加入。
-
-- 战斗特效的 `viewport` 使用地图像素，`spawn.marginPx` 也以地图像素计；散布仍围绕施法者，随机数调用次数与伤害结算独立。
-
-- 剧情播放器、检查点校验和预演按同一内容对象共享一份冻结脚本及节点、事件索引；任务定义沿用 `QuestBook` 的共享只读索引。每个执行器独立保存游标、队列和回滚状态，内容更新使用新的对象身份。
-
-- 佣兵绕到敌人侧面前先检查起点和侧翼附近的可站网格；整片被挡就直接按攻击范围接敌。场景内每名佣兵每次最多搜索 48 个节点，未完成的路线下次继续。
-- 固定或暂时不能移动的敌人检查技能可达性时，每批领取 8 个共享寻路节点，找到可攻击落点后立即停止领取；一次决策最多推进 128 个节点。预算耗尽保留搜索前沿，确认没有路径后才回家。已探索落点按 64 像素区域索引，用目标当前位置复核攻击距离，目标移动不重启搜索。更换目标、敌人移动、攻击范围变化或行为生命周期改变时释放旧搜索；可达结果最多保留 180 毫秒后重取通行快照。索引只属于当前搜索，返回、失去目标、取消和恢复时一并释放。
-- 敌人等待寻路完成时，候选直线检查复用该次搜索的占位快照；起终点未变就复用检查结果，端点变化或新搜索重新检查。沿已完成路线迈步与实际物理移动仍读取实时碰撞。
-
-- 会连续修改会话的入口用 `Session.batchNotifications`：它只把多次修改的通知合并成一次，失败不回滚。需要“要么全成、要么全退”的入口用 `Session.atomic(operation, touched)`，按 `touched` 声明实际会碰到的子系统懒抓快照；嵌套调用并入外层，失败只恢复这些子系统并丢弃待发通知，不给通知批次套整份会话快照。事务内由任务刷新释放的交付人属于 `storyWorld`：`releaseReadyQuestActors` 会自动把该子系统补进当前事务的回滚范围，击杀结算也显式声明 `storyWorld`，保证任务进度和人物可见性一起退。
-- 剧情运行时快照不可变：`StoryRuntime` 的写入只替换数组和对象，`snapshot()` 直接返回引用，不做整份深拷贝。内部检查点走 `adoptTrusted`（版本、数组、ID 和重复的廉价检查；开发/测试模式再全量校验），读档、检查点恢复和云存档走 `prepareRestore`。开发/测试模式用 `dev-mode.ts` 的 `freezeSnapshot` 冻结快照，生产热路径不冻结。
-- `StoryDirector.onSkipProgress` 只报告跳过请求、最终逻辑提交、世界就绪、交还操作权与必须停下的确认；计时和日志由应用层接入。
-- 剧情事件完成通知等世界投影成功后发出；投影失败重试成功时补发一次。舞台位置只保留到这次投影成功，之后捕捉和交互按当前地图位置刷新。
-- **自动剧情过滤只作用于自动派发。** `StoryDirector.setAutomaticEventFilter` 通过 `StoryRuntimePort.eventAllowed` 在 `processOccurrence` 的候选检查里跳过事件；显式 `trigger` / `script` 直接启动剧本，不经过过滤。同一次靠近或踏入只上报一次成功播放。被过滤的候选尚未占用，过滤解除后可以原地补播。已完成的一次性事件直接让给后续候选和出口。进图通知携带目标地图名，按地图筛选的进图事件与无键事件由同一入口派发。
-- 连续剧情由刚提交的节点直接交给下一步。读档或重试时才从检查点取回起点；跳过和正常播放共用这条路径。连续执行超过 1000 步时，诊断逐步记录最后 12 个节点和下一步，重复经过同一节点也能看到完整顺序。
-- **空结束节点并入前一个节点的提交。** `next` 的目标节点没有表现、命令和舞台且出口为 `end` 时，运行时在当前节点这次提交里完成事件，不再单独执行空节点；有调用栈时不折叠，避免把弹栈返回误当成事件结束。旧检查点停在空结束节点时仍按 `end` 执行并完成事件。
-- 调试用的 `QuestBook.forcedProgress` 遇到正式任务命令要先撤销：显式状态机推进优先于调试覆盖，否则完成状态会被 ready 钉回去。
-- 每段剧情对同一脚本的立绘和音效只发起一次准备；失败后允许重新准备，跳过只取消等待。
-- 舞台快照中的 `mapEffect` 记录地图褪色开关，旧快照没有该字段时沿用当前效果。
-- 演出走位用实际地图检查地形。沿用玩家当前地图时，目标受阻就从可达区域里选离目标最近、能容下角色的位置；出场点也受阻时按目标附近的地形选点。
-- 跳过剧情只影响表现：`StoryDirector.prepare` 跳过时仍调用 `world.prepare`，为当前图和下一张确定地图发起预取，但跳过只结束等待，加载在后台继续，不阻塞剧情推进；同图舞台可补齐后续人物与战斗素材。立绘和音效同样发起预取但不阻塞推进；`choice` 和 `quest-popup` 之前先收起旧对白框、开全屏黑底（`presentation.setBackdrop`），调用 `presentation.flushStage` 按逻辑快照画出对应画面，补画完成后撤黑底、露出剧情画面再弹窗。任务、物品、标记、传送和检查点仍按原顺序提交。正式地图就绪和死亡掉落结算始终先完成，正在等待素材时按下跳过也会立即停止这次等待。
-- 本目录保持零 Phaser 依赖，也不 import `application`、`ui`、`rendering`、`scenes`、`debug`；目录内部所有文件（含内联 `import('...')` 与副作用 `import`）保持严格的零循环有向无环图（0 SCC），禁止被 `session.ts`、`battle.ts`、`bag.ts`、`character-stats.ts`、`party-ai.ts` 或 `scene-snapshot.ts` 依赖的模块再反向引入它们（应改为定义结构化的最小 `*Port`/`*Host` 接口或使用叶子契约文件）。
-- 新规则写成纯函数或状态迁移，由 `application` 负责适配 Phaser、浏览器和磁盘。
-- 击杀奖励结算（经验、普通/景物/付费道具/任务掉落、套装首杀与装备/黄装/紫装保底记录）在 `combat-rewards.ts` 算完；`Session.settleEnemyDefeat` 保持先推进击杀任务、再读取任务掉落需求的顺序，统一提交死亡记录、保底、地面奖励、宝箱衍生怪和经验；场景只提供落点计算并播放提交后的表现。死亡单在结算前先从待办表移除；结算或表现失败时由 `fail` 回调记录诊断并移除旧表现。结算失败已回滚，恢复有来源的敌人血量，让名册重新生成，保留再次取得任务物品和战果的机会；只出错于表现时保留已完成的结算。结算结果的通知由 `present` 在成功路径发布；通知回调失败记录错误并继续其他监听者。随机源由调用方传入，固定随机源即可在纯 Node 下复现。没有地图生成点的挑战模式临时怪通过 `pressureMode` 仍结算掉落，但不写地图击杀记录。
-- 装备按怪物实际等级或容器等级筛选最近 15 级，全队击杀只产一份普通装备。黄装与紫装保底由全队共享，合格精英计 1 点，Boss 计 2 点，有对应等级的候选时累计。掉落封印盒保存来源等级并按该等级选取内容；旧盒子沿用原表。详见 `docs/drops.md`。
-- 召唤物的分组、同主人顶替、寿命和退场规则在 `summon-lifecycle.ts`；场景保留 visual、物理体和名册实例，`WorldCombatState` 的序列化仍由 `combat-snapshot.ts` 负责。召唤物移除时清理会话里的血量/法力条目，检查点恢复重建同一批召唤物的路径保留这些条目。
-- **主人离场时召唤物一起退场。** `WorldEnemyRoster.refresh` 移除主人时同步移除它的召唤子树；`prepareCombatRestore` 对找不到主人的召唤直接按引用校验拒绝。
-- 世界交互目标距离（宝箱/古剑曼哈顿 24px、商店/旅店隔柜台 32px、其余贴身 8px）、候选档位（0 推进目标或可交付、1 任务标记或就绪近身剧情事件 `Session.hasNearEvent`、2 普通服务/商店/描述）与最近目标挑选统一写在 `interaction.ts`（`withinInteractionRange`、`interactionCandidateRank`、`pickNearestInteractionTarget`）；选中目标后按宝箱 → 泉水 → 任务槽/近身事件 → 服务 NPC → 商店 → 普通剧情的顺序由 `resolveInteraction` 判定动作。`StoryDirector.interact` 按原版 `GAMESTATE_PressKeyPlay` 顺序先检查 `interaction` 与 `Session.nearEvent`，命中即返回，不再落入普通任务槽对话或闲聊。场景只提供空间候选与已消费状态，朝向只用于交互前的转身表现，不参与能否交互的判定。
-- `SessionQuestCoordinator.currentQuest` 只返回正在追踪或第一条日志可见的进行中/待交付任务（`active` / `ready`），不把尚未接取的 `available` 任务当成当前任务。
-- 合成了 `waitEncounter` 的首领战在被后续战斗事件（`defeat:<enemyId>` 或 `health-below-30:<enemyId>`，或遭遇怪全部阵亡后紧接着的任务切图事件，如古神殿鑫迪 30% 锁血切图、伊洛扎克击败演出、亚历山大与分身双阶段首领链）接手收尾时，由 `findSupersededWaitingEncounters` 按不动点在对应事件完成的同一提交（以及 `restoreSaveGame` 经 `Session.repairSupersededWaitingEncounters` 读入历史存档时）自动按 `won` 结清挂起运行与活跃遭遇，防止残留 `waiting` 状态阻塞后续章节检查点。
-- **日志外任务只影响任务日志和面板，不影响场景标记。** `Session.markerActor` 和 `npcQuestSlot` 不按 `questBook.journalVisible()` 过滤；可接、进行中、待交付都要在头顶和小地图提示对应发布者或交付对象。进行中任务的 `talk` / `interact` 目标也算标记对象，目标没记满前显示 active 图标，记满后消失。日志外任务只是不写进任务日志的普通任务，不能因为日志里没有条目就让玩家找不到交付点或交互目标。
-- **领域层不直接发任务交互提示，也不再有 `QuestGoal.feedbackText` 或 `StoryUI.toast`。** `Session.interact` 只推进未记满的 `talk` / `interact` 目标并返回本次是否实际推进，目标记满后不再进入交互候选、不会重复计数；可见计数型任务的进度与完成屏幕提示统一由世界场景监听 `QuestBook.version` 后经 `questNotices` 走 `GameUI.showInstant` 发出（完整提示通道分工见 `src/ui/AGENTS.md`）。
-- 佣兵由 `party-follow.ts` 跟随操控者：空旷处直接去自己的职责站位（近战侧前、远程后方、治疗更后），站位必须从队长可达；站位点放不下时按槽位在队长身后错开（24/44px），仍不行才退回队长脚边；停下 600ms 后同样回站位。站位方向只在队长移动时更新，原地转身不换侧；队长朝伙伴走来时伙伴原地等待（归队状态除外），不迎上去也不重新找站位。掉队时直接朝队长本人走，直线不通再寻路。跟随的可行走判定与移动同口径（脚点地形 + 角色占位），不额外要求整盒。归队用距离与时间判断：超过 192px 持续 900ms，或超过 320px 持续 600ms，当前攻击收尾后跟队；回到 112px 内 600ms 后恢复协战。无进展 4 秒且至少两次恢复失败才请求拉回；搜索仍在进行、暂停或不能移动时不累计，搜索失败前的耗时计入累计无进展；搜索被队长走近或到位打断时一起清计时起点，搜索期间已经走动的部分不计入失败耗时。每次恢复的无进展时间与累计时间分开记录，旧路线在重试前清理，新路线有完整的行走机会；实际移动后一起清零。跟随决策间隔 120ms，单次寻路最多领取 48 节点，直路不申请寻路。`party-tactics.ts` 按已启用技能的实际受益者、敌人数和剩余法力选择行动；增益与召唤需要当地交战收益；进攻增益要等受益者进入普攻射程。持续治疗按治疗范围内的交战敌人和实际受伤的受益者判断。召唤命令从召唤物脚点按受命动作检查能否命中交战敌人。正式战斗执行器校验起手并扣蓝。
-- **跟随左右按当前操控者重排。** `Party.followSlotOf(leaderId, id)` 去掉操控者后按上阵顺序分左右；主角不在 `slots` 里，不能拿名册固定槽当跟随侧位，否则主角会和槽位 0 的佣兵站到同一点。
-- **队伍上阵名单用版本号复用。** `Party.activeRevision` 在所有名册写入入口（`create/remove/deploy/reserve/restoreState`）推进；版本变化不一定代表上阵名单变化，WorldCombat 只把它当作“需要重新核对”的信号。`activeIds` 缓存为冻结只读数组，素材/技能失败重试保留独立状态，切换操控者仍走自己的路径。
-- 寻路的地形在整图生命周期内只读共享。佣兵跟随和追敌时，追敌搜索只取一次人物占位；常规跟随搜索只读取固定机关索引，与实际移动一样按脚点查地形、按身体碰撞盒查机关占位。下一段路线被挡或持续走不动时，绕行搜索改取包含当前人物占位的快照；同一次搜索跨帧复用，后续重试重新获取，直路恢复后回到常规跟随。人物占位搜索失败时保留旧路线逐段复查，挡路者移开后可以继续走；持续走不动的恢复仍按计时清理旧路线。短路段实时检查动态占位，按 16 像素网格查附近的角色，再用 `overlapsAt` 判断是否相撞。沿路线迈步前仍查实时占位。搜索预算按发起者公平分配，避免队伍 AI 先领走整帧预算、后续单位饿死；友好召唤物的跨帧搜索也领同一份共享预算，领取为 0 时保留搜索前沿、下一逻辑帧再试；没有技能时不要算 `reachableNow`。
-- 寻路扩展邻点时先排除越界和已经有更短路线的点，再检查地形与身体占位；搜索使用同一份冻结占位，保留路线枚举顺序和每帧节点预算。格子编号和通行缓存用整数键；查询提供 `canStandXY` 时不再为每个采样点创建对象，邻居枚举顺序和堆比较规则保持不变，路径顺序用例会固定它。
-- 追击和跟随先查直线：直线可走就不创建寻路任务，直接朝目标移动；目标移动、身体卡住或直线被挡时再回到 A*。直线检查的终点停在目标身体前，避免目标自己的占位把直线判成墙；检查结果按起终点缓存，不每逻辑帧重扫。
-- 同一目标至少 3 个敌人追击时共享一张流场：流场只把地形和内容机关当障碍，会移动的单位交给物理分离；目标移动超过 16 像素或 800 毫秒没有请求就重算，最多同时保留 4 张。流场建完前各单位继续走 A*，建好后只读自己格子的方向；身体卡住时回到 A*。
-- 技能位移的落点必须整个身体站得住，并与施法者处于同一块地形连通区域；目标附近找不到时朝目标方向退到最远可站点，原地也站不住才取消。可走性复核只把地形和内容实体当障碍，敌我单位会移动，不算永久隔断。技能位移的落点复核用 `sameTerrainRegion` 加直线内容检查：瞬移只要求同地形连通和落点整盒站得住；8 像素突进逐像素检查整盒，已经覆盖沿途；不要再为这些位移跑全路线 A\*。冲锋选点用整数格子键和小堆，不每轮重排开放表；同一次选点内的可站/可达结果要缓存。
-- 不会自己移动的内容机关（火焰、路障、宝箱）由 `NavigationActor.content` 标记；卡住自愈只处理这类实体，队伍单位与敌人的贴身接触仍交给物理分离，不能每帧把角色传走。
-- 内容机关独立登记；注册用途变化时调用 `NavigationWorld.refreshActor`，注销时同步移除。机关位置和碰撞盒变化也要刷新 `refreshActor`，让 16px 内容桶同步；显隐、ghost、阵营仍在查询时实时过滤。
-- 背包的 `remove`/`consume` 直接操作目标容器并增量维护计数，不复制全部散装实例、不重建整张计数表；可堆叠、强化、宝石、词条和绑定技能的合并规则保持不变。
-- 金额一律以铜币存储；对玩家展示时用 `money.ts` 的 `moneyText` 或 `splitMoney`，不要直接把裸数字写成「金币」。
-- 开孔（融合器「宝石孔」模式）每次给散装装备增加 1 个 `numbers.sockets`，上限按品质取 `crafting.json` 的 `socketLimits`（白4/绿3/蓝2/黄1/紫1）；已有宝石和词条保持原样，达到上限后拒绝且不扣材料。
-- `SAVE_FORMAT` 当前是 1，首次启动时存档槽为空，正式版不兼容任何旧存档，更早的格式按空槽处理，更新的格式按不可读取处理。摘要里的 `screenshot` 是保存时的游戏画面缩略图（JPEG data URL），没有时界面留空。已有正式存档后，改存档结构或校验口径时把版本加一，旧格式不再读取，不补迁移和旧档测试。
-- 保留道具（原版付费道具）由 `items.ts` 的 `reservedItems` 标记，普通掉落和商店继续过滤；被封印技能书是例外，它同时保留在保留掉落通道，并允许从普通掉落和商店获取；任务奖励可以发放配方书，其他保留道具仍拒绝。配方书配方在学会后可在融合器合成（结果仍是保留道具），未学会的配方和结果为保留道具的常备配方仍隐藏；原版配方表本来就常驻的三条药水配方（再生药水（特大）、元气恢复药水、卓越灵药）用 `allowReservedResult` 显式放行，可以正常合成；`drops.ts` 的 `reservedDrops` 与融合器任务奖励是配方书的两个获取来源。一次性领取记录和解锁保底在会话状态 `reservedDrops` 里；任务和剧情直接发放解锁道具时登记领取；读取时再用背包物品和已学配方补齐兜底，不改动物品。
-- **剧情伙伴离队时普通装备退回背包，并按实例记录退役装备表；剧情专属装备离身时销毁。** 重新入队先穿回同一批实例，玩家已经卖掉或规则不再满足的槽位才补发初始装备；不能每次入队都新建一套，否则剧本里反复离队、归队会复制可出售的装备。退役表随背包存档。
-- 剧情人物装备由 `items.ts` 的 `storyEquipment` 标记；普通掉落、商店、合成、任务奖励、初始物品和商人货架统一用 `blockedNormalAcquisitionIds` 过滤，保留掉落通道继续只用 `reservedAcquisitionIds`。剧情专属装备由 `equip` 直接创建并穿戴；背包发放与拾取拒绝这类装备；手动卸下、替换及连带换装统一检查整份穿戴变化，保留专属装备。剧情穿脱通过明确的剧情入口执行，剧情移除或离队时销毁。背包校验保证散装格位只包含玩家物品。
-- 敌人的 `specialRank` 直接来自原版怪物记录分类（0 普通，1/2/3 特殊怪），用于小地图星标和目标面板三星；佣兵对 2/3 级敌人采用首领战耗蓝策略；掉落分层 `threat` 不是显示分类，不要拿它代替。
-- 同 id 物品只有在目录 `stackable` 为真、且实例没有强化、宝石、词条和上锁时才合并；绑定技能不阻止合并，但它属于合并键：同 id 同技能的实例合并，不同技能分开存放。
-- 存档和检查点只在队伍至少一人活着时记录；读档遇到全灭存档按无效进度拒绝。
-- 古老武器把地图等级 0 兜底成 1（体验版偏离原版“除零必失败”）。
-- 每图按生成顺序保留最近 64 件普通掉落（含飞行中的魔法药丸），任务物品单独保留。普通地面掉落不跨图：进入另一张地图时清掉其他地图的非任务掉落；`category` 为 `quest` 的物品（含剧情 `item-drop`）留在原图，任务生成点自己的掉落仍由 `QuestItemGenerators` 清理。
-- 地面掉落只推进仍在飞行的对象。`collectNearby` 接收可拾取条件版本后，位置、掉落版本和接收条件都未改变时跳过扫描；背包、队员或资源变化必须更新该条件版本，落地与恢复自动使掉落检查失效。
-- **绘制和只读查询直接读本图掉落。** `GroundLootView`、结算保底入参这类只读调用用 `dropsOnMap`，不复制整张表；需要离开 store 的副本（存档、返回给调用方）才用 `forMap`。
-- 进图落点常贴着回程出口；出口要等角色累计走过 80 像素才重新武装，避免贴门一步就弹回上一张图。
-- 恢复泉水的回血、回蓝按每名存活的上阵队员自己的上限结算，数值夹到上限；正面状态同样给所有存活上阵队员。药水病、药效减半、技能封印和攻升防降的疯癫只给喝下泉水的人。技能点只给主角；出怪与队伍组成无关。
-- 组队技能 122「被选择的英雄」在基础拔剑奖励后额外掷一次 uniqueBonus/1000；命中把普通装备或空手失败升级为唯一物品，已经是唯一物品则不重复判定。
-- 选择事件按选择标识的写入次数判断：同一个选项再次被选中也算一次新的发生，不能只比较选择值；一次选择只执行一条选择事件，新的选择作为下一次发生排队。
-- 剧情、任务、事件 ID 在正式内容里只新增不改名。正式版不兼容任何旧存档：存档引用已删除的任务或事件时按无效处理，不写迁移或兼容代码。
-- 云存档的账号/密码/槽位校验和锁定时长只在 `cloud-save.ts` 写一份，服务端复用同一份规则；云端保存不改 `SAVE_FORMAT`。
-- 缓存失效用只读修订号：`PartyRoster.groupModifierVersion`、`CombatConditions.revision`、`Session.choiceWriteRevision`/`receiptRevision`/`enemyRevision`/`runtimeRevision`、`StoryWorld.encounterRevision`、`LegendaryWeapons.revision`。新增 mutation 入口时同步推进对应修订号；这些字段不写入存档。
-- **任务簿有两个版本号。** `QuestBook.version` 只在任务状态、目标进度或运行池变化时推进，任务日志、标记、交互候选、任务提示、刷怪资格等读取方按它复用；击杀、对话只记下新的事件序号时它不动。`QuestBook.stateVersion` 任何写入都推进（含事件序号），存档/检查点的任务簿快照复用必须用它，否则会漏存新序号。
-- 伤害数字的帧序列只由帧数和保持帧数决定，`digitSequence` 直接复用缓存数组；每次命中的反馈计划只算一遍，选择素材、闪光和数字共用同一份结果。
-- 自动存档的持久快照按子系统版本复用深拷贝（`captureStateWith(..., true)`）；读档/回滚时清空缓存。`captureState()` 的检查点路径保持每次新克隆。
-- 任务奖励收据（结算时写下的一次奖励记录）每个任务只保留周期最新的一张；写入按周期覆盖，防重复结算看周期有没有前进。
-- 可破坏物生成记录按完整 id 覆盖；永久死亡的 `breakable:` 记录只属于当前地图访问，换图时清理；恢复按存档原样读入。`chest:`/`spring:` 的永久死亡记录照常保留。
-- **宝箱开启状态按摆放点持久保存。** 记录以 `地图:实体` 为键，离开地图再回来、读档后都保持已开启，不会再显示，也不能再打开；没开过的摆放点仍按每次进图的掷点决定是否出现。剧情摆放的宝箱走同一套持久记录，宝箱怪仍只属于一次地图访问。
-- 仇恨账本以 owner→source 索引为准，记录数组只用于快照与容量淘汰；增删必须同时维护两边。
-- 剧情世界的进行中遭遇以 `StoryWorldState` 的 active 索引为准，`encounters` 表只用于历史、快照和完整状态查询；新增、结算和整份恢复必须同时维护索引，每帧读取只走索引。
-- 地图敌人生成点索引按投影复用；任务、剧情、生成资格或名册身份变化及复活期限到达后才重新计算增删。`Session.enemySpawnRevision` 只跟踪死亡期限与恢复/回滚，血量和法力变化继续推进存档用的 `enemyRevision`，不会触发生成扫描。按前缀清理历史剧情敌怪状态使用 `Session.forgetEnemyVitalsByPrefix`，直接删表并同步推进修订号，不触发整份 `captureState()` 深拷贝。
-- `WorldEnemyRoster.isPresent` 统一提供当前实例的有效在场状态，综合当前生成投影、剧情、进行中任务、死亡和捕捉记录；刷怪与战斗使用同一份生成资格规则。静态地图生成点（`map.enemySpawns`）直接遵循原版剧情开关名单（`enemy-availability`）与可见状态过滤，不再按主角等级分档；静态任务怪恢复期间保留剧情原始记录，任务待交付后恢复剧情退场。`Session.canRespawnEnemy` 只读死亡刷新资格，死亡记录由名册刷新入口清理；捕捉承接已验证的受击实例，并检查重复捕捉与死亡状态。
-- 普通静态地图生成点在死亡结算后，镜头内等 60 秒，镜头外等 20 秒；主镜头的地图范围向四边各扩 48 像素，再判断生成点。名册收到有效镜头范围才允许提前刷新；回头时未生成的怪恢复原来的 60 秒期限，已生成的怪继续在场。一次性、剧情动态生成和已捕捉目标沿用各自生命周期。死亡状态保存正常期限 `deadUntil` 和提前期限 `offscreenRespawnAt`，二者都使用游戏时间；生成时一起消费，换图仍按原规则重置普通怪。镜头变化只复核等待提前刷新的点。
-- **敌人名册按 key 索引，快照分层缓存。** `EnemyRoster` 维护 `Map<key, PlacedEnemy>`，在 place/restore/remove/restoreState 同步；稳定派生属性可按逻辑帧/版本缓存，生命法力必须按当前实例实时读取，不能只按 `combatTick` 缓存整份快照。`hasZeroHealth` 继续用 Set。
-- **遭遇完成按修订号缓存。** `completedEncounters` 的缓存键覆盖 `encounterRevision`、`enemySpawnRevision`、`membershipRevision`；死亡结算、捕获、遭遇增删和恢复会推进这些修订号。判定仍是 `deadUntil !== undefined && !capture`。
-- **AI 候选按控制器分别查询。** 敌人 `map-wide` 回退全量，普通警戒用附近圆；队友用自身+队长联合圆，但 `partyIds` 仍从全量收集；召唤物用主人+自身联合圆。附近查询只做预筛，后置过滤和候选顺序不变。
-- 人物页大立绘按来源取图：主角和剧情同伴用 `character.portraits` 的 252×271 立绘，佣兵用 `character.classPortraits` 的职业 252×271 立绘；小头像统一用 `party-class-*` 或 `character-party-*`。`memberArt` 是唯一入口。
-
-- 放逐成功时同步删除该成员的掉落保底计数；移入预备队保持计数。读档按存档原样恢复。
-
-- `CombatConditions.activeAppearances()` 只列潜行、头顶标记、身体颜色和循环特效的角色；状态变动使对应角色的表现与状态数组失效。无状态读取共用空数组，暂停期间复用循环帧描述；恢复和清空同时清理派生缓存。
-- `CombatConditions.activeBuffReactions()` 为结算提供按角色复用的只读反应定义；状态与增益变化、恢复和清空使缓存失效。计时和叠层写入独立的运行状态，寿命换算创建新定义；对外 `buffReactions()` 继续返回隔离副本。
-- `CombatConditions.update` 在没有状态和增益时直接返回；有按时间增长的蓝耗修正（`attributeRamps` 指向 `manaCostRate` 或 `manaCostReductionRate`）时，`hasManaCostAttributeRamp` 必须返回真，调用方不得缓存蓝耗。
-- `CombatController.basicAttackRange` 读取已解析普攻的接近距离；换装备通过 `setBasicAttack` 更新，决策查询只叠加实时射程加成。
-- 范围攻击与技能触发项支持可选的几何范围 `areaShape`（`line` 前方直线贯穿走廊、`sector` 前方扇形横扫、`front-circle` 身前落点震波、`cross` 四向十字走廊）与单次命中上限 `maxTargets`；玩家出招、普攻范围连段与队友 AI 评估统一经 `resolveCueTargets` 计算，射程加成同步延伸几何半径与走廊长度。技能视觉项 `SkillVisualEffect` 支持可选 `variant`（`'default' | Facing`），允许单个事件同时指定多个方向变体（如四向齐发冲击波）。
-- 职业条目可用 `debugOnly` 标记仅在调试模式开放的新游戏可选职业；`visibleStoryClasses` 负责新游戏入口过滤，读档与会话仍按完整职业表解析。
-- 手动攻击性技能完整结束后，普攻连打先尝试一次：有目标沿用目标，无目标按普攻规则搜索；搜索不到或玩家移动时停止。自身、队友和召唤技能不启动连打。
-
-- `story-preparation.ts` 从当前节点和返回栈沿 next/call/end 查找下一张确定地图；选择、任务确认、条件分支及战斗等待截断预测，读取过程不执行命令。
-
-- 装备实例的 `locked` 由玩家手动设置，只阻止出售与丢弃；`Bag.setLocked` 推进背包版本。清理装备按独立品质集合与等级上限筛选，排除穿戴、锁定、强化、宝石和混沌装备；确认提交重新校验报价并使用出售事务。
-
-- 佣兵每级获得 5 个可分配能力点；已保存的自动成长基准保留，重置后按全部等级计算。
-- 主角技能初始化由 `StorySkillProgression.reset` 免费执行，恢复初始技能与快捷栏，技能点按当前等级重新计算。
-
-- 演员快照用可选 storyPoseHold 记录剧情动作的收尾方式；转向保留动作与进度，走路、重新出场及新动作接管旧姿态。
-
-- 神灯召唤由 `lamp-merchant.ts` 将扣除一枚道具与创建本次进图的商人实体一起提交；独立实体共用商店库存，离图清理，同图读档恢复。
-- 六种材料礼盒用 `pack` 一次发放 `use.rewards` 的全部材料；额外掉落按主角等级开放，普通版供精英/Boss 抽取，丰厚版仅供 Boss 抽取且权重更低。
-
-- 佣兵技能从 0 级手动培养，每升一级获得 1 个技能点；逐级消耗与累计投入条件由 `skill-learning.ts` 和主角共用，技能效果使用伙伴成长表。初始技能的普通加点上限取招募生成值，解锁技能取主角普通上限；达到普通上限后用技能书突破。普通分配、实际花费、历史补点、技能书提升和解锁资格分别保存。免费初始化返还普通花费、清除技能书提升，保留招募差异与解锁资格，清空本人两页快捷栏；历史补点保留。剧情伙伴继续按等级自动成长。
-- 剧情伙伴技能的自动成长和下一级提示共用 `companions.json` 的 `requiredLevels`；技能书解锁的等级不显示自动成长要求，成长门槛须在角色等级范围内。
-- 被封印技能书开封时，从本职业尚未永久解锁的技能中随机抽取一项，消耗一本书并登记到 `PartyState.sharedUnlockedSkills`。`PartyRoster` 为现有、候补和以后招募的同职业佣兵补齐 0 级加点资格，已有培养保持原状；技能初始化和放逐保留共享记录。全部解锁时保留封印书。`Bag` 通过 `Session` 装配的查询、登记与事务能力结算，失败时背包和队伍一起恢复。
-
-- 剧情 `town-pose` 只覆盖主角的站立/行走姿态，`SceneActorState.townPose` 随快照保存；同图分镜保留，真实换图或 `resetActors` 恢复地图默认。旧存档缺省该字段时按地图选择。
-
-- 击杀事务只备份本次修改的敌人条目，以及当前地图的普通和任务掉落；其他地图的死亡记录和掉落保持原对象。`GroundLootStore.checkpointMap` 同时恢复序号与被上限淘汰的本图掉落。
-
-- 局部事务和剧情命令回滚通过 `PartyRoster.checkpoint` 恢复原成员及技能对象，保持战斗与血条的引用有效；完整读档仍用 `restoreState` 重建队伍。剧情节点按加入、离队命令执行后的队伍名单清理地图人物，离队后显式放置的人物留在地图。
-- 舞台快照的人物编号以实际绑定的演员为准，演员没有编号时沿用舞台声明；队伍成员实例只有 `memberId`，收尾按声明的人物编号移除同图地图副本。`memberId` 始终来自实际绑定，不能由声明补齐。
-
-- 剧情导演的 `script` 和 `trigger` 都返回实际播放结果，调用方可据此判定演出是否启动。手动交互产生的后续剧情等本次弹窗和演出成功收起才开始；遇错保留到重试成功，换存档或取消时清掉。
-- **区域阻拦与舞台交还对齐原版。** `segmentOverlapsFootRect` 用闭线段扫掠脚底碰撞盒，单帧快速位移或掉帧大步长跨过 16px 窄区域条带也能命中；`ExitTrigger.syncPosition` 在切人等非行走交接时只对齐参考点，不累计虚假行走距离。`choosePartyLanding` 与 `nearestReachableBody`/`nearestReachableFoot` 支持可选通行边界 `allowed`/`canStep`，从真实锚点 `origin` 出发校验沿途可达性，安全侧空间挤满时放宽队友重叠限制也不把非受控单位放到触发带内或彼岸。`StoryWorldState.locationRevision` 在每次 `travel` 与恢复时递增；`storyCommitCommands` 用演出接管时的真实主角坐标 `baselineLocation` 判断 `retainPlayerPosition` 是否发生过走位或转向，保证重复阻拦事件每次都能写回退点；常规舞台收尾交还控制权时（未显式切给其他角色）统一归还主角，主角阵亡倒地时前置 10% 生命复苏命令；`resolveStoryScene` 与 `applyStorySceneAction` 在主角和舞台演员显式出场/显示时清掉阵亡渐隐留下的 `alpha: 0`。
-
-## 验证
-
-- `npm test -- tests/session.test.ts` 覆盖会话与剧情状态；`npm test -- tests/save-game.test.ts` 覆盖存档结构与格式号。
+- 关联概念页：[系统架构](../../docs/architecture.md)、[剧情与任务](../../docs/story-and-quests.md)、[战斗与 AI](../../docs/combat-and-ai.md)、[物品与经济](../../docs/items-and-economy.md)、[本地与云存档](../../docs/save-and-cloud.md)。
+- 验证：`npm test -- tests/domain-dag-and-session-collaborators.test.ts tests/session.test.ts tests/save-game.test.ts`。

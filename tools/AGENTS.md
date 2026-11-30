@@ -1,52 +1,20 @@
 # tools
 
-仓库脚本：构建、内容校验、图集生成、诊断、测试入口与 APK 打包。由根目录 `package.json` 的命令调用，不进入游戏运行时。
+构建编译、无损 WebP 图集生成、内容/Wiki 门禁、打包静态服务、云存档后端、热更新清单与 APK 打包脚本（均不进入前端运行时包）。
 
 ## 文件
 
-- 构建/校验：`build.mjs` 打包入口，`content-build.ts` 把内容 JSON 编译成运行时数据，`content-manifest.ts` 生成生产内容哨兵清单，`validate-content.mjs` 校验内容，`validate-spritesheet.ts` 校验精灵表，`build-version.ts` 计算资源与内容版本，`deploy.ts` 构建后核对 HTTPS 入口版本，`patch-phaser.mjs` 把 Phaser PR #7420 的动态缓冲补丁应用到 4.2.1 运行时包。
-- 服务/诊断：`serve-built.ts` 提供打包后的静态服务，`diagnostic-collector.mjs` 是诊断上报中间件（按错误/会话拆成两个 JSONL 流，分别轮转；同一会话同一地图的重复检查点诊断 60 秒内只留一条；按 `id` 去重），`diagnostic-collector.d.mts` 是它的类型声明，`diagnostics-report.mjs` 按会话汇总和查看时间线。
-- 云存档：`cloud-save-store.ts` 负责账号、会话、续期、改密和存档落盘（scrypt、单会话、锁定、配额、原子写），`cloud-save-service.ts` 把 `/__cloud` HTTP 路由、CORS、限流和请求体上限接到静态服务上。
-- 图集/资源：`build-spear-class.ts` 将长枪样板构建为正式衣柜切片图集页、战斗特效源网格、角色长条图、图标与内容配置（15 枚龙枪技能原图存放在 `asset-source/raw-art/skills/lancer-*.png`，由 `sharp` 高精缩至 `75×75` 并经 `skill-icon-rim.ts` 封装多图共识校验的八向对称原版青铜圆框，同时派生 3 枚 `24×24` 状态栏增益图标），`skill-icon-rim.ts` 负责从多张底色不同的原版技能图标中共识提取并校验 `75×75` 标准青铜圆框与圆外透明边界（拒绝破框或不对称样本），`build-icon-atlas.ts`、`build-prop-atlas.ts`、`build-effect-atlas.ts`、`build-ui-atlas.ts`、`build-character-atlas.ts` 生成图集，`atlas-pack.ts` 提供按加载块装箱的共用实现，`atlas-codegen.ts` 把图集映射写成紧凑的生成代码（页表模板、目录合行、页号游程）并提供生成文件内联的解码器，`atlas-image.ts` 把图集页编码成无损 WebP（sharp），`asset-source.ts` 解析 `asset-source/` 源图，`build-slot-frames.ts` 生成装备槽帧，`character-atlas-aliases.ts` 是生成的图集别名表（只给工具判断覆盖，不进入运行时包），`asset-report.ts` 输出源素材重复与生产构建后的运行时素材口径，`asset-keep.ts` 计算运行时保留集，`prune-assets.ts` 把未引用素材移进归档目录。
-- 生成的 `src/generated/*.ts` 会整段进主包，所以五个图集脚本都经 `atlas-codegen.ts` 输出紧凑编码；字段里出现分隔符（`|`、`,`）、特效帧名不是「前缀-序号」连续序列、prop 帧不在 `assets/props/` 下时，生成直接报错，需要先扩展编码而不是退回缩进 JSON。
-- **图集页是无损 WebP。** 五个图集脚本在内存里拼原始 RGBA，写盘时经 `atlas-image.ts` 用 sharp 编码成无损 WebP（保留透明像素 RGB，强度 6），页文件是 `*.webp`，页 JSON 的 `meta.image` 同步；UI 页纹理键沿用 `interface:<页文件>`，随扩展名变化。sharp 是开发依赖，只在 `tools/` 使用，不进运行时包；它自带固定版本 libwebp，不依赖系统 cwebp，同版本重复生成字节不变。改编码参数后跑 `npm run atlas:all`，并用 `tests/prop-atlas.test.ts` 的逐像素对照确认仍然无损。
-- 角色/特效图集用 `AtlasImageQueue` 限制同时编码的页数（CPU 核数），避免整套页的原始像素同时驻留内存。
-- 角色图集按 1024 页装箱，并在生成时打印「最差 10 个 actor」的页占用；新增大型 actor 或大技能帧后先看这份报告，避免单个小角色被装进大页后一次拉起几十 MB 纹理。
-- 测试/审计/APK：`test.ts` 是测试入口，`audit-story-actors.ts` 审计剧情角色摆放，`build-apk.mjs` 与 `verify-apk.mjs` 打包并校验 APK。
-- 素材查看：`warrior-viewer/` 是独立 HTML 开发工作台，检查狂战士全部可用动作（含 `sharedPoses` 阵亡动作）、战斗特效与状态染色、换装预设、逐帧切片及新职业参照用全量素材清单；入口与验证见 `warrior-viewer/AGENTS.md`。
-- 热更新：`update-manifest.ts` 生成、签名和验签逐文件清单，`update-key.ts` 生成签名密钥与公钥，`verify-update.ts` 核对 APK 基线与线上清单的差量。
+- 构建、校验与巡检：`build.mjs`、`content-build.ts`、`content-manifest.ts`（生产内容哨兵）、`validate-content.mjs`、`validate-spritesheet.ts`、`build-version.ts`、`deploy.ts`、`patch-phaser.mjs`（Phaser PR #7420 与帧缓冲清理补丁）、`lint-wiki.ts`（LLM Wiki 与 `AGENTS.md` 巡检门禁）、`test.ts`、`audit-story-actors.ts`。
+- 图集与素材裁剪：`build-{icon,prop,ui,effect,character}-atlas.ts`、`atlas-pack.ts`、`atlas-codegen.ts`（紧凑生成代码）、`atlas-image.ts`（`sharp` 无损 WebP 编码）、`asset-source.ts`、`build-slot-frames.ts`、`build-spear-class.ts`、`skill-icon-rim.ts`、`character-atlas-aliases.ts`、`asset-keep.ts`、`prune-assets.ts`、`asset-report.ts`。
+- 服务端与 Android 分发：`serve-built.ts`、`diagnostic-collector.mjs`（含 `.d.mts`）、`diagnostics-report.mjs`、`cloud-save-store.ts`、`cloud-save-service.ts`、`update-key.ts`、`update-manifest.ts`、`verify-update.ts`、`build-apk.mjs`、`verify-apk.mjs`；子目录 `warrior-viewer/` 为动作开发工作台。
 
-## 规则
+## 红线与不变量
 
-- `tools/` 不进入 tsconfig 的 include，脚本独立于应用的类型检查运行。
-- **Phaser 固定在 4.2.1，动态缓冲补丁由 `patch-phaser.mjs` 固化。** `postinstall`、`predev` 和 `prebuild` 会自动执行；脚本按版本和补丁锚点校验，重复执行直接跳过。升级 Phaser 时先核对 PR #7420，再同步更新脚本里的版本号和锚点。补丁只由脚本应用到 `node_modules`，不手工修改运行时包。
-- 同一脚本还给 `WebGLFramebufferWrapper` 构造失败补清理：登记到 renderer 之前创建失败时释放颜色纹理、绘图缓冲与绑定状态，避免重复进图累积失败资源。`tests/phaser-framebuffer.test.ts` 用运行时包中的真实构造器验证失败与成功路径。
-- `.mjs` 脚本不做类型检查；`.ts` 脚本由 Node 的类型剥离直接执行，写法保持可擦除。
-- **Android 打包工具链**：Cefrium 需要 JDK 25；`build-apk.mjs` 优先使用 `~/.local/jdk-25`，其次 `JAVA_HOME`，低于 JDK 25 直接失败。Gradle、AGP、SDK 与 build-tools 的固定版本见 `android/AGENTS.md`。
-- `verify-apk.mjs` 校验 APK 产物；完整检查项见 `android/AGENTS.md`。
-- 改动构建、校验或打包逻辑后运行对应命令验证：`npm run build`、`npm run validate:content`、`npm run test:standalone`，APK 改动用 `npm run apk` 和 `npm run verify:apk`。发版内容门禁用 `npm run release:story`（内容校验 + 剧情审计 + 存档测试 + 构建）。
-- 生成物 `dist/`、`src/generated/*`、`tools/character-atlas-aliases.ts` 由脚本产出，内容变化后重跑对应生成命令。
-- **图集源图归档在 `asset-source/`。** 图集生成、内容构建去重、逐像素测试只从 `asset-source/` 读原图；`public/assets` 只放运行时图集页、地图、音频和明确未进图集的例外图片。别名表 `tools/character-atlas-aliases.ts` 只给工具判断覆盖，不进入运行时包。
-- 构建在 `dist/content-manifest.json` 写生产内容哨兵：记录编译后内容的 `contentVersion` 和 `campaign.json`/`battle.json` 的必需顶层键。调试跳转历史在运行时按目标任务推导，内容不再携带游玩顺序字段。清单放在 `content/` 外，不参与 `hashTree(content)`；运行时只读清单，不重算 34MB 内容哈希。
-- 用 `npm run test:content-build` 跑真实内容的编译烟雾测试（一次最小战斗和一个剧情节点）；它不进入每次单元测试。
-- **构建会裁剪未引用素材。** `build.mjs` 在 Vite 输出后调用 `prune-assets.ts`，把 `dist/assets` 里没有被运行时引用的文件移到仓库根目录的 `asset-archive/`（不进 Git），并写 `asset-archive/report.json`。
-- 保留集由 `asset-keep.ts` 从三处求并集：编译后内容 JSON 里的 `assets/...`、代码里固定的界面路径、运行时真正交给 Phaser 的 `PendingAsset`；被 UI/图标/特效/物件/角色图集替代的原图只保留图集页。任何被引用但磁盘上不存在的路径会让构建直接失败。
-- `npm run audit:assets` 只检查、不移动；`npm run build -- --no-prune` 保留全部素材但仍执行引用检查，用于对比排查。
-- `content-build.ts` 按解码后的像素、图片尺寸和切帧合并角色图片，帧率、镜像与循环由各自的动画保留。真实内容构建验收逐一检查全部职业（含仅调试模式开放的职业）的技能、召唤物图片与图集帧，并按图集页核对黑暗空间对白避开的陨石纹理量。
-- 新增脚本在根目录 `package.json` 挂成命令，沿用现有命令命名。
-- 云存档数据目录：生产 `.cloud-save/`，开发 `.cloud-save-dev/`；两者都不进 Git。云服务初始化失败只能让 `/__cloud` 返回 503，不能让静态服务起不来（生产 4014，本地 4004）。
-- 诊断日志目录 `.diagnostics/` 不进 Git；错误流 2 MiB × 8，会话流 8 MiB × 11，查看时统一用 `npm run diag:list` 和 `npm run diag:session -- <id>` 汇总时间线。
-- 改 `serve-built.ts` 或云存档服务后需要重启运行中的静态服务（生产 `inoita-game-v2.service` / 4014，本地 4004）；只改客户端/内容时普通构建即可。
-- 热更新清单的 `buildId` 只由文件内容决定；`builtAt`、`minShell` 只放指针，清单保持字节稳定。私钥在 `~/.config/inoita/update-signing.pem`，公钥写 `android/update-public-key.txt`；私钥丢失后老客户端只能重装 APK。
+- **可擦除语法与生成物纪律**：`.ts` 脚本由 Node 直接剥离类型运行，只写可擦除语法；`dist/`、`src/generated/*`、`tools/character-atlas-aliases.ts` 均由脚本产出，禁止手改；`patch-phaser.mjs` 必须保持幂等锚点检查。
+- **源图隔离与保留集裁剪**：图集打包与去重**只读 `asset-source/`**，编码统一走 `atlas-image.ts` 无损 WebP（角色与特效多页图集经 `AtlasImageQueue` 限并发，其余三类直调 `encodeAtlasImage`）；`build.mjs` 按 `asset-keep.ts` 并集裁剪未引用资源至 `asset-archive/`（缺失被引用文件直接令构建失败）。
+- **服务降级与重启边界**：云存档初始化失败只能让 `/__cloud` 降级返回 `503`，不得拖垮静态服务（生产 4014 / 本地 4004）；修改 `serve-built.ts`、`cloud-save-*.ts`、`diagnostic-collector.mjs` 或 `build-version.ts` 后须重启常驻静态服务；`.cloud-save*` 与 `.diagnostics/` 严禁进 Git。
 
-## 验证
+## 关联 Wiki 与验证
 
-```bash
-npm run build
-npm run audit:assets
-npm run validate:content
-npm run test:content-build
-npm test -- tests/cloud-save-store.test.ts tests/cloud-save-service.test.ts
-npm test -- tests/update-manifest.test.ts tests/serve-built.test.ts
-npm run verify:update -- --apk apk-out/Inotia-4-<versionName>.apk --url https://catgo.online
-```
+- 关联概念页：[音频与资产管线](../docs/audio-and-assets.md)、[端口与部署](../docs/deployment-and-endpoints.md)、[Android 与热更新](../docs/android-and-update.md)、[补丁管理](../docs/patches.md)。
+- 验证：`npm run lint:wiki`；`npm run validate:content`；`npm run audit:assets`；`npm run test:content-build`；`npm test -- tests/cloud-save-service.test.ts tests/serve-built.test.ts tests/update-manifest.test.ts`。

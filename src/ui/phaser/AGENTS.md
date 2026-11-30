@@ -1,22 +1,19 @@
 # src/ui/phaser
 
-真实依赖 Phaser 场景/画布的少数界面适配模块（仅保留这 3 个模块；其余纯 DOM 面板与 HUD 已迁至 `src/ui/panels/` 与 `src/ui/hud/`）。
+界面层中仅有的 3 个真实依赖 Phaser 画布/渲染器 API 的视图适配模块。
 
 ## 文件
 
-- `class-selection-view.ts`（职业选择页的场景背景、纹理过滤和加色选中层）。
-- `live-character-preview.ts`（菜单角色预览的画布坐标换算、待机播放与外观持有）。
-- `game-thumbnail.ts`（同一局共享画布截图）。
+- `class-selection-view.ts`：职业选择页画布背景、纹理过滤与加色选中层。
+- `live-character-preview.ts`：背包与队伍页动态角色预览（`screenRectToCanvas` 坐标换算、待机播放与外观借用归还）。
+- `game-thumbnail.ts`：同一局存档共享的 Phaser 画布截图缓存与跨局清理。
 
-## 规则
+## 红线与不变量
 
-- 本目录只放真正使用 Phaser API（纹理、对象、渲染器快照）的适配代码；纯 DOM 菜单面板放在 `src/ui/panels/`，世界 HUD 接线放在 `src/ui/hud/`。
-- `live-character-preview.ts` 接收菜单的屏幕矩形，经 `screenRectToCanvas` 换算后在游戏画布上播放待机动作；给菜单遮罩留出的预览区域保持 CSS 坐标。切换页和关闭时销毁角色并由共用绘制层归还外观。
-- `game-thumbnail.ts` 让同一局的存档共用一次画布截图。换局时结束旧请求，并清掉渲染器里还没执行的一次性快照回调；新的存档从下一次截到的画面开始使用。
+- **严格控界**：纯 DOM 面板放 `ui/panels/`，HUD 放 `ui/hud/`，禁止把不需要 Phaser 画布对象的普通界面塞进本目录。
+- **生命周期归还**：`live-character-preview.ts` 切页或销毁时必须销毁角色并归还 `OutfitPool` 外观使用权；`game-thumbnail.ts` 换局时立即终止在途一次性渲染器快照回调，防旧画面串入新局存档。
 
-## 验证
+## 关联 Wiki 与验证
 
-```bash
-npm run typecheck
-npm test -- tests/dom-surface.test.ts tests/game-thumbnail.test.ts
-```
+- 关联概念页：[界面与渲染生命周期](../../../docs/ui-and-rendering.md)、[本地与云存档](../../../docs/save-and-cloud.md)。
+- 验证：`npm run typecheck`；`npm test -- tests/dom-surface.test.ts tests/game-thumbnail.test.ts`。

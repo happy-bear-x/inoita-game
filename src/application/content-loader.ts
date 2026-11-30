@@ -192,7 +192,7 @@ export class ContentLoader {
    * 生产内容哨兵：只取一次很小的清单，核对版本和本次文件声明的必需顶层键。
    *
    * 版本或键不匹配时明确失败，不静默继续。网页上由启动错误页提示刷新；
-   * Android 壳把启动失败交给热更新回退到上一版（见 `docs/live-update.md`）。
+   * Android 壳把启动失败交给热更新回退到上一版（见 `docs/android-and-update.md`）。
    */
   private async verifyTrusted(file:string, value:unknown, signal?:AbortSignal):Promise<void>{
     const manifest=await this.trustedManifest();

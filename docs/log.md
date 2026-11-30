@@ -1,0 +1,36 @@
+# LLM Wiki 编译与巡检日志（Log）
+
+本文件按时间顺序追加记录仓库知识库（`docs/` 与 `AGENTS.md` 体系）的编译（`ingest`）、结构更新（`update`）与一致性巡检（`lint`）事件。面向玩家的游戏版本更新说明维护在 `public/content/changelog.json`，单次代码修复细节记录在 Git 提交历史。
+
+---
+
+## [2026-11-30] ingest | 按 Karpathy LLM Wiki 架构完成全仓文档与 AGENTS.md 编译重组
+
+- **清理过时草案与重复静态清单**：
+  - 移除已过时的 11 月 15 日「当前不实施」草案 `spear-class-design.md`（实际调试职业「龙枪武士」已上线并沉淀至 `character-animation-craft` 技能）及一次性裁剪坐标记录 `portrait-assets.md`；
+  - 移除大篇幅抄录 `items.json` / `drops.json` 受校验数据的 `story-equipment.md` 与 `original-paid-items.md`，将其中的保留掉落、常备药水放行、配方书任务奖励、被封印技能书、6 项免费化服务及剧情专属装备拦截/退役表规则完整编译入 [items-and-economy.md](items-and-economy.md)；
+  - 合并高度重叠的 `architecture.md` + `module-guide.md` + `ui-architecture.md` 以及 `endpoints.md` + `deployment.md`，消除旧文档中「本地存档写 `localStorage`」「支线全流程未进自动门禁」及 `StoryUI` 段落错挂标题等陈腐矛盾。
+- **建立 11 篇正交 Wiki 概念页与全局目录**：
+  - 新增全局导航中枢 [index.md](index.md) 与本日志 `log.md`；
+  - 统一顶层 YAML Frontmatter（`type`、`title`、`updated`、`sources`、`related`），补齐此前缺失的独立战斗与 AI 概念页 [combat-and-ai.md](combat-and-ai.md)，形成架构、剧情任务、战斗 AI、物品经济、界面渲染、音频资产、存档云同步、端口部署、安卓热更、调试诊断与补丁治理 11 篇无重叠页面。
+- **全仓 20 个 `AGENTS.md` 护栏瘦身与 Schema 化**：
+  - 根 [AGENTS.md](../AGENTS.md) 写入 LLM Wiki 三层分工与 `Query / Ingest / Lint` 协议；
+  - 19 个子目录 `AGENTS.md` 清理按时间堆砌的单次修 Bug 流水账，统一收敛为「目录定位 + 文件职责 + 红线不变量 + 关联 Wiki 与验证命令」，将深层跨模块原理上收至对应 Wiki 页并建立双向链接。
+- **落地自动化巡检门禁**：
+  - 新增零依赖校验脚本 `tools/lint-wiki.ts`（`npm run lint:wiki`）与单测 `tests/wiki-lint.test.ts`，自动核验 Frontmatter、源码路径存活、零孤儿页、全仓相对链接与 `CLAUDE.md` 符号链接。
+
+---
+
+## [2026-11-30] lint | 对照全仓源码、构建脚本与内容配置完成逐行取证纠偏
+
+- **架构、剧情与战斗页修正**：
+  - 修正 [architecture.md](architecture.md) 与 [src/AGENTS.md](../src/AGENTS.md) 中的 `rendering/` → `ui/` 例外路径（`ui/item-name-color.ts` + `ui/dom/dom-ui.ts`）、`scenes/` 零 Phaser 协作者数量（7 个含 `interaction-index.ts`）、`attachGmSessionBridge` 装配归属、`Session.atomic` 与两阶段 `applyStoryCommands` 边界、`RecoveryItems` 独立毫秒时钟及 `PartyRoster`/`StoryWorldState` 类名；
+  - 修正 [story-and-quests.md](story-and-quests.md) 中的 `'event'` 触发源、`ActorRef` 字段（`entityId` 与可选 `encounterId`）、`chests.ts` / `navigation.ts` / `story-commit.ts` 模块归属与 24px/32px/8px/48px 交互距离判定顺序；
+  - 修正 [combat-and-ai.md](combat-and-ai.md) 中的 `basic-attack.ts`/`combat-targeting.ts`/`target-charge.ts`/`rear-teleport.ts`/`world-enemies.ts`/`combat-skill-assets.ts` 模块与 `CombatSkillAssetManager.scheduleRefresh()` 方法归属、8px 网格流场（16px 分桶）、龙枪技能阶梯及挑战模式开放范围。
+- **物品、界面渲染与音频构建页修正**：
+  - 修正 [items-and-economy.md](items-and-economy.md) 中 `storyEquipment` 仅限 `equip` + `unequip-destroy`（严禁 `item-give`）、18 个 `threat: "normal"` 的 `paidDropEligible` 小首领、`slot === 0` 保留最高品质装备与退役表范围；
+  - 修正 [ui-and-rendering.md](ui-and-rendering.md) 中 `memberArt` 归属（`domain/menu-panels.ts`）、`portraitFit` 函数名与默认 `anchorY = 0.5`、`ui/dom/` 依赖顶层纯视口/字样定义，并移除已迁移为纯 DOM 裁剪的 WebGL 滚动遮罩旧表述；
+  - 修正 [audio-and-assets.md](audio-and-assets.md) 中菜单图标数量（325 物品 + 105 技能 + 24 组队 = 454 项）与跨图预取判定（`!stage.mapFromWorld` + `nextStoryMap`）。
+- **存档、运维、Android、诊断与目录护栏对齐**：
+  - 修正 [android-and-update.md](android-and-update.md) 中的 APK 验证路径（`Inotia-4-2.0.0.apk`）、`AGP 9.4.0` 与 `targetSdk 34`；
+  - 修正 [save-and-cloud.md](save-and-cloud.md)、[deployment-and-endpoints.md](deployment-and-endpoints.md)、[debugging-and-diagnostics.md](debugging-and-diagnostics.md) 及局部 `AGENTS.md` 中的不可读槽底图与 `localStorage` 降级路径、`npm run deploy` 实测路径、`setAutomaticEventFilter` 清理时序、GM 预算/复活条件、诊断心跳/Native 3 条批次及 `src/domain/AGENTS.md` 全文件覆盖清单。
