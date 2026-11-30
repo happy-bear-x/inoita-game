@@ -32,6 +32,11 @@ export function mergePreservedCheckpointProgress(
 export class SessionCheckpoint<WorldState = undefined> {
   private snapshot?: CheckpointSnapshot<WorldState>;
   get available(): boolean { return !!this.snapshot; }
+
+  /** 检查点里是否至少有一名存活队员（零深拷贝快速校验）。 */
+  get hasLivingParty(): boolean {
+    return !!this.snapshot && hasLivingParty(this.snapshot.session);
+  }
   get summary(): CheckpointSummary | undefined { return this.snapshot ? { ...this.snapshot.summary } : undefined; }
   peek(): CheckpointSnapshot<WorldState> | undefined { return this.snapshot ? structuredClone(this.snapshot) : undefined; }
   /** 装回一份先前 `peek()` 出来的快照（剧情跳转前后恢复）；传 `undefined` 等价于清空。 */

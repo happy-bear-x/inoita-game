@@ -285,6 +285,8 @@ export class PartyRoster {
   get controlledId():string{return this.selected;}
   /** 队伍成员或槽位写入的版本；`create/remove/deploy/reserve/restoreState` 都会推进。 */
   get activeRevision():number{return this.activeRevisionValue;}
+  get ownedCount():number{return this.owned.size;}
+  get rosterSerial():number{return this.serial;}
   /**
    * 上阵成员顺序：主角固定第一，其后是槽位 0、1。
    * 结果缓存成冻结数组，版本不变时所有调用方共用同一份；需要可变副本时请自行复制。

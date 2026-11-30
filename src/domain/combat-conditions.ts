@@ -14,6 +14,19 @@ type BuffEffect=BattleBuffEffect;
 const NO_BUFF_LOOPS:readonly BuffLoopFrame[]=[];
 const NO_STATES:readonly BattleStateKey[]=[];
 const NO_BUFF_REACTIONS:readonly BuffReaction[]=[];
+function isHarmfulPeriodicEffect(item:BuffEffect['periodic'][number]):boolean {
+  switch(item.kind){
+    case 'fixed-damage':
+    case 'magic-curse':
+    case 'normal-damage':
+    case 'attack-damage':
+    case 'attribute-damage':
+      return true;
+    case 'healing':
+    case 'visual':
+      return false;
+  }
+}
 export interface ConditionAppearance {states:readonly BattleStateKey[];colors:Readonly<BuffEffect['appearanceColors']>;loops:boolean}
 export interface BuffLoopFrame {buff:BattleBuffKey;effect:string;frameAge:number}
 export interface PeriodicTick { sourceId:string;targetId:string;buffId:BattleBuffKey;stackCount:number;effect:BuffEffect['periodic'][number] }
@@ -385,13 +398,13 @@ export class CombatConditions {
     return states;
   }
   hasBuff(actorId:string,id:BattleBuffKey):boolean{return this.buffs.get(actorId)?.has(id)??false;}
-  /** 角色身上是否仍有会持续扣血的周期效果（用于定时检查点避开带毒/流血濒死现场）。 */
+  /** 角色身上是否仍有会持续扣血的周期效果（用于定时检查点避开带毒/流血濒死现场，放行纯特效与治疗增益）。 */
   hasHarmfulPeriodic(actorId:string):boolean {
     const own=this.buffs.get(actorId);
     if(!own)return false;
     for(const buff of own.values()){
       if(buff.effect.tickMs<=0)continue;
-      if(buff.effect.periodic.some(item=>item.kind!=='healing'))return true;
+      if(buff.effect.periodic.some(isHarmfulPeriodicEffect))return true;
     }
     return false;
   }

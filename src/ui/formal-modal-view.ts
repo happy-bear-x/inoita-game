@@ -84,7 +84,7 @@ export class FormalModalView {
       v.frame(this.app.storyInterface?.assets??{},142,142,676,356);
       const guard=()=>!ui.suspended&&!ui.defeatState?.busy;
       // 尚未建立任何检查点时直接禁用按钮，避免点下去才提示回不去。
-      const noCheckpoint=!this.app.checkpoint.available;
+      const noCheckpoint=!this.app.checkpoint?.available;
       if(defeat.confirmation){
         v.button('',235,397,220,60,()=>ui.cancelDefeatConfirmation(),{disabled:defeat.busy,guard}).setData('label','取消');
         v.button('',505,397,220,60,()=>{void ui.confirmDefeat();},{disabled:defeat.busy,guard})
@@ -148,7 +148,7 @@ export class FormalModalView {
       this.domDefeatCheckpoint?.setVisible(false);
       this.domDefeatLoad?.setVisible(false);
     }else{
-      const noCheckpoint=!this.app.checkpoint.available,message=this.surfacePoint(480,230);
+      const noCheckpoint=!this.app.checkpoint?.available,message=this.surfacePoint(480,230);
       const hint=noCheckpoint
         ?'没有可返回的检查点，请读取存档。'
         :summaryLabel?`最近检查点：${summaryLabel}`:'选择处理方式';

@@ -52,7 +52,7 @@ related:
 - **内存安全检查点 vs 自动存档合并去抖**：
   - **检查点（`session-checkpoint.ts`、`saved-game.ts`、`session-lifecycle.ts`）**：
     - 仅存于当次运行内存，附带 `CheckpointSummary`（地图名与记录时刻，供阵亡面板与确认弹窗展示），与持久存档共用 v3 快照格式并统一走 `WorldScene.captureCheckpoint()` 守卫入口；捕获前先调 `settleForSave()` 冲刷待结算死亡单。
-    - **安全门控与记录时机**：严禁在压测模式、调试跳转事务（`storyJumpActive`）、场景未就绪、演出/菜单锁定或运行中剧情、本图挂起等待遭遇（`hasWaitingEncounterOnMap`）、全队阵亡或存在活跃战斗工作时覆盖检查点。常规新图落地立即先抓安全入口点（待触发 `map-entry` 剧情的地图除外，保留进图前检查点防软锁）；剧情播完或神官/旅店/非演出任务推进解完锁后、拔出远古武器后、手动存档成功后均尝试刷新；探索期间每隔 60 秒且脱战安全健康（无仇恨、主控血量 ≥ 50%、存活全员无有害持续伤害或硬控）且关键进度有变化时自动前推检查点。
+    - **安全门控与记录时机**：严禁在压测模式、调试跳转事务（`storyJumpActive`）、场景或战斗结构未就绪（`canCaptureCheckpointSnapshot`）、演出舞台/运行中剧情、本图挂起等待遭遇（`hasWaitingEncounterOnMap`）、全队阵亡或交战活跃期覆盖检查点（其中手动存档页持 `story-menu` 锁时仍允许 `manual-save` 刷新，而帧循环里的补抓与定时巡检额外要求 `canControl`）。常规新图落地立即先抓安全入口点（待触发 `map-entry` 剧情的地图除外，保留进图前检查点防软锁）；剧情播完或神官/旅店/非演出任务推进解完锁后、拔出远古武器后、手动存档成功后均尝试刷新；探索期间每隔 60 秒且脱战安全健康（无仇恨、主控血量 ≥ 50%、存活全员无有害持续伤害或硬控）且关键进度有变化时自动前推检查点。
     - **原子重建恢复**：全队阵亡选择「返回检查点」走 `session-lifecycle.ts` 的 `restoreCheckpoint` + `prepareCheckpointGame`，与读档共用「隔离候选会话校验与预加载目标地图 → 停止旧舞台/世界场景 → 洁净重建 `WorldScene`」流水线；成功切换时保留当前检查点、`saveSlot` 与同职业常驻战斗/地图资源缓存，通过 `mergePreservedCheckpointProgress` 保留已拔出的远古武器且不触发 `autoSave`，中途失败或取消不污染原局。
   - **自动存档（`auto-save.ts`、`session-auto-save.ts`）**：在进新图、剧情事件播完（世界投影后）、任务接取/完成及每 5 分钟定时触发，在 **1.2 秒窗口内合并去抖**（两次写入至少间隔 2 秒），并通过子系统版本号复用未变部分的深拷贝（`captureStateWith(..., true)`）。演出、菜单锁定、调试跳转事务期间或进图加载页未收起时推迟写入；**常规走 `writeAsync` 等一帧截图，页面切后台触发 `flushForBackground` 时跳过去抖与截图等待，沿用本局最近截图同步写盘**，并用写入代次守卫防止早先挂起的异步截图反向覆盖新进度。
 

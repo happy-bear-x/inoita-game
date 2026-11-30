@@ -281,13 +281,12 @@ test('a same-map projection keeps a drunk spring as the waterless well',async()=
   assert.equal(created.actor.id,'well-7abb1f76');
 });
 
-test('defeat checkpoint delegates restoration to the unified session lifecycle entry after liveness validation',async()=>{
+test('defeat checkpoint delegates restoration to the unified session lifecycle entry',async()=>{
   const calls:string[]=[];let restore:undefined|(()=>Promise<void>);
-  const world={location:{map:'home',x:10,y:20,facing:'south'},generatedEntities:[],audio:{music:'story-theme',ambience:null}};
   const scene=buildTestWorldScene(WorldScene,{
     map:{id:'home'},destroyed:false,
     app:{
-      checkpoint:{peek:()=>({session:{hero:{health:10}},summary:{mapId:'home',mapName:'Home',savedAt:1},world})},
+      checkpoint:{available:true},
       async restoreCheckpoint(){calls.push('restore-checkpoint');},
       ui:{showDefeat(actions:{restore():Promise<void>}){restore=actions.restore;},closeDefeat(){calls.push('close');}},
     },
@@ -359,7 +358,7 @@ test('a defeat restore refuses a checkpoint whose party has no living member',as
   const scene=buildTestWorldScene(WorldScene,{
     map:{id:'home'},destroyed:false,
     app:{storySignal:new AbortController().signal,
-      checkpoint:{peek:()=>({session:{hero:{health:0},party:{members:[],slots:['companion-1']}},world:{location:{map:'home'}}})},
+      checkpoint:{available:true,hasLivingParty:false},
       ui:{showDefeat(actions:{restore():Promise<void>}){restore=actions.restore;},closeDefeat(){}}},
     sceneOverrides:{resetInput(){},async restoreStoryWorld(){}},
   });

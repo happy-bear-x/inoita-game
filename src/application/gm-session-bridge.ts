@@ -33,7 +33,7 @@ export interface GmWorldScenePort {
     restoredLocation?: TravelDestination,
   ): Promise<void>;
   restoreStoryWorld(snapshot: unknown, signal: AbortSignal): Promise<void>;
-  checkpointStoryWorld(): void;
+  checkpointStoryWorld(reason?: 'entry' | 'story' | 'manual-save' | 'legendary-sword' | 'periodic' | 'gm'): void;
   rescuePlayer(): { ok: boolean; reason?: string; from?: unknown; to?: unknown; moved?: boolean };
   setNoclip(enabled: boolean): GmResult;
   setSpeedMultiplier(multiplier: number): GmResult;
@@ -139,6 +139,7 @@ export function attachGmSessionBridge(input: GmSessionBridgeInput): GmActions | 
         await scene.restoreStoryWorld(snapshot.world, signal);
         // await 期间可能已经回标题/读档；身份不对时不能再写全局检查点。
         if (!activeSession()) throw new Error('会话已经关闭');
+        director.acknowledgeWorldRestored();
         app.checkpoint.install(snapshot.checkpoint as CheckpointSnapshot<StoryWorldViewSnapshot> | undefined);
         app.storyJumpActive = false;
       } finally {
@@ -146,7 +147,7 @@ export function attachGmSessionBridge(input: GmSessionBridgeInput): GmActions | 
       }
     },
     checkpoint: () => {
-      worldScene()?.checkpointStoryWorld();
+      worldScene()?.checkpointStoryWorld('gm');
     },
     finish: () => {
       app.storyJumpActive = false;

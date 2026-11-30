@@ -34,9 +34,9 @@ export class SavedGameLoader {
       isCurrent:()=>port.isCurrent(),
       stopCurrent:()=>port.stopCurrent(),
       install:(candidate,lifetime)=>port.install(candidate,lifetime),
-    },signal,'正在读取存档，请稍候。');
+    },signal,'正在读取存档，请稍候。','读档入口已关闭');
   }
-  async run<T>(port:SessionRestorePort<T>,signal?:AbortSignal,busyMessage='正在恢复游戏进度，请稍候。'):Promise<void> {
+  async run<T>(port:SessionRestorePort<T>,signal?:AbortSignal,busyMessage='正在恢复游戏进度，请稍候。',closedMessage='恢复入口已关闭'):Promise<void> {
     signal?.throwIfAborted();
     if(this.busy)throw new Error(busyMessage);
     const request=new AbortController();this.request=request;
@@ -45,7 +45,7 @@ export class SavedGameLoader {
     try{
       const candidate=await prepareUntilCancelled(port.prepare(request.signal),request.signal);
       request.signal.throwIfAborted();
-      if(!port.isCurrent())throw new DOMException('读档入口已关闭','AbortError');
+      if(!port.isCurrent())throw new DOMException(closedMessage,'AbortError');
       signal?.removeEventListener('abort',abort);
       await port.stopCurrent();
       request.signal.throwIfAborted();

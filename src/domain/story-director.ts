@@ -297,7 +297,15 @@ export class StoryDirector {
             this.ui.closeDialogue(); this.setLocked(false); this.onSkipProgress?.('released');
             if (this.visitorProjectionPending && !this.disposed) {
               this.visitorProjectionPending = false;
-              this.queueProjection();
+              this.projectionPending = true;
+              if (this.manual.signal.aborted) this.manual = new AbortController();
+              // 直接在当前 cleanup 链路内等投影收尾，避免重入改写 `this.cleanup` 导致 `request()`/`run()` 与异步投影并发跑检查点。
+              try {
+                await this.project(this.manual.signal, false);
+              } catch (error) {
+                if (this.onError) this.onError(error, () => this.retry());
+                else console.error(error);
+              }
             }
           }
         }
@@ -747,7 +755,7 @@ export class StoryDirector {
       if (entity.objective) {
         if (!this.session.canInteract(entity.objective, entity.id)) await this.dialogue({ actor: entity.actor, speaker: actor.name, text: '现在没有需要在这里完成的任务。' });
         else if (entity.afterInteractScript) await this.script(entity.afterInteractScript);
-        else this.session.interact(entity.objective, entity.id);
+        else { this.session.interact(entity.objective, entity.id); this.manualCheckpoint = true; }
         return;
       }
       await this.talk(entity, actor);

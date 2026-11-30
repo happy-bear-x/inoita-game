@@ -768,16 +768,23 @@ export class WorldCombat {
     };
   }
 
-  get canCheckpoint(): boolean {
+  /** 战斗现场结构是否完整、可安全拍出世界快照（即使尚未有任何检查点也严禁绕过）。 */
+  get canCaptureCheckpointSnapshot(): boolean {
     return (
       !this.restoring &&
-      this.runtime.idle &&
       !this.closed &&
       !this.defeated &&
-      !this.deathTweens.size &&
       !this.pendingAllies.size &&
       this.activeParty.some(id => this.memberOf(id)?.player.health) &&
-      this.activeParty.every(id => this.partyControllers.has(id) && !!this.visualOf(id)) &&
+      this.activeParty.every(id => this.partyControllers.has(id) && !!this.visualOf(id))
+    );
+  }
+
+  get canCheckpoint(): boolean {
+    return (
+      this.canCaptureCheckpointSnapshot &&
+      this.runtime.idle &&
+      !this.deathTweens.size &&
       [...this.partyControllers.values()].every(controller => controller.actionState() === 'idle') &&
       this.arena.every(
         enemy =>
@@ -946,11 +953,17 @@ export class WorldCombat {
       }
       this.restoredAssets?.release();
       this.restoredAssets = lease;
-      // 同图原地恢复（如 GM 跳转回滚或演出取消）时，先对齐伙伴实例，避免引用已失效的旧对象。
+      // 同图原地恢复（如 GM 跳转回滚或演出取消）时，先等在途伙伴加载收尾再对齐伙伴实例，避免引用已失效的旧对象。
+      await this.waitForPendingAllies(signal);
+      if (this.closed || signal?.aborted) {
+        signal?.throwIfAborted();
+        return;
+      }
       const party = this.app.session.party;
       if (
         party &&
-        (party.activeRevision !== this.syncedPartyRevision ||
+        (this.partySyncPending ||
+          party.activeRevision !== this.syncedPartyRevision ||
           this.allies.some(ally => ally.member !== party.get(ally.id)) ||
           party.activeIds.slice(1).some(id => !this.allies.some(ally => ally.id === id)))
       ) {
@@ -988,8 +1001,18 @@ export class WorldCombat {
       // 菜单里改队伍后立即保存时，名册人数可能还是旧值；读档以当前上阵人数为准重新缩放敌人。
       if (party) {
         this.roster.setPartySize(party.activeSize, this.app.battleCatalog.enemies);
-        this.syncedPartyRevision = party.activeRevision;
-        this.partySyncPending = false;
+        const allSynced =
+          !this.partySyncPending &&
+          party.activeIds.slice(1).every(id => {
+            const ally = this.allies.find(entry => entry.id === id);
+            return !!ally && ally.member === party.get(id);
+          });
+        if (allSynced) {
+          this.syncedPartyRevision = party.activeRevision;
+          this.partySyncPending = false;
+        } else {
+          this.partySyncPending = true;
+        }
       }
       // 恢复会换掉状态和增益；蓝耗缓存必须按新现场重算。
       this.stats.clearAiSkillCosts();
@@ -2302,6 +2325,27 @@ export class WorldCombat {
     return { controller, port };
   }
 
+  private async waitForPendingAllies(signal?: AbortSignal): Promise<void> {
+    if (!this.pendingAllies.size || this.closed) return;
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        this.allyWaiters.delete(done);
+        signal?.removeEventListener('abort', abort);
+      };
+      const done = () => {
+        if (this.pendingAllies.size && !this.closed) return;
+        cleanup();
+        resolve();
+      };
+      const abort = () => {
+        cleanup();
+        reject(signal?.reason ?? new DOMException('已取消', 'AbortError'));
+      };
+      this.allyWaiters.add(done);
+      signal?.addEventListener('abort', abort, { once: true });
+    });
+  }
+
   private async syncAllies(): Promise<void> {
     const party = this.app.session.party;
     if (!party || this.closed) return;
@@ -2345,7 +2389,12 @@ export class WorldCombat {
     }
     this.roster.setPartySize(party.activeSize, this.app.battleCatalog.enemies);
     for (const id of active) {
-      if (this.allies.some(ally => ally.id === id) || this.pendingAllies.has(id)) continue;
+      if (this.allies.some(ally => ally.id === id)) continue;
+      if (this.pendingAllies.has(id)) {
+        // 同 ID 仍有旧成员引用在途加载时不能把版本误标为已同步，下一拍必须重试补建。
+        retry = true;
+        continue;
+      }
       const member = party.get(id);
       let actor = member && this.app.world.actors[member.definition.actor];
       if (!member || !actor?.collision) continue;

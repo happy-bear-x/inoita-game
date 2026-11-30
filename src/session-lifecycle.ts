@@ -167,6 +167,9 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
     detachGmSessionBridge(app);
     lifetime.current.abort();
     app.director?.dispose();
+    // 旧导演的 onLock(false) 会在 signal.aborted 后被忽略；必须显式清掉旧局持有的 'game' 锁，
+    // 否则在演出启动瞬间触发阵亡（如 normalizeForStory 冲刷全灭）后读档/回检查点会永久锁死输入。
+    ui.lock(false, 'game');
     app.clearMapPrefetch();
     app.clearStoryPrefetch();
     ui.resetInput();
@@ -343,6 +346,7 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
       app.session === sourceSession &&
       (sourceScene.sys.isActive() || sourceScene.sys.isPaused());
     const started = performance.now();
+    let stopping = false;
     globalThis.storyDiagnostics?.record('checkpoint-restore-start', {
       map: app.checkpoint.summary?.mapId ?? null,
     }, false);
@@ -366,6 +370,7 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
           return candidate;
         },
         stopCurrent: async () => {
+          stopping = true;
           cancelCommonPreload();
           stopCurrentWork();
           stopStoryStage();
@@ -413,7 +418,7 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
             },
           });
         },
-      }, signal, '正在返回检查点，请稍候。');
+      }, signal, '正在返回检查点，请稍候。', '检查点恢复入口已关闭');
     } catch (error) {
       const cancelled = !!signal?.aborted || (typeof error === 'object' && error !== null
         && (error as { name?: string }).name === 'AbortError');
@@ -424,6 +429,11 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
           elapsedMs: Math.round((performance.now() - started) * 10) / 10,
           error,
         });
+        // 已越过停旧场景节点后，阵亡面板已被 shutdown 销毁；若安装/重启抛错，显式拉起可返回主菜单的错误页避免黑屏卡死。
+        if (stopping && app.mode === 'game') {
+          const message = error instanceof Error ? error.message : '返回检查点失败，请返回主菜单重试。';
+          ui.error(message, () => { void returnToMenu(); }, '返回主菜单');
+        }
       }
       throw error;
     }
@@ -484,6 +494,7 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
     app.combatStealthed = id => worldScene()?.combatStealthed(id) ?? false;
     app.revivePartyMember = (id, item) => requireWorldScene().revivePartyMember(id, item);
     ui.playerActor = campaign.start.actor;
+    ui.lock(false, 'game');
     app.storyUI.bind(session, app.world, presentation);
     ui.questItemName = id => app.items.items[id]?.name ?? id;
     const storyPresentation = createStoryPresentation?.(() => app.session === session && !signal.aborted);

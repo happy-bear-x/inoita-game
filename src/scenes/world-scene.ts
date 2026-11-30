@@ -38,7 +38,6 @@ import { PickupMessages } from '../rendering/pickup-messages.ts';
 import { BasicAttackRepeat } from '../domain/basic-attack-repeat.ts';
 import { buildEntryPlan } from '../application/entry-plan.ts';
 import { loadEntryPlan } from '../application/entry-loading.ts';
-import { hasLivingParty } from '../domain/session-checkpoint.ts';
 import { freezeSnapshot, storyDevMode } from '../domain/dev-mode.ts';
 import type { TravelDestination } from '../domain/content.ts';
 import type { StoryWorldViewSnapshot, SaveWorldResult } from '../application/world-snapshot.ts';
@@ -72,6 +71,8 @@ const PRESSURE_SPAWN_INTERVAL_MS = 900;
 const MINIMAP_ENEMY_REFRESH_MS = 100;
 /** 大图平静探索时的检查点刷新周期；无进度变化或处于交战/低血量时跳过。 */
 const PERIODIC_CHECKPOINT_INTERVAL_MS = 60_000;
+/** 到点但进度未变化时的复检节流间隔（避免站桩每帧拼签名，同时产生新进度后 1 秒内即可刷新）。 */
+const PERIODIC_IDLE_RECHECK_MS = 1_000;
 
 export type CheckpointCaptureReason =
   | 'entry'
@@ -201,9 +202,11 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
   /** 普攻连打门控：发起过一次普攻后，站定就自动接下一击，摇杆一动即停。 */
   readonly autoAttack = new BasicAttackRepeat();
   checkpointPending = false;
+  private pendingCheckpointReason: CheckpointCaptureReason = 'entry';
   /** 同一段等待遭遇只记一条诊断；条件解除后重新允许记录。 */
   private checkpointWaitLogged = false;
   private lastCheckpointAt = 0;
+  private nextPeriodicCheckAt = 0;
   private lastCheckpointProgress = '';
 
   constructor(app: StoryContext) {
@@ -309,8 +312,10 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.lastPlayerPosition = undefined;
     this.combat = undefined;
     this.checkpointPending = !options.checkpoint && !options.fromCheckpoint;
+    this.pendingCheckpointReason = 'entry';
     this.checkpointWaitLogged = false;
     this.lastCheckpointAt = 0;
+    this.nextPeriodicCheckAt = 0;
     this.lastCheckpointProgress = '';
     this.shortcuts.reset();
     this.dropCatalog = undefined;
@@ -707,9 +712,13 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.app.syncLifecycle?.();
     const entryStoryPending = !options.suppressEntry && this.hasPendingEntryStory(map.id);
     // 正常切进无进门剧情的新图时，在敌人还未接敌前立即记下本图入口检查点；
-    // 若还没有任何检查点（新局/读档），同样先落一份兜底检查点；从检查点恢复时保留原检查点不动。
+    // 若还没有任何检查点（新局/读档），同样先落一份兜底检查点；从检查点恢复或刻意保留原检查点时同步基线，避免首帧被定时刷新覆写。
     if (!options.fromCheckpoint && (!this.app.checkpoint.available || (!options.checkpoint && !options.silentEntry && !entryStoryPending))) {
       this.captureEntryCheckpoint();
+    } else {
+      this.checkpointPending = false;
+      this.pendingCheckpointReason = 'entry';
+      this.resetPeriodicCheckpointBaseline();
     }
     options.onReady?.();
     if (!options.resumeStory && !options.fromCheckpoint && !options.checkpoint) this.app.autoSave?.();
@@ -1605,19 +1614,39 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
       session.money ?? 0,
       session.hero?.level ?? 0,
       session.hero?.player.experience ?? 0,
+      session.hero?.statPoints ?? 0,
+      session.hero?.skillPoints ?? 0,
+      session.skills?.resetVersion ?? 0,
       session.chests?.revision ?? 0,
+      session.springs?.usedCount ?? 0,
       session.enemySpawnRevision ?? 0,
       session.party?.activeRevision ?? 0,
+      session.party?.groupModifierVersion ?? 0,
+      session.party?.ownedCount ?? 0,
+      session.party?.rosterSerial ?? 0,
     ].join('|');
+  }
+
+  private resetPeriodicCheckpointBaseline(): void {
+    const now = this.time?.now ?? 0;
+    this.lastCheckpointAt = now;
+    this.nextPeriodicCheckAt = now + PERIODIC_CHECKPOINT_INTERVAL_MS;
+    this.lastCheckpointProgress = this.checkpointProgressSignature();
+  }
+
+  private queuePendingCheckpoint(reason: CheckpointCaptureReason): void {
+    this.checkpointPending = true;
+    this.pendingCheckpointReason = reason;
   }
 
   private shouldRefreshPeriodicCheckpoint(): boolean {
     if (this.app.pressureMode || this.app.storyJumpActive) return false;
     const now = this.time?.now ?? 0;
-    if (now - this.lastCheckpointAt < PERIODIC_CHECKPOINT_INTERVAL_MS) return false;
+    if (now < this.nextPeriodicCheckAt || now - this.lastCheckpointAt < PERIODIC_CHECKPOINT_INTERVAL_MS) return false;
     const signature = this.checkpointProgressSignature();
     if (signature === this.lastCheckpointProgress) {
-      this.lastCheckpointAt = now;
+      // 站桩满 60 秒后仅节流复检，不重置 60 秒起算点，产生新进度后 1 秒内即可安全刷新。
+      this.nextPeriodicCheckAt = now + PERIODIC_IDLE_RECHECK_MS;
       return false;
     }
     return this.combat?.isHealthyForPeriodicCheckpoint !== false;
@@ -1641,16 +1670,22 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     const hasRunningRun = this.app.session.runtimeState?.runs?.some(run => run.status === 'running') === true;
     // 演出进行中或舞台遮罩尚未撤下时不覆写已有安全点；只在完全没有检查点时的进图兜底放行。
     if ((this.stageOccluded || this.app.director?.busy || hasRunningRun) && (this.app.checkpoint.available || reason !== 'entry')) {
-      if (reason === 'entry' || reason === 'story') this.checkpointPending = true;
+      if (reason === 'entry' || reason === 'story') this.queuePendingCheckpoint(reason);
       return false;
     }
     if (!this.app.session.hasLivingMember) {
       globalThis.storyDiagnostics?.record('checkpoint-skipped-no-survivor', { map: this.map!.id });
       return false;
     }
+    // 结构未就绪（恢复中/已关闭/阵亡/队友加载未完成）严禁拍出半成品快照，即便当前还没有任何检查点。
+    if (this.combat.canCaptureCheckpointSnapshot === false) {
+      if (reason !== 'periodic') this.queuePendingCheckpoint(reason);
+      return false;
+    }
     // 交战中途不覆写已有安全检查点：改排待办，等脱战平稳后再刷，避免拍出「复活即暴毙」死循环。
-    if (this.combat.canCheckpoint === false && this.app.checkpoint.available) {
-      if (reason !== 'periodic') this.checkpointPending = true;
+    // 仅在尚无任何检查点且处于进图兜底时放宽全图静止限制（如新局/读档首帧遇到全图感知首领）。
+    if (this.combat.canCheckpoint === false && (this.app.checkpoint.available || reason !== 'entry')) {
+      if (reason !== 'periodic') this.queuePendingCheckpoint(reason);
       return false;
     }
     if (reason === 'periodic' && this.combat.isHealthyForPeriodicCheckpoint === false) return false;
@@ -1669,12 +1704,16 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
       return false;
     }
     this.checkpointPending = false;
-    this.lastCheckpointAt = this.time?.now ?? 0;
-    this.lastCheckpointProgress = this.checkpointProgressSignature();
+    this.pendingCheckpointReason = 'entry';
+    this.resetPeriodicCheckpointBaseline();
     globalThis.storyDiagnostics?.record('checkpoint-captured', { map: this.map!.id, reason }, false);
     return true;
   }
-  captureEntryCheckpoint(): void { this.checkpointPending = !this.captureCheckpoint({ reason: 'entry' }); }
+  captureEntryCheckpoint(): void {
+    const captured = this.captureCheckpoint({ reason: 'entry' });
+    this.checkpointPending = !captured;
+    if (!captured) this.pendingCheckpointReason = 'entry';
+  }
   checkpointStoryWorld(reason: CheckpointCaptureReason = 'story'): void { this.captureCheckpoint({ reason }); }
 
   async normalizeForStory(signal: AbortSignal): Promise<void> {
@@ -1816,7 +1855,9 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
       }
       this.syncControlledCharacter(true);
       this.restoreTriggerContacts(state.triggerContacts);
-      this.app.director?.acknowledgeWorldRestored?.();
+      this.checkpointPending = false;
+      this.pendingCheckpointReason = 'entry';
+      if (this.app.session) this.resetPeriodicCheckpointBaseline();
       signal.throwIfAborted();
       if (state.audio) this.app.audio?.restoreStoryAudio(state.audio);
       return;
@@ -1827,7 +1868,6 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
       preparedScene: state.scene,
       triggerContacts: state.triggerContacts,
     });
-    this.app.director?.acknowledgeWorldRestored?.();
     signal.throwIfAborted();
     if (state.audio) this.app.audio?.restoreStoryAudio(state.audio);
   }
@@ -1962,12 +2002,14 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
 
   handleCombatDefeat(): void { this.showCombatDefeat(); }
   private showCombatDefeat(): void {
+    // 若全灭恰好在剧情准备（如 normalizeForStory 冲刷待结算全灭）期间触发，立刻中止半截剧情以释放 'game' 锁，
+    // 防止阵亡界面切去读档页或恢复检查点后输入被旧剧情锁死。
+    if (this.app.director?.busy) this.app.director.cancel();
     this.app.ui.showDefeat({
       load: () => this.app.openDefeatLoad?.() ?? false,
       restore: async () => {
-        const checkpoint = this.app.checkpoint.peek();
-        if (!checkpoint) throw new Error('没有可恢复的检查点');
-        if (!hasLivingParty(checkpoint.session)) throw new Error('检查点里没有可战斗的队员');
+        if (!this.app.checkpoint.available) throw new Error('没有可恢复的检查点');
+        if (this.app.checkpoint.hasLivingParty === false) throw new Error('检查点里没有可战斗的队员');
         if (!this.app.restoreCheckpoint) throw new Error('当前环境无法返回检查点');
         await this.app.restoreCheckpoint();
       },
@@ -2118,7 +2160,7 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.pickupMessages?.setPaused(!this.canCombatControl);
     if (this.canControl && !this.app.director.busy && this.combat?.canCheckpoint) {
       if (this.checkpointPending) {
-        this.captureCheckpoint({ reason: 'entry' });
+        this.captureCheckpoint({ reason: this.pendingCheckpointReason });
       } else if (this.shouldRefreshPeriodicCheckpoint()) {
         this.captureCheckpoint({ reason: 'periodic' });
       }
