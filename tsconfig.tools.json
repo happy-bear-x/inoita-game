@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "tsBuildInfoFile": ".tsc-cache/tools.tsbuildinfo"
+  },
+  "include": [
+    "tools/**/*.ts",
+    "src/application/game-diagnostics.ts",
+    "src/application/native-frame-rate.ts",
+    "src/application/live-update.ts"
+  ]
+}

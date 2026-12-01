@@ -17,17 +17,18 @@ const GENERATED = path.join(ROOT, 'src', 'generated', 'icon-atlas.ts');
 const MAX_SIZE = 2048;
 const PADDING = 2;
 
-const read = (file: string): any => JSON.parse(fs.readFileSync(path.join(CONTENT, file), 'utf8'));
+interface IconRecord { icon?: string }
 
-/** 菜单里按文件路径取图的图标：物品、技能、伙伴团技能、职业。 */
+const read = <T>(file: string): T => JSON.parse(fs.readFileSync(path.join(CONTENT, file), 'utf8')) as T;
+
 export function iconFiles(): string[] {
   const files = new Set<string>();
-  const items = read('items.json');
-  for (const item of Object.values(items.items ?? {}) as any[]) if (item.icon) files.add(item.icon);
-  const battle = read('battle.json');
-  for (const skill of Object.values(battle.skills ?? {}) as any[]) if (skill.icon) files.add(skill.icon);
-  const companions = read('companions.json');
-  for (const skill of Object.values(companions.groupSkills ?? {}) as any[]) if (skill.icon) files.add(skill.icon);
+  const items = read<{ items?: Record<string, IconRecord> }>('items.json');
+  for (const item of Object.values(items.items ?? {})) if (item.icon) files.add(item.icon);
+  const battle = read<{ skills?: Record<string, IconRecord> }>('battle.json');
+  for (const skill of Object.values(battle.skills ?? {})) if (skill.icon) files.add(skill.icon);
+  const companions = read<{ groupSkills?: Record<string, IconRecord> }>('companions.json');
+  for (const skill of Object.values(companions.groupSkills ?? {})) if (skill.icon) files.add(skill.icon);
   return [...files].filter(file => file.startsWith('assets/')).sort();
 }
 

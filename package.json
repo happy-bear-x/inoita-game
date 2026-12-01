@@ -25,6 +25,7 @@
     "deploy": "node tools/deploy.ts",
     "build": "node tools/build.mjs",
     "typecheck": "tsc --noEmit",
+    "typecheck:tools": "tsc -p tsconfig.tools.json --noEmit",
     "test": "node tools/test.ts",
     "test:all": "node tools/test.ts --all",
     "validate:content": "node tools/validate-content.mjs",

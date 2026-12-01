@@ -43,14 +43,23 @@ interface PropAtlas {
 
 const compareText = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
 
-const read = (file: string): any => JSON.parse(fs.readFileSync(path.join(CONTENT, file), 'utf8'));
-
-export function propFiles(): PropDefinition[] {
-  const world = read('world.json');
-  return (world.props ?? []).map((prop: PropDefinition) => ({ key: prop.key, file: prop.file }));
+interface WorldJson {
+  props?: PropDefinition[];
+  maps?: { file: string }[];
 }
 
-/** 源摘要包含打包算法版本；只改装箱代码也要重新生成。 */
+interface MapFeatureJson {
+  id: string;
+  features?: { texture: string }[];
+}
+
+const read = <T>(file: string): T => JSON.parse(fs.readFileSync(path.join(CONTENT, file), 'utf8')) as T;
+
+export function propFiles(): PropDefinition[] {
+  const world = read<WorldJson>('world.json');
+  return (world.props ?? []).map(prop => ({ key: prop.key, file: prop.file }));
+}
+
 export function propSourceDigest(): string {
   const hash = createHash('sha256').update(`packer:${PACKER_VERSION}\0`);
   // 装箱代码本身也纳入摘要：改 PADDING/排序/拷贝逻辑但忘了 bump 版本号时仍会失效。
@@ -67,14 +76,13 @@ export function propSourceDigest(): string {
   return hash.digest('hex');
 }
 
-/** 校验地图 feature 只引用 world.props 中的键；不读取/改写 map JSON。 */
 export function validatePropReferences(): void {
   const props = propFiles();
   const keys = new Set(props.map(prop => prop.key));
   if (keys.size !== props.length) throw new Error('world.props 存在重复 key');
-  const world = read('world.json');
+  const world = read<WorldJson>('world.json');
   for (const ref of world.maps ?? []) {
-    const map = JSON.parse(fs.readFileSync(path.join(PUBLIC, ref.file), 'utf8'));
+    const map = JSON.parse(fs.readFileSync(path.join(PUBLIC, ref.file), 'utf8')) as MapFeatureJson;
     for (const feature of map.features ?? [])
       if (!keys.has(feature.texture)) throw new Error(`地图 ${map.id} 的场景物件缺少资源：${feature.texture}`);
   }

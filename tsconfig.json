@@ -16,7 +16,9 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "esModuleInterop": true
+    "esModuleInterop": true,
+    "incremental": true,
+    "tsBuildInfoFile": ".tsc-cache/app.tsbuildinfo"
   },
   "include": ["src", "tests", "vite.config.ts"]
 }

@@ -4,8 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { PNG } from 'pngjs';
 import { gameMenuImageGroups, TITLE_MESSAGE_ASSETS, titleMenuImages } from '../src/application/menu-images.ts';
+import type { BattleCatalog } from '../src/domain/battle.ts';
+import type { ItemCatalog } from '../src/domain/items.ts';
+import type { MenuPanels } from '../src/domain/menu-panels.ts';
+import type { ShopCatalog } from '../src/domain/shop.ts';
+import { MINIMAP_ASSETS, type StoryInterface } from '../src/domain/story-interface.ts';
 import { COMMON_BUTTON_IMAGES } from '../src/ui/common-button.ts';
-import { MINIMAP_ASSETS } from '../src/domain/story-interface.ts';
 import { UI_ICON_FRAMES } from '../src/generated/icon-atlas.ts';
 import { sourceAssetPath } from './asset-source.ts';
 import { encodeRows, pagesSource, rowsSource, ROWS_DECODER } from './atlas-codegen.ts';
@@ -25,7 +29,7 @@ const PNG_HEIGHT_OFFSET = 20;
 const MAX_SIZE = 2048;
 const PADDING = 2;
 
-const read = (file: string): any => JSON.parse(fs.readFileSync(path.join(CONTENT, file), 'utf8'));
+const read = <T>(file: string): T => JSON.parse(fs.readFileSync(path.join(CONTENT, file), 'utf8')) as T;
 
 interface PngInfo { w: number; h: number; hash: string }
 function pngInfo(file: string): PngInfo {
@@ -82,14 +86,14 @@ let planCache: UiAtlasPlan | undefined;
 
 function planUiAtlas(): UiAtlasPlan {
   if (planCache) return planCache;
-  const panels = read('menu-panels.json');
-  const items = read('items.json');
-  const battle = read('battle.json');
-  const story = read('story-interface.json');
-  const shops = read('shops.json');
-  const storyClasses = read('story-classes.json');
-  const statusHud = read('status-hud.json');
-  const controlSkin = read('control-skin.json');
+  const panels = read<MenuPanels>('menu-panels.json');
+  const items = read<ItemCatalog>('items.json');
+  const battle = read<BattleCatalog>('battle.json');
+  const story = read<StoryInterface>('story-interface.json');
+  const shops = read<ShopCatalog>('shops.json');
+  const storyClasses = read<{ background?: unknown; assets?: unknown; classes?: { icon?: unknown }[] }>('story-classes.json');
+  const statusHud = read<{ assets: Record<string, unknown>; buffIcons?: { catalog?: unknown } }>('status-hud.json');
+  const controlSkin = read<unknown>('control-skin.json');
 
   const excluded = new Set<string>([
     ...COMMON_BUTTON_IMAGES,
