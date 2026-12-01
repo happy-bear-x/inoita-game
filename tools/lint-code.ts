@@ -25,7 +25,6 @@ export const FILE_LINE_RATCHET: Readonly<Record<string, number>> = {
 
 /** Temporary ratchet limits for oversized functions scheduled for decomposition in Milestones 4-6. */
 export const FUNCTION_LINE_RATCHET: Readonly<Record<string, number>> = {
-  'src/session-lifecycle.ts:createSessionLifecycle': 740,
   'src/debug/quest-jump-derivation.ts:ensureVisibilityAndPassageEvents': 620,
   'src/debug/gm-actions.ts:createGmActions': 540,
   'src/application/story-performance-validation.ts:validateStoryPerformance': 285,
