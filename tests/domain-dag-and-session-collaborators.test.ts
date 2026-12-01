@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 import { Bag } from '../src/domain/bag.ts';
 import type { Campaign, CampaignQuest } from '../src/domain/campaign.ts';
 import type { ItemCatalog } from '../src/domain/items.ts';
@@ -97,20 +98,100 @@ test('src/ maintains 0 multi-node SCCs (including inline imports) and strict lay
     'src/rendering/pickup-messages.ts -> src/ui/item-name-color.ts',
   ]);
   const forbiddenSceneTargets = /^src\/(app|main)\.ts$/;
-  const zeroPhaserDir = /^src\/(domain|debug|ui\/(dom|panels|hud))\//;
+  const zeroPhaserDir = /^src\/(domain|debug|ui)\//;
+  const forbiddenUiSubTargets = /^src\/(ui\/phaser|rendering|scenes)\/|^src\/(app|main|session-lifecycle)\.ts$/;
+  const forbiddenUiDomTargets = /^src\/ui\/(panels|hud|phaser)\/|^src\/ui\/(story-ui|bag-page|status-page|skills-page|save-page|settings-page|class-selection-page|title-menu-controller|formal-ui-view|formal-choice-view|formal-modal-view|world-hud)\.ts$/;
+  const forbiddenDebugTargets = /^src\/(rendering|scenes|ui)\/|^src\/(app|main|session-lifecycle)\.ts$/;
+  const runtimePhaserDisallowed = new Set(['src/app.ts', 'src/session-lifecycle.ts']);
+  const domainForbiddenGlobals = new Set(['console', 'localStorage', 'sessionStorage', 'window', 'document', 'navigator', 'indexedDB']);
   const layerViolations: string[] = [];
+
+  const resolveRel = (fromFile: string, specifier: string): string | undefined => {
+    if (!specifier.startsWith('.')) return undefined;
+    let target = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
+    if (!target.endsWith('.ts')) {
+      if (fileSet.has(`${target}.ts`)) target = `${target}.ts`;
+      else if (fileSet.has(`${target}/index.ts`)) target = `${target}/index.ts`;
+    }
+    return target;
+  };
+
+  const isPropertyOrDeclName = (id: ts.Identifier): boolean => {
+    const parent = id.parent;
+    if (ts.isPropertyAccessExpression(parent) && parent.name === id) return true;
+    if (ts.isQualifiedName(parent) && parent.right === id) return true;
+    if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isPropertyDeclaration(parent)
+      || ts.isMethodSignature(parent) || ts.isMethodDeclaration(parent)
+      || ts.isGetAccessorDeclaration(parent) || ts.isSetAccessorDeclaration(parent)) && parent.name === id) return true;
+    if (ts.isBindingElement(parent) && (parent.propertyName === id || parent.name === id)) return true;
+    if ((ts.isParameter(parent) || ts.isVariableDeclaration(parent)) && parent.name === id) return true;
+    if (ts.isImportSpecifier(parent) && (parent.propertyName === id || parent.name === id)) return true;
+    if (ts.isTypeReferenceNode(parent) || ts.isTypeParameterDeclaration(parent)) return true;
+    return false;
+  };
 
   for (const file of files) {
     const content = fs.readFileSync(path.join(root, file), 'utf8');
-    if (zeroPhaserDir.test(file) && /from\s+['"]phaser['"]/.test(content)) {
-      layerViolations.push(`${file} -> phaser`);
-    }
-    for (const target of edges.get(file)!) {
+    const sourceFile = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const astEdges: { target: string; typeOnly: boolean }[] = [];
+
+    const visit = (node: ts.Node): void => {
+      if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+        const spec = node.moduleSpecifier.text;
+        const typeOnly = ts.isImportDeclaration(node)
+          ? !!node.importClause?.isTypeOnly || (!!node.importClause?.namedBindings && ts.isNamedImports(node.importClause.namedBindings) && node.importClause.namedBindings.elements.every(el => el.isTypeOnly))
+          : !!node.isTypeOnly;
+        if (spec === 'phaser') {
+          if (zeroPhaserDir.test(file) && !file.startsWith('src/ui/phaser/')) layerViolations.push(`${file} -> phaser`);
+          if (!typeOnly && (file.startsWith('src/application/') || runtimePhaserDisallowed.has(file))) {
+            layerViolations.push(`${file} -> phaser (runtime)`);
+          }
+        } else {
+          const target = resolveRel(file, spec);
+          if (target) astEdges.push({ target, typeOnly });
+        }
+      } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
+        const spec = node.argument.literal.text;
+        if (spec === 'phaser') {
+          if (zeroPhaserDir.test(file) && !file.startsWith('src/ui/phaser/')) layerViolations.push(`${file} -> phaser (import type)`);
+        } else {
+          const target = resolveRel(file, spec);
+          if (target) astEdges.push({ target, typeOnly: true });
+        }
+      } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {
+        const target = resolveRel(file, node.arguments[0].text);
+        if (target) astEdges.push({ target, typeOnly: false });
+      }
+
+      if (file.startsWith('src/domain/') && ts.isIdentifier(node) && !isPropertyOrDeclName(node)) {
+        if (domainForbiddenGlobals.has(node.text)) {
+          layerViolations.push(`${file} references global identifier \`${node.text}\``);
+        }
+        if (node.text === 'globalThis' && file !== 'src/domain/domain-diagnostics.ts') {
+          layerViolations.push(`${file} references \`globalThis\` outside domain-diagnostics.ts`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+
+    for (const { target, typeOnly } of astEdges) {
       const edge = `${file} -> ${target}`;
       if (file.startsWith('src/domain/') && forbiddenDomainTargets.test(target)) layerViolations.push(edge);
+      if (file.startsWith('src/application/')) {
+        if (target.startsWith('src/scenes/') || target === 'src/app.ts' || target === 'src/main.ts' || target === 'src/session-lifecycle.ts') {
+          layerViolations.push(edge);
+        }
+        if (target.startsWith('src/ui/') && !typeOnly) layerViolations.push(`${edge} (runtime ui import)`);
+      }
       if (file.startsWith('src/rendering/') && forbiddenRenderingTargets.test(target) && !allowedRenderingUiExceptions.has(edge)) {
         layerViolations.push(edge);
       }
+      if (file.startsWith('src/ui/') && !file.startsWith('src/ui/phaser/') && forbiddenUiSubTargets.test(target)) {
+        layerViolations.push(edge);
+      }
+      if (file.startsWith('src/ui/dom/') && forbiddenUiDomTargets.test(target)) layerViolations.push(edge);
+      if (file.startsWith('src/debug/') && forbiddenDebugTargets.test(target)) layerViolations.push(edge);
       if (file.startsWith('src/scenes/') && forbiddenSceneTargets.test(target)) layerViolations.push(edge);
     }
   }

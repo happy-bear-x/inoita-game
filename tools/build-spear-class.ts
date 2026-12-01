@@ -2277,7 +2277,7 @@ async function main(): Promise<void> {
   const menuPanels = readJson<MenuPanels>('menu-panels.json');
   const statusHud = readJson<StatusHudSkin>('status-hud.json');
   const companions = readJson<CompanionCatalog>('companions.json');
-  const audio = readJson<Record<string, any>>('audio.json');
+  const audio = readJson<{ combat: { weapons: Record<string, unknown> }; skills: Record<string, unknown> } & Record<string, unknown>>('audio.json');
 
   // 1. 打包长枪切片图集页 parts-2.png 并更新 wardrobe
   const { png: parts2Png, sprites: spearSprites, variants: spearVariants } = buildWardrobePartsSheet();

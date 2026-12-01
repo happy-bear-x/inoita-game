@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { lintCode, DEFAULT_MAX_FILE_LINES } from '../tools/lint-code.ts';
+
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+
+test('lintCode passes with zero violations across src/ and tools/', () => {
+  const violations = lintCode(REPO_ROOT);
+  assert.deepEqual(violations, []);
+});
+
+test('lintCode detects explicit any, empty catch, stale work refs, non-erasable syntax, and oversized files', t => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'inoita-lint-test-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+
+  const srcDir = path.join(tempRoot, 'src');
+  fs.mkdirSync(srcDir, { recursive: true });
+
+  fs.writeFileSync(
+    path.join(srcDir, 'bad-rules.ts'),
+    [
+      '// legacy bug documented at work/findings/old-note.md',
+      'export const leak = (value: any): unknown => value;',
+      'export enum LegacyMode { Off, On }',
+      'export function silent() {',
+      '  try { return 1; } catch {}',
+      '}',
+    ].join('\n'),
+    'utf8',
+  );
+
+  const longLines = Array.from({ length: DEFAULT_MAX_FILE_LINES + 5 }, (_, i) => `export const c${i} = ${i};`).join('\n');
+  fs.writeFileSync(path.join(srcDir, 'too-big.ts'), longLines, 'utf8');
+
+  const violations = lintCode(tempRoot);
+  const rules = new Set(violations.map(v => v.rule));
+  assert.ok(rules.has('no-stale-work-ref'), 'detects stale work/findings comment');
+  assert.ok(rules.has('no-explicit-any'), 'detects explicit any');
+  assert.ok(rules.has('no-non-erasable-syntax'), 'detects enum declaration');
+  assert.ok(rules.has('no-empty-catch'), 'detects empty catch block without comment');
+  assert.ok(rules.has('max-file-lines'), 'detects file exceeding max line threshold');
+});

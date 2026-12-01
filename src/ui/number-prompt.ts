@@ -100,7 +100,7 @@ export class NumberPrompt {
       if(digits!==input.value){
         const cursor=input.selectionStart??digits.length;
         input.value=digits;
-        try{input.setSelectionRange(Math.min(cursor,digits.length),Math.min(cursor,digits.length));}catch{}
+        try{input.setSelectionRange(Math.min(cursor,digits.length),Math.min(cursor,digits.length));}catch{ /* ignore selection failure */ }
       }
       validate();
     });
@@ -129,7 +129,7 @@ export class NumberPrompt {
       window.visualViewport?.removeEventListener('scroll',this.place);
     }
     const input=this.input;
-    if(input){try{input.blur();}catch{}}
+    if(input){try{input.blur();}catch{ /* ignore blur failure on closing input */ }}
     this.releaseSkin?.();this.releaseSkin=undefined;
     this.root?.remove();
     this.root=undefined;this.form=undefined;this.input=undefined;this.options=undefined;

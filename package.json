@@ -30,6 +30,7 @@
     "test:all": "node tools/test.ts --all",
     "validate:content": "node tools/validate-content.mjs",
     "lint:wiki": "node tools/lint-wiki.ts",
+    "lint:code": "node tools/lint-code.ts",
     "audit:story": "node tools/test.ts tests/story-actor-ledger.test.ts tests/story-cast-audit.test.ts tests/story-stage-action-audit.test.ts",
     "audit:story:full": "npm run audit:story && node tools/test.ts tests/quest-e2e-mechanisms.test.ts tests/quest-e2e-campaign.test.ts tests/combat-defeat-ticket.test.ts",
     "release:story": "npm run lint:wiki && npm run validate:content && npm run audit:story:full && node tools/test.ts tests/save-game.test.ts tests/saved-game.test.ts && npm run build",

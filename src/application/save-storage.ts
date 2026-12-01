@@ -348,12 +348,12 @@ export class IndexedDbSaveStorage implements SaveStorage {
         if (timer !== undefined) clearTimeout(timer);
         const db = request.result;
         if (settled) {
-          try { db.close(); } catch {}
+          try { db.close(); } catch { /* best-effort DB close after open timeout or settle */ }
           return;
         }
         settled = true;
         db.onversionchange = () => {
-          try { db.close(); } catch {}
+          try { db.close(); } catch { /* best-effort DB close on IndexedDB versionchange */ }
           if (this.db === db) this.db = undefined;
         };
         (db as IDBDatabase & { onclose?: (() => void) | null }).onclose = () => {

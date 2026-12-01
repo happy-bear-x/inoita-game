@@ -342,7 +342,7 @@ export class StoryDirector {
       }
       return played;
     }
-    catch (error) { try { await this.cleanup; } catch {} throw error; }
+    catch (error) { try { await this.cleanup; } catch { /* preserve original playback failure */ } throw error; }
   }
   private async prepare(node: StoryNode, context: StoryPlaybackContext): Promise<void> {
     await this.cleanup.catch(() => {}); context.signal.throwIfAborted(); this.context = context;
