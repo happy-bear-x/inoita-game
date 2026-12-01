@@ -149,13 +149,7 @@ export class StoryUI {
   constructor(app:StoryUIContext){this.app=app;}
   /** 菜单图标后台补载完成后重画，已经打开的页面不会一直停在缺图占位。 */
   refreshMenuAssets():void { if(this.open)this.render(); }
-  /**
-   * 面板内容按原版基准排布：原版是 960×640、960 宽的内容区水平居中
-   * （`CalcResolutionWidth = (虚拟宽-960)/2`，见 `work/findings/05_render_resolution.md`）。
-   * 本作菜单画布是 1024 宽（多出来的宽度放顶部标签行与关闭按钮这些自建控件），
-   * 所以内容块按 (1024-960)/2 = 32 居中，内部一律使用原版 960 空间的绝对坐标。
-   * 所有页共用同一个原点——商店页曾经单独上移 32 像素，那是没有依据的特例。
-   */
+  /** 菜单画布 1024 宽，内容块按 (1024 - 960) / 2 = 32 水平居中，内部统一使用 960 空间坐标。 */
   attach(scene:Phaser.Scene,createPreview?:(actor:ActorDefinition)=>CharacterVisual):void{
     this.resizeViewport=JSON.stringify(controlViewport());
     this.scene=scene;this.surface=new UiSurface(scene,MENU_CANVAS_WIDTH,MENU_CANVAS_HEIGHT,100);this.body=new UiSurface(scene,960,431,200);this.surface.root.add(this.body.root);this.body.root.setPosition(CONTENT_ORIGIN.x,CONTENT_ORIGIN.y);
@@ -698,7 +692,7 @@ export class StoryUI {
     const buttons=surfaces.flatMap(surface=>surface.focusables());
     if(this.keyboardFocus&&!buttons.includes(this.keyboardFocus))this.keyboardFocus=undefined;
     if(event.key==='Tab'&&buttons.length){event.preventDefault();const current=this.keyboardFocus?buttons.indexOf(this.keyboardFocus):-1,index=current<0?(event.shiftKey?buttons.length-1:0):(current+(event.shiftKey?-1:1)+buttons.length)%buttons.length;this.keyboardFocus=buttons[index];surfaces.forEach(surface=>surface.focus(this.keyboardFocus!));this.menuText?.refresh();return true;}
-    if((event.key==='Enter'||event.key===' ')&&this.keyboardFocus&&buttons.includes(this.keyboardFocus)){event.preventDefault();this.scene!.game.events.emit(UI_EVENTS.select);this.keyboardFocus.getData('action')();return true;}
+    if((event.key==='Enter'||event.key===' ')&&this.keyboardFocus&&buttons.includes(this.keyboardFocus)){event.preventDefault();this.scene!.game.events.emit(UI_EVENTS.select);this.keyboardFocus.getData('action')?.();return true;}
     return false;
   }
   private onMinimap(height:number):void{this.minimapHeight=height;this.layout();}

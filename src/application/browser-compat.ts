@@ -126,15 +126,14 @@ function installStringReplaceAll(): void {
   Object.defineProperty(String.prototype, 'replaceAll', {
     configurable: true,
     writable: true,
-    value(this: string, search: string | RegExp, replacement: string | ((substring: string, ...args: any[]) => string)): string {
+    value(this: string, search: string | RegExp, replacement: string | ((substring: string, ...args: never[]) => string)): string {
       if (search instanceof RegExp && !search.global) throw new TypeError('replaceAll 的 RegExp 必须带 g 标志');
       const pattern = search instanceof RegExp
         ? search
         : new RegExp(String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
-      // 分开写是为了让 TypeScript 按字符串/函数两个重载各自收窄类型，两分支的实现相同。
       return typeof replacement === 'string'
         ? this.replace(pattern, replacement)
-        : this.replace(pattern, replacement);
+        : this.replace(pattern, replacement as (substring: string, ...args: unknown[]) => string);
     }
   });
 }

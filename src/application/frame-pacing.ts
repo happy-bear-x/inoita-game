@@ -12,11 +12,9 @@
  * 样本足够且更高的结果。
  */
 
-/** 与屏幕刷新率的距离小于这个值时，说明玩家选的值已经贴近屏幕节拍。 */
 const NEAR_VSYNC_HZ = 2;
-/** 60 档贴近屏幕时用的数值上限：高于 60Hz，每个屏幕节拍都能过限帧阈值。 */
 const SIXTY_NEAR_VSYNC_LIMIT = 90;
-export const DEFAULT_REFRESH_HZ = 60;
+const DEFAULT_REFRESH_HZ = 60;
 const SAMPLE_COUNT = 24;
 const MAX_SAMPLE_MS = 700;
 const FALLBACK_WAIT_MS = 1200;

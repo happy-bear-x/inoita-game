@@ -12,10 +12,7 @@ export type PlacementAuthority = 'registered' | 'npc' | 'story' | 'static';
 /** 出口可以要求人物按某个朝向进入，`any` 表示不限定。 */
 export type ExitFacing = Facing | 'any';
 
-/**
- * 剧情姿态名，来自原版 `0x17` 命令指定的 ACTDATABASE 行号（见 `work/findings/183`）。
- * 名字取自 ACTDATABASE 自带的动作名（哭号／巡视／拾取／给予…），没有名字的按画面形态取。
- */
+/** 剧情姿态名，与剧情命令中的 ACTDATABASE 动作对应。 */
 export const STORY_POSE_NAMES = ['stand', 'fall-down', 'heavy-blow', 'recovery', 'lie-down', 'lie-side',
   'sway', 'cry', 'look-around', 'pick-up', 'give', 'demon-lord-attack', 'demon-lord-skill', 'skill-2'] as const;
 export type StoryPose = typeof STORY_POSE_NAMES[number];
@@ -30,10 +27,7 @@ export type ClipName = `${'walk' | 'idle' | 'town-walk' | 'town-idle' | 'attack'
  */
 export type BlendName = 'normal' | 'screen' | 'add' | 'multiply' | 'color-dodge';
 
-/**
- * 原版 `SNASYS_ApplyFrameFilter` 的滤镜运算名，与 `work/tools/game_content/blend.py`
- * 的 `OPERATIONS` 一致。名字就是运算本身，不是引擎里的位标志。
- */
+/** 特效滤镜链支持的运算名。 */
 export type EffectOperation = 'multiply' | 'add' | 'screen' | 'hard-light' | 'color-dodge' | 'overlay';
 
 /**

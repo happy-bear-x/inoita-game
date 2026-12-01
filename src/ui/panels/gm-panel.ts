@@ -9,12 +9,7 @@ import type { MenuTextClip, MenuTextSpec, MenuTextWriter } from '../dom/menu-tex
 import type { UiImage, UiNode } from '../dom/node.ts';
 import { QuestSearchInput } from '../dom/quest-search-input.ts';
 
-/**
- * 游戏内的 GM 面板——`gm-actions` 的人类通道，只负责显示与收集点击，不做任何动作逻辑。
- * agent 走 `work/tools/gm.mjs` 或 `globalThis.gm`，调的是同一个动作层，所以两边语义一致。
- *
- * 版面按菜单 body 的可用高度（约 468）排：子页签 8、过滤 54、内容区 100–436、提示 452。
- */
+/** 游戏内 GM 面板：只负责展示与交互派发，动作逻辑统一委托给 `gm-actions`。 */
 interface GmPanelHooks {
   /** 关掉菜单，让剧情接管画面。 */
   close(): void;

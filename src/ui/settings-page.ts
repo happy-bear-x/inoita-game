@@ -48,7 +48,7 @@ export class SettingsPage {
     for(const [index,limit] of ([30,60] as const).entries()){
       frameRateButtons.push(v.button('',485+index*230,350,220,66,()=>{
         displaySettings.setFrameRateLimit(limit);
-        frameRateButtons.forEach((button,i)=>button.getData('setSelected')(i===index));
+        frameRateButtons.forEach((button,i)=>button.getData('setSelected')?.(i===index));
       },{parent:content,selected:frameRateLimit===limit}).setData('label',`${limit} 帧`));
     }
     // 画面精度：实际倍率不会超过本机 DPR；默认 1×，高分屏可手动开 2×/3×。
@@ -57,7 +57,7 @@ export class SettingsPage {
     for(const scale of ([1,2,3] as const)){
       scaleButtons.push(v.button('',485+(scale-1)*140,440,120,66,()=>{
         displaySettings.setRenderScale(scale);
-        scaleButtons.forEach((button,index)=>button.getData('setSelected')(index+1===scale));
+        scaleButtons.forEach((button,index)=>button.getData('setSelected')?.(index+1===scale));
       },{parent:content,selected:renderScale===scale}).setData('label',`${scale}×`));
     }
     // 纹理批次：自动时安卓单纹理，iOS 和桌面多纹理；单纹理更保守。

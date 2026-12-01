@@ -1,24 +1,6 @@
 /**
- * 原版文本控制码。原版实际有两套文本控件，共用同一套 `$A`..`$Y` 色表：
- *
- * - `X_TEXTCTRL_CreateImgString@0x144914`（任务窗、物品/技能说明、选项、即时提示）：
- *   解析 `$A`..`$Y`（色表在 `libgame.so` `0xbb9c8`，由 `X_TEXTCTRL_GetColorFromCode@0x144f3c`
- *   读取；原生按 ABGR 存像素，这里已转成 `#rrggbb`）、`$B`（复位控件基础色）、`&N`（换行）、
- *   `&C`（色段锁）。见 [任务弹窗的原生绘制](../../../work/findings/quest-popup-ui-2026-10-10.md)。
- * - `TEXTCTRL2_LineProcess@0x1da778` + `TEXTCTRL2_Process@0x1da514`（剧情对话框 `EVTSYSTEM_Process`）：
- *   同样解析 `$A`..`$Y`（`$B` 从 `[x19+0x30]` 恢复控件基础色）与 `&C`（色段锁）、`&N`（换行），
- *   并明确处理 `&P`（`0x50`：分页开关开启时返回 `2` 强制分页，否则返回 `1` 换行；复刻在单框内
- *   按换行排版）；对**其余任意 `&A`..`&Z`** 会直接消费 2 字符并返回 `0xff` 断行，不会把 `&B`/`&R`
- *   画到屏幕上。
- *
- * 复刻版只把真正有语义的 `$[A-Y]` 与 `&[NPC]` 解释为控制码（不吞掉英文词组中的字面 `&`，
- * 如通关职员表 `scenario&Game Design`）；原版剧本里误把 `$B`/`$R` 敲成 `&B`/`&R` 的笔误直接在
- * `public/content/campaign.json` 源头修正，并由 `findUnexpectedMarkup` 在内容校验与测试阶段守卫，
- * 杜绝未解析控制码漏到玩家屏幕上。
- *
- * 与物品／技能说明的关系：那边在**导出阶段**就把同样这些码解析成 `{text,color}` 段写进内容
- * （`work/tools/game_content/description_text.py`，同一张色表）。剧情对白在运行期解释，
- * 因为 `campaign.json` 的对白是一整串可跳过的文本流，跳过与逐字显示都按字符推进。
+ * 文本控制码解析：识别 `$A`..`$Y` 色表、`$B`（复位基础色）、`&N`（换行）、`&C`（色段锁）。
+ * 物品/技能说明已在内容构建期分段，剧情对白在运行期解释以配合逐字与跳过流。
  */
 export const TEXT_COLOR_CODES: Readonly<Record<string, string>> = {
   A: '#bf0000', C: '#00ff00', D: '#000000', E: '#000000', F: '#000000', G: '#808080',

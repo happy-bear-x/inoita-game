@@ -94,10 +94,6 @@ export function configureCanvas(game: import('phaser').Game, renderScale: Render
   if (resized || game.scale.zoom !== zoom) game.scale.setZoom(zoom);
   game.canvas.style.imageRendering = 'auto';
 }
-/**
- * 世界相对界面的倍率。逻辑尺寸 960×640（3:2）是本版按用户选择固定的，镜头倍率取 3；
- * 依据见 `work/findings/47_story_original_visuals.md`。正式地图、剧情舞台与动画调试共用。
- */
 const WORLD_ZOOM_SCALE = 3;
 
 /**

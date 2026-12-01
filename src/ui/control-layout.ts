@@ -1,14 +1,12 @@
+import { deviceStorage, readJsonStorage, writeJsonStorage, type StorageLike } from '../application/device-storage.ts';
 import { GAME_WIDTH, GAME_HEIGHT, type ControlViewport } from './viewport.ts';
-export type { ControlViewport };
+export type { ControlViewport, StorageLike };
 
-/** 操作键位属于设备偏好；角色、存档和两组快捷栏共用。 */
 export const CONTROL_IDS = ['move', 'attack', 'slot-0', 'slot-1', 'slot-2', 'slot-3', 'slot-4', 'slot-5', 'swap'] as const;
 export type ControlId = typeof CONTROL_IDS[number];
 export interface ControlPoint { x: number; y: number }
-/** 控件中心相对屏幕安全区的位置（横纵 0–1）和用户缩放倍率；缺项使用默认位置和 1 倍。 */
 interface ControlOverride extends ControlPoint { scale?: number }
 export type ControlLayoutOverrides = Partial<Record<ControlId, ControlOverride>>;
-export interface StorageLike { getItem(key: string): string | null; setItem(key: string, value: string): void }
 export const CONTROL_LAYOUT_STORAGE_KEY = 'inotia-control-layout';
 /** 用户能拉到的最小和最大倍率；布局解析和编辑器共用。 */
 export const CONTROL_SCALE_MIN = 0.6;
@@ -63,29 +61,22 @@ function clone(positions: ControlLayoutOverrides): ControlLayoutOverrides {
     return [[id, copy]];
   }));
 }
-function deviceStorage(): StorageLike | null {
-  try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
-}
-
 export class ControlLayoutPreferences {
   private readonly storage: StorageLike | null;
   private positions: ControlLayoutOverrides = {};
   private readonly listeners = new Set<() => void>();
   constructor(storage?: StorageLike | null) {
     this.storage = storage === undefined ? deviceStorage() : storage;
-    try {
-      const saved: unknown = JSON.parse(this.storage?.getItem(CONTROL_LAYOUT_STORAGE_KEY) ?? 'null');
-      if (!saved || typeof saved !== 'object') return;
+    this.positions = readJsonStorage(this.storage, CONTROL_LAYOUT_STORAGE_KEY, saved => {
+      if (!saved || typeof saved !== 'object') return {};
       const {version, positions} = saved as {version?: unknown; positions?: unknown};
-      // 上一版只存位置；没有 scale 的记录按 1 倍读取，写回时统一用新版格式。
-      if ((version !== POSITION_ONLY_STORAGE_VERSION && version !== CONTROL_LAYOUT_STORAGE_FORMAT_VERSION) || !positions || typeof positions !== 'object' || Array.isArray(positions)) return;
+      if ((version !== POSITION_ONLY_STORAGE_VERSION && version !== CONTROL_LAYOUT_STORAGE_FORMAT_VERSION) || !positions || typeof positions !== 'object' || Array.isArray(positions)) return {};
       const entries = Object.entries(positions);
-      if (entries.some(([id, point]) => !CONTROL_IDS.includes(id as ControlId) || !validOverride(point))) return;
-      this.positions = clone(positions as ControlLayoutOverrides);
-    } catch { /* 存储不可读时使用默认布局。 */ }
+      if (entries.some(([id, point]) => !CONTROL_IDS.includes(id as ControlId) || !validOverride(point))) return {};
+      return clone(positions as ControlLayoutOverrides);
+    }, {});
   }
   snapshot(): ControlLayoutOverrides { return clone(this.positions); }
-  /** 写入位置；不传 `scale` 时保留该控件已有的倍率。 */
   set(id: ControlId, normalizedPoint: ControlPoint, scale?: number): void {
     if (!CONTROL_IDS.includes(id) || !validPoint(normalizedPoint) || (scale !== undefined && !validScale(scale))) return;
     const nextScale = scale ?? this.positions[id]?.scale;
@@ -98,8 +89,7 @@ export class ControlLayoutPreferences {
     return () => { this.listeners.delete(listener); };
   }
   private save(): void {
-    try { this.storage?.setItem(CONTROL_LAYOUT_STORAGE_KEY, JSON.stringify({version: CONTROL_LAYOUT_STORAGE_FORMAT_VERSION, positions: this.positions})); }
-    catch { /* 写入失败时当前运行仍使用内存中的键位。 */ }
+    writeJsonStorage(this.storage, CONTROL_LAYOUT_STORAGE_KEY, {version: CONTROL_LAYOUT_STORAGE_FORMAT_VERSION, positions: this.positions});
     for (const listener of this.listeners) listener();
   }
 }

@@ -114,7 +114,7 @@ export function validateContentRelations(input: ContentRelations): void {
     ensure(!spawnIds.has(enemy.id), `敌人出生点标识重复 ${enemy.id}`);
     spawnIds.add(enemy.id);
   }
-  // 地点是导出层按原版证据算出来的（`work/tools/game_content/story_places.py`）：只校验它落在真实地图上。
+  // 地点坐标只校验它落在真实地图范围内。
   const checkSpot = (spot: StorySpot, owner: string) => {
     ensure(ids.has(spot.map), `地点地图缺失 ${owner}`);
     const map = maps.get(spot.map) as WorldMap | undefined;

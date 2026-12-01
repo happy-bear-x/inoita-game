@@ -238,12 +238,7 @@ export function validateStoryItems(campaign:Campaign, content:ItemCatalog):void 
     }
   }
 }
-// 特效层带原版滤镜链与绘制方式，契约版本由 effect-colors.ts 的检查核对。
-/**
- * 运算名与绘制方式都从 `effect-colors` 取，不再手抄一份：那边是原版位序的单一来源，
- * 与导出器 `work/tools/game_content/blend.py` 的 `OPERATIONS` 对应。手抄的第二份漏改时，
- * 合法的新数据会被校验拒掉，而错误信息指向数据而不是这份名单。
- */
+// 特效层滤镜与绘制方式的权威列表由 effect-colors.ts 维护。
 const effectLayer=shape<EffectLayer>({key:text,file,operations:array(oneOf(...EFFECT_OPERATIONS)),blend:oneOf(...DIRECT_BLENDS,'backdrop')});
 const effectClip=shape<EffectClip>({version:integer,frameWidth:positive,frameHeight:positive,frames:positive,originX:number,originY:number,frameRate:positive,mirrorX:boolean,layers:array(effectLayer)});
 const itemCatalog=shape<ItemCatalog>({items:record(object({name:text,description:text,descriptionParts:optional(descriptionParts),category:oneOf(...ITEM_CATEGORIES),icon:file,groundSprite:object({file,width:count,height:count,anchorX:integer,anchorY:integer}),

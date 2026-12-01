@@ -29,14 +29,7 @@ interface DescriptionDomTarget {
   clip?: MenuTextClip;
 }
 
-/**
- * 说明面板自己的底色与图框，物品说明与商品说明共用。
- *
- * 原版 `UIDesc_Draw @0x1486e8` 先在这块矩形上画内缩 10 的黑色底色，再调
- * `UI_DrawBorderRect` 画图框；高度恒为 431，宽度由调用方按它盖住的那一栏给（见 `descriptionPanel`），
- * 底色的不透明度见 `DESCRIPTION_PANEL.backgroundAlpha`。
- * 证据见 `work/findings/desc-panel-2026-10-12.md`。
- */
+/** 说明面板的底色与图框（高度恒为 431，内缩 10 像素圆角黑底）。 */
 export function drawDescriptionPanel(v: UiSurface, assets: Record<string, string>, x: number, y: number, width: number,
   height = DESCRIPTION_PANEL.height, backgroundAlpha = DESCRIPTION_PANEL.backgroundAlpha): void {
   const { inset: targetInset, background } = DESCRIPTION_PANEL;

@@ -1,18 +1,6 @@
 /**
- * GM（调试）动作层——**三种消费者共用的唯一实现**：
- *
- * - 游戏内面板（`ui/panels/gm-panel.ts`）：人用手指点；
- * - `work/tools/gm.mjs`：agent 在没有浏览器的进程里跑真实内容；
- * - `globalThis.gm`：agent 在浏览器里经 CDP 驱动。
- *
- * 三者必须是同一份代码，否则「agent 验过的」与「人点的」不是同一件事，结论不能互信。
- *
- * **硬约束：本文件及其依赖不得出现 Phaser 或 UI 模块。** 一旦有人顺手 import 一个 UI 类型，
- * 无浏览器那条通道就断了（`work/tools/*.mjs` 与 `tests/*.test.ts` 直接 import 本文件）。
- * 需要展示什么由调用方决定，这里只返回数据。
- *
- * 另一个约定：除编程错误外**不抛错**，统一返回 `{ok, reason}`。面板要就地显示原因、agent 要断言、
- * 脚本要继续跑，三种需求都靠这个形状满足。
+ * GM 动作层（面板、`globalThis.gm` 与无头测试共用）。
+ * 硬约束：严禁依赖 Phaser 或 UI 模块；除编程错误外统一返回 `{ok, reason}`。
  */
 import type { Campaign } from '../domain/campaign.ts';
 import type { Session, SessionState } from '../domain/session.ts';

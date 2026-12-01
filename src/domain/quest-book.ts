@@ -8,10 +8,7 @@ import { moneyGain } from './economy.ts';
  */
 export const ACCEPTED_QUEST_STATUSES: readonly QuestStatus[] = ['active', 'ready', 'completed'];
 
-/**
- * 内容里的支线任务标识。原版的章节切换会「清空全部支线」（事件命令 `0x4a`，见
- * `work/findings/119_quest_group_reset_2026-10-15.md`），复刻按任务组的 `kind` 取这批任务。
- */
+/** 内容里的支线任务标识（按任务组的 `kind === 'side'` 归集）。 */
 export function sideQuestIds(groups: readonly QuestGroupDefinition[]): ReadonlySet<string> {
   return new Set(groups.filter(group => group.kind === 'side').flatMap(group => group.questIds));
 }

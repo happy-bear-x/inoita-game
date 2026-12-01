@@ -22,7 +22,7 @@ export const CANDIDATE_QUERY_SAFETY_PX = 2;
  * 这个值连同自身身体一并计入攻击距离查询。脚点外伸超过这个值的候选
  * 由 `CombatSpatialIndex` 在每次查询中无条件并入，避免大型 Boss 被脚点圆漏掉。
  */
-export const CANDIDATE_QUERY_TARGET_BODY_PX = 64;
+const CANDIDATE_QUERY_TARGET_BODY_PX = 64;
 
 /** 脚点到碰撞盒最远角的距离；用于把矩形攻击距离换算成脚点圆半径。 */
 export function bodyReachFromFoot(bounds: CollisionBox): number {

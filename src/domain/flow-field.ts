@@ -20,7 +20,7 @@ export interface FlowSearch extends FlowRoute {
 }
 
 /** 多个单位追同一个目标时共享一张流场，避免每个单位各跑一次 A*。 */
-export const FLOW_FIELD_BUDGET_PER_RENDER_FRAME = 192;
+const FLOW_FIELD_BUDGET_PER_RENDER_FRAME = 192;
 
 const DIAGONAL_COST = PATH_GRID_SIZE * Math.SQRT2;
 const DIRECTIONS: readonly (readonly [number, number])[] = [

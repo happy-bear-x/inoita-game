@@ -68,7 +68,7 @@ export interface QuestEnemyProvider {
 
 /** 主镜头的地图坐标范围；边缘缓冲也以地图像素计。 */
 export interface EnemyRespawnView {x:number;y:number;width:number;height:number}
-export const ENEMY_RESPAWN_VIEW_MARGIN_PX=48;
+const ENEMY_RESPAWN_VIEW_MARGIN_PX = 48;
 /** One map's enemy roster. Stable spawn IDs and combat resources live in Session. */
 export class WorldEnemyRoster extends EnemyRoster {
   readonly session:WorldEnemySessionPort;

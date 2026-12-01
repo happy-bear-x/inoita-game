@@ -1,21 +1,16 @@
+import { deviceStorage, readJsonStorage, writeJsonStorage, type StorageLike } from './device-storage.ts';
+
+export type { StorageLike };
+
 const STORAGE_KEY = 'inotia4.control.style.v1';
 
-/** 触屏移动键样式：原版虚拟摇杆或符文四向十字键。 */
 export type MoveControlStyle = 'stick' | 'dpad';
-/** 当前操作方式：两种触屏样式加电脑键鼠模式。 */
 export type ControlMode = MoveControlStyle | 'keyboard';
 
-/** 设置页点击「操作方式」时按这个顺序轮换。 */
 const CONTROL_MODES: readonly ControlMode[] = ['stick', 'dpad', 'keyboard'];
 
 export function nextControlMode(mode: ControlMode): ControlMode {
   return CONTROL_MODES[(CONTROL_MODES.indexOf(mode) + 1) % CONTROL_MODES.length]!;
-}
-
-export interface StorageLike { getItem(key: string): string | null; setItem(key: string, value: string): void }
-
-function deviceStorage(): StorageLike | null {
-  try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
 }
 
 /**
@@ -67,26 +62,18 @@ export class ControlSettings {
   }
 
   private read(): { mode: ControlMode; moveStyle: MoveControlStyle } {
-    try {
-      const saved: unknown = JSON.parse(this.storage?.getItem(STORAGE_KEY) ?? '{}');
+    return readJsonStorage(this.storage, STORAGE_KEY, saved => {
       if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return { mode: 'stick', moveStyle: 'stick' };
       const { mode, moveStyle } = saved as { mode?: unknown; moveStyle?: unknown };
       const style: MoveControlStyle = moveStyle === 'dpad' ? 'dpad' : 'stick';
       if (mode === 'keyboard') return { mode, moveStyle: style };
       if (mode === 'stick' || mode === 'dpad') return { mode, moveStyle: mode };
-      // 旧格式只有 moveStyle：十字键偏好直接当作操作方式。
       return { mode: style, moveStyle: style };
-    } catch {
-      return { mode: 'stick', moveStyle: 'stick' };
-    }
+    }, { mode: 'stick', moveStyle: 'stick' });
   }
 
   private save(): void {
-    try {
-      this.storage?.setItem(STORAGE_KEY, JSON.stringify({ mode: this.modeValue, moveStyle: this.moveStyleValue }));
-    } catch {
-      /* 隐私模式等环境下安全忽略，内存值仍然生效 */
-    }
+    writeJsonStorage(this.storage, STORAGE_KEY, { mode: this.modeValue, moveStyle: this.moveStyleValue });
   }
 }
 

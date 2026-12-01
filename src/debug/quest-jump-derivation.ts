@@ -398,8 +398,7 @@ function conditionReferencesFlag(condition: StoryCondition | undefined, flag: st
   return found;
 }
 
-/** 折返是一次新的进图。只重建离开地图之后仍然生效的摆放、机关和清场。 */
-export function persistentWorldCommand(command: StoryWorldCommand, map: string): StoryWorldCommand | undefined {
+function persistentWorldCommand(command: StoryWorldCommand, map: string): StoryWorldCommand | undefined {
   switch (command.kind) {
     case 'place':
       if (command.scope === 'visit') return undefined;

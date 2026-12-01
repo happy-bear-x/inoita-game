@@ -3,7 +3,7 @@
  * 击杀结算使用 player 记录全队进度；宝箱按类型维护独立装备计数。
  */
 /** 稀有度档位：3 是黄装（unique），4 是紫装（epic）。 */
-export const RARITY_UNIQUE = 3;
+const RARITY_UNIQUE = 3;
 export const RARITY_EPIC = 4;
 
 interface PityCounters {

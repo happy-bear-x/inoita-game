@@ -5,7 +5,7 @@ import { DEFAULT_EQUIPMENT_GRADE, type CharacterStatsCatalog, type EquipmentGrad
  * 再在该档的品级里按 `ITEMGRADEBASE` 的档内权重抽；两层权重都来自原版表。
  */
 /** 稀有度权重按千分比配置，章节缩放也以 1000 为满值。 */
-export const RARITY_WEIGHT_SCALE = 1000;
+const RARITY_WEIGHT_SCALE = 1000;
 /** 地面随机装备最高只到品级 9；unique/epic 走静态品级。 */
 export const MAX_RANDOM_EQUIPMENT_GRADE = 9;
 /** 幸运上限 50 点。 */

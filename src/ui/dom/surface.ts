@@ -39,10 +39,11 @@ export function routeSurfaceKey(surface: UiFocusSurface, event: KeyboardEvent): 
   }
   if ((event.key === 'Enter' || event.key === ' ') && surface.focusIndex >= 0 && candidates[surface.focusIndex]) {
     const button = candidates[surface.focusIndex]!;
-    if (button.getData('guard') && !button.getData('guard')()) return true;
+    const guard = button.getData('guard');
+    if (guard && !guard()) return true;
     event.preventDefault();
     surface.scene.game?.events?.emit(UI_EVENTS.select);
-    button.getData('action')();
+    button.getData('action')?.();
     return true;
   }
   return false;
@@ -111,7 +112,7 @@ export class UiSurface {
     result.on('pointerdown',(pointer:UiPointer)=>{if(!permitted())return;cancel();press=pointer.id;highlight?.setVisible(true);if(options.hold)timer=setTimeout(repeat,options.hold.delayMs??350);});
     result.on('pointerup',(pointer:UiPointer)=>{if(press!==pointer.id)return;const repeated=held,run=allowed();cancel();if(!repeated&&run){this.scene.game?.events?.emit(UI_EVENTS.select);action();}});
     result.on('pointerupoutside',cancel).once('destroy',cancel);
-    if(options.disabled)result.getData('setEnabled')(false);this.buttons.push(result);return result;
+    if(options.disabled)result.getData('setEnabled')?.(false);this.buttons.push(result);return result;
   }
   private buttonFace(file:string,width:number,height:number,parent:UiNode):UiNode{
     const group=this.container(0,0,parent).setSize(width,height),controller=group.controller;
@@ -128,7 +129,7 @@ export class UiSurface {
     }).catch(error=>{if(!controller.signal.aborted)console.error(error);});return group;
   }
   focusables():UiNode[]{return surfaceFocusables(this);}
-  focus(button:UiNode):void{for(const candidate of this.buttons)candidate.getData('highlight')?.setVisible(candidate===button||candidate.getData('selected'));this.scrolls.find(scroll=>scroll.content===button.parentContainer)?.reveal(button);}
+  focus(button:UiNode):void{for(const candidate of this.buttons)candidate.getData('highlight')?.setVisible(candidate===button||!!candidate.getData('selected'));this.scrolls.find(scroll=>scroll.content===button.parentContainer)?.reveal(button);}
   key(event:KeyboardEvent):boolean{return routeSurfaceKey(this,event);}
   private sliced(file:string,x:number,y:number,width:number,height:number,insetX:number,insetY:number,parent=this.root):UiNode{
     const group=this.container(x,y,parent).setSize(width,height),controller=group.controller;

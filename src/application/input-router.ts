@@ -32,12 +32,11 @@ interface Registration {
   exclusive: () => boolean;
 }
 
-/** 当前焦点是否在可输入文本的 DOM 元素上。 */
-function editingText(): boolean {
-  const element = globalThis.document?.activeElement as HTMLElement | null | undefined;
+export function editingText(): boolean {
+  const element = globalThis.document?.activeElement as { tagName?: string; isContentEditable?: boolean } | null | undefined;
   if (!element) return false;
   return element.tagName === 'INPUT' || element.tagName === 'TEXTAREA'
-    || element.tagName === 'SELECT' || element.isContentEditable;
+    || element.tagName === 'SELECT' || !!element.isContentEditable;
 }
 
 export class InputRouter {

@@ -16,8 +16,8 @@ import { frameRect } from './viewport.ts';
 
 export type PressureDebugTab = 'class' | 'monster';
 
-export const PRESSURE_COUNT_PRESETS = [0, 1, 5, 10, 20, 40, 100] as const;
-export const PRESSURE_HEALTH_PRESETS = [
+const PRESSURE_COUNT_PRESETS = [0, 1, 5, 10, 20, 40, 100] as const;
+const PRESSURE_HEALTH_PRESETS = [
   { value: 1_000, label: '1千' },
   { value: 5_000, label: '5千' },
   { value: 10_000, label: '1万' },
@@ -26,8 +26,7 @@ export const PRESSURE_HEALTH_PRESETS = [
   { value: 1_000_000, label: '100万' },
 ] as const;
 
-/** 挑战模式调试弹层的虚拟尺寸与防碰撞布局参数（透明无底框，仅保留半透明遮罩）。 */
-export const PRESSURE_DEBUG_LAYOUT = {
+const PRESSURE_DEBUG_LAYOUT = {
   width: 820,
   height: 480,
   tabY: 16,

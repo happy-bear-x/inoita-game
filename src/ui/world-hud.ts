@@ -19,7 +19,17 @@ import type { WorldMap } from '../domain/content.ts';
 import type { StoryContext } from '../application/ports.ts';
 
 type WorldHudOwner = SceneActivitySource & NameBannerHost & MoveStickOwner & KeyboardSceneSource & UiSceneHost & {
-  readonly game: { readonly loop: { readonly frame: number }; readonly canvas: { getBoundingClientRect(): { width: number; height: number } }; readonly events?: { on(...args: any[]): unknown; off(...args: any[]): unknown; emit(...args: any[]): unknown } };
+  readonly game: {
+    readonly loop: { readonly frame: number };
+    readonly canvas: { getBoundingClientRect(): { width: number; height: number } };
+    readonly events?: {
+      on(event: string, fn: () => void, context?: unknown): unknown;
+      on(event: string, fn: (value: number) => void, context?: unknown): unknown;
+      off(event: string, fn: () => void, context?: unknown): unknown;
+      off(event: string, fn: (value: number) => void, context?: unknown): unknown;
+      emit(event: string, ...args: unknown[]): unknown;
+    };
+  };
 };
 type HudContext = Pick<StoryContext, 'session'|'statusHud'|'world'|'menuPanels'|'controlSkin'|'controlLayout'|'keyBindings'|'inputRouter'|'storyInterface'>;
 interface HudActions {

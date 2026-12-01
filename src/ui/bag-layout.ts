@@ -1,28 +1,4 @@
-/**
- * 背包面板的参考像素布局，原点取内容区左上角（与装备框 x=85、背包框 x=496 同一坐标系）。
- *
- * 数值来自原版反汇编：
- * - `UIEquip_CreateEquipControl @0x149738`：左（装备）框 85,0,409,431；人物预览局部
- *   129,110,157,157；十个装备槽屏幕坐标读表 `0xbbaa4`，导出为内容区坐标时减去 (85,133)。
- * - `UIEquip_CreateInvenControl @0x149b38`：右（背包）框 496,0,395,431；内部网格组
- *   34,27,323,323，含 16 个格子的坐标 0/0x53/0xa6/0xf9 两轴组合，即四列四行、步长
- *   0x53=83；右侧按钮组 389,12,57,396 内含 6 个 57×57 按钮，组内 y 偏移
- *   0/0x46/0x8b/0xd0/0x115/0x15b。
- * - `UIEquip_DrawInvenBackground @0x14aed0`：右框内文字底板画在 (x+34, 368) 宽 323，
- *   金额画在 (x+34, 365)。
- * - `ITEM_DrawPorting @0x1a219c`：物品图标 +5/+5、64×64；数量角标 +67/+47、白色、右对齐。
- * - `UIDesc_SetItemDescControlRect @0x145fe4`：物品说明可切到 x=85 或 x=496，位于装备／物品两侧区域，
- *   y 恒为 133，正是内容框的顶边。
- * - `UIDesc_CreateControl @0x14592c`：说明面板的滚动区在面板内 (20,60) 358×258，右上角关闭
- *   按钮在 (349,−6) 67×67，底部菜单行的组在 (15,362) 377×55。
- * - `UIDesc_SetMenuButtonRect @0x1485ec`：菜单按钮是一横排，每个宽 125（组高 55）、步长
- *   0x7e=126，起始偏移按按钮数量取：1 个 126、2 个 64、3 个 0。三个恰好铺满 377。
- *
- * 证据文件见 `work/menu-panels/evidence/`（`inventory-layout.asm`、`equip-slots.asm`、
- * `uidesc-item-desc-rect.asm`、`uidesc-create-control.asm`、`uidesc-set-menu-button-rect.asm`）与
- * `work/bag-items/evidence/`；布局结论见 `work/findings/bag-layout-2026-10-09.md`，
- * 说明面板的矩形与底色见 `work/findings/desc-panel-2026-10-12.md`。
- */
+/** 背包面板的参考像素布局（原点取内容区左上角，4 列 4 行 83px 步长）。 */
 import { MONEY, SLOT, SLOT_STRIDE } from './item-layout.ts';
 import { TEXT_COLORS } from './text-style.ts';
 
@@ -52,26 +28,7 @@ interface BagLayout {
   badge:{x:number; y:number; color:string};
 }
 
-/**
- * 说明面板：物品说明与商品说明共用同一份矩形与子件，都是原版 `UIDesc_*` 那一套。
- *
- * - `UIDesc_Draw @0x1486e8`：面板自己画内缩 10 的黑色 60% 底色，再画 `UI_DrawBorderRect`，
- *   矩形取控件的绝对矩形。
- * - 子件按宽度 **442** 排（`ControlObject_SetRect(panel, 0, y, 0x1ba, h)`）；面板实际取多宽由调用方定，
- *   见 `descriptionPanel(width)`——原版面板与它盖住的那一栏同宽（`UIDesc_SetItemDescControlRect @0x145fe4`
- *   只改 x 与 y=133、保留原有宽高，宽度是建面板时给的），高度 431 由纵向图框素材反证：
- *   `edge-vertical.png` 是 24×383，而 431−48=383。
- * - `UIDesc_SetItemDescControlRect @0x145fe4`：x 取 85（mode 0）或 496（mode 1），y 恒为 133；
- *   133 正是内容框的顶边，所以面板与它盖住的那一栏上下对齐。
- * - 子件相对面板左上角：正文滚动区 `(20,60,358,258)`、右上角关闭按钮 `(349,−6,67,67)`、
- *   底部菜单行 `(15,362,377,55)`（`UIDesc_CreateControl @0x14592c`）。
- * - 物品名不在滚动区里：`UIDesc_Draw @0x148874` 把它画在 `(面板左+20, 面板顶+22)`、左对齐、
- *   占宽 `面板宽−82`（右边那段留给关闭按钮），字体取引擎字体 1，与商店页的分类名同一号。
- *   所以名字紧贴面板顶，正文从 +60 的滚动区才开始。
- *
- * 关闭按钮比面板顶边高 6 像素，是原版那种骑在右上角的做法。
- * 依据见 `work/findings/desc-panel-2026-10-12.md`。
- */
+/** 说明面板外框尺寸与不透明底色配置（页面压暗由弹层遮罩统一负责）。 */
 export const DESCRIPTION_PANEL = {
   y: 0, width: 442, height: 431,
   /** 442 是这套子件的设计宽度；实际面板按它盖住的那一栏取宽，见 `descriptionPanel`。 */
@@ -168,14 +125,7 @@ export const BAG_RAIL = {
   x:869, y:24, width:57, height:383, dividerX:867, rowTop:40, rowStep:59, rowHeight:57
 } as const;
 
-/**
- * 说明面板盖住背包栏时的宽度：371 = 侧栏分隔线 867 − 背包左缘 496。
- * 面板到分隔线就停，分类侧栏始终看得见、点得到。
- *
- * 原版面板固定 442 宽、比一整栏还宽，会把分类列压住；本作让开，
- * 商店里盖背包栏的那一份（买入时）用同一个宽度，两处看起来一致。
- * 见 `work/findings/desc-panel-2026-10-12.md`。
- */
+/** 说明面板盖住背包栏时停在分隔线 867 左侧，保持分类侧栏可见可点。 */
 export const BAG_DESCRIPTION_WIDTH = 371;
 
 export function bagLayout():BagLayout {

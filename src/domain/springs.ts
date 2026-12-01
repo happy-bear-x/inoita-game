@@ -1,8 +1,4 @@
-/**
- * 恢复泉水。原版摆放记录里的"水井"在地图加载时会被换成泉水，玩家喝下后按一张
- * 效果表随机给奖励。规则来自 `CHAR_MakeSpring`（0x18c648）与 `CHAR_DrinkSpring`（0x18c6b4），
- * 内容由 `work/tools/game_content/springs.py` 从 `DROPEVTBASE`（game.dat 表 79）导出。
- */
+/** 恢复泉水：玩家喝下后按效果表随机给奖励。 */
 import { BATTLE_BUFF_KEYS, type BattleBuffKey } from './battle-semantics.ts';
 
 type SpringKind = 'heal' | 'heal-mana' | 'buff' | 'spawn' | 'skill-point';
@@ -128,13 +124,7 @@ export function rollSpring(catalog: SpringCatalog, level: number, random: () => 
   return unlocked[Math.min(unlocked.length - 1, Math.floor(random() * unlocked.length))];
 }
 
-/**
- * 原版 `CHAR_DrinkSpring`：在这一档的候选效果里按权重随机一条。
- *
- * 原版掷的是 0..9999 的定值骰，权重之和不足 10000 时会落空并走一条通用提示
- * （清澈、凉爽两档权重正好 10000，越高的档位落空概率越大）。这里按权重归一化，
- * 不做落空分支，差别记在 `work/findings/`。
- */
+/** 按效果权重归一化随机抽取一条泉水效果。 */
 export function rollSpringEffect(catalog: SpringCatalog, spring: string, random: () => number): SpringEffect {
   const candidates = catalog.effects.filter(effect => effect.spring === spring);
   if (!candidates.length) throw new Error(`泉水 ${spring} 没有可用效果`);
@@ -149,10 +139,7 @@ export function rollSpringEffect(catalog: SpringCatalog, spring: string, random:
 
 export interface SpringVisitsState { map?: string; used: string[] }
 
-/**
- * 一次地图访问里喝空过的泉水。原版喝过就把这口泉水改成水井外观，重新进图时地图对象
- * 会重建，所以泉水和宝箱一样按"每次进图重置"记录（见 `work/findings/spring-empty-2026-10-13.md`）。
- */
+/** 单次地图访问中已喝空过的泉水（切图重建时清空）。 */
 export class SpringVisits {
   private map?: string;
   private readonly used = new Set<string>();

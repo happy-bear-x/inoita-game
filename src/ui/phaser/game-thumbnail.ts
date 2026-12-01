@@ -7,8 +7,8 @@ import type Phaser from 'phaser';
  * 所以截到的画面不会带菜单和文字。回调在下一帧渲染完成后才到，调用方需要等待；
  * 超时或环境不支持时返回 `undefined`，保存照常进行，只是没有图片。
  */
-export const SAVE_THUMBNAIL_MAX_WIDTH = 360;
-export const SAVE_THUMBNAIL_MAX_HEIGHT = 203;
+const SAVE_THUMBNAIL_MAX_WIDTH = 360;
+const SAVE_THUMBNAIL_MAX_HEIGHT = 203;
 const SAVE_THUMBNAIL_QUALITY = 0.7;
 /** 画布快照先按更高画质取原图，缩到存档尺寸后才按 `SAVE_THUMBNAIL_QUALITY` 编码。 */
 const SNAPSHOT_QUALITY = 0.9;

@@ -8,15 +8,12 @@ import {
   type KeyBinding,
   type KeyBindingAction
 } from '../domain/key-bindings.ts';
+import { deviceStorage, readJsonStorage, writeJsonStorage, type StorageLike } from './device-storage.ts';
 
-export interface StorageLike { getItem(key: string): string | null; setItem(key: string, value: string): void }
+export type { StorageLike };
 
 export const KEY_BINDINGS_STORAGE_KEY = 'inotia4.keys.v1';
 const FORMAT = 1;
-
-function deviceStorage(): StorageLike | null {
-  try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
-}
 
 function defaults(): Record<KeyBindingAction, KeyBinding> {
   return Object.fromEntries(KEY_ACTIONS.map(action => [action, { ...DEFAULT_KEY_BINDINGS[action] }])) as Record<KeyBindingAction, KeyBinding>;
@@ -84,49 +81,44 @@ export class KeyBindingPreferences {
   }
 
   private load(): Record<KeyBindingAction, KeyBinding> {
-    const result = defaults();
-    let saved: unknown;
-    try { saved = JSON.parse(this.storage?.getItem(KEY_BINDINGS_STORAGE_KEY) ?? 'null'); }
-    catch { return result; }
-    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return result;
-    const { format, bindings } = saved as { format?: unknown; bindings?: unknown };
-    if (format !== FORMAT || !bindings || typeof bindings !== 'object' || Array.isArray(bindings)) return result;
+    return readJsonStorage(this.storage, KEY_BINDINGS_STORAGE_KEY, saved => {
+      const result = defaults();
+      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return result;
+      const { format, bindings } = saved as { format?: unknown; bindings?: unknown };
+      if (format !== FORMAT || !bindings || typeof bindings !== 'object' || Array.isArray(bindings)) return result;
 
-    // 先把所有能解析的存储值合并进来，再统一判重：
-    // 否则把 W/S 互换保存后，读到第二项时会以为它和第一项冲突，互换配置永远读不回来。
-    for (const action of KEY_ACTIONS) {
-      const raw = (bindings as Record<string, unknown>)[action];
-      if (typeof raw !== 'string') continue;
-      const binding = bindingFromKey(raw);
-      if (!binding || reservedBindingReason(binding)) continue;
-      result[action] = binding;
-    }
-    const owners = new Map<string, KeyBindingAction[]>();
-    for (const action of KEY_ACTIONS) {
-      const key = bindingKey(result[action]);
-      const list = owners.get(key);
-      if (list) list.push(action); else owners.set(key, [action]);
-    }
-    for (const actions of owners.values())
-      if (actions.length > 1) for (const action of actions) result[action] = { ...DEFAULT_KEY_BINDINGS[action] };
+      // 先合并全部有效项再统一判重，避免互换两个已绑定按键时误判冲突
+      for (const action of KEY_ACTIONS) {
+        const raw = (bindings as Record<string, unknown>)[action];
+        if (typeof raw !== 'string') continue;
+        const binding = bindingFromKey(raw);
+        if (!binding || reservedBindingReason(binding)) continue;
+        result[action] = binding;
+      }
+      const owners = new Map<string, KeyBindingAction[]>();
+      for (const action of KEY_ACTIONS) {
+        const key = bindingKey(result[action]);
+        const list = owners.get(key);
+        if (list) list.push(action); else owners.set(key, [action]);
+      }
+      for (const actions of owners.values())
+        if (actions.length > 1) for (const action of actions) result[action] = { ...DEFAULT_KEY_BINDINGS[action] };
 
-    // 回默认后可能又撞上别的存储值（例如技能位曾是 W）；仍有重复就整体回默认。
-    const seen = new Set<string>();
-    for (const action of KEY_ACTIONS) {
-      const key = bindingKey(result[action]);
-      if (seen.has(key)) return defaults();
-      seen.add(key);
-    }
-    return result;
+      const seen = new Set<string>();
+      for (const action of KEY_ACTIONS) {
+        const key = bindingKey(result[action]);
+        if (seen.has(key)) return defaults();
+        seen.add(key);
+      }
+      return result;
+    }, defaults());
   }
 
   private save(): void {
-    try {
-      this.storage?.setItem(KEY_BINDINGS_STORAGE_KEY, JSON.stringify({
-        format: FORMAT,
-        bindings: Object.fromEntries(KEY_ACTIONS.map(action => [action, bindingKey(this.bindings[action])]))
-      }));
-    } catch { /* 写盘失败时当前运行仍使用内存中的绑定。 */ }
+    writeJsonStorage(this.storage, KEY_BINDINGS_STORAGE_KEY, {
+      format: FORMAT,
+      bindings: Object.fromEntries(KEY_ACTIONS.map(action => [action, bindingKey(this.bindings[action])]))
+    });
     for (const listener of this.listeners) listener();
   }
 }

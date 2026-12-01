@@ -208,10 +208,7 @@ export const USE_LABELS: Record<ItemUseKind, string> = {
  */
 export const SKILL_POINT_ITEM = 'supreme-elixir';
 
-/**
- * `consume` 是导出器的兜底 kind：原版标了「可用」，但凡用途还没逆出来的都落到它
- * （见 `work/tools/game_content/items.py`）。下面这些是真的实现了用途的，其余一律判为未实现。
- */
+/** 已实现运行时效果的 `consume` 类消耗品白名单；其余同名兜底分类均判为未实现。 */
 export const IMPLEMENTED_CONSUMABLES: readonly string[] = [SKILL_POINT_ITEM];
 
 /** 用途还没逆出来的物品被拒时给玩家看的话。界面与 `Bag.use` 用同一句。 */

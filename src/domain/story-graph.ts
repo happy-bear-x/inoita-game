@@ -56,11 +56,7 @@ export interface StorySpot {
   /** 用了哪一档证据（原版静态摆位、事件触发地图、目标刷点……），排查时看得见。 */
   source: string;
 }
-/**
- * 一段剧情／一个任务阶段发生在哪。由导出层按原版证据填（`work/tools/game_content/story_places.py`），
- * 运行时只读：`fixed` 是唯一确定的落点，`alternatives` 是多处有依据的入口，`current` 继承现场，
- * `unavailable` 是原版没有入口或证据未闭合。
- */
+/** 剧情或任务阶段的发生地点（运行时只读）。 */
 export type StoryPlace =
   | ({ type: 'fixed' } & StorySpot)
   | { type: 'alternatives'; spots: StorySpot[] }

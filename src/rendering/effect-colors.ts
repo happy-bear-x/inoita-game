@@ -1,14 +1,6 @@
 import type { EffectBlend, EffectClip, EffectLayer, EffectOperation } from '../domain/content.ts';
 
-/**
- * 颜色与混合的公共判断：特效的每个层该按哪种方式画、哪些运算必须读背景。
- *
- * 原版给一帧挂一串滤镜，滤镜按顺序作用在「背景通道」和「源通道」上，透明度是链末的最后一步
- * （证据见 `work/findings/56_effect_color_operations.md`）。这里不碰 Phaser，
- * 内容校验在 node 下也要跑；模式名到引擎常量的映射在 `blend-modes.ts`。
- */
-
-/** 运行时支持的导出契约版本，与 `work/tools/game_content/effects.py` 同值。 */
+/** 运行时支持的特效导出契约版本。 */
 export const EFFECT_FORMAT_VERSION = 1;
 
 /** 原版滤镜运算名，按 `SNASYS_ApplyFrameFilter` 的位序排列。 */

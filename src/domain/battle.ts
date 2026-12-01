@@ -283,10 +283,7 @@ export interface SkillAction {
   repeat?: { restartAfterFrame: number; countByLevel: number[]; requiresLivingTarget?: boolean;
     endsWithoutTarget?: boolean; facesTargetOnRelease?: boolean };
   charge?: SkillCharge;
-  /**
-   * 起手要求施法者至少有一个自己的活动召唤。原版是动作行 `+6` 的值为 37 时启用，
-   * 见 `work/findings/monster-s-scream-2026-10-11.md`。
-   */
+  /** 起手要求施法者至少有一个自己的活动召唤。 */
   requiresActiveSummon?:boolean;
   /** 在动作执行帧瞬移到目标背后；落点按目标朝向和场地通行性搜索。 */
   rearTeleport?: { frame: number };
@@ -447,10 +444,7 @@ export interface EnemyPlayableSkill {
   previewNote?: string;
   level?:number;manaCost?:number;frequency?:number;
   releaseCondition?: EnemyReleaseCondition;
-  /**
-   * 每场战斗只释放一次。原版 `MONSKILLBASE` 第 4 字节控制每场释放次数，
-   * 见 `work/findings/60_monster_skills.md`。
-   */
+  /** 每场战斗只释放一次。 */
   once?: boolean;
   id: string;
   name: string;

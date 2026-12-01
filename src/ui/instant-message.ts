@@ -1,10 +1,6 @@
 import { LOGIC_FRAME_MS } from '../domain/battle.ts';
 
-/**
- * 原版 `INSTANTMSGSYSTEM_Add` 的屏幕提示。`CHAR_DrinkSpring @0x18ca30` 用它显示
- * 泉水效果文本：类型 0（屏幕居中）、生命 0x1e 个逻辑帧。反汇编见
- * work/findings/spring-message-2026-10-13.md。
- */
+/** 屏幕居中提示：持续 30 逻辑帧（最后 4 帧按每帧 25% 线性淡出）。 */
 const INSTANT_MESSAGE_FRAMES = 30;
 /** 每剩一个逻辑帧贡献 25% 不透明度；不足一帧也按一帧算。 */
 const INSTANT_MESSAGE_ALPHA_PER_FRAME = 25 / 100;

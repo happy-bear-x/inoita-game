@@ -33,7 +33,7 @@ export function surfaceScreenPoint(surface: Pick<UiSurface, 'root'>, x: number, 
 }
 
 /** 将源表面（如 `modal`）的局部坐标换算到目标表面（如 `body` 或 `surface`）坐标系。 */
-export function surfacePointToTarget(
+function surfacePointToTarget(
   source: Pick<UiSurface, 'root'>,
   target: Pick<UiSurface, 'root'>,
   x: number,

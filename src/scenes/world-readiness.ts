@@ -1,10 +1,8 @@
 import type { StoryContext } from '../application/ports.ts';
 
-/** 剧情世界静默重建的等待上限；超时同时中止新场景的加载。 */
-export const STORY_WORLD_SWITCH_TIMEOUT_MS = 30_000;
+const STORY_WORLD_SWITCH_TIMEOUT_MS = 30_000;
 
-/** 等待一个 Promise，同时响应调用方的取消信号。 */
-export function waitForAbort<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+function waitForAbort<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return work;
   if (signal.aborted) return Promise.reject(signal.reason ?? new Error('操作已取消'));
   return new Promise<T>((resolve, reject) => {

@@ -54,8 +54,7 @@ import { memberSkillGrowth } from './battle.ts';
 import type { PlaybackSkillSelection } from './combatant.ts';
 
 const UNEQUIPPED_EFFECTS = combatEquipmentEffects([]);
-/** 组队被动与 AI 蓝耗缓存共用的低血量阈值：30%。 */
-export const LOW_HEALTH_THRESHOLD_PERCENT = 30;
+const LOW_HEALTH_THRESHOLD_PERCENT = 30;
 
 export interface ReactionSkillEntry {
   configuration: StorySkillProgression | CompanionSkillProgression;

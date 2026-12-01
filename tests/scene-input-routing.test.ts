@@ -219,7 +219,7 @@ function formalFixture(menuOpen = false) {
   const calls: string[] = [];
   const ui = {
     mode: 'game' as string, suspended: false, worldRebuildCover: false, keyBindingEditing: false,
-    defeated: false, canSkip: false,
+    defeated: false, defeatState: undefined as { busy: boolean } | undefined, canSkip: false,
     quest: undefined as unknown,
     advance() { calls.push('advance'); },
     cancelDefeatConfirmation() { calls.push('cancel-defeat'); }
@@ -256,11 +256,13 @@ test('正式界面弹层按原守卫顺序处理键盘', () => {
   f.ui.keyBindingEditing = false;
 
   f.ui.defeated = true;
+  f.ui.defeatState = { busy: false };
   const escape = press('Escape');
   assert.equal(f.scene.key(escape), true);
   assert.equal(escape.prevented, 1);
   assert.deepEqual(f.calls, ['cancel-defeat']);
   f.ui.defeated = false;
+  f.ui.defeatState = undefined;
 
   f.ui.quest = { kind: 'start' };
   assert.equal(f.scene.key(press('Enter')), true);

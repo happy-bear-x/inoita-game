@@ -52,6 +52,7 @@ import { healTargetScore, type HealSlot } from './heal-target.ts';
 import type { ItemCatalog } from './items.ts';
 import { moltenReflectionDamage, moltenSplashTargets, rollMoltenSplash } from './molten-armor.ts';
 import type { GameRectangle, Point } from './navigation.ts';
+import { ACTIVE_PARTY_SLOT_COUNT } from './party-slots.ts';
 import type { CompanionMember } from './party.ts';
 import type { PartyBuffSlot } from './party-buff-targets.ts';
 import { partyProcSucceeds } from './party-combat.ts';
@@ -91,9 +92,7 @@ const TAUNT_SHORTENED_FRAMES = 15;
 const PENDULUM_STUN_FRAMES = 30;
 /** 治愈气息每次回复最大生命的 1/50（2%）。 */
 const HEALING_ENERGY_MAX_HEALTH_DIVISOR = 50;
-/** 必定命中的概率阈值；1000 表示不抽随机数。 */
 const CERTAIN_CHANCE_THRESHOLD = 1000;
-const ACTIVE_PARTY_SLOT_COUNT = 3;
 
 export interface CombatArenaEnemy {
   readonly key: string;

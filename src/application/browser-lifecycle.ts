@@ -1,26 +1,13 @@
 import { displaySettings } from './display-settings.ts';
 import { currentRefreshRate, detectRefreshRate, refreshRateKnown, resolveFrameLimit, setRefreshRate } from './frame-pacing.ts';
 import { resetAudioContext, resumeAudioContext } from './game-audio.ts';
+import { editingText } from './input-router.ts';
 import { requestNativeFrameRate } from './native-frame-rate.ts';
 
-/** 启动后第一次补测刷新率的延迟；启动初期 rAF 可能还没按高刷回调。 */
-export const REFRESH_RECHECK_AFTER_BOOT_MS = 3000;
-/** 进图/读档加载结束后补测刷新率的延迟；此时加载压力已经结束。 */
-export const REFRESH_RECHECK_AFTER_START_MS = 1200;
+export { editingText };
 
-/**
- * 手机键盘弹出/收起会改变 visualViewport 的尺寸和偏移，但这不是游戏画布尺寸变化。
- * 文本输入框聚焦期间保持当前画布、面板和固定输入框的位置；失焦后的键盘收起事件
- * 会再次触发布局，届时才按恢复后的可视区重排。否则整个菜单会跟着输入框被顶上去。
- */
-export function editingText(): boolean {
-  if (typeof document === 'undefined') return false;
-  const active = document.activeElement;
-  if (!active) return false;
-  return (typeof HTMLInputElement !== 'undefined' && active instanceof HTMLInputElement)
-    || (typeof HTMLTextAreaElement !== 'undefined' && active instanceof HTMLTextAreaElement)
-    || (typeof HTMLElement !== 'undefined' && active instanceof HTMLElement && active.isContentEditable);
-}
+const REFRESH_RECHECK_AFTER_BOOT_MS = 3000;
+const REFRESH_RECHECK_AFTER_START_MS = 1200;
 
 /** 推迟到浏览器首帧绘制之后执行低优先级后台工作（如职业选择界面的提前预载）。 */
 export function afterFirstPaint(work: () => void): void {

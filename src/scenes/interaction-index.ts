@@ -12,7 +12,7 @@ export interface InteractionIndexTarget {
  * 格子边长。原版近身搜索是脚底曼哈顿 24px，商店柜台再放宽到 32px；32px 一格时，
  * 常见目标的可交互包围盒只覆盖 2×2 到 3×3 格，查询只取玩家所在的一格。
  */
-export const INTERACTION_CELL_SIZE = 32;
+const INTERACTION_CELL_SIZE = 32;
 
 /** 玩家脚底框半宽；和 `domain/chests.ts` 的 bodyGap 共用同一个脚底框尺寸。 */
 const PLAYER_FOOT_HALF = FOOT_BOX_SIZE / 2;

@@ -1,6 +1,6 @@
 import { SKILL_BINDING_ACTIONS, type KeyBindingAction } from '../../domain/key-bindings.ts';
 import type { KeyBindingPreferences } from '../../application/key-bindings.ts';
-import type { InputRouter } from '../../application/input-router.ts';
+import { editingText, type InputRouter } from '../../application/input-router.ts';
 
 export interface KeyboardSceneSource {
   readonly input?: {
@@ -12,18 +12,10 @@ export interface KeyboardSceneSource {
 }
 
 interface KeyboardActionHandlers {
-  /** `slot` 从 1 开始，对应屏幕上的六个快捷位。 */
   skill(slot: number): void;
   cycle(): void;
   previousMember(): void;
   nextMember(): void;
-}
-
-function editingText(): boolean {
-  const element = globalThis.document?.activeElement as HTMLElement | null | undefined;
-  if (!element) return false;
-  return element.tagName === 'INPUT' || element.tagName === 'TEXTAREA'
-    || element.tagName === 'SELECT' || element.isContentEditable;
 }
 
 /**

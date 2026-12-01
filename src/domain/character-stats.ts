@@ -65,10 +65,6 @@ export interface CharacterPanel {
 const emptyAttributes = (): PrimaryAttributes => ({strength:0,dexterity:0,vitality:0,intelligence:0,mentality:0});
 const trunc = Math.trunc;
 
-/*
- * 面板公式与原版常量。依据 `work/findings/37_stat_engine.md:221-225` 与
- * `work/findings/character-stats-2026-10-09.md:39-47`，与代码逐项吻合。
- */
 /** 千分比满额，同时是各加成式的分母。 */
 const PER_MILLE=1000;
 /** 武器类型给力量的加成率（千分比）：双手 700、长枪 650、长剑／斧／锤 600、其余武器 500。 */
@@ -94,10 +90,6 @@ const HIT_NUMERATOR=20000,HIT_LEVEL_OFFSET=35,HIT_DISPLAY_BONUS=100;
 /** 回避显示 = min(750, 1000 + 加成 −（等级系数 × 等级 + 常数）/（每级除数 × 等级 + 敏捷 + 偏移））。 */
 const EVASION_LEVEL_FACTOR=5000,EVASION_CONSTANT=1000000,EVASION_LEVEL_DIVISOR=5,EVASION_DEXTERITY_OFFSET=1200;
 
-/*
- * 强化与镶嵌的原版常量。依据 `work/findings/enchant-2026-10-12.md:52-55` 与
- * `work/findings/character-stats-2026-10-09.md:67`。
- */
 const MAX_ENHANCEMENT_LEVEL=30;
 /** 开槽先过 80% 判断，再按权重依次累加决定孔数。 */
 const SOCKET_CHANCE_PERCENT=80,SOCKET_WEIGHTS=[35,30,20,15];

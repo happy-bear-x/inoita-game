@@ -308,16 +308,16 @@ test('character allocation uses native arrow art and keeps points in the allocat
     assert.equal(button.getData('labelText'),undefined);
   }
   assert(!f.scene.canHit(minus),'未投入点数时不能减点');
-  f.scene.press(plus);assert.equal(plus.getData('highlight').visible,true);
+  f.scene.press(plus);assert.equal(plus.getData('highlight')!.visible,true);
   f.scene.game.events.emit(UI_EVENTS.cancelInput);
-  assert.equal(plus.getData('highlight').visible,false);f.scene.release(plus);
+  assert.equal(plus.getData('highlight')!.visible,false);f.scene.release(plus);
   assert.equal(f.hero.statPoints,points,'取消按下不投入点数');
   for(let index=0;index<points;index++)f.scene.click(f.scene.button('增加力量'));
   assert(!f.scene.canHit(f.scene.button('增加敏捷')),'余额耗尽后所有加点按钮禁用');
   f.scene.click(f.scene.button('减少力量'));
   assert(f.scene.canHit(f.scene.button('增加敏捷')),'撤销本轮投入后恢复余额');
   const close=f.scene.button('确认属性加点');
-  assert.equal(`interface:${close.getData('face').getData('file')}`,`interface:${panels.assets.confirm}`);
+  assert.equal(`interface:${close.getData('face')!.getData('file')}`,`interface:${panels.assets.confirm}`);
   f.scene.click(close);assert(!f.scene.canHit(f.scene.button('增加力量')),'确认框阻止底层加点');
   const tab=domLabel(f,'人物');assert.ok(tab,'加点确认打开时页签文字仍在');
   assert.equal(tab.style.opacity,'0.35','页面文字随弹层压暗');
@@ -618,7 +618,7 @@ test('party skill cells hide the zero badge and show the locked overlay instead'
   assert(!zero.list.some(node=>node.element.textContent==='0'),'0 级格不画数字');
   assert(!zero.list.some(node=>`interface:${node.getData('file')}`===`interface:${panels.assets['skill-rank']}`),'0 级格不画等级底图');
   assert(zero.list.some(node=>`interface:${node.getData('file')}`===`interface:${panels.assets['skill-locked']}`),'0 级格画未掌握遮罩');
-  const overlay=zero.list.find(node=>node.getData('file')===panels.assets['skill-locked'])!,face=zero.getData('face');
+  const overlay=zero.list.find(node=>node.getData('file')===panels.assets['skill-locked'])!,face=zero.getData('face')!;
   assert.deepEqual([overlay.x,overlay.y,overlay.width,overlay.height],[face.x,face.y,face.width,face.height],'队伍技能遮罩覆盖图标');
   const rank=f.scene.button(`${battle.skills[learned].name} ${draft.levels[learned]} 级`);
   assert(rank.list.some(node=>`interface:${node.getData('file')}`===`interface:${panels.assets['skill-rank']}`),'已学会格保留等级角标');
@@ -689,8 +689,8 @@ test('status stat-points and skills skill-points headers render as single seamle
   for(const [adjusting,expectedWidth,expectedRowWidth] of [[false,224,190],[true,409,364]] as const){
     if(adjusting)f.scene.click(f.scene.button('查看属性加点'));
     const nodes=bodyNodes();
-    assert.equal(nodes.filter(node=>solidFiles.has(node.getData('file'))).length,0,'人物页能力点顶栏不再拼接多块贴图');
-    assert.equal(nodes.filter(node=>roundFiles.has(node.getData('file'))).length,0,'人物页属性行底带不再拼接九宫格贴图');
+    assert.equal(nodes.filter(node=>solidFiles.has(node.getData('file')??'')).length,0,'人物页能力点顶栏不再拼接多块贴图');
+    assert.equal(nodes.filter(node=>roundFiles.has(node.getData('file')??'')).length,0,'人物页属性行底带不再拼接九宫格贴图');
     const pills=nodes.filter(node=>!node.getData('file')&&!node.getData('uiAction')&&node.element.style.background==='rgba(105,80,49,1)');
     assert.equal(pills.length,1,'人物页能力点顶栏只生成 1 个连续节点');
     assert.deepEqual([pills[0].x,pills[0].y,pills[0].width,pills[0].height],[501,5,expectedWidth-10,43]);
@@ -703,7 +703,7 @@ test('status stat-points and skills skill-points headers render as single seamle
 
   f.menu.show('skills');
   const skillNodes=bodyNodes();
-  assert.equal(skillNodes.filter(node=>solidFiles.has(node.getData('file'))).length,0,'技能页技能点顶栏不再拼接多块贴图');
+  assert.equal(skillNodes.filter(node=>solidFiles.has(node.getData('file')??'')).length,0,'技能页技能点顶栏不再拼接多块贴图');
   const skillPills=skillNodes.filter(node=>!node.getData('file')&&!node.getData('uiAction')&&node.element.style.background==='rgba(105,80,49,1)');
   assert.equal(skillPills.length,1,'技能页技能点顶栏只生成 1 个连续节点');
   assert.deepEqual([skillPills[0].x,skillPills[0].y,skillPills[0].width,skillPills[0].height],[542,5,399,43]);
@@ -762,7 +762,7 @@ test('system exposes load alongside save while settings keeps the working displa
   Object.defineProperty(f.app,'audio',{value:audio});
   f.menu.show('system');
   const tabLabels=new Set(['人物','背包','技能','队伍','任务','系统','关闭菜单']);
-  const actions=f.scene.nodes.filter(node=>node.shown&&node.getData('uiAction')&&node.getData('label')&&!tabLabels.has(node.getData('label')));
+  const actions=f.scene.nodes.filter(node=>node.shown&&node.getData('uiAction')&&node.getData('label')&&!tabLabels.has(node.getData('label')!));
   assert.deepEqual(actions.map(node=>node.getData('label')),['保存游戏','读取存档','设置','脱离卡死','返回主菜单']);
   assert(actions.every(node=>node.y+node.input!.hitArea.height<=476),'五个系统操作都在滚动内容内');
   f.scene.click(f.scene.button('设置'));
@@ -904,7 +904,7 @@ test('custom menu buttons share native art and keep labels above their pressed l
     const tabLabels=new Set(['人物','背包','技能','队伍','任务','系统','关闭菜单']);
     const commonButton=(node:Display)=>(node.getData('face') as UiNode|undefined)?.list[0]?.getData('file')===COMMON_BUTTON.image;
     const buttons=f.scene.nodes.filter(node=>node.shown&&node.getData('uiAction')&&
-      commonButton(node)&&node.getData('label')&&!tabLabels.has(node.getData('label')));
+      commonButton(node)&&node.getData('label')&&!tabLabels.has(node.getData('label')!));
     assert(buttons.length>0,`${page}包含文字按钮`);
     for(const button of buttons){
       for(const [part,file] of [['face',COMMON_BUTTON.image],['highlight',COMMON_BUTTON.pressed]] as const){
@@ -916,9 +916,9 @@ test('custom menu buttons share native art and keep labels above their pressed l
     }
     const enabled=buttons.find(button=>f.scene.canHit(button));
     if(enabled){
-      f.scene.press(enabled);assert.equal(enabled.getData('highlight').visible,true);
+      f.scene.press(enabled);assert.equal(enabled.getData('highlight')!.visible,true);
       f.scene.game.events.emit(UI_EVENTS.cancelInput);f.scene.release(enabled);
-      assert.equal(enabled.getData('highlight').visible,false,'取消输入后原版亮图收回');
+      assert.equal(enabled.getData('highlight')!.visible,false,'取消输入后原版亮图收回');
     }
   }
   // 设置页仍用同一套原版按钮，只是文字改由 DOM 绘制。
@@ -934,7 +934,7 @@ test('DOM common buttons use a continuous image and preserve selected feedback o
   const narrow=f.internals.surface.button('窄按钮',0,0,84,44,()=>{}, {selected:true}) as unknown as Display;
   f.internals.surface.button('方按钮',0,70,58,58,()=>{});
   const tabLabels=new Set(['人物','背包','技能','队伍','任务','系统','关闭菜单']);
-  const buttons=f.scene.nodes.filter(node=>node.shown&&node.getData('uiAction')&&node.getData('face')&&!tabLabels.has(node.getData('label')));
+  const buttons=f.scene.nodes.filter(node=>node.shown&&node.getData('uiAction')&&node.getData('face')&&!tabLabels.has(node.getData('label')??''));
   assert.ok(buttons.length>=6,`至少覆盖 6 个按钮，实际 ${buttons.length}`);
   for(const button of buttons){
     const area=button.input!.hitArea;
@@ -950,16 +950,16 @@ test('DOM common buttons use a continuous image and preserve selected feedback o
       }
     }
   }
-  assert(narrow.getData('highlight').visible);
+  assert(narrow.getData('highlight')!.visible);
   f.scene.press(narrow);f.scene.game.events.emit(UI_EVENTS.cancelInput);f.scene.release(narrow);
-  assert.equal(narrow.getData('highlight').visible,true,'取消输入后选中按钮保持亮图');
-  narrow.emit('pointerout');assert.equal(narrow.getData('highlight').visible,true);
-  narrow.getData('setSelected')(false);assert.equal(narrow.getData('highlight').visible,false);
-  narrow.getData('setSelected')(true);assert.equal(narrow.getData('highlight').visible,true);
+  assert.equal(narrow.getData('highlight')!.visible,true,'取消输入后选中按钮保持亮图');
+  narrow.emit('pointerout');assert.equal(narrow.getData('highlight')!.visible,true);
+  narrow.getData('setSelected')!(false);assert.equal(narrow.getData('highlight')!.visible,false);
+  narrow.getData('setSelected')!(true);assert.equal(narrow.getData('highlight')!.visible,true);
   f.scene.press(narrow);f.scene.game.events.emit(UI_EVENTS.cancelInput);f.scene.release(narrow);
-  assert.equal(narrow.getData('highlight').visible,true,'切换选中状态后取消输入仍保留亮图');
+  assert.equal(narrow.getData('highlight')!.visible,true,'切换选中状态后取消输入仍保留亮图');
   const plain=f.scene.button('设置');f.scene.press(plain);f.scene.game.events.emit(UI_EVENTS.cancelInput);f.scene.release(plain);
-  assert.equal(plain.getData('highlight').visible,false,'普通按钮取消输入后恢复常态');
+  assert.equal(plain.getData('highlight')!.visible,false,'普通按钮取消输入后恢复常态');
 });
 
 test('companion bag rejects supreme elixir at the button, direct entry and confirmation boundaries', t => {
@@ -1463,7 +1463,7 @@ test('learning immediately redraws skill lock, rank, description and shortcut av
   const hasImage = (key: string) => icon().list.some(value => `interface:${value.getData('file')}` === `interface:${panels.assets[key]}`);
   assert(hasImage('skill-locked')); assert.equal(f.scene.button('快捷键').input!.enabled, false);
   const iconBefore=icon(),tree=f.internals.scrollNames.get('directory'),tab=f.scene.button('技能目录');
-  const overlay=icon().list.find(value=>value.getData('file')===panels.assets['skill-locked'])!,face=icon().getData('face');
+  const overlay=icon().list.find(value=>value.getData('file')===panels.assets['skill-locked'])!,face=icon().getData('face')!;
   assert.deepEqual([overlay.x,overlay.y,overlay.width,overlay.height],[face.x,face.y,face.width,face.height],'技能目录遮罩覆盖图标');
   const learn = () => { const button = f.scene.nodes.find(value => value.shown && value.input?.enabled && String(value.getData('label')).startsWith('学习')); assert(button); f.scene.click(button); };
   learn(); assert.equal(f.session.skills.level(id), 1); assert(!hasImage('skill-locked')); assert(hasImage('skill-rank-1'));
@@ -1692,11 +1692,11 @@ test('opening a modal cancels an unfinished description press before it can resu
   const f = fixture(); t.after(f.cleanup); const source = f.add('supreme-elixir'); f.menu.debugDescribe(source.id);
   const button = f.scene.button('使用');
   for (const transition of ['modal', 'suspended'] as const) {
-    f.scene.press(button); assert.equal(button.getData('highlight').visible, true);
+    f.scene.press(button); assert.equal(button.getData('highlight')!.visible, true);
     if (transition === 'modal') f.internals.operation = { entry: source.id, kind: 'discard', quantity: 1 };
     else f.controls.suspend(true);
     f.menu.sync();
-    assert.equal(button.getData('highlight').visible, false, `${transition} 清理按下状态`);
+    assert.equal(button.getData('highlight')!.visible, false, `${transition} 清理按下状态`);
     if (transition === 'modal') f.internals.operation = undefined;
     else f.controls.suspend(false);
     f.menu.sync(); f.scene.release(button);
@@ -1714,7 +1714,7 @@ test('keyboard reaches equipment description actions and modal focus stays insid
   keyboardFocus(f, '丢弃', true); assert(f.scene.key(' '));
   assert.equal(f.internals.operation?.kind, 'discard', 'Shift+Tab 与空格执行说明层按钮');
   const labels = new Set<string>();
-  for (let index = 0; index < 6; index++) { f.scene.key('Tab', index % 2 === 1); labels.add(f.internals.keyboardFocus!.getData('label')); }
+  for (let index = 0; index < 6; index++) { f.scene.key('Tab', index % 2 === 1); labels.add(f.internals.keyboardFocus!.getData('label')!); }
   assert.deepEqual([...labels].sort(), ['取消', '确定'], '确认框只能遍历自己的按钮');
   assert(f.scene.key('Escape')); assert.equal(f.internals.operation, undefined);
   assert.equal(f.session.bag.count(source.item), 1, 'Escape 取消确认');
@@ -2153,7 +2153,7 @@ test('completed shop trade keeps unchanged items and scrolling controls',t=>{
   const sold=f.scene.button(`出售 ${items.items[entry.item].name}`),retained=f.scene.button(`出售 ${items.items[other.item].name}`);
   const scroll=f.internals.shopPanel!.bagScroll!,all=f.scene.button('全部'),before=f.session.bag.count(entry.item),money=f.session.money;
   f.scene.click(sold);f.scene.click(f.scene.button('出售'));f.scene.click(f.scene.button('确定'));
-  const confirm=f.scene.button('确定'),action=confirm.getData('action');f.scene.click(confirm);action();
+  const confirm=f.scene.button('确定'),action=confirm.getData('action')!;f.scene.click(confirm);action();
   assert.equal(f.session.bag.count(entry.item),before-1);assert(f.session.money>money);
   assert.equal(f.scene.button(`出售 ${items.items[entry.item].name}`),sold);
   assert.equal(f.scene.button(`出售 ${items.items[other.item].name}`),retained);
@@ -2454,7 +2454,7 @@ test('fusion menu selects or drags equipment, confirms once and blocks underlyin
   assert.equal(f.scene.button('组合'),combine,'取消确认保留工作台按钮');
   assert.deepEqual(f.internals.body.scrolls,scrolls);
   f.scene.click(f.scene.button('组合'));
-  const yes=f.scene.button('是'),confirm=yes.getData('action');f.scene.click(yes);
+  const yes=f.scene.button('是'),confirm=yes.getData('action')!;f.scene.click(yes);
   assert.equal(bag.get(target)!.numbers!.chaos!.tier,'chaos');assert.equal(f.session.money,money-item.level*700);
   assert.deepEqual(bag.captureState().allCells,before.allCells);
   confirm();assert.equal(f.session.money,money-item.level*700,'同一个确认按钮不会再次扣费');

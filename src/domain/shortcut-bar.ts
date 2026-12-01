@@ -4,11 +4,7 @@ export interface ShortcutBagHost {
   setShortcuts(owner: string, row: ShortcutRow): void;
 }
 
-/**
- * 原版快捷栏每组六格、共两组，`PLAYER_PutShortcut @0x1be43c` 按 `page*6 + slot` 寻址，
- * 而且**不校验槽位与类型的搭配**——技能和物品都能放进任意一格，所以这十二格是通用的。
- * 屏幕上的坐标、登记屏的表现与写入路径见 `work/findings/shortcut-screen-2026-10-13.md`。
- */
+/** 快捷栏每组六格共两组（共 12 格，不限制技能或物品混放）。 */
 export const SHORTCUT_SLOT_COUNT = 6;
 export const SHORTCUT_PAGE_COUNT = 2;
 export const SHORTCUT_ENTRY_COUNT = SHORTCUT_SLOT_COUNT * SHORTCUT_PAGE_COUNT;
