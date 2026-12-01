@@ -1,13 +1,16 @@
 ---
 type: subsystem
 title: 剧情编排、任务状态机与电影舞台
-updated: 2026-11-30
+updated: 2026-12-02
 sources:
   - public/content/campaign.json
   - src/domain/campaign.ts
   - src/domain/quest-book.ts
   - src/domain/story-runtime.ts
   - src/domain/story-director.ts
+  - src/domain/story-event-watcher.ts
+  - src/domain/story-presentation-driver.ts
+  - src/domain/story-npc-interactions.ts
   - src/domain/story-world.ts
   - src/domain/actor-ref.ts
   - src/domain/scene-plan.ts
@@ -16,9 +19,21 @@ sources:
   - src/domain/navigation.ts
   - src/domain/story-commit.ts
   - src/rendering/story-presenter.ts
+  - src/rendering/story-presenter-types.ts
   - src/scenes/story-stage-scene.ts
+  - src/scenes/world-scene.ts
+  - src/scenes/world-entry.ts
+  - src/scenes/world-interactions.ts
+  - src/scenes/world-checkpoint.ts
+  - src/scenes/world-story-projection.ts
   - src/scenes/world-triggers.ts
   - src/application/content-validation.ts
+  - src/application/validation-primitives.ts
+  - src/application/battle-schema-validation.ts
+  - src/application/battle-validation.ts
+  - src/application/item-catalog-validation.ts
+  - src/application/ui-skin-validation.ts
+  - src/application/world-campaign-validation.ts
   - src/application/content-relations.ts
   - src/application/story-reference-validation.ts
   - src/application/story-performance-validation.ts
@@ -43,19 +58,19 @@ related:
 触发发生（start / map-entry / region / interaction / near / quest / inventory / choice / battle / event）
   │
   ▼
-StoryDirector 判断资格并请求播放
+StoryDirector（联合 story-event-watcher.ts / story-presentation-driver.ts / story-npc-interactions.ts）判断资格并请求播放
   │
   ▼
 StoryRuntime 定位脚本节点（保存运行游标、调用栈与遭遇等待）
   │
   ▼
-StoryPresenter → StoryStageScene（独立临时摄影棚播放 presentation：对白、走位、镜头、动作）
+StoryPresenter（契约定义见 story-presenter-types.ts）→ StoryStageScene（独立临时摄影棚播放 presentation：对白、走位、镜头、动作）
   │
   ▼
 节点收尾提交：storyCommitCommands 编译显式 commands + 演员差量 → Session.applyStoryCommands（两阶段子系统快照事务 StoryCommitReceipt）
   │
   ▼
-StoryDirector.project → WorldScene.projectStoryWorld() 把永久世界结果投影回正式地图
+StoryDirector.project → WorldScene.projectStoryWorld()（委托 world-story-projection.ts）把永久世界结果投影回正式地图
 ```
 
 **核心铁律**：
@@ -118,7 +133,7 @@ StoryDirector.project → WorldScene.projectStoryWorld() 把永久世界结果�
 ## 5. 三层内容校验与 487 任务全闭环门禁
 
 内容校验分三层递进（开发服务、测试与构建共用）：
-1. `content-validation.ts`（联合 `domain/drops.ts` 的 `parseDrops`）：单文件字段类型、枚举与数值范围（含角色摆放必填 `condition`、锁定装备与 `storyEquipment` 精确相等），以及 `interactionEvent`、物品/商店/衣柜/伙伴与掉落等基础跨表校验；
+1. `content-validation.ts`（统一编排门面，协同 `validation-primitives.ts`、`battle-schema-validation.ts`、`battle-validation.ts`、`item-catalog-validation.ts`、`ui-skin-validation.ts`、`world-campaign-validation.ts` 与 `domain/drops.ts` 的 `parseDrops`）：按领域分组完成单文件字段类型/枚举/数值范围、角色摆放必填 `condition`、锁定装备与 `storyEquipment` 精确相等、`interactionEvent`、物品/商店/衣柜/伙伴与掉落等基础跨表校验；
 2. `content-relations.ts` + `story-reference-validation.ts`：跨文件地图、出口、人物、敌人、音效与剧情脚本引用一致性；
 3. `story-performance-validation.ts`：全分支舞台演员可达性、走位落点合法性与并行动作汇合校验（调用深度上限同为 32 层）。
 

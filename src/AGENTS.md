@@ -1,12 +1,12 @@
 # src
 
-游戏运行时源码根目录：`main.ts` 为瘦装配根，`app.ts` 保存 5 段运行上下文，`session-lifecycle.ts` 协调会话与读档切换。
+游戏运行时源码根目录：`main.ts` 为瘦装配根（并注入 `domainDiagnostics`），`app.ts` 保存运行上下文，`session-lifecycle.ts` 协同 `session-handover.ts` / `pressure-lifecycle.ts` 协调会话与读档切换（共享契约见 `session-lifecycle-types.ts`）。
 
 ## 顶层入口与子层
 
 - `main.ts`：首条导入 `browser-compat`，配置 `Phaser.Game`、注册场景并组装纯 TS 协调器与按需注入的 `OutfitPool` / `StoryPresenter`。
 - `app.ts`：`StoryApp` 运行上下文；离局经 `clearSessionBindings()` 显式清空运行期绑定，下层经 `application/ports.ts` 取能力。
-- `session-lifecycle.ts`：纯 TS 会话协调器（禁引 `phaser`、`scenes/`、`rendering/`），承接新局、选职、压测、本机/云端读档交接与回标题收尾。
+- `session-lifecycle.ts`、`session-handover.ts`、`pressure-lifecycle.ts`：纯 TS 会话协调群（禁引 `phaser`、`scenes/`、`rendering/`），承接新局、选职、压测、本机/云端读档交接与回标题收尾。
 - `game.css`：画框、画布、DOM 图片层及其上方文字层与原生输入弹窗样式。
 - 子目录：`domain/`（纯规则）、`application/`（端口与平台适配）、`scenes/`（Phaser 生命周期）、`rendering/`（世界与角色绘制）、`ui/`（DOM 菜单与 HUD）、`debug/`（GM 与任务跳转）、`generated/`（图集紧凑映射）。
 
@@ -22,4 +22,4 @@
 ## 关联 Wiki 与验证
 
 - 关联概念页：[系统架构、分层与会话核心](../docs/architecture.md)、[界面与渲染生命周期](../docs/ui-and-rendering.md)、[音频与资产管线](../docs/audio-and-assets.md)。
-- 验证：`npm run typecheck`；`npm test -- tests/domain-dag-and-session-collaborators.test.ts tests/session-lifecycle.test.ts tests/composition-services.test.ts`。
+- 验证：`npm run typecheck && npm run lint:code`；`npm test -- tests/domain-dag-and-session-collaborators.test.ts tests/code-lint.test.ts tests/session-lifecycle.test.ts tests/composition-services.test.ts`。

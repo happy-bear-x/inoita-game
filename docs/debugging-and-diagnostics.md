@@ -1,12 +1,19 @@
 ---
 type: operations
 title: GM 调试、因果任务跳转与手机诊断日志
-updated: 2026-11-30
+updated: 2026-12-02
 sources:
   - src/debug/gm-actions.ts
   - src/debug/gm-mode.ts
+  - src/debug/quest-catalog.ts
+  - src/debug/quest-jump.ts
   - src/debug/quest-jump-history.ts
   - src/debug/quest-jump-derivation.ts
+  - src/debug/quest-jump-index.ts
+  - src/debug/quest-jump-replay.ts
+  - src/debug/quest-jump-visibility.ts
+  - src/ui/panels/gm-panel.ts
+  - src/ui/panels/gm-panel-quests.ts
   - src/application/game-diagnostics.ts
   - src/application/runtime-diagnostics.ts
   - public/diagnostics.js
@@ -14,6 +21,7 @@ sources:
   - tools/diagnostics-report.mjs
   - tests/gm-actions.test.ts
   - tests/gm-quest-jump.test.ts
+  - tests/gm-quest-panel.test.ts
 related:
   - architecture.md
   - story-and-quests.md
@@ -27,7 +35,7 @@ related:
 
 ## 1. GM 调试模式：一份纯逻辑实现、双通道调用
 
-- **零 Phaser 单一实现（`src/debug/gm-actions.ts`）**：严禁引入 Phaser 或 UI 模块，同时支撑「系统 → 调试」触摸面板（`ui/panels/gm-panel.ts`）、无头单测与浏览器控制台 `globalThis.gm`（及 `render_game_to_text()`）。
+- **零 Phaser 单一实现（`src/debug/gm-actions.ts`）**：严禁引入 Phaser 或 UI 模块，内部按人物、道具与任务/世界分组组装动作，同时支撑「系统 → 调试」触摸面板（`ui/panels/gm-panel.ts` 联合 `ui/panels/gm-panel-quests.ts` 拆解任务检索子页）、无头单测与浏览器控制台 `globalThis.gm`（及 `render_game_to_text()`）。
 - **结构化默认关闭**：仅在点击标题页右下角版本号（持久化至本机存储，供手机使用）或 URL 带 `?gm`（仅当次页面会话有效）时装配动作层；关闭状态下 `app.gm`、`globalThis.gm` 与菜单入口均不存在。
 - **四个功能子页与运行时开关生命周期**：
   - **状态**：地图坐标、任务/剧情计数、`[上报当前状态]`（发 `gm-state` 至诊断端点，单条 JSON 超 `11,000` 字符 `ENTRY_BUDGET = 11000` 按优先级裁剪大列表；服务端单条上限 `40,000` UTF-8 字节）、`[脱困]`、`[完成任务]`（若存在等待中的剧情战斗，优先按获胜结算该战斗并推进后续剧情，不跳过卡住的战斗误完成无关任务）、`[穿墙]`、`[2 倍速度]`；
@@ -36,7 +44,7 @@ related:
   - **任务**：搜索并跳转到 230 个任务组的任意阶段。
   - *注：无敌、无限蓝、无 CD、一击必杀、升级 10 技能点（存在 `Session`）及穿墙、倍速（存在 `app`）均为同局跨图保留的运行时开关，不写入存档（升级已获的额外技能点写入角色字段随档保存）。*
 
-## 2. 因果任务跳转推导引擎（`quest-jump-derivation.ts` & `quest-jump-history.ts`）
+## 2. 因果任务跳转推导引擎（`quest-jump-derivation.ts` & `quest-jump-index.ts` / `quest-jump-replay.ts` / `quest-jump-visibility.ts` / `quest-jump-history.ts`）
 
 GM 任务跳转不在 `campaign.json` 维护第二套人工游玩顺序，而是根据目标任务阶段自动做因果图推导重放：
 - **只重放因果必需链**：向前跳补齐到达目标阶段必需的任务交接、选择、剧情道具、发布人/交付人登场摆放 flag（含同坐标升级替换如初级→中级融合器、章节主线已清路障、跨章零目标路障任务收口，以及按逻辑时序分三段投影 `enemy-availability` 刷怪开关），无关的区域/进图/近身事件保持未发生；往回跳清除后续交付收据与演出记录，保留玩家已获等级、金币与普通装备。

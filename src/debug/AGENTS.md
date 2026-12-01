@@ -6,7 +6,7 @@
 
 - `gm-actions.ts`：GM 动作唯一入口（触摸面板、`globalThis.gm` 与无头测试共用）。
 - `gm-mode.ts`：GM 开关本地持久化与会话态读取（默认关闭）。
-- `quest-catalog.ts`、`quest-jump.ts`、`quest-jump-derivation.ts`、`quest-jump-history.ts`：230 个任务组目录及因果依赖图推导、世界摆放/刷怪开关重放与跳转目的地计算。
+- `quest-catalog.ts`、`quest-jump.ts`、`quest-jump-derivation.ts`、`quest-jump-index.ts`、`quest-jump-replay.ts`、`quest-jump-visibility.ts`、`quest-jump-history.ts`：230 个任务组目录及因果依赖图推导、世界摆放/刷怪开关重放与跳转目的地计算。
 
 ## 红线与不变量
 

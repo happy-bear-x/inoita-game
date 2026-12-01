@@ -1,7 +1,7 @@
 ---
 type: subsystem
 title: 战斗内核、敌人生命周期与队伍 AI
-updated: 2026-11-30
+updated: 2026-12-02
 sources:
   - public/content/battle.json
   - public/content/companions.json
@@ -16,6 +16,9 @@ sources:
   - src/domain/combat-action-dispatcher.ts
   - src/domain/combat-actor-stats.ts
   - src/domain/combat-settlement.ts
+  - src/domain/combat-hit-settlement.ts
+  - src/domain/combat-skill-settlement.ts
+  - src/domain/combat-settlement-types.ts
   - src/domain/combat-conditions.ts
   - src/domain/enemy-roster.ts
   - src/domain/world-enemies.ts
@@ -32,6 +35,14 @@ sources:
   - src/domain/pathfinding.ts
   - src/domain/flow-field.ts
   - src/scenes/world-combat.ts
+  - src/scenes/world-combat-host.ts
+  - src/scenes/world-combat-party.ts
+  - src/scenes/world-combat-enemies.ts
+  - src/scenes/world-combat-actions.ts
+  - src/scenes/world-combat-defeat.ts
+  - src/scenes/world-combat-settlement-wiring.ts
+  - src/scenes/world-combat-snapshot.ts
+  - src/scenes/world-combat-diagnostics.ts
   - src/scenes/combat-skill-assets.ts
   - tests/combat-kernel.test.ts
   - tests/party-follow.test.ts
@@ -45,7 +56,7 @@ related:
 
 # 战斗内核、敌人生命周期与队伍 AI
 
-战斗规则全部位于 `src/domain/`，场景层的 `WorldCombat`（`src/scenes/world-combat.ts`）仅负责把领域引擎、AI、物理、资源加载器（`CombatSkillAssetManager`）和状态视觉（`CombatStatusVisuals`）组装到每 60ms 推进一次的逻辑帧上。
+战斗规则全部位于 `src/domain/`，场景层的 `WorldCombat`（`src/scenes/world-combat.ts`）协同 `world-combat-host.ts`、`world-combat-party.ts`、`world-combat-enemies.ts`、`world-combat-actions.ts`、`world-combat-defeat.ts`、`world-combat-settlement-wiring.ts`、`world-combat-snapshot.ts` 与 `world-combat-diagnostics.ts` 把领域引擎、AI、物理、资源加载器（`CombatSkillAssetManager`）和状态视觉（`CombatStatusVisuals`）组装到每 60ms 推进一次的逻辑帧上。
 
 ## 1. 动作控制、技能几何范围与结算管线
 
@@ -60,7 +71,7 @@ related:
     - **背刺/绕后瞬移（`rear-teleport.ts` `planRearTeleport`）**：在目标背后及周围同心网格搜索可站点，若无合法落点**不取消技能**，而是留在原地剥离位移相关 `units` 并播完动作；逐帧 `positionTransition` 遇阻仅跳过受阻步。
 - **属性聚合与命中反应管线**：
   - `CombatActorStats`（`combat-actor-stats.ts`）聚合面板、装备词条、被动、组队光环与 Buff；生命和法力上限只允许由面板（等级/加点/装备）和主动增益决定（被动的 `attribute` 严禁修改 `maxHealth` / `maxMana`）。五维技能权重具名合计后除 10 截断。存在随时间增长的蓝耗修正（`hasManaCostAttributeRamp`）时调用方禁止缓存蓝耗。
-  - `CombatSettlementEngine`（`combat-settlement.ts`）联合 `combat-effect-executor.ts`、`combat-hit-resolution.ts`、`combat-reaction-pipeline.ts` 与 `combat-follow-ups.ts` 处理受击、同帧死亡、保护分摊（如 `resolveHolySacrifice` 圣徒之牺牲）与私有追击（神之定义、地狱之落雷）。一次范围结算中同类命中音效（暴击/格挡/命中/未命中）按「帧号 + 出手者 + 结果类」只响一声。
+  - `CombatSettlementEngine`（`combat-settlement.ts`）联合 `combat-hit-settlement.ts`、`combat-skill-settlement.ts`、`combat-settlement-types.ts`、`combat-effect-executor.ts`、`combat-hit-resolution.ts`、`combat-reaction-pipeline.ts` 与 `combat-follow-ups.ts` 处理命中/技能结算、同帧死亡、保护分摊（如 `resolveHolySacrifice` 圣徒之牺牲）与私有追击（神之定义、地狱之落雷）。一次范围结算中同类命中音效（暴击/格挡/命中/未命中）按「帧号 + 出手者 + 结果类」只响一声。
 
 ## 2. 敌人名册、唯一死亡单与刷新规则
 

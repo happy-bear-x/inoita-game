@@ -30,7 +30,7 @@
 ## 2. 编译型 Wiki 概念页总表（概念页与演进日志）
 
 ### 架构总览（`architecture`）
-- [architecture.md](architecture.md) — `StoryApp` 5 段装配与 `session-lifecycle` 协调器、全仓 0-SCC 无环分层、`Session` 五协作者与原子事务、规则/物理双坐标、三套时钟与版本号缓存模式。
+- [architecture.md](architecture.md) — `StoryApp` 运行上下文与 `session-lifecycle`/`session-handover`/`pressure-lifecycle` 协调器、全仓 0-SCC 无环分层与 `tools/lint-code.ts` AST 门禁、`domain-diagnostics` 端口、`Session` 协作者与原子事务、规则/物理双坐标、三套时钟与版本号缓存模式。
 
 ### 核心子系统（`subsystem`）
 - [story-and-quests.md](story-and-quests.md) — `campaign.json` 节点规范、`QuestBook` 状态机与双版本号、`StoryRuntime`/`StoryDirector`、`ActorRef`/`ScenePlan`/`authority`、舞台隔离与跳过补画、交互优先级与 487 任务闭环校验。

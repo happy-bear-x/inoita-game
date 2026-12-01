@@ -57,3 +57,16 @@
 
 - **统一检查点与读档恢复架构**：在 `src/domain/session-checkpoint.ts`、`src/application/saved-game.ts` 与 `src/session-lifecycle.ts` 将死亡回检查点统一收敛至「隔离候选会话校验与预加载 → 停旧舞台/世界场景 → 洁净重建 `WorldScene`」原子流水线，移除死代码 `SessionCheckpoint.restore()` 与 `CheckpointLocation`，统一采用 v3 持久快照并保留同职业资产缓存与已拔出远古武器进度。
 - **统一记录入口与多处边界修复**：`WorldScene.captureCheckpoint()` 收拢压测/调试跳转/演出中/挂起遭遇/战斗活跃守卫并补齐 60 秒脱战安全健康巡检与手动存档/治疗/任务完成更新；同步修复 `StoryDirector` 演出中误抓检查点与恢复后假挂起投影、`AutoSaver.watchQuests` 与 `noticeQuestChanges` 忽略 `restorationVersion`、`WorldCombat` 同图恢复伙伴引用错位与技能冷却被误清、以及阵亡读档页键盘锁死问题，更新 [save-and-cloud.md](save-and-cloud.md)、[combat-and-ai.md](combat-and-ai.md) 与 [architecture.md](architecture.md)。
+
+---
+
+## [2026-12-02] refactor | 引入分层模式解耦、落地 AST 代码门禁并精简历史注释
+
+- **AST 门禁、工具类型检查与边界清理**：
+  - 新增 `tsconfig.tools.json`（`npm run typecheck:tools`）与 `tools/lint-code.ts`（`npm run lint:code` + `tests/code-lint.test.ts`），对 `src/` 与 `tools/` 强制检查显式 `any`、裸空 `catch {}`、陈腐 `work/` 引用、非可擦除 TS 语法、单文件 `<= 900` 行及单函数 `<= 200` 行；清零全部函数行数旧欠债，文件欠债表仅保留 `src/domain/session.ts` 紧缩上线。
+  - 引入 `src/domain/domain-diagnostics.ts`（诊断端口从 `main.ts` 注入 `domain/`，移除领域层对 `globalThis`/`console` 直接依赖）、`src/application/device-storage.ts`（统一本机偏好存储读取）、`src/application/ui-common-assets.ts`（统一 UI 通用图集键并消除界面层逆向 Phaser 引用），并将 `src/domain/effect-colors.ts` 下沉回 `domain/`，彻底打破跨层反向依赖并清理死导出与显式 `any`。
+- **超大模块按职责与模式拆分**：
+  - **会话与校验层**：`session-lifecycle.ts` 拆出 `session-handover.ts`、`pressure-lifecycle.ts` 与 `session-lifecycle-types.ts`；`content-validation.ts` 按领域拆出 `validation-primitives.ts`、`battle-schema-validation.ts`、`battle-validation.ts`、`item-catalog-validation.ts`、`ui-skin-validation.ts` 与 `world-campaign-validation.ts`；`story-performance-validation.ts` 提炼颗粒化校验辅助函数。
+  - **规则与场景协作者**：`CombatSettlementEngine` 拆出 `combat-hit-settlement.ts`、`combat-skill-settlement.ts` 与 `combat-settlement-types.ts`；`StoryDirector` 拆出 `story-event-watcher.ts`、`story-presentation-driver.ts` 与 `story-npc-interactions.ts`；`WorldCombat` 拆分为 `world-combat-{actions,defeat,diagnostics,enemies,host,party,settlement-wiring,snapshot,types}.ts`；`WorldScene` 拆出 `world-entry.ts`、`world-interactions.ts`、`world-checkpoint.ts`、`world-story-projection.ts` 与 `world-collaborators.ts`。
+  - **表现、界面与调试层**：`story-presenter.ts` 抽离宿主契约至 `story-presenter-types.ts`；`story-ui.ts` 拆出 `story-ui-{pages,overlays,input}.ts`；`title-menu-controller.ts` 拆出 `title-cloud-controller.ts` 与 `title-changelog-view.ts`；`shop-panel.ts` 拆出 `shop-trade-modal.ts`；`gm-panel.ts` 拆出 `gm-panel-quests.ts`；`quest-jump-derivation.ts` 拆出 `quest-jump-index.ts`、`quest-jump-replay.ts` 与 `quest-jump-visibility.ts`；`gm-actions.ts` 与 `quest-book.ts`、`pressure-debug-panel.ts` 完成指令分组拆分，并统一清理全仓冗余与历史反编译注释。
+- **文档与护栏同步**：更新 [architecture.md](architecture.md)、[combat-and-ai.md](combat-and-ai.md)、[story-and-quests.md](story-and-quests.md)、[ui-and-rendering.md](ui-and-rendering.md)、[debugging-and-diagnostics.md](debugging-and-diagnostics.md)、[index.md](index.md) 及对应 `AGENTS.md`（同步移除 `src/rendering/AGENTS.md` 中的已迁出模块）。

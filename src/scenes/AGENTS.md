@@ -4,8 +4,8 @@ Phaser 场景生命周期编排层：管理场景启停、转发输入并组装 
 
 ## 职责分组与核心入口
 
-- **正式世界与零 Phaser 协作者**：`world-scene.ts` 负责 Phaser 对象与端口接线，协调 `world-{readiness,shortcuts,loot,triggers,outfits,prefetch}.ts` 及 `interaction-index.ts`（32px 交互空间索引；`world-triggers.ts` 与无头 E2E 共用）。
-- **战斗与剧情舞台**：`world-combat.ts`、`world-combat-host.ts`、`combat-skill-assets.ts`（技能贴图按签名动态补载）、`story-stage-scene.ts`（隔离剧情摄影棚）。
+- **正式世界与零 Phaser 协作者**：`world-scene.ts` 负责 Phaser 对象与端口接线，协调 `world-{entry,interactions,checkpoint,story-projection,readiness,shortcuts,loot,triggers,outfits,prefetch}.ts`、`world-collaborators.ts` 及 `interaction-index.ts`（32px 交互空间索引；`world-triggers.ts` 与无头 E2E 共用）。
+- **战斗与剧情舞台**：`world-combat.ts`、`world-combat-{actions,defeat,diagnostics,enemies,host,party,settlement-wiring,snapshot,types}.ts`、`combat-skill-assets.ts`（技能贴图按签名动态补载）、`story-stage-scene.ts`（隔离剧情摄影棚）。
 - **菜单与常驻服务**：`menu-scene.ts`（标题页，挂载 `ui/title-menu-controller.ts` 并在打开完成时发 `notifyBootReady()`）、`story-class-scene.ts`、`formal-ui-scene.ts`（对白/菜单宿主与唯一 `keydown` 桥接）、`audio-scene.ts`（跨场景常驻音频）、`texture-loader-scene.ts`（先于业务场景启动的共享贴图下载器）。
 
 ## 红线与不变量

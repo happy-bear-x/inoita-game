@@ -1,21 +1,31 @@
 ---
 type: architecture
 title: 系统架构、分层与会话核心
-updated: 2026-11-30
+updated: 2026-12-02
 sources:
+  - tsconfig.json
+  - tsconfig.tools.json
+  - tools/lint-code.ts
   - src/main.ts
   - src/app.ts
   - src/session-lifecycle.ts
+  - src/session-handover.ts
+  - src/pressure-lifecycle.ts
+  - src/session-lifecycle-types.ts
   - src/application/ports.ts
   - src/application/control-state.ts
+  - src/application/device-storage.ts
   - src/application/game-timing.ts
   - src/application/frame-pacing.ts
+  - src/application/ui-common-assets.ts
   - src/domain/session.ts
+  - src/domain/domain-diagnostics.ts
   - src/domain/session-enemies.ts
   - src/domain/session-quests.ts
   - src/domain/session-state-validation.ts
   - src/domain/session-story-commands.ts
   - src/domain/session-settlement.ts
+  - tests/code-lint.test.ts
   - tests/domain-dag-and-session-collaborators.test.ts
   - tests/session-lifecycle.test.ts
   - tests/composition-services.test.ts
@@ -32,27 +42,27 @@ related:
 
 ## 1. 模块依赖方向与零环路约束
 
-整个 `src/` 目录（包含动态内联 `import('...')` 和副作用导入）严格保持 **0 个强连通循环（0 SCC 有向无环图）**，由 `tests/domain-dag-and-session-collaborators.test.ts` 静态门禁强制守护：
+整个 `src/` 目录（包含动态内联 `import('...')` 和副作用导入）严格保持 **0 个强连通循环（0 SCC 有向无环图）**，由 `tests/domain-dag-and-session-collaborators.test.ts` 静态门禁强制守护；同时由 `npm run lint:code`（`tools/lint-code.ts` 与 `tests/code-lint.test.ts`）对 `src/` 与 `tools/` 执行 AST 检查（禁止显式 `any`、裸空 `catch {}`、陈腐 `work/` 引用、非可擦除 TS 语法及单文件/单函数行数越界），并由 `npm run typecheck:tools`（`tsconfig.tools.json`）独立校对 `tools/` 脚本类型：
 
 ```text
-domain/        纯 TypeScript 规则层：零 Phaser 依赖，不反向引入任何上层目录
+domain/        纯 TypeScript 规则层：零 Phaser 依赖，不反向引入任何上层目录（诊断经 domain-diagnostics.ts 端口注入）
   ▲
   ├── debug/       GM 动作与因果历史推导：纯逻辑，不引入 Phaser/UI，仅从 application/endpoints.ts 取地址
-  ├── application/ 端口契约、内容加载/校验、IndexedDB 存档、云同步与浏览器适配（仅 game-audio/game-timing 引 Phaser）
+  ├── application/ 端口契约、内容加载/校验、IndexedDB 存档、云同步与浏览器适配（仅 game-audio/game-timing 引 Phaser；device-storage 统一读本机存储；ui-common-assets 提供共享 UI 图集键）
   ├── rendering/   Phaser 世界、角色、衣柜合成与战斗表现（仅 pickup-messages.ts 允许依赖 ui/item-name-color.ts 与 ui/dom/dom-ui.ts）
   ├── ui/          布局计算、页面控制器与 4 个子层（dom/、panels/、hud/ 严禁引 Phaser；仅 phaser/ 放 3 个画布适配）
-  └── scenes/      Phaser 场景生命周期与零 Phaser 世界协作者（world-* 协调器 + interaction-index.ts；不写业务规则，经 application/ports.ts 取能力）
+  └── scenes/      Phaser 场景生命周期与零 Phaser 世界协作者（world-* / world-combat-* 协调器 + interaction-index.ts；不写业务规则，经 application/ports.ts 取能力）
         ▲
-        └── app.ts + session-lifecycle.ts + main.ts（装配根与纯 TS 会话切换协调器）
+        └── app.ts + session-lifecycle.ts（+ session-handover.ts / pressure-lifecycle.ts）+ main.ts
 ```
 
-在 `domain/` 内部同样禁止环路：被 `session.ts`、`battle.ts`、`bag.ts`、`character-stats.ts`、`party-ai.ts` 或 `scene-snapshot.ts` 依赖的下层模块不得反向引入它们，跨模块通信一律抽取最小 `*Port` / `*Host` 结构化接口（如 `party-port.ts`）或下沉至零导入叶子与底层共享类型模块（如零导入的 `content.ts`、`battle-semantics.ts`、`navigation.ts`，以及底层类型 `item-stats.ts`、`battle-buff-types.ts`）。
+在 `domain/` 内部同样禁止环路：被 `session.ts`、`battle.ts`、`bag.ts`、`character-stats.ts`、`party-ai.ts` 或 `scene-snapshot.ts` 依赖的下层模块不得反向引入它们，跨模块通信一律抽取最小 `*Port` / `*Host` 结构化接口（如 `party-port.ts`、`domain-diagnostics.ts`）或下沉至零导入叶子与底层共享类型模块（如零导入的 `content.ts`、`battle-semantics.ts`、`navigation.ts`，以及底层共享 `effect-colors.ts`、`item-stats.ts`、`battle-buff-types.ts`）。
 
 ## 2. 启动装配与会话生命周期
 
-- **`main.ts`（瘦装配根）**：首条导入引入 `browser-compat.ts`，创建 `Phaser.Game`、注册场景，并组装 5 组纯 TS 应用协调器（`createSessionLifecycle`、`StoryContentBootstrap`、`SessionAutoSaveController`、`RuntimeDiagnosticsController`、`browser-lifecycle`；其中 `attachGmSessionBridge` 在 `session-lifecycle.ts` 安装会话时按需挂载）及按需注入的 `OutfitPool` / `StoryPresenter`。
+- **`main.ts`（瘦装配根）**：首条导入引入 `browser-compat.ts`，绑定 `domainDiagnostics` 接收器，创建 `Phaser.Game`、注册场景，并组装纯 TS 应用协调器（`createSessionLifecycle`、`StoryContentBootstrap`、`SessionAutoSaveController`、`RuntimeDiagnosticsController`、`browser-lifecycle`；`attachGmSessionBridge` 在安装会话时按需挂载）及按需注入的 `OutfitPool` / `StoryPresenter`。
 - **`StoryApp`（`src/app.ts`，5 段运行上下文）**：保存内容目录、当前会话、剧情导演、场景端口与界面引用。成员按阶段就绪（例如 `session` / `director` 在开局或读档后才存在，`audio` 由常驻音频场景挂载，`useRecoveryItem` 在会话安装期绑定并动态委托当前世界场景）。离局或回标题时经 `clearSessionBindings()` 显式清空运行期绑定，不使用字符串反射删属性。
-- **`session-lifecycle.ts`（零 Phaser 会话协调器）**：统一承接新局、职业选择、挑战压测启停/换职业、本机与云端候选读档交接、死亡回检查点重建、以及回标题收尾：
+- **`session-lifecycle.ts`、`session-handover.ts` & `pressure-lifecycle.ts`（零 Phaser 会话协调群）**：统一承接新局、职业选择、挑战压测启停/换职业、本机与云端候选读档交接、死亡回检查点重建、以及回标题收尾（共享契约见 `session-lifecycle-types.ts`）：
   - **读档与回检查点先准备后替换**：先在隔离候选会话上完成格式/内容校验、静止战斗状态恢复（`prepareCombatRestore`）与目标地图预读；全部通过并等待旧场景 `shutdown` 完成后才安装新会话，中途取消或报错保留原局。
   - **回标题与代次隔离**：先停自动保存、取消在途请求并关闭舞台与世界场景，再由 `StoryApp.releaseSession(expected)` 按捕获的会话身份清理导演、检查点、地图历史（`clearMapHistory` / `clearSessionCaches`）和资源池，防止迟到的旧局回调误清已启动的新局。
 - **`ControlState`（`application/control-state.ts`）**：管理运行模式与按持有者叠加的操作锁；每个持有者关闭时只释放自己的锁。

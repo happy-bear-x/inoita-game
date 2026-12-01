@@ -7,7 +7,7 @@ Phaser 4 世界表现层：将 `domain/` 状态只读绘制为地图图层、环
 - **角色与物理移动**：`characters.ts`、`arcade-movement.ts`、`movement-world.ts`、`movement-interpolation.ts`、`character-visibility.ts`、`depths.ts`。
 - **地图、天气与贴图加载**：`map-layers.ts`、`map-assets.ts`、`map-weather.ts`、`weather-textures.ts`、`story-map-view.ts`、`scene-assets.ts`、`texture-lifecycle.ts`、`appearance-ownership.ts`、`*-atlas.ts`。
 - **衣柜合成与 WebGL 恢复**：`wardrobe.ts`、`outfit-pool.ts`、`wardrobe-cache.ts`、`composition-budget.ts`、`webgl-recovery.ts`。
-- **战斗与剧情视觉**：`combat-*.ts`（`combat-presenter.ts`、`combat-effects.ts`、`resident-combat-assets.ts` 等）、`effects*.ts`、`effect-colors.ts`、`blend-modes.ts`、`buff-loop-renderer.ts`、`target-focus*.ts`、`overhead-status.ts`、`story-presenter.ts`、`ground-loot.ts`、`pickup-messages.ts`、`quest-marker.ts`。
+- **战斗与剧情视觉**：`combat-*.ts`（`combat-presenter.ts`、`combat-effects.ts`、`resident-combat-assets.ts` 等）、`effects*.ts`、`blend-modes.ts`、`buff-loop-renderer.ts`、`target-focus*.ts`、`overhead-status.ts`、`story-presenter.ts`、`story-presenter-types.ts`、`ground-loot.ts`、`pickup-messages.ts`、`quest-marker.ts`。
 
 ## 红线与不变量
 

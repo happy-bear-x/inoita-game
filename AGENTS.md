@@ -63,7 +63,8 @@ npm test -- tests/combat.test.ts
 
 该命令先做一次类型检查，再用 `node:test` 运行指定文件；不带文件参数时输出用法并退出。自动化测试平铺在 `tests/*.test.ts`（写法见 [tests/AGENTS.md](tests/AGENTS.md)）。
 
-- TypeScript 改动需要类型检查；没有相关用例时运行 `npm run typecheck`。
+- TypeScript 改动需要类型检查；没有相关用例时运行 `npm run typecheck`（`tools/` 脚本改完运行 `npm run typecheck:tools`）。
+- 源码或工具结构调整后运行 `npm run lint:code`（检查显式 `any`、空 `catch`、行数上限与可擦除语法）。
 - 内容、校验器或素材引用有变化时运行 `npm run validate:content`。
 - 素材引用或图集映射变化时运行 `npm run audit:assets`（只检查保留集，不移动文件）。
 - 内容构建链路（`tools/content-build.ts`、`tools/content-manifest.ts`、`tools/build.mjs`）变化时运行 `npm run test:content-build`。
@@ -92,10 +93,11 @@ package.json           依赖与命令；Phaser 版本以这里为准
 index.html             页面入口，Vite 从这里打包
 vite.config.ts         开发服务 4003；打包产物放 dist/
 tsconfig.json          类型检查；只用可擦除语法，测试用 node --test 直接跑 .ts
+tsconfig.tools.json    tools/ 独立 TypeScript 检查配置 (npm run typecheck:tools)
 docs/                  LLM Wiki 编译型工程知识库（总入口见 docs/index.md，日志见 docs/log.md）
 src/                   游戏源码（分层护栏见 src/AGENTS.md）
   app.ts / main.ts     运行上下文与瘦装配根
-  session-lifecycle.ts 纯 TS 会话、读档与压测切换协调器
+  session-lifecycle.ts 纯 TS 会话、读档交接（session-handover）与压测切换（pressure-lifecycle）协调群
   application/         端口契约、内容加载/校验、存档与浏览器适配（AGENTS.md）
   domain/              会话、剧情、任务、通行、战斗与物品纯规则（AGENTS.md）
   scenes/              Phaser 场景生命周期与零 Phaser 世界协作者（AGENTS.md）
@@ -119,6 +121,8 @@ android/               自带 Chromium 156 的 Cefrium Android 壳（AGENTS.md�
 ```bash
 npm test -- tests/combat.test.ts   # 类型检查 + 指定用例
 npm run typecheck                  # 只做类型检查
+npm run typecheck:tools            # 校验 tools/ TypeScript CLI 与工具脚本
+npm run lint:code                  # AST 静态门禁（any/空 catch/work 引用/可擦除语法/文件与函数行数）
 npm run lint:wiki                  # 校验 Wiki frontmatter、路径/命令锚点、互链、体量上限与软链
 npm run validate:content           # 内容、校验器或素材引用变化时
 npm run audit:assets               # 只检查素材保留集，不裁剪
