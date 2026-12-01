@@ -151,7 +151,7 @@ export class SaveSlots<World = unknown> {
   /** 按原始字符串缓存的摘要；存档页反复读同一批槽时只解析一次。 */
   private readonly summaryCache=new Map<string,{raw:string;reading:SlotSummaryReading}>();
   constructor(storage?:SaveStorage, prefix='inotia4.story.v1') {
-    this.storage=storage ?? (typeof localStorage==='undefined' ? noStorage : localStorage);
+    this.storage=storage ?? noStorage;
     this.prefix=prefix;
   }
   /** 等待底层存储完成预热与旧档迁移；纯同步存储立即完成。 */
@@ -299,7 +299,7 @@ export class SaveSlots<World = unknown> {
   }
 }
 
-/** 没有 localStorage 时（Node 里跑测试、或浏览器禁用了存储）读起来是空槽，写入直接失败。 */
+/** 未注入 SaveStorage 时读起来是空槽，写入直接失败。 */
 const noStorage:SaveStorage = {
   getItem:()=>null,
   setItem:()=>{ throw new Error('当前环境不支持本地存档'); },

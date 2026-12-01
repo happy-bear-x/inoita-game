@@ -3,6 +3,7 @@ import { EnemyRoster } from './enemy-roster.ts';
 import type { CampaignEnemyPlacement, EnemySpawn, QuestItemSpawn, QuestStatus, WorldMap } from './content.ts';
 import { encounterSpawnId, type StoryEncounter } from './story-world.ts';
 import { BREAKABLE_ENEMY_IDS } from './drops.ts';
+import { emitDomainDiagnostic } from './domain-diagnostics.ts';
 
 export { encounterSpawnId } from './story-world.ts';
 
@@ -400,7 +401,7 @@ capturePreparedState():{roster:ReturnType<EnemyRoster['captureState']>;breakable
     if(this.emptyReported||this.enemies.length||!this.rawMapSpawns.length)return;
     if(spawns.some(spawn=>this.spawnAvailable(spawn)))return;
     this.emptyReported=true;
-    globalThis.storyDiagnostics?.record('map-enemies-empty',{
+    emitDomainDiagnostic('map-enemies-empty',{
       map:this.mapId,heroLevel:this.session.hero?.level??1,
       spawns:spawns.length,quests:this.session.questBook.runningQuestIds
         .filter(id=>this.session.questBook.status(id)==='active'),

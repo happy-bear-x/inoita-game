@@ -10,6 +10,7 @@ import type { PartyRoster } from './party.ts';
 import type { EnemyState, SessionEnemyStore } from './session-enemies.ts';
 import type { AtomicFrame, AtomicSubsystem } from './session-story-commands.ts';
 import type { StoryWorldState } from './story-world.ts';
+import { reportDomainError } from './domain-diagnostics.ts';
 
 /** 落位修正需要的边界信息；调用方持有完整地图时直接传地图对象。 */
 export type MapBoundary = Pick<WorldMap, 'width' | 'height'> & { exits?: readonly MapExit[] };
@@ -227,7 +228,7 @@ export function settleSessionEnemyDefeat(
       if (notified) return;
       notified = true;
       const report = (operation: () => void) => {
-        try { operation(); } catch (error) { console.error('击杀结算通知失败', error); }
+        try { operation(); } catch (error) { reportDomainError('击杀结算通知失败', error); }
       };
       report(() => host.refresh());
       host.notifySessionListeners(report);

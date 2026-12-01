@@ -28,6 +28,7 @@ import { LOGIC_FRAME_MS, type BattleCatalog } from './battle.ts';
 import { BattleCharacter, type BattleCharacterState, type CharacterStatsCatalog } from './character-stats.ts';
 import { PartyRoster, type CompanionCatalog } from './party.ts';
 import { LootPity, type LootPityState } from './loot-pity.ts';
+import { emitDomainDiagnostic } from './domain-diagnostics.ts';
 import {
   DEFAULT_ENEMY_RESPAWN_MS,
   OFFSCREEN_ENEMY_RESPAWN_MS,
@@ -960,7 +961,7 @@ export class Session {
       encounterResults,
     };
     this.applyStoryCommands(commands, nextRuntime);
-    globalThis.storyDiagnostics?.record(
+    emitDomainDiagnostic(
       'save-repaired-waiting-encounters',
       {
         runs: superseded.map(entry => entry.runId),

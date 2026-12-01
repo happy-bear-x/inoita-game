@@ -11,6 +11,7 @@ import type { StoryCommand, StoryEvent, StoryNode, StoryTriggerSource } from './
 import { healerRevivalQuote } from './party-revival.ts';
 import type { InnRestQuote } from './inns.ts';
 import { moneyText } from './money.ts';
+import { reportDomainError } from './domain-diagnostics.ts';
 
 export interface StoryUI {
   dialogue(line: DialogueLine, signal?: AbortSignal): Promise<void>;
@@ -106,6 +107,10 @@ export class StoryDirector {
   private observedCompletedEvents?: readonly string[];
   onTravel?: (destination: TravelDestination, signal: AbortSignal) => void | Promise<void>;
   onError?: (error: unknown, retry: () => Promise<boolean>) => void;
+  private notifyError(error: unknown): void {
+    if (this.onError) this.onError(error, () => this.retry());
+    else reportDomainError(error);
+  }
   /** 本次播出的第一段画面已经画出；进图加载界面据此收起，避免先露一帧地图。 */
   onPresentationStarted?: () => void;
   /** 只报告流程位置，计时与诊断由应用层装配。 */
@@ -175,7 +180,7 @@ export class StoryDirector {
     });
     this.unsubscribeDefeats = session.subscribeDefeats(enemy => {
       void this.notify('battle', 'defeat:' + enemy, session.storyWorld.currentLocation?.map).catch(error => {
-        if (this.onError) this.onError(error, () => this.retry()); else console.error(error);
+        this.notifyError(error);
       });
     });
     this.runtime.restore(session.runtimeState);
@@ -269,7 +274,7 @@ export class StoryDirector {
       for (const change of changes) if (this.eventCandidates(change.source, change.key).length) {
         this.triggerAfterManual(() => {
           void this.notify(change.source, change.key, change.source==='choice'?undefined:this.session.storyWorld.currentLocation?.map).catch(error => {
-            if (this.onError) this.onError(error, () => this.retry()); else console.error(error);
+            this.notifyError(error);
           });
         });
       }
@@ -303,8 +308,7 @@ export class StoryDirector {
               try {
                 await this.project(this.manual.signal, false);
               } catch (error) {
-                if (this.onError) this.onError(error, () => this.retry());
-                else console.error(error);
+                this.notifyError(error);
               }
             }
           }
@@ -578,7 +582,7 @@ export class StoryDirector {
     this.projectionPending = true;
     if (this.manual.signal.aborted) this.manual = new AbortController();
     this.cleanup = this.cleanup.catch(() => {}).then(() => this.project(this.manual.signal, false));
-    void this.cleanup.catch(error => { if (this.onError) this.onError(error, () => this.retry()); else console.error(error); });
+    void this.cleanup.catch(error => this.notifyError(error));
   }
   private async project(signal: AbortSignal, checkpointAfter = false): Promise<void> {
     if (!this.projectionPending && !this.travelPending) return;
@@ -629,7 +633,7 @@ export class StoryDirector {
     if (status === 'running') return true;
     if (status === 'waiting' || before <= threshold || after > threshold) return false;
     void this.notify('battle', key, this.session.storyWorld.currentLocation?.map).catch(error => {
-      if (this.onError) this.onError(error, () => this.retry()); else console.error(error);
+      this.notifyError(error);
     });
     return true;
   }

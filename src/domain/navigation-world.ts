@@ -1,5 +1,6 @@
 import { canStandInRect, canStandOnTerrain, type CollisionMap, type GameRectangle, type Point } from './navigation.ts';
 import { canTraverse, createPathSearch, findPath, PATH_GRID_SIZE } from './pathfinding.ts';
+import { emitDomainDiagnostic } from './domain-diagnostics.ts';
 
 const TERRAIN_RADIUS = 4;
 const COLLISION_EPSILON = 1e-7;
@@ -458,7 +459,7 @@ export class NavigationWorld {
     // 预算耗尽和真的不可达要分开：前者可能只是落点很远，记录一次再交给调用方回退；
     // 后者说明整张可达区域没有能放下整个身体的位置。
     if (result.status === 'pending') {
-      globalThis.storyDiagnostics?.record('placement-search-budget', {
+      emitDomainDiagnostic('placement-search-budget', {
         map: this.name, origin, shape: shape.collision ?? null, budget: PLACEMENT_SEARCH_BUDGET
       });
       return undefined;

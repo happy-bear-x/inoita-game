@@ -1,4 +1,5 @@
 import { SAVE_FORMAT } from '../domain/save-game.ts';
+import { setDomainDiagnosticSink } from '../domain/domain-diagnostics.ts';
 import type { Session } from '../domain/session.ts';
 import type { PressureSettings } from '../domain/pressure-enemies.ts';
 import type { GameMode } from './control-state.ts';
@@ -401,10 +402,18 @@ export class RuntimeDiagnosticsController {
 
   /** 挂接全局快照、指标回调和每分钟心跳定时器；返回一次性清理句柄。 */
   install(intervalMs = 60_000): () => void {
+    const clearDomainSink = setDomainDiagnosticSink({
+      record: (kind, details, withState) => globalThis.storyDiagnostics?.record(kind, details, withState),
+      reportError: (context, error) => {
+        if (error !== undefined) console.error(context, error);
+        else console.error(context);
+      },
+    });
     const clearSnapshot = installDiagnosticSnapshot(this.snapshot);
     const clearMetrics = installDiagnosticMetrics(this.metrics);
     const timer = globalThis.setInterval(this.tick, intervalMs);
     return () => {
+      clearDomainSink();
       clearSnapshot();
       clearMetrics();
       globalThis.clearInterval(timer);
