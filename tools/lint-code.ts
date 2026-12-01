@@ -16,7 +16,6 @@ export const DEFAULT_MAX_FUNCTION_LINES = 200;
 /** Temporary ratchet limits for monoliths scheduled for decomposition in Milestones 4-6. */
 export const FILE_LINE_RATCHET: Readonly<Record<string, number>> = {
   'src/debug/quest-jump-derivation.ts': 2350,
-  'src/scenes/world-scene.ts': 2300,
   'src/domain/combat-settlement.ts': 1400,
   'src/application/content-validation.ts': 1300,
   'src/domain/session.ts': 1220,
@@ -32,7 +31,6 @@ export const FUNCTION_LINE_RATCHET: Readonly<Record<string, number>> = {
   'src/debug/quest-jump-derivation.ts:ensureVisibilityAndPassageEvents': 620,
   'src/debug/gm-actions.ts:createGmActions': 540,
   'src/application/story-performance-validation.ts:validateStoryPerformance': 285,
-  'src/scenes/world-scene.ts:open': 280,
   'src/domain/quest-book.ts:plan': 240,
   'src/ui/pressure-debug-panel.ts:constructor': 235,
 };
