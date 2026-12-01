@@ -15,7 +15,6 @@ export const DEFAULT_MAX_FUNCTION_LINES = 200;
 
 /** Temporary ratchet limits for monoliths scheduled for decomposition in Milestones 4-6. */
 export const FILE_LINE_RATCHET: Readonly<Record<string, number>> = {
-  'src/scenes/world-combat.ts': 3900,
   'src/debug/quest-jump-derivation.ts': 2350,
   'src/scenes/world-scene.ts': 2300,
   'src/domain/combat-settlement.ts': 1400,
@@ -36,15 +35,9 @@ export const FUNCTION_LINE_RATCHET: Readonly<Record<string, number>> = {
   'src/scenes/world-scene.ts:open': 280,
   'src/domain/quest-book.ts:plan': 240,
   'src/ui/pressure-debug-panel.ts:constructor': 235,
-  'src/scenes/world-combat.ts:buildEnemy': 230,
-  'src/scenes/world-combat.ts:constructor': 230,
-  'src/scenes/world-combat.ts:createPartyController': 220,
 };
 
-/** Temporary allowlist until Step 4.1 replaces WorldCombat bare catch blocks. */
-const EMPTY_CATCH_ALLOWLIST = new Set<string>([
-  'src/scenes/world-combat.ts',
-]);
+const EMPTY_CATCH_ALLOWLIST = new Set<string>();
 
 const STALE_WORK_REF = new RegExp('\\bwork/(?:findings|tools)/');
 
