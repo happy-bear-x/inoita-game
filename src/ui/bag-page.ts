@@ -32,7 +32,7 @@ import type { DescriptionTextPart } from '../domain/description-text.ts';
 import { tradeLayout } from './shop-layout.ts';
 import { TEXT_COLORS } from './text-style.ts';
 import { splitMoney } from '../domain/money.ts';
-import type { LiveCharacterPreview } from './phaser/live-character-preview.ts';
+import type { CharacterPreviewPort } from './character-preview-port.ts';
 
 const NON_MENU_USE_KINDS=new Set(['enchant','socket','purify']);
 interface Operation {entry:string;kind:'use'|'discard';member?:string;quantity:number;confirmed?:boolean;error?:string}
@@ -62,7 +62,7 @@ export interface BagPageHost {
  startDrag(pointer:UiPointer,entry:string,scroll?:ScrollArea):void;
  view:{
   readonly body:UiSurface|undefined;readonly description:UiSurface|undefined;readonly modal:UiSurface|undefined;
-  readonly menuText:MenuTextLayer|undefined;readonly scene:UiSceneHost|undefined;readonly bagPortrait:LiveCharacterPreview|undefined;
+  readonly menuText:MenuTextLayer|undefined;readonly scene:UiSceneHost|undefined;readonly bagPortrait:CharacterPreviewPort|undefined;
   drops:BagDropTarget[];
   scroll(name:string,x:number,y:number,w:number,h:number,surface?:UiSurface,bleed?:number,bar?:Parameters<UiSurface['scroll']>[5]):ScrollArea;
   finishScroll(name:string,scroll:ScrollArea,height:number):void;

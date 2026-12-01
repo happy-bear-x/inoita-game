@@ -8,7 +8,7 @@ import { EFFECT_ATLAS_BY_FILE, EFFECT_ATLAS_PAGES } from '../../src/generated/ef
 import { UI_ICON_ATLAS_DATA, UI_ICON_ATLAS_FILE, UI_ICON_FRAMES } from '../../src/generated/icon-atlas.ts';
 import { UI_ATLAS_FRAMES, UI_ATLAS_PAGES } from '../../src/generated/ui-atlas.ts';
 import { blendModeOf } from '../../src/rendering/blend-modes.ts';
-import { backdropApproximation, layerDraw } from '../../src/rendering/effect-colors.ts';
+import { backdropApproximation, layerDraw } from '../../src/domain/effect-colors.ts';
 import {
   PART_NAMES, Playback, PoseRepository, WARRIOR_CORE_PARTS, actionChoices, actionNotices,
   actionTimeline, activeEffectsAtFrame, armorChoices, compatibleOffhands, effectOverlayBounds,

@@ -32,8 +32,18 @@ export function frameRect(): { left: number; top: number; width: number; height:
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
+export interface CanvasSceneViewport {
+  readonly game: { readonly canvas: { getBoundingClientRect(): { left: number; top: number; width: number; height: number } } };
+  readonly scale: { readonly width: number; readonly height: number };
+}
+
+export interface CanvasGameViewport {
+  readonly scale: { readonly width: number; readonly height: number; readonly zoom: number; resize(width: number, height: number): unknown; setZoom(zoom: number): unknown };
+  readonly canvas: { readonly style: { imageRendering: string }; getBoundingClientRect(): { width: number } };
+}
+
 /** 将画框内的 CSS 矩形交给游戏画布，用于菜单动态角色和职业选择背景。 */
-export function screenRectToCanvas(scene: import('phaser').Scene, rect: { x:number; y:number; width:number; height:number }): { x:number; y:number; width:number; height:number } {
+export function screenRectToCanvas(scene: CanvasSceneViewport, rect: { x: number; y: number; width: number; height: number }): { x: number; y: number; width: number; height: number } {
   const frame = frameRect(), canvas = scene.game.canvas.getBoundingClientRect();
   const scaleX = scene.scale.width / Math.max(1, canvas.width), scaleY = scene.scale.height / Math.max(1, canvas.height);
   return { x: (frame.left + rect.x - canvas.left) * scaleX, y: (frame.top + rect.y - canvas.top) * scaleY,
@@ -82,7 +92,7 @@ export function fitViewport(options?: { keepSize?: boolean }): void {
  * 按画面精度放大画布内部像素，再用 zoom 缩回画框 CSS 尺寸；地图镜头同步换算，
  * 视野仍按参考尺寸展开。实际倍率不超过本机 DPR。
  */
-export function configureCanvas(game: import('phaser').Game, renderScale: RenderScale = 1): void {
+export function configureCanvas(game: CanvasGameViewport, renderScale: RenderScale = 1): void {
   const bounds = element('game-frame').getBoundingClientRect();
   const density = Math.min(renderScale, Math.max(1, window.devicePixelRatio || 1));
   const width = Math.max(1, Math.round(bounds.width * density));
@@ -100,7 +110,7 @@ const WORLD_ZOOM_SCALE = 3;
  * 地图镜头的缩放：世界倍率 × 画框内的等比缩放 × 画布像素与 CSS 像素的比例。
  * 画面精度提高后画布像素多于 CSS 像素，比例大于 1；镜头倍率相应放大，视野仍按画框 CSS 尺寸展开。
  */
-export function worldZoom(scene:import('phaser').Scene):number {
+export function worldZoom(scene: CanvasSceneViewport): number {
   const bounds=scene.game.canvas.getBoundingClientRect();
   const fit=Math.min(bounds.width/GAME_WIDTH,bounds.height/GAME_HEIGHT);
   return WORLD_ZOOM_SCALE*fit*scene.scale.width/Math.max(1,bounds.width);

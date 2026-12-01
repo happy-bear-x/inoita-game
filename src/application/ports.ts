@@ -30,12 +30,12 @@ export interface AudioSceneContext {
   readonly mode: import('./control-state.ts').GameMode;
 }
 
-export interface FormalUiSceneContext<TScene = never, TPreview = never> extends FormalUiContext {
+export interface FormalUiSceneContext<TScene = never, TPreviewFactory = never> extends FormalUiContext {
   readonly inputRouter: InputRouter;
   uiAssets?: import('../ui/ui-asset-host.ts').UiAssetHost;
   readonly storyUI: {
     readonly menuOpen: boolean;
-    attach(scene: TScene, createPreview?: (actor: import('../domain/content.ts').ActorDefinition) => TPreview): void;
+    attach(scene: TScene, createPreview?: TPreviewFactory): void;
   };
 }
 

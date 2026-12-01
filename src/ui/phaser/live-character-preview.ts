@@ -4,12 +4,13 @@ import type { CharacterVisual } from '../../rendering/characters.ts';
 import { characterFrameList } from '../../rendering/character-atlas.ts';
 import type { UiSceneHost } from '../dom/node.ts';
 import type { UiSurface } from '../dom/surface.ts';
+import type { CharacterPreviewPort, PreviewRect } from '../character-preview-port.ts';
 import { screenRectToCanvas } from '../viewport.ts';
 
-export interface PreviewRect { x:number; y:number; width:number; height:number }
+export type { CharacterPreviewPort, PreviewRect } from '../character-preview-port.ts';
 
 /** 菜单人物使用共享的角色纹理和待机动画，位置跟随 DOM 内容区。 */
-export class LiveCharacterPreview {
+export class LiveCharacterPreview implements CharacterPreviewPort {
   private readonly scene:Phaser.Scene;
   private readonly hole:(rect?:PreviewRect)=>void;
   private readonly create:(actor:ActorDefinition)=>CharacterVisual;

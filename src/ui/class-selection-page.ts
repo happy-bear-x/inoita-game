@@ -1,16 +1,33 @@
-import type Phaser from 'phaser';
-import { addClassSelectionHighlight, applyClassSelectionFilters, createClassSelectionBackground, setClassSelectionBackdrop } from './phaser/class-selection-view.ts';
 import type { StoryClassContext } from '../application/ports.ts';
+import type { ActorDefinition } from '../domain/content.ts';
 import type { StoryClass } from '../domain/story-class.ts';
 import { visibleStoryClasses } from '../domain/story-class.ts';
-import { characterAssets, createCharacter } from '../rendering/characters.ts';
-import { LiveCharacterPreview } from './phaser/live-character-preview.ts';
-import type { UiImage } from './dom/node.ts';
-import { loadSceneAssets } from '../rendering/scene-assets.ts';
+import type { CharacterPreviewPort } from './character-preview-port.ts';
+import type { UiImage, UiNode, UiSceneHost } from './dom/node.ts';
 import { UiSurface, loadUiImages } from './widgets.ts';
 import type { ScrollArea } from './widgets.ts';
 import type { DomLabel, DomUi } from './dom/dom-ui.ts';
-import { screenRectToCanvas } from './viewport.ts';
+import { screenRectToCanvas, type CanvasSceneViewport } from './viewport.ts';
+
+export type ClassSelectionSceneHost = UiSceneHost & CanvasSceneViewport;
+
+export interface ClassSelectionBackdropHandle {
+  setPosition(x: number, y: number): this;
+  setDisplaySize(width: number, height: number): this;
+  destroy(): void;
+}
+
+export interface ClassSelectionCanvasPort {
+  setBackdrop(): void;
+  loadAssets(
+    backgroundFile: string,
+    actors: readonly ActorDefinition[],
+    signal: AbortSignal,
+  ): Promise<{ release(): void; applyFilters(): void }>;
+  createBackground(key: string): ClassSelectionBackdropHandle | undefined;
+  addHighlight(view: UiSurface, file: string, x: number, y: number, width: number, height: number, parent?: UiNode): UiImage;
+  createPreview(): CharacterPreviewPort;
+}
 
 /** 装配时传入的 StoryApp 比场景端口多一个 DOM 文字层；缺省时这一页不显示文字。 */
 export type StoryClassApp = StoryClassContext & { readonly domUi?: DomUi };
@@ -36,7 +53,7 @@ const CLASS_POSITIONS = [[37,118],[70,251],[198,313],[648,313],[776,251],[809,11
 const GOLD = '#f3deb0';
 
 export class ClassSelectionPage {
-  private readonly scene:Phaser.Scene;
+  private readonly scene: ClassSelectionSceneHost;
   private disposed=false;
   private releaseUi?:()=>void;
   private releaseSceneAssets?:()=>void;
@@ -44,8 +61,8 @@ export class ClassSelectionPage {
   private surface?:UiSurface;
   /** 当显示调试扩展职业时，原始 960 坐标系相对画布左缘的水平居中偏移。 */
   private pageOffsetX=0;
-  private preview?:LiveCharacterPreview;
-  private background?:Phaser.GameObjects.Image;
+  private preview?: CharacterPreviewPort;
+  private background?: ClassSelectionBackdropHandle;
   private selections:UiImage[]=[];
   private selected?:StoryClass;
   private request=new AbortController();
@@ -57,9 +74,15 @@ export class ClassSelectionPage {
   /** 职业选择整屏独占键盘；场景关闭时注销，避免回到标题页后继续处理按键。 */
   private unregisterInput?:()=>void;
   private readonly retry:()=>void;
-  constructor(scene:Phaser.Scene,app:StoryClassApp,retry:()=>void=()=>{}){this.scene=scene;this.app=app;this.retry=retry;}
+  private readonly canvas?: ClassSelectionCanvasPort;
+  constructor(scene: ClassSelectionSceneHost, app: StoryClassApp, retry: () => void = () => {}, canvas?: ClassSelectionCanvasPort) {
+    this.scene = scene;
+    this.app = app;
+    this.retry = retry;
+    this.canvas = canvas;
+  }
   mount():void{
-    this.request=new AbortController();this.selected=undefined;setClassSelectionBackdrop(this.scene);
+    this.request=new AbortController();this.selected=undefined;this.canvas?.setBackdrop();
     this.unregisterInput?.();this.unregisterInput=this.app.inputRouter.register('menu',this.routeKey,{exclusive:()=>true});
 
     const signal=this.request.signal;
@@ -112,19 +135,19 @@ export class ClassSelectionPage {
     return visibleStoryClasses(this.app.storyClasses,!!this.app.debugMode);
   }
   private async open(signal:AbortSignal):Promise<void>{
-    const catalog=this.app.storyClasses,classes=this.availableClasses();
-    // 预览角色可能由角色图集页承载，也可能仍是独立长条图；用同一份加载描述取真实纹理键。
-    const previewAssets=classes.flatMap(entry=>characterAssets(entry.previewActor));
-    await Promise.all([
+    const catalog=this.app.storyClasses,classes=this.availableClasses(),canvas=this.canvas;
+    if (!canvas) throw new Error('ClassSelectionCanvasPort is required');
+    const [, loaded] = await Promise.all([
       loadUiImages([...Object.values(catalog.assets),...classes.map(entry=>entry.icon),'/assets/ui/menus/close.png','/assets/ui/menus/close-pressed.png'],value=>{if(!signal.aborted)this.app.ui.loading('正在准备职业…',value);},signal).then(lease=>{if(signal.aborted){lease.release();signal.throwIfAborted();}this.releaseUi=()=>lease.release();}),
-      loadSceneAssets(this.scene,[{kind:'image',key:`class-background:${catalog.background}`,file:catalog.background},...previewAssets],{ progress: ()=>{}, signal }).then(lease=>{if(signal.aborted){lease.release();signal.throwIfAborted();}this.releaseSceneAssets=()=>lease.release();})
+      canvas.loadAssets(catalog.background, classes.map(entry => entry.previewActor), signal),
     ]);
+    this.releaseSceneAssets = () => loaded.release();
     signal.throwIfAborted();
-    applyClassSelectionFilters(this.scene,previewAssets.map(asset=>asset.key));
-    this.background=createClassSelectionBackground(this.scene,`class-background:${catalog.background}`);
+    loaded.applyFilters();
+    this.background = canvas.createBackground(`class-background:${catalog.background}`);
     this.pageOffsetX=classes.length>6?DEBUG_SIDE_PADDING:0;
     this.surface=new UiSurface(this.scene,BASE_WIDTH+this.pageOffsetX*2,BASE_HEIGHT);
-    this.preview=new LiveCharacterPreview(this.scene,()=>{},actor=>createCharacter(this.scene,actor,{id:'class-preview',actor:actor.id,x:0,y:0}),null);
+    this.preview = canvas.createPreview();
     this.buildPage();this.choose(classes.find(entry=>entry.id===catalog.defaultClass)??classes[0]!);
     this.app.ui.loaded();this.app.syncLifecycle?.();this.app.prefetchStory?.();
   }
@@ -136,7 +159,9 @@ export class ClassSelectionPage {
     classes.forEach((character,index)=>{
       const [x,y]=CLASS_POSITIONS[index]??CLASS_POSITIONS[CLASS_POSITIONS.length-1];
       const button=view.button('',x+ox,y,CLASS_BUTTON_WIDTH,CLASS_BUTTON_HEIGHT,()=>this.choose(character),{image:character.icon,guard}).setData('label',character.name);
-      this.selections.push(addClassSelectionHighlight(view,catalog.assets.selected,0,0,CLASS_BUTTON_WIDTH,CLASS_BUTTON_HEIGHT,button).setVisible(false));
+      if (this.canvas) {
+        this.selections.push(this.canvas.addHighlight(view,catalog.assets.selected,0,0,CLASS_BUTTON_WIDTH,CLASS_BUTTON_HEIGHT,button).setVisible(false));
+      }
     });
     view.button('',334+ox,388,292,77,()=>{
       // 加载页由正式界面场景画在画布上，DOM 文案要先让位，别浮到加载背景上面。

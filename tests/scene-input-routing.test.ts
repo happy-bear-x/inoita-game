@@ -33,6 +33,7 @@ const { FormalChoiceView } = await import('../src/ui/formal-choice-view.ts');
 const { FormalModalView } = await import('../src/ui/formal-modal-view.ts');
 const { TitleMenuController } = await import('../src/ui/title-menu-controller.ts');
 const { ClassSelectionPage } = await import('../src/ui/class-selection-page.ts');
+const { createPhaserClassSelectionCanvas } = await import('../src/ui/phaser/class-selection-view.ts');
 hook.deregister();
 
 test('class selection plays live previews and retains the page when changing classes',async t=>{
@@ -49,7 +50,7 @@ test('class selection plays live previews and retains the page when changing cla
     }
   const app={storyClasses:catalog,ui:{ready:true,loading(){},loaded(){},error(){}},suspended:false};
   const runtime={} as any;
-  const scene=new ClassSelectionPage(runtime,app as never) as any;
+  const scene=new ClassSelectionPage(runtime,app as never,undefined,createPhaserClassSelectionCanvas(runtime)) as any;
   runtime.events=new EventEmitter();runtime.scale=Object.assign(new EventEmitter(),{width:1024,height:640});
   runtime.game={events:new EventEmitter(),canvas:{getBoundingClientRect:()=>({...menuFrame})}};
   const filters:string[]=[],animations=new Map<string,any>(),played:string[]=[],containers:any[]=[];
@@ -114,7 +115,7 @@ test('class selection aligns lancer to the right of warrior in debug mode withou
   const catalog=JSON.parse(readFileSync(new URL('../public/content/story-classes.json',import.meta.url),'utf8'));
   const app={storyClasses:catalog,debugMode:true,ui:{ready:true,loading(){},loaded(){},error(){}},suspended:false};
   const runtime={} as any;
-  const scene=new ClassSelectionPage(runtime,app as never) as any;
+  const scene=new ClassSelectionPage(runtime,app as never,undefined,createPhaserClassSelectionCanvas(runtime)) as any;
   runtime.events=new EventEmitter();runtime.scale=Object.assign(new EventEmitter(),{width:1024,height:640});
   runtime.game={events:new EventEmitter(),canvas:{getBoundingClientRect:()=>({...menuFrame})}};
   runtime.textures=Object.assign(new EventEmitter(),{exists:()=>true,get:()=>({has:()=>true,setFilter(){}}),remove(){}});

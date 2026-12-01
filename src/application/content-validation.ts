@@ -14,7 +14,7 @@ import { ACCEPTED_LEARNED_BUFF_SKILLS, LEARNED_REACTION_SKILLS, enemySkills, LOG
 import { BATTLE_BUFF_KEYS, BATTLE_STATE_KEYS, BATTLE_STAT_KEYS } from '../domain/battle-semantics.ts';
 import { MAX_ENEMY_LEVEL, type EnemyAttributes } from '../domain/enemy-stats.ts';
 import { resolveBasicAttack } from '../domain/basic-attack.ts';
-import { DIRECT_BLENDS, EFFECT_OPERATIONS, effectProblems } from '../rendering/effect-colors.ts';
+import { DIRECT_BLENDS, EFFECT_OPERATIONS, effectProblems } from '../domain/effect-colors.ts';
 import { performanceTargets } from '../domain/story-performance.ts';
 import type { PerformanceAction, StoryCastMember } from '../domain/story-performance.ts';
 import { ITEM_CATEGORIES, MINIMAP_ASSETS, type StoryInterface } from '../domain/story-interface.ts';

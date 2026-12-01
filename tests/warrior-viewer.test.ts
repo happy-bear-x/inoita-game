@@ -9,7 +9,7 @@ import { costumeRecipe, type CostumePose, type WardrobeCatalog } from '../src/do
 import { EFFECT_ATLAS_BY_FILE } from '../src/generated/effect-atlas.ts';
 import { UI_ICON_FRAMES } from '../src/generated/icon-atlas.ts';
 import { UI_ATLAS_FRAMES } from '../src/generated/ui-atlas.ts';
-import { effectProblems } from '../src/rendering/effect-colors.ts';
+import { effectProblems } from '../src/domain/effect-colors.ts';
 import { getSpearEffectClippedPixels, SPEAR_EFFECT_SOURCES } from '../tools/warrior-viewer/prototypes/spear/effects-source.ts';
 import {
   actionChoices, actionNotices, actionTimeline, activeEffectsAtFrame, armorChoices,

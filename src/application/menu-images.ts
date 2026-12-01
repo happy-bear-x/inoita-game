@@ -3,7 +3,7 @@ import type { ItemCatalog } from '../domain/items.ts';
 import type { MenuPanels } from '../domain/menu-panels.ts';
 import type { StoryInterface } from '../domain/story-interface.ts';
 import type { ShopCatalog } from '../domain/shop.ts';
-import { PROMPT_IMAGES } from '../ui/prompt-assets.ts';
+import { PROMPT_IMAGES } from './ui-common-assets.ts';
 
 const titleRoot = '/assets/ui/title-menu/';
 /**

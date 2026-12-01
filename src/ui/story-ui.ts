@@ -7,7 +7,7 @@ import { SkillsPage } from './skills-page.ts';
 import { StatusPage } from './status-page.ts';
 import { BagPage } from './bag-page.ts';
 import { MenuItemDrag } from './menu-item-drag.ts';
-import { UiNode, UiImage, uiPointer, type UiPointer } from './dom/node.ts';
+import { UiNode, UiImage, uiPointer, type UiPointer, type UiSceneHost } from './dom/node.ts';
 import { UI_EVENTS } from '../application/ui-events.ts';
 import { displaySettings } from '../application/display-settings.ts';
 import { fullscreenActive, fullscreenStatus, onFullscreenChange } from '../application/fullscreen.ts';
@@ -15,8 +15,6 @@ import { controlSettings } from '../application/control-settings.ts';
 import { CraftingPanel } from './panels/crafting-panel.ts';
 import { ForgePanel, type ForgeTab } from './panels/forge-panel.ts';
 import { EquipmentCrafting } from '../domain/crafting.ts';
-
-import type Phaser from 'phaser';
 import { ShortcutBar, type ShortcutEntry } from '../domain/shortcut-bar.ts';
 import { controlPlacement } from './hud/action-controls.ts';
 
@@ -66,10 +64,22 @@ import { ACTIVE_PARTY_SLOT_COUNT } from '../domain/party-slots.ts';
 
 import { POPUP_FRAME, tradeLayout } from './shop-layout.ts';
 
-import { LiveCharacterPreview, type PreviewRect } from './phaser/live-character-preview.ts';
-import type { CharacterVisual } from '../rendering/characters.ts';
-import type { ActorDefinition } from '../domain/content.ts';
+import type { CharacterPreviewFactory, CharacterPreviewPort, PreviewRect } from './character-preview-port.ts';
 import { storyMenuSignature, type StoryMenuPage, type StoryMenuViewModelSource } from './story-ui-signature.ts';
+
+export interface StoryUiSceneHost extends UiSceneHost {
+  readonly events: NonNullable<UiSceneHost['events']>;
+  readonly scale: NonNullable<UiSceneHost['scale']> & {
+    on(event: string, fn: () => void, context?: unknown): unknown;
+    off(event: string, fn: () => void, context?: unknown): unknown;
+  };
+  readonly game: {
+    readonly events: NonNullable<NonNullable<UiSceneHost['game']>['events']>;
+  };
+  readonly time: {
+    delayedCall(delay: number, callback: () => void): { remove(): unknown };
+  };
+}
 
 type Page=StoryMenuPage;
 const tabs:[Page,string][]=[['status','人物'],['bag','背包'],['skills','技能'],['party','队伍'],['quests','任务'],['system','系统']];
@@ -84,7 +94,7 @@ export class StoryUI {
   private debugPage?:DebugPage;
   private get menuBusy():boolean{return this.busy||!!this.bagPage?.isBusy||!!this.statusPage?.isBusy||!!this.skillsPage?.isBusy||!!this.shortcutEditor?.isBusy||!!this.savePage?.isBusy;}
   private minimapHeight=132;
-  private scene?:Phaser.Scene;private surface?:UiSurface;private body?:UiSurface;private hudButtons?:UiSurface;private modal?:UiSurface;private description?:UiSurface;
+  private scene?: StoryUiSceneHost; private surface?:UiSurface;private body?:UiSurface;private hudButtons?:UiSurface;private modal?:UiSurface;private description?:UiSurface;
   /** 菜单页文字走 DOM；图框、按钮、滑条热区和滚动仍由 Phaser 画。 */
   private menuText?:MenuTextLayer;
   /** 技能页这一轮绘制收集到的文字；右侧说明区会随滚动一起换位置。 */
@@ -137,7 +147,7 @@ export class StoryUI {
    * 背包页那颗合成立绘。它按当前角色和身上装备拼出来，换人、换装备才重做；
    * 翻物品、点格子引起的重画直接搬回来用——每次重建一批精灵正是背包卡顿的一大来源。
    */
-  private bagPortrait?:LiveCharacterPreview;
+  private bagPortrait?: CharacterPreviewPort;
   private backdropPieces:UiNode[]=[];
 
   private settingsPage?:SettingsPage;
@@ -150,7 +160,7 @@ export class StoryUI {
   /** 菜单图标后台补载完成后重画，已经打开的页面不会一直停在缺图占位。 */
   refreshMenuAssets():void { if(this.open)this.render(); }
   /** 菜单画布 1024 宽，内容块按 (1024 - 960) / 2 = 32 水平居中，内部统一使用 960 空间坐标。 */
-  attach(scene:Phaser.Scene,createPreview?:(actor:ActorDefinition)=>CharacterVisual):void{
+  attach(scene: StoryUiSceneHost, createPreview?: CharacterPreviewFactory): void {
     this.resizeViewport=JSON.stringify(controlViewport());
     this.scene=scene;this.surface=new UiSurface(scene,MENU_CANVAS_WIDTH,MENU_CANVAS_HEIGHT,100);this.body=new UiSurface(scene,960,431,200);this.surface.root.add(this.body.root);this.body.root.setPosition(CONTENT_ORIGIN.x,CONTENT_ORIGIN.y);
     // 交易弹层的画布按原版数量框的 450×350 建立，确认框在其中垂直居中。
@@ -322,7 +332,7 @@ export class StoryUI {
     this.shortcutScreen.enabled=()=>this.open&&!this.app.ui.suspended&&!this.menuBusy&&!!this.shortcutEditor?.active;
     this.backTab.enabled=()=>this.shortcutScreen!.enabled();
     this.hudButtons=new UiSurface(scene,960,640,50);this.backdrop=new UiNode(scene).setSize(1,1).setFillStyle(0,.65).setDepth(99).setInteractive();
-    this.backdropPieces=[];this.bagPortrait=createPreview?new LiveCharacterPreview(scene,rect=>this.setBackdropHole(rect),createPreview,.65):undefined;
+    this.backdropPieces=[];this.bagPortrait=createPreview?createPreview(rect=>this.setBackdropHole(rect),.65):undefined;
     // 说明/弹层用：压暗菜单页和说明层（300），只让弹层（400）保持原色。
     this.popupMask=new UiNode(scene).setSize(1,1).setFillStyle(0,.65).setDepth(399).setVisible(false);
     this.surface.enabled=()=>this.open&&!this.app.ui.suspended&&!this.menuBusy&&!this.app.ui.controlLayoutEditing&&!this.app.ui.keyBindingEditing&&!this.shortcutEditor?.active&&!this.bagPage?.operationOpen&&!this.itemNotice&&!this.statusPage?.confirming&&!this.skillsPage?.confirming&&!this.savePage.blocksPage&&!this.craftingPanel?.modalOpen&&!this.shopPanel?.modalOpen&&!this.partyPanel?.modalOpen&&!this.forge?.confirming;

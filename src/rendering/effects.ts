@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { EffectClip, EffectLayer } from '../domain/content.ts';
 import { EFFECT_ATLAS_BY_FILE, EFFECT_ATLAS_PAGES } from '../generated/effect-atlas.ts';
-import { backdropApproximation, layerDraw } from './effect-colors.ts';
+import { backdropApproximation, layerDraw } from '../domain/effect-colors.ts';
 import { blendModeOf } from './blend-modes.ts';
 import { currentAnimationFrame, rememberEffectAnimation } from './effect-animations.ts';
 import { EFFECT_DEPTH_OFFSET } from './depths.ts';

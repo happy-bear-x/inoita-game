@@ -1,7 +1,7 @@
 import {skillForGrowth,memberSkillGrowth} from '../../domain/battle.ts';
 import type { StoryUIContext } from '../../application/ports.ts';
 import type { Session } from '../../domain/session.ts';
-import type { ActorDefinition, WorldIndex } from '../../domain/content.ts';
+import type { WorldIndex } from '../../domain/content.ts';
 import type { CompanionMember, CompanionGroupEffect } from '../../domain/party.ts';
 import { memberArt } from '../../domain/menu-panels.ts';
 import type { EquipmentSlot } from '../../domain/items.ts';
@@ -17,6 +17,7 @@ import { TEXT_COLORS } from '../text-style.ts';
 import { wrapText } from '../text-layout.ts';
 import type { MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
 import type { UiImage, UiNode } from '../dom/node.ts';
+import type { CharacterPreviewPort } from '../character-preview-port.ts';
 
 type DetailTab = 'info'|'equipment'|'skills';
 type PartyModal = {kind:'dismiss';id:string;error?:string}|{kind:'skill';id:string;skill:string}|{kind:'group-skill';id:string;skill:CompanionGroupEffect};
@@ -31,12 +32,7 @@ const ROSTER_SLOTS_PER_PAGE = ROSTER_COLUMNS * ROSTER_ROWS;
 const GROUP_SKILL_SLOTS = 2;
 
 /** 菜单人物待机预览的最小能力接口，隔离 `ui/phaser/` 渲染适配。 */
-export interface PartyCharacterPreview {
-  available?(actor:ActorDefinition):boolean;
-  show(surface:UiSurface,actor:ActorDefinition,rect:{x:number;y:number;width:number;height:number}):void;
-  detach():void;
-  destroy():void;
-}
+export type PartyCharacterPreview = Pick<CharacterPreviewPort, 'available' | 'show' | 'detach' | 'destroy'>;
 
 /** Original two-page mercenary roster, with character details kept beside the roster. */
 export class PartyPanel {

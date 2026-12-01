@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import type { FormalUiSceneContext } from '../application/ports.ts';
 import { SCENE_KEYS } from '../application/scene-keys.ts';
-import { createCharacter, type CharacterVisual } from '../rendering/characters.ts';
+import { createCharacter } from '../rendering/characters.ts';
+import type { CharacterPreviewFactory } from '../ui/character-preview-port.ts';
+import { LiveCharacterPreview } from '../ui/phaser/live-character-preview.ts';
 import type { GameUI, GameUiView } from '../ui/game-ui.ts';
 import type { DialoguePage } from '../ui/dialogue-text.ts';
 import { FormalUiView } from '../ui/formal-ui-view.ts';
@@ -9,12 +11,12 @@ import { SceneUiAssets } from '../ui/ui-asset-host.ts';
 
 /** 正式界面场景只连接引擎生命周期、全局输入与显示组件。 */
 export class FormalUiScene extends Phaser.Scene implements GameUiView {
-  private readonly app: FormalUiSceneContext<Phaser.Scene, CharacterVisual>;
+  private readonly app: FormalUiSceneContext<Phaser.Scene, CharacterPreviewFactory>;
   private readonly uiAssets = new SceneUiAssets();
   private uiAssetsBound = false;
   private view?: FormalUiView;
   private readonly bridgeKey = (event: KeyboardEvent): void => { this.app.inputRouter.dispatch(event); };
-  constructor(app: FormalUiSceneContext<Phaser.Scene, CharacterVisual>) {
+  constructor(app: FormalUiSceneContext<Phaser.Scene, CharacterPreviewFactory>) {
     super(SCENE_KEYS.formalUi);
     this.app = app;
   }
@@ -39,7 +41,15 @@ export class FormalUiScene extends Phaser.Scene implements GameUiView {
       if(this.app.ui.view===this)this.app.ui.view=undefined;
     });
     view.create();
-    this.app.storyUI.attach(this,actor=>createCharacter(this,actor,{id:'menu-preview',actor:actor.id,x:0,y:0}));
+    this.app.storyUI.attach(
+      this,
+      (hole, backgroundAlpha) => new LiveCharacterPreview(
+        this,
+        hole,
+        actor => createCharacter(this, actor, { id: 'menu-preview', actor: actor.id, x: 0, y: 0 }),
+        backgroundAlpha,
+      ),
+    );
   }
   resetInput():void{this.view?.resetInput();}
   sync(ui:GameUI):void{this.view?.sync(ui);}

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {EffectClip, EffectLayer, EffectOperation} from '../src/domain/content.ts';
-import {EFFECT_FORMAT_VERSION,effectProblems,effectLayerProblem,layerDraw} from '../src/rendering/effect-colors.ts';
+import {EFFECT_FORMAT_VERSION,effectProblems,effectLayerProblem,layerDraw} from '../src/domain/effect-colors.ts';
 
 const root=path.dirname(fileURLToPath(import.meta.url));
 
