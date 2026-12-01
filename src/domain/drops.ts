@@ -5,23 +5,16 @@ import { rollGrade, staticGrade, MAX_RANDOM_EQUIPMENT_GRADE, type GradeProfile }
 import { moneyGain } from './economy.ts';
 import { RARITY_EPIC, type LootPityConfig } from './loot-pity.ts';
 
-/** 掉落概率以万分之一为单位，10000 表示必中。 */
 const DROP_CHANCE_UNIT = 10_000;
-/** 原版普通掉落掷点是 1..9999。 */
 const NATIVE_DROP_ROLL_MAX = 9_999;
-/** 固定掉落权重总和固定为 1000。 */
 const FIXED_DROP_WEIGHT_TOTAL = 1_000;
-/** 装备掉率加成按千分比缩放。 */
 const ITEM_CHANCE_PER_MILLE = 1_000;
-/** 宝箱品质词条：1..999 掷点不超过 49 时换成幸运宝箱。 */
 const NATIVE_PERCENT_ROLL_MAX = 999;
 const FORTUNATE_BOX_MAX_ROLL = 49;
-/** 「被选择的英雄」额外独特装备权重按 1000 为满值。 */
 const UNIQUE_BONUS_WEIGHT = 1_000;
 
 type DropCategory = 'consumable' | 'upgrade' | 'crafting' | 'misc';
 type DropChance = 'money' | 'equipment' | DropCategory | 'unique' | 'fixed';
-/** Absolute additions to the native 1..9999 roll, after level scaling. */
 export type DropModifiers = Partial<Record<'equipment-drop'|'scroll-drop'|'material-drop'|'chest-quality',number>>;
 export const BREAKABLE_ENEMY_IDS = {
   bush: 'enemy-bush-1',
@@ -40,11 +33,9 @@ export interface EnemyDropRule {
   level:number;
   pool:string;
   rolls:number;
-  /** 体验版来源分层：普通/精英/Boss；推导稀有度 profile 与首杀保底。 */
   threat?:'normal'|'elite'|'boss';
-  /** 原版 MONDATABASE.u16@0x1b bit4：死亡时不走 CHARSYSTEM_DropItem，任务掉落仍保留。 */
+  /** 仅关闭普通掉落，任务掉落仍保留。 */
   noNormalDrops?:boolean;
-  /** 低等级小 Boss/精英的付费掉落资格；不改变原来的威胁等级和普通掉落。 */
   paidDropEligible?:boolean;
   chances:Record<DropChance,number>;
   fixed:{item:string;weight:number}[];
@@ -365,7 +356,6 @@ function uniqueLegendaryReward(catalog:DropCatalog,stats:CharacterStatsCatalog,m
   return {item,grade:rolled,sockets:false,unique:true};
 }
 
-/** 原版 `ITEMSYSTEM_GenerateGrade` 模式 6 的基础分布。 */
 function baseLegendaryReward(catalog:DropCatalog,stats:CharacterStatsCatalog,mapLevel:number,random:()=>number):LegendaryReward|undefined {
   const tier=weightedIndex([95,570,285,50],random);
   if(tier>=3)return undefined;
@@ -385,11 +375,7 @@ function baseLegendaryReward(catalog:DropCatalog,stats:CharacterStatsCatalog,map
   return {item,grade:{grade:index,gradeName:variant.name,attack:variant.attack,defense:variant.defense,optionCount:variant.optionCount,socketLimit:variant.socketLimit},sockets:true,unique:false};
 }
 
-/**
- * 组队技能 122「被选择的英雄」：原版把 30 点权重加到会被装备构造拒绝的 10 级档，
- * 和“传说装备 +3%”的描述对不上。体验版按描述实现：基础结果后再掷一次，
- * 普通装备或空手失败命中就升级为唯一物品；已经是唯一物品则不重复判定。
- */
+/** 非唯一传说武器命中后按 uniqueBonus 追加升级唯一装备判定。 */
 export function rollLegendaryWeapon(catalog:DropCatalog,stats:CharacterStatsCatalog,mapLevel:number,random:()=>number,uniqueBonus=0):LegendaryReward|undefined {
   const base=baseLegendaryReward(catalog,stats,mapLevel,random);
   if(base?.unique)return base;
@@ -500,14 +486,7 @@ export function rollQuestDrops(catalog:DropCatalog,enemyId:string,quests:readonl
   return [];
 }
 
-/** 景物掉落和宝箱共用属性目录：装备奖励要写入品级快照，不能只按纯规则返回值。 */
-/**
- * 容器（宝箱、可破坏物）按自身等级结算。
- *
- * 原版公式 `2×基础×容器等级/(容器等级+玩家等级)` 会让高等级玩家开低等级容器时
- * 把所有槽位压到接近 0，满级角色在早期地图实际只能开出空箱。体验版把参与容器
- * 结算的玩家等级封顶到容器等级；敌人掉落仍保留原版的等级修正。
- */
+/** 容器结算将玩家等级封顶到容器等级，防止高等级开低级箱掉率归零。 */
 function containerScaleLevel(level:number,playerLevel:number):number {
   return level>0?Math.min(playerLevel,level):playerLevel;
 }

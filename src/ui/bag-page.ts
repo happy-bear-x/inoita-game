@@ -166,17 +166,12 @@ renderBag():void{
     this.bagTextSpecs=[];this.bagDetailTextSpecs=[];this.bagDetailOpen=false;this.bagEquipment.clear();this.bagSelection=undefined;
     this.bagSlots=[];this.bagGrid=undefined;this.bagPreview=undefined;this.bagPartyNodes=[];
     const v=this.host.view.body!,bag=this.session!.bag,panels=this.app.menuPanels;
-    // 两栏背景照原版：`UIEquip_DrawEquipBackground @0x14a7cc` 给左栏画图框加四块黑色 60% 的区域
-    // （`GRPX_FillRectAlpha(..., 0xff000000, 0x3c)`），中间 (129,110,157,157) 那块留空放人物预览；
-    // 右栏只有图框——`UIEquip_DrawInvenBackground @0x14aed0` 不铺底，格子直接浮在背景上。
     v.staticLayer('bag',()=>{
       v.border(panels.assets,85,0,409,431,v.staticRoot);
       drawBagRail(v,panels.assets,496,v.staticRoot);
       for(const [x,y,width,height] of [[24,24,361,86],[24,110,105,157],[286,110,99,157],[24,267,361,140]])
         v.rect(85+x,y,width,height,0x000000,.6,v.staticRoot);
-      // 黑底之后叠四块 41×41 的角色图角（组 15 索引 48／49／53／54），画在框外 2 像素处。
       for(const [corner,x,y]of [['nw',83,-2],['ne',455,-2],['sw',83,392],['se',455,392]] as const)v.image(panels.assets[`character-${corner}`],x,y,41,41,v.staticRoot);
-      // 等级／职业行的底板同样是固定装饰，文字在下面单独画。
       v.textPlate(panels.assets['text-plate-left'],panels.assets['text-plate-right'],131,368,323,v.staticRoot);
     });
     this.host.view.drawPartyColumn(v,this.bagPartyNodes);
@@ -184,13 +179,8 @@ renderBag():void{
     const showingResult=itemResultDetails(this.itemResult,bag.catalog,id=>id,id=>id).length>0,
       describing=!showingResult&&!!this.selectedItem&&!!bag.get(this.selectedItem);
     this.bagDetailOpen=describing||showingResult;
-    // 说明面板盖住点选来源的对面那一栏：停在左栏（点背包物品）时右栏照常画背包网格，
-    // 停在右栏（点身上装备）时左栏的人物与装备槽也必须照常画——否则那一块会整片空掉。
-    // 只有面板盖住左栏时才省掉这一支——省掉的是被盖住的那一块，**不是把选中状态清掉**：
-    // 清掉之后下面那句就画不出说明了。
+    // 面板盖住左栏时跳过左栏绘制，同时保留 selectedItem 以便右侧详情继续读取。
     const covered=(describing||showingResult)&&this.descSide==='left';
-    // 对称的另一半：面板停在右栏时盖的是背包栏，底下那些格子看不见，拖动就不该从它们身上起手
-    // （面板自己的滚动区与按钮只挡住大部分区域，标题带和面板左缘的留白会漏出被盖住的格子）。
     const panelCoversBag=(describing||showingResult)&&this.descSide==='right';
     if(!covered){
       if(!describing)this.selectedItem=undefined;
@@ -200,7 +190,6 @@ renderBag():void{
     else if(describing)this.renderItemDetail(this.selectedItem!);
     const layout=bagLayout(),cells=layout.grid;
     const {slots,slotCount}=inventoryView({all:bag.allCells,...bag.pouchCells},this.filter),
-      // 滚动条放到格子右侧的栏间空档，不压最后一列；上下各留 4 像素。
       grid=this.host.view.scroll('inventory',cells.x,cells.y,cells.width,cells.height,this.host.view.body!,0,
         {offset:10,insetY:4,width:4});
     this.bagGrid=grid;
@@ -373,17 +362,12 @@ private renderItemDetail(id:string):void{
     const layout=bagLayout(),covered=this.descSide==='left'?layout.leftFrame:layout.bagFrame,
       // 盖背包栏时右边缘让开右侧那一列分类按钮（BAG_DESCRIPTION_WIDTH），盖人物栏时与原版一样与栏同宽。
       panel=descriptionPanel(this.descSide==='left'?covered.width:BAG_DESCRIPTION_WIDTH),left=covered.x,top=panel.y;
-    // 面板现在完全不透明，整块先铺一层透明拦截层，避免点击穿透到被盖住的格子；
-    // 关闭钮、动作按钮和正文滚动区随后绘制，仍在上层。
     v.rect(left,top,panel.width,panel.height,0x000000,0).setInteractive();
     drawDescriptionPanel(v,this.app.menuPanels.assets,left,top,panel.width);
-    // 滚动区必须建在说明层上（末尾的 `v`）：面板底色、图框与物品名都画在这一层，
-    // 滚动区若留在内容块那一层（默认值）会被面板自己的黑底压住，正文看起来就是灰的。
+    // 滚动区需挂在说明层 v 上，避免被面板底层背景遮挡。
     const actions=this.bagMenu(entry,worn),actionLayout=descriptionActionLayout(panel.width,actions.length);
-    // 标题、颜色与正文由同一个实例说明生成器提供；当前查看的成员决定职业与等级条件。
     const body=itemDescriptionBody({item,entry,numbers:this.app.characterStats.equipment[entry.item],catalog:this.app.characterStats,
       grades:this.app.shops.grades,member:this.member(),classNames:this.classNames(),gemNames:entry.gems.map(id=>bag.catalog.items[id]?.name),skill:entry.skill?bag.catalog.skillDescriptions?.[entry.skill]:undefined});
-    // 名字换行时正文区整体下移，底部仍停在原动作行上方。
     const titleOverflow=descriptionTitleOverflow(v,body.title,panel.width,panel.title.y,panel.scroll.y,actionLayout.scrollHeight),
       scrollX=left+panel.scroll.x,scrollY=top+panel.scroll.y+titleOverflow,
       scrollHeight=Math.max(60,actionLayout.scrollHeight-titleOverflow),
@@ -394,9 +378,7 @@ private renderItemDetail(id:string):void{
     let y=drawDescriptionRows(v,body.rows,panel.scroll.width,
       {writer,keyPrefix:'item-row',x:scrollX,y:scrollY,scroll:'item',clip});
     this.host.view.finishScroll('item',detail,y);
-    // 关闭按钮挂在面板右上角：那枚 67×67 的圆钮（原版矩形 349,−6，本作右移到贴边）。
     drawDescriptionClose(v,this.app.menuPanels.assets,panel,left,top,()=>{this.host.itemNotice=undefined;this.selectedItem=undefined;this.host.render();});
-    // 底部操作行：1–3 个保持原版一横排；4 个改 2×2，5–6 个改 3×2，避免按钮被压得太小。
     if(actions.length){
       actions.forEach((action,index)=>{
         const button=actionLayout.buttons[index]!;
@@ -429,8 +411,6 @@ private bagMenu(entry:ItemInstance,worn?:EquipmentSlot):BagMenuAction[]{
     const forgeLabel=this.forgeLabel(entry);
     if(forgeLabel)actions.push({label:forgeLabel,run:()=>this.host.navigation.openForge(entry.id)});
     if(item.use&&!NON_MENU_USE_KINDS.has(item.use.kind)&&!worn)actions.push({label:item.use.kind==='learn'?'使用':USE_LABELS[item.use.kind],run:()=>this.beginOperation(entry.id),disabled:!!this.itemUseProblem(entry)});
-    // 快捷键：与技能页同一套文案与同一屏。已配到任一组的这枚按钮改成「取消快捷键」，点了直接清掉
-    // （原版 `UIEquip_ButtonRemoveShortCutExe 0x14c514` → `PLAYER_RemoveShortcutAll(char, 2, 物品编号)`）。
     if(item.shortcut&&!worn){
       const assigned=this.host.navigation.shortcutBar().assigned('item',entry.item);
       actions.push({label:assigned?'取消快捷键':'快捷键',
@@ -580,7 +560,6 @@ renderOperation():void{
 
     const using=op.kind==='use',revivalBlocked=using&&use?.kind==='revive'&&!op.member;
     const disabled=op.confirmed||this.busy||(using&&!!this.itemUseProblem(entry))||revivalBlocked;
-    // 底部按钮沿用原版数量框的排布：确定在左、取消在右，125×55。
     const modalButton=(label:string,x:number,action:()=>void,isDisabled=false)=>{
       v.button('',x,buttonY,box.button.width,box.button.height,action,{disabled:isDisabled}).setData('label',label);
       specs.push({key:key(),text:label,x:x+box.button.width/2,y:buttonY+box.button.height/2,
@@ -592,7 +571,6 @@ renderOperation():void{
   }
 private itemUseProblem(entry:ItemInstance):string|undefined{
     const definition=this.session!.bag.catalog.items[entry.item];
-    // 用途还没逆出来的物品不开使用菜单，免得点下去只是白丢一件。
     const unimplemented=unimplementedItemUse(entry.item,definition);
     if(unimplemented)return unimplemented;
     const kind=definition.use?.kind;
@@ -600,13 +578,10 @@ private itemUseProblem(entry:ItemInstance):string|undefined{
       kind==='learn'&&this.session!.party?.get(this.host.selectedMemberId)?.source!=='mercenary'))return '该道具仅能用于主角';
   }
 private renderItemResult():void {
-    // 与说明面板同一套矩形，免得看结果时又跳回旧位置。
     const v=this.host.view.description!,layout=bagLayout(),covered=this.descSide==='left'?layout.leftFrame:layout.bagFrame,
       panel=descriptionPanel(this.descSide==='left'?covered.width:BAG_DESCRIPTION_WIDTH),left=covered.x,top=panel.y;
-    // 结果面板同样完全不透明：先铺整块透明拦截层，避免点击穿透到被盖住的格子。
     v.rect(left,top,panel.width,panel.height,0x000000,0).setInteractive();
     drawDescriptionPanel(v,this.app.menuPanels.assets,left,top,panel.width);
-    // 同物品说明：滚动区也建在说明层上，否则正文会被面板底色压暗。
     const detail=this.host.view.scroll('item',left+panel.scroll.x,top+panel.scroll.y,panel.scroll.width,panel.scroll.height,v);let y=0;
     const scrollX=left+panel.scroll.x,scrollY=top+panel.scroll.y,
       clip={top:scrollY,bottom:scrollY+panel.scroll.height};
@@ -671,7 +646,7 @@ handleDrop(entryId:string,target:BagDropTarget):void{
   }
 dropOnCell(id:string,view:InventoryView,cell:number):void{
     this.action(()=>{
-      if(this.session!.bag.placeInCell(id,view,cell))this.app.audio?.ui('itemMove');   // 原版也是移动成功才出声
+      if(this.session!.bag.placeInCell(id,view,cell))this.app.audio?.ui('itemMove');
     });
   }
 private clearBagEquipment():void{

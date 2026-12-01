@@ -86,12 +86,7 @@ export interface PressureDebugPanelOptions {
   readonly onUpdateSettings: (patch: Partial<PressureSettings>) => void;
 }
 
-/**
- * 挑战模式（压测）场内调试弹层：
- * - 无棕色实体底框，保留全屏暗色压暗遮罩拦截世界点击；
- * - 顶部提供「职业」「怪物」双页签与常驻关闭按钮，双页内容在构造时一次性构建，切换页签、选职、调参数均只就地更新状态与显隐，零重建闪烁；
- * - 「职业」页签延续紧凑双行居中排布，「怪物」页签采用左标签右控件的设置行风格并提供数字输入卡。
- */
+/** 挑战模式（压测）场内调试弹层：双页签一次性构建，切换与调参零重建闪烁。 */
 export class PressureDebugPanel {
   readonly backdrop: UiNode;
   readonly surface: UiSurface;
@@ -160,7 +155,29 @@ export class PressureDebugPanel {
       this.releaseAssets = () => lease.release();
     }).catch(() => {});
 
-    // 顶部页签与常驻关闭按钮
+    this.buildHeader(closeAssets, onClose);
+    const classPane = this.buildClassPane(catalog, classes, currentClassId, onClose, onConfirmClass);
+    this.classPane = classPane.pane;
+    this.confirmClassButton = classPane.confirmButton;
+
+    const monsterPane = this.buildMonsterPane(onClose);
+    this.monsterPane = monsterPane.pane;
+    this.countMinusButton = monsterPane.countMinusButton;
+    this.countValueButton = monsterPane.countValueButton;
+    this.countPlusButton = monsterPane.countPlusButton;
+    this.liveCountText = monsterPane.liveCountText;
+    this.healthDefaultButton = monsterPane.healthDefaultButton;
+    this.healthValueButton = monsterPane.healthValueButton;
+    this.healthModeText = monsterPane.healthModeText;
+    this.resetMonsterButton = monsterPane.resetMonsterButton;
+
+    this.applyTabVisuals();
+    this.applyClassVisuals();
+    this.applyMonsterVisuals();
+    this.layout();
+  }
+
+  private buildHeader(closeAssets: PressureDebugPanelOptions['closeAssets'], onClose: () => void): void {
     const tabs: readonly [PressureDebugTab, string][] = [['class', '职业'], ['monster', '怪物']];
     const totalTabWidth = tabs.length * PRESSURE_DEBUG_LAYOUT.tabWidth + (tabs.length - 1) * PRESSURE_DEBUG_LAYOUT.tabGap;
     const tabStartX = Math.round((PRESSURE_DEBUG_LAYOUT.width - totalTabWidth) / 2);
@@ -185,9 +202,16 @@ export class PressureDebugPanel {
           PRESSURE_DEBUG_LAYOUT.closeSize, PRESSURE_DEBUG_LAYOUT.closeSize, () => onClose(), { fontSize: 24 })
         .setData('label', '关闭调试');
     }
+  }
 
-    // 页签 1：职业选择（一次性构建，保留零闪烁体验）
-    this.classPane = this.surface.container(0, 0);
+  private buildClassPane(
+    catalog: StoryClassCatalog,
+    classes: readonly StoryClass[],
+    currentClassId: string,
+    onClose: () => void,
+    onConfirmClass: (classId: string) => void,
+  ): { pane: UiNode; confirmButton: UiNode } {
+    const pane = this.surface.container(0, 0);
     const maxCols = Math.min(4, Math.max(1, Math.ceil(classes.length / 2)));
     const rows: StoryClass[][] = [];
     for (let i = 0; i < classes.length; i += maxCols) rows.push(classes.slice(i, i + maxCols));
@@ -201,7 +225,7 @@ export class PressureDebugPanel {
       row.forEach((entry, colIndex) => {
         const x = startX + colIndex * (cardWidth + columnGap);
         const button = this.surface
-          .button('', x, y, cardWidth, cardHeight, () => this.selectClass(entry.id), { bare: true, parent: this.classPane })
+          .button('', x, y, cardWidth, cardHeight, () => this.selectClass(entry.id), { bare: true, parent: pane })
           .setData('label', entry.name);
 
         const iconX = Math.round((cardWidth - iconSize) / 2);
@@ -238,10 +262,10 @@ export class PressureDebugPanel {
       PRESSURE_DEBUG_LAYOUT.leftActionWidth,
       PRESSURE_DEBUG_LAYOUT.actionHeight,
       () => onClose(),
-      { parent: this.classPane },
+      { parent: pane },
     );
 
-    this.confirmClassButton = this.surface.button(
+    const confirmButton = this.surface.button(
       '以 1 级重新挑战',
       PRESSURE_DEBUG_LAYOUT.rightActionX,
       PRESSURE_DEBUG_LAYOUT.actionsY,
@@ -250,76 +274,89 @@ export class PressureDebugPanel {
       () => {
         if (this.selectedId) onConfirmClass(this.selectedId);
       },
-      { fontSize: 19, disabled: this.selectedId === this.currentClassId, parent: this.classPane },
+      { fontSize: 19, disabled: this.selectedId === this.currentClassId, parent: pane },
     );
 
-    // 页签 2：怪物数量与怪物血量（左标签 + 右控件，设置页行排布）
-    this.monsterPane = this.surface.container(0, 0);
+    return { pane, confirmButton };
+  }
+
+  private buildMonsterPane(onClose: () => void): {
+    pane: UiNode;
+    countMinusButton: UiNode;
+    countValueButton: UiNode;
+    countPlusButton: UiNode;
+    liveCountText: UiText;
+    healthDefaultButton: UiNode;
+    healthValueButton: UiNode;
+    healthModeText: UiText;
+    resetMonsterButton: UiNode;
+  } {
+    const pane = this.surface.container(0, 0);
 
     const countLabel = this.surface
-      .text('怪物数量', PRESSURE_DEBUG_LAYOUT.labelX, PRESSURE_DEBUG_LAYOUT.countRowY + PRESSURE_DEBUG_LAYOUT.rowHeight / 2, 0, 24, GOLD, this.monsterPane)
+      .text('怪物数量', PRESSURE_DEBUG_LAYOUT.labelX, PRESSURE_DEBUG_LAYOUT.countRowY + PRESSURE_DEBUG_LAYOUT.rowHeight / 2, 0, 24, GOLD, pane)
       .setOrigin(0, 0.5);
     countLabel.element.style.textShadow = LABEL_SHADOW;
 
-    this.countMinusButton = this.surface
+    const countMinusButton = this.surface
       .button('−', PRESSURE_DEBUG_LAYOUT.controlX, PRESSURE_DEBUG_LAYOUT.countRowY, 64, PRESSURE_DEBUG_LAYOUT.rowHeight,
-        () => this.stepMaxEnemies(-1), { fontSize: 26, parent: this.monsterPane, hold: { delayMs: 350, intervalMs: 70 } })
+        () => this.stepMaxEnemies(-1), { fontSize: 26, parent: pane, hold: { delayMs: 350, intervalMs: 70 } })
       .setData('label', '减少怪物数量');
 
-    this.countValueButton = this.surface
+    const countValueButton = this.surface
       .button(`${this.maxEnemies} 只`, PRESSURE_DEBUG_LAYOUT.controlX + 76, PRESSURE_DEBUG_LAYOUT.countRowY, 160, PRESSURE_DEBUG_LAYOUT.rowHeight,
-        () => this.openCountPrompt(), { fontSize: 22, parent: this.monsterPane })
+        () => this.openCountPrompt(), { fontSize: 22, parent: pane })
       .setData('label', '输入怪物数量');
 
-    this.countPlusButton = this.surface
+    const countPlusButton = this.surface
       .button('＋', PRESSURE_DEBUG_LAYOUT.controlX + 248, PRESSURE_DEBUG_LAYOUT.countRowY, 64, PRESSURE_DEBUG_LAYOUT.rowHeight,
-        () => this.stepMaxEnemies(1), { fontSize: 26, parent: this.monsterPane, hold: { delayMs: 350, intervalMs: 70 } })
+        () => this.stepMaxEnemies(1), { fontSize: 26, parent: pane, hold: { delayMs: 350, intervalMs: 70 } })
       .setData('label', '增加怪物数量');
 
-    this.liveCountText = this.surface
-      .text('', PRESSURE_DEBUG_LAYOUT.controlX + 332, PRESSURE_DEBUG_LAYOUT.countRowY + PRESSURE_DEBUG_LAYOUT.rowHeight / 2, 0, 18, CURRENT_TAG, this.monsterPane)
+    const liveCountText = this.surface
+      .text('', PRESSURE_DEBUG_LAYOUT.controlX + 332, PRESSURE_DEBUG_LAYOUT.countRowY + PRESSURE_DEBUG_LAYOUT.rowHeight / 2, 0, 18, CURRENT_TAG, pane)
       .setOrigin(0, 0.5);
-    this.liveCountText.element.style.textShadow = LABEL_SHADOW;
+    liveCountText.element.style.textShadow = LABEL_SHADOW;
 
     PRESSURE_COUNT_PRESETS.forEach((preset, index) => {
       const x = PRESSURE_DEBUG_LAYOUT.controlX + index * 74;
       const button = this.surface
         .button(String(preset), x, PRESSURE_DEBUG_LAYOUT.countPresetY, 64, PRESSURE_DEBUG_LAYOUT.presetHeight,
-          () => this.applyMaxEnemies(preset), { fontSize: 18, parent: this.monsterPane })
+          () => this.applyMaxEnemies(preset), { fontSize: 18, parent: pane })
         .setData('label', `怪物数量 ${preset}`);
       this.countPresetButtons.set(preset, button);
     });
 
     const healthLabel = this.surface
-      .text('怪物血量', PRESSURE_DEBUG_LAYOUT.labelX, PRESSURE_DEBUG_LAYOUT.healthRowY + PRESSURE_DEBUG_LAYOUT.rowHeight / 2, 0, 24, GOLD, this.monsterPane)
+      .text('怪物血量', PRESSURE_DEBUG_LAYOUT.labelX, PRESSURE_DEBUG_LAYOUT.healthRowY + PRESSURE_DEBUG_LAYOUT.rowHeight / 2, 0, 24, GOLD, pane)
       .setOrigin(0, 0.5);
     healthLabel.element.style.textShadow = LABEL_SHADOW;
 
-    this.healthDefaultButton = this.surface
+    const healthDefaultButton = this.surface
       .button('默认', PRESSURE_DEBUG_LAYOUT.controlX, PRESSURE_DEBUG_LAYOUT.healthRowY, 120, PRESSURE_DEBUG_LAYOUT.rowHeight,
-        () => this.applyEnemyMaxHealth(undefined), { fontSize: 20, parent: this.monsterPane })
+        () => this.applyEnemyMaxHealth(undefined), { fontSize: 20, parent: pane })
       .setData('label', '怪物血量默认');
 
-    this.healthValueButton = this.surface
+    const healthValueButton = this.surface
       .button('自定义血量', PRESSURE_DEBUG_LAYOUT.controlX + 132, PRESSURE_DEBUG_LAYOUT.healthRowY, 220, PRESSURE_DEBUG_LAYOUT.rowHeight,
-        () => this.openHealthPrompt(), { fontSize: 20, parent: this.monsterPane })
+        () => this.openHealthPrompt(), { fontSize: 20, parent: pane })
       .setData('label', '输入怪物血量');
 
-    this.healthModeText = this.surface
-      .text('', PRESSURE_DEBUG_LAYOUT.controlX + 368, PRESSURE_DEBUG_LAYOUT.healthRowY + PRESSURE_DEBUG_LAYOUT.rowHeight / 2, 0, 18, MUTED, this.monsterPane)
+    const healthModeText = this.surface
+      .text('', PRESSURE_DEBUG_LAYOUT.controlX + 368, PRESSURE_DEBUG_LAYOUT.healthRowY + PRESSURE_DEBUG_LAYOUT.rowHeight / 2, 0, 18, MUTED, pane)
       .setOrigin(0, 0.5);
-    this.healthModeText.element.style.textShadow = LABEL_SHADOW;
+    healthModeText.element.style.textShadow = LABEL_SHADOW;
 
     PRESSURE_HEALTH_PRESETS.forEach((preset, index) => {
       const x = PRESSURE_DEBUG_LAYOUT.controlX + index * 87;
       const button = this.surface
         .button(preset.label, x, PRESSURE_DEBUG_LAYOUT.healthPresetY, 76, PRESSURE_DEBUG_LAYOUT.presetHeight,
-          () => this.applyEnemyMaxHealth(preset.value), { fontSize: 18, parent: this.monsterPane })
+          () => this.applyEnemyMaxHealth(preset.value), { fontSize: 18, parent: pane })
         .setData('label', `怪物血量 ${preset.label}`);
       this.healthPresetButtons.set(preset.value, button);
     });
 
-    this.resetMonsterButton = this.surface
+    const resetMonsterButton = this.surface
       .button(
         '恢复默认',
         PRESSURE_DEBUG_LAYOUT.leftActionX,
@@ -327,7 +364,7 @@ export class PressureDebugPanel {
         PRESSURE_DEBUG_LAYOUT.leftActionWidth,
         PRESSURE_DEBUG_LAYOUT.actionHeight,
         () => this.resetMonsterDefaults(),
-        { parent: this.monsterPane },
+        { parent: pane },
       )
       .setData('label', '恢复默认');
 
@@ -338,13 +375,20 @@ export class PressureDebugPanel {
       PRESSURE_DEBUG_LAYOUT.rightActionWidth,
       PRESSURE_DEBUG_LAYOUT.actionHeight,
       () => onClose(),
-      { parent: this.monsterPane },
+      { parent: pane },
     );
 
-    this.applyTabVisuals();
-    this.applyClassVisuals();
-    this.applyMonsterVisuals();
-    this.layout();
+    return {
+      pane,
+      countMinusButton,
+      countValueButton,
+      countPlusButton,
+      liveCountText,
+      healthDefaultButton,
+      healthValueButton,
+      healthModeText,
+      resetMonsterButton,
+    };
   }
 
   get currentTab(): PressureDebugTab {

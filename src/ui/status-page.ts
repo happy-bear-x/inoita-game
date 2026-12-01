@@ -79,18 +79,10 @@ private addStatusText(key:string,text:string,x:number,y:number,size:number,color
 renderStatus():void{
     this.statusTextSpecs=[];this.statusResources.clear();
     const v=this.host.body!,member=this.member()!,actor=this.actor(),panels=this.host.app.menuPanels,character=this.host.app.storyClasses.classes.find(value=>value.id===member.classId)!,art=this.memberArt();
-    // 左框只有图框（`UI_DrawBorderRect`），四角 41×41 画在框外 2 像素处：`Scene_Draw_POPUP_SC_CHARACTER_INFO
-    // @0x1e6b78` 把组 15 索引 48／49／53／54 画在 (83,−2)、(455,−2)、(83,392)、(455,392)，立绘在 (95,10)。
     v.border(panels.assets,85,0,409,431);
     for(const [corner,x,y]of [['nw',83,-2],['ne',455,-2],['sw',83,392],['se',455,392]] as const)v.image(panels.assets[`character-${corner}`],x,y,41,41);
     this.statusPortrait=v.imageCover(art.image,95,10,252,271);
-    // 队员栏：原版这个 104×340 的栏里放三个 104×113 的成员按钮（`Scene_Init_POPUP_SC_CHARACTER_INFO
-    // @0x1e5478` 里 `SetRect(?, 0/0x71/0xe2, 104, 113)`），每个画成员头像 86×96 落在框内 +(9,9)，
-    // 所以第一格的头像就在 (17,58)；点哪一格就切到那位成员身上。
     this.host.drawPartyColumn(v);
-    // 等级、职业、姓名三行都在 x=458 右对齐（`+0x1ca`），全部按上沿对齐：
-    // 等级 `+0x5f`(95)、职业 `+0x78`(120)、姓名再让出字距落在 152。
-    // 姓名不再以 150 为中线，否则更大的字号会压到职业行上。三行都是原版的米色 #e2cb9e。
     this.addStatusText('level',`等级 ${member.level}`,458,95,20,AREA_TEXT,1,0,{width:200,align:'right'});
     this.addStatusText('class',character.name,458,120,20,AREA_TEXT,1,0,{width:200,align:'right'});
     this.addStatusText('name',actor.name,458,152,26,AREA_TEXT,1,0,{width:200,align:'right'});
@@ -107,23 +99,12 @@ private renderStatusRight():void{
     const v=this.host.body!,member=this.member()!,panels=this.host.app.menuPanels,character=this.host.app.storyClasses.classes.find(value=>value.id===member.classId)!;
     const hero='source' in member&&member.source!=='mercenary'?undefined:member,statPoints=this.allocation?.remainingPoints??hero?.statPoints??0,attributes=this.allocation?.attributes??member.panel.attributes;
     const before=new Set(v.root.list);this.allocationButtons.clear();
-    // 右侧两块同样只有图框：原版 `Scene_Draw_...` 只对它们调 `UI_DrawBorderRect`，
-    // 加点时属性栏宽 409（画到 x=905），常态宽 224，战斗指标栏固定在 `+0xe2`(226) 处、224 宽。
-    // 两种视图都由 53 高的标题和 y=49 起的内容框相接，宽度分别为 224、409。
     const attributeWidth=this.adjusting?409:224;
     drawSolidBorder(v,ATTRIBUTE_HEADER_X,0,attributeWidth,ATTRIBUTE_HEADER_HEIGHT);
     v.border(panels.assets,ATTRIBUTE_HEADER_X,49,attributeWidth,382);
-    // 加点视图那五行按原版排：行距 64（`Scene_Draw_... 0x1e761c` 的 `x21 += 0x40`），
-    // 每行一条 (519, 行顶+75, 364, 48) 的压暗圆角带（强度 50），名字从 (531, 行顶+85) 起、
-    // 数值右对齐于 751、行顶 +84；加减按钮是两个 51×58 的列，减在 630、加在 822（`Scene_Init`
-    // 里两组 `UI_CreateGroupBaseControl(134/326, 70, 51, 314)`，按钮按 64 行距排）。
-    // 加点视图每行右侧那串橙色「+N」是这项能力累计投入的点数：已确认的分配加上本轮
-    // 还没确认的增量。没有投入时不画。
     const allocated=hero?.allocated;
     character.attributes.forEach((attribute,index)=>{
       const stat=PRIMARY_STATS[index],adjusting=this.adjusting;
-      // 两档的行距与落点不同：加点视图 64 行距、名字 531、数值右对齐 751、圆角带 364 宽；
-      // 总览视图 69 行距、名字 525、数值右对齐 684、圆角带 (513, 行顶+75, 190, 48)。
       if(adjusting)drawRoundBand(v,519,index*64+75,364,48,50);
       else drawRoundBand(v,513,index*69+75,190,48,50);
       const nameX=adjusting?531:525,nameY=adjusting?index*64+85:index*69+85;
@@ -132,7 +113,6 @@ private renderStatusRight():void{
       const added=(allocated?.[stat]??0)+(this.allocation?.pending[stat]??0);
       if(adjusting)this.addStatusText(`attribute-${stat}-added`,added>=1?`+${added}`:'',781,index*64+84,23,'#e1823b');
       if(adjusting&&this.allocation){
-        // 原版减点使用左箭头，增点翻转同图；按下叠加对应亮图，透明处露出属性行底带。
         for(const [delta,x,label,disabled] of [[-1,630,'减少',this.allocation.pending[stat]===0],[1,822,'增加',statPoints<1]] as const){
           const button=v.button('',x,index*64+70,51,58,()=>this.changeAllocation(stat,delta),{
             image:panels.assets['character-step'],pressed:panels.assets['character-step-pressed'],native:true,disabled,hold:{delayMs:400,intervalMs:90},
@@ -141,12 +121,10 @@ private renderStatusRight():void{
           if(delta===-1)pair.minus=button;else pair.plus=button;this.allocationButtons.set(stat,pair);
           if(delta===1)for(const part of ['face','highlight']) (button.getData(part) as UiImage).setFlipX(true);
         }
-        // 数值和「+N」所在的那一段点一下就能直接输入本轮点数。
         v.button('',690,index*64+70,125,58,()=>this.beginAllocationInput(stat),{bare:true})
           .setData('label',`输入${attribute.name}加点`);
       }
     });
-    // 标题栏高 53（内部棕色填充高 39，44×44 圆钮有效直径约 35），加号/对钩圆钮垂直居中放进标题栏右侧，避免超出底边或压到右侧战斗指标栏。
     const adjustButtonX=ATTRIBUTE_HEADER_X+attributeWidth-ATTRIBUTE_ADJUST_BUTTON_SIZE-ATTRIBUTE_ADJUST_BUTTON_RIGHT_PADDING;
     const adjustButtonY=(ATTRIBUTE_HEADER_HEIGHT-ATTRIBUTE_ADJUST_BUTTON_SIZE)/2;
     this.statusAdjustButton=v.button('',adjustButtonX,adjustButtonY,ATTRIBUTE_ADJUST_BUTTON_SIZE,ATTRIBUTE_ADJUST_BUTTON_SIZE,()=>this.toggleAllocation(),{

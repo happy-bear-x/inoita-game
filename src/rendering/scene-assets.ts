@@ -7,7 +7,7 @@ import { cancelPendingTextureRemoval, releaseTextureWhenUnused } from './texture
 
 const textureLoaders = new WeakMap<Phaser.Textures.TextureManager, Phaser.Scene>();
 
-/** 游戏启动时登记固定下载场景；业务场景关闭不影响已发出的文件。 */
+/** 在全局常驻场景上登记纹理加载器。 */
 export function installTextureLoader(host: Phaser.Scene): () => void {
   const previous = textureLoaders.get(host.textures);
   if (previous && previous !== host) throw new Error('图片加载场景已登记');
@@ -34,59 +34,32 @@ export interface SceneAssetOptions {
 export type PendingAsset =
   | { kind: 'image'; key: string; file: string }
   | { kind: 'spritesheet'; key: string; file: string; config: Phaser.Types.Loader.FileTypes.ImageFrameConfig }
-  /** 打包后的图集：图片和 JSON 必须成对加载，纹理键下会注册所有帧。 */
   | { kind: 'atlas'; key: string; file: string; atlas: string; frame?: string; frames?: readonly string[] };
-/** 队列按纹理管理器排队：同一份纹理库只有一个 loader 能写，跨场景并发会重复注册同一纹理键。 */
+/** 按 TextureManager 串行化写入，避免跨场景并发重复注册同一纹理键。 */
 const textureQueues = new WeakMap<Phaser.Textures.TextureManager, Promise<void>>();
-/**
- * 正在加载某个纹理键的调用数。损坏缓存重建前必须区分“其他加载者”和“真正持有纹理的用户”：
- * 前者还没开始用这张纹理，可以一起等重建；后者不能删。
- */
+/** 正在等待某纹理键的加载数，用于损坏缓存重建时区分加载者与已持有使用者。 */
 const activeLoaders = new WeakMap<Phaser.Textures.TextureManager, Map<string, number>>();
-/**
- * 场景关闭后 Loader 会摘掉监听，但文件对象还在，`File.state` 仍会从“加载中”走到
- * “完成/失败”。按文件状态轮询，等文件真的结束才释放写入权，不能按固定秒数猜。
- */
 const WRITE_POLL_MS = 200;
-/**
- * 长时间没有任何文件事件才认为写入停摆。单个文件有 15 秒超时、最多重试一次
- * （见 src/main.ts），在途文件一定会在更短的时间里发 `filecomplete` 或 `loaderror`；
- * 连续这么久没有事件，剩下的只可能是没启动的文件或已经损坏的 loader。
- */
+/** 无任何文件事件的停摆超时；高于单文件 15s 重试超时。 */
 const WRITE_DEADLINE_MS = 35_000;
 
-/**
- * 同一纹理键的写入登记。
- *
- * Phaser 4 没有单文件取消：场景关闭或 loader.reset() 只清空记账，已经发出的请求仍会写回
- * 全局纹理库。取消一次加载如果直接把写入权让给后来者，两代文件就会各写一次同一个键，
- * 第二次在 TextureManager.checkKey 处报 `Texture key already in use`，而且引擎不抛错，
- * 上层仍把文件当作加载成功。
- *
- * 这里维持一条不变量：对任一纹理键，从它“缺失或残帧”到下一次成功注册之间，全局最多只有
- * 一个 loader 文件集被接受。取消只解除调用方的等待，写入权要等文件落定、加载失败或兜底
- * 到期才释放；后来者先等这次写入结束，再决定复用还是自己下载。
- */
+/** 同一纹理键同一时刻仅允许一个 loader 文件集持有写入权，取消仅解除调用方等待。 */
 interface TextureWrite {
   key: string;
-  /** 下载身份：同键不同资源时不能共用一次写入。 */
   identity: string;
   scene: Phaser.Scene;
   round: TextureWriteRound;
-  /** Loader 接受的顶层文件；图集的子文件不单独登记。 */
   file?: Phaser.Loader.File;
   settled: boolean;
   done: Promise<void>;
   resolve: () => void;
 }
-/** 一个批次登记的一组写入，共用一套监听、轮询与兜底定时器。 */
 interface TextureWriteRound {
   scene: Phaser.Scene;
   writes: TextureWrite[];
   byKey: Map<string, TextureWrite>;
   finished: boolean;
   detach: () => void;
-  /** 有文件事件就把“停摆期限”重新计时。 */
   touch: () => void;
   closed: Promise<void>;
   close: () => void;
@@ -113,11 +86,7 @@ function pageHidden(): boolean {
 
 const scheduledLoaderKicks = new WeakSet<object>();
 
-/**
- * Phaser 4 的 LoaderPlugin 只在依赖动画帧的 `SceneEvents.UPDATE` 中续推下载队列。
- * 页面隐藏时浏览器停掉动画帧，首批并发之后的文件会彻底冻住；单文件结束时用微任务补推一次，
- * 并把同一轮同步发出的 `progress`/`filecomplete` 合并为单次微任务，让队列推进不再依赖动画帧。
- */
+/** 页面隐藏时动画帧暂停，改用单次微任务续推 LoaderPlugin 下载队列。 */
 function kickLoader(load: Phaser.Loader.LoaderPlugin | undefined): void {
   const candidate = load as (object & Partial<Pick<Phaser.Loader.LoaderPlugin, 'isLoading' | 'update'>>) | undefined;
   if (!candidate || typeof candidate.update !== 'function' || scheduledLoaderKicks.has(candidate)) return;
@@ -129,10 +98,7 @@ function kickLoader(load: Phaser.Loader.LoaderPlugin | undefined): void {
   });
 }
 
-/**
- * 前台真正停摆时重置仍停在加载态的 LoaderPlugin，避免下一次加载因 `isReady() === false`
- * 被永久挡住。重置前先摘掉 Phaser 挂在场景上的 `update` 监听，防止后续 `start()` 重复挂接。
- */
+/** 前台停摆后重置仍停在加载态的 LoaderPlugin，并先摘掉旧 `update` 监听防重复挂接。 */
 function recoverStalledLoader(scene: Phaser.Scene): void {
   const load = scene.load as Partial<Pick<Phaser.Loader.LoaderPlugin, 'isLoading' | 'reset' | 'update'>> | undefined;
   if (!load || typeof load.reset !== 'function') return;
@@ -162,27 +128,17 @@ function armLateWrite(ledger: TextureLedger, key: string): void {
 function retireUnclaimedTexture(ledger: TextureLedger, key: string): void {
   if (ledger.pool.holders(key) !== 0) return;
   if (!ledger.textures.exists(key)) return;
-  // 取消预取后旧文件落地再被回收是常态，不记诊断，避免每次换向都刷日志。
   releaseTextureWhenUnused(ledger.textures, ledger.anims, key);
 }
 
-/**
- * Phaser 的文件状态：10 还没开始，11 加载中，12 已下载待处理，14 处理中，
- * 13 以上都是已经结束（失败、完成、待销毁）。
- */
 const FILE_PENDING = 10;
 const FILE_FAILED = 13;
 function fileActive(file: Phaser.Loader.File | undefined): boolean {
   const state = (file as unknown as { state?: number }).state ?? FILE_PENDING;
   return state === 11 || state === 12 || state === 14;
 }
-/**
- * 图集是一个 MultiFile：`load.atlas` 把图片和 JSON 两个子文件分别加进 Loader，
- * 父对象自己的 state 在整个加载期间都是 10，只有收尾时才变成 20。所以有父对象时
- * 要看全部子文件：还有子文件在路上就继续等；全都不在路上（结束或没启动）才算完。
- */
+/** 图集父对象 state 在收尾前恒为 10，需检查子文件是否均不在加载态。 */
 function fileFinished(file: Phaser.Loader.File | undefined): boolean {
-  // 没有文件被 Loader 接受，就不会再有写入落地。
   if (!file) return true;
   const parent = (file as unknown as { multiFile?: Phaser.Loader.File & { files?: Phaser.Loader.File[] } }).multiFile;
   const children = parent?.files;
@@ -203,11 +159,7 @@ function finishWrite(ledger: TextureLedger, write: TextureWrite, retire: boolean
   write.round.touch();
 }
 
-/**
- * 结算整批。`complete` 表示 Loader 正常结束；`stalled` 表示长时间没有任何文件事件；
- * `destroy` 表示场景已销毁，之后不可能再有文件写进纹理库。
- * 后两种都要留迟到登记：取消的请求仍可能在结算后落地。
- */
+/** `stalled`/`destroy` 需登记迟到键，避免取消中的请求事后落地无人认领。 */
 function settleRound(ledger: TextureLedger, round: TextureWriteRound,
   kind: 'complete' | 'stalled' | 'destroy'): void {
   if (round.finished) return;
@@ -513,10 +465,7 @@ async function waitForTextureWrites(ledger: TextureLedger, keys: readonly string
   }
 }
 
-/**
- * 取消只结束调用方的等待，不结束在途写入：后来者必须等这次写入落定，避免两代文件
- * 同时写同一个纹理键。返回仍被其他写入挡住的键，交给调用方等待后重试。
- */
+/** 取消只结束等待而不中止在途写入；被阻塞的键需由调用方等待后重试。 */
 async function writeFreeAssets(ledger: TextureLedger, scene: Phaser.Scene, needed: readonly PendingAsset[],
   progress: (value: number) => void, signal: AbortSignal): Promise<string[]> {
   const free: PendingAsset[] = [];
@@ -528,13 +477,11 @@ async function writeFreeAssets(ledger: TextureLedger, scene: Phaser.Scene, neede
       throw new Error(`贴图键指向不同资源：${asset.key}`);
     blocked.push(asset.key);
   }
-  // 残帧修复只处理本批真正要写的键：在途批次可能已经删过同一张残图，不能重复删。
   for (const asset of free) {
     if (assetGap(scene, asset) === 'texture') continue;
     const holders = ledger.pool.holders(asset.key);
     const loading = loaderCounts(scene).get(asset.key) ?? 0;
-    // 只有“正在加载这个键、还没开始用纹理”的其他调用者可以和本次一起等重建；
-    // 真正持有纹理的租约（地图/舞台/常驻包）仍然不能删。
+    // 允许“正在同键加载、尚未持图”的调用方共用等待，拒绝删掉已持图租约的纹理。
     if (holders !== 1 && holders !== loading)
       throw new Error(`贴图 ${asset.key} 仍被其他租约持有，无法补齐缺失帧`);
     removeTexture(scene.anims, scene.textures, asset.key);

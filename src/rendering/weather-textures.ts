@@ -111,16 +111,12 @@ function dodgeDoubleChannel(s01: number): number {
   return (Math.sqrt(1 / (1 - clamped)) - 1) * 255;
 }
 
-/**
- * 纯代码程序化生成六种原版风格的环境雾与光影 RGBA 像素（不依赖 DOM 或 Phaser）。
- * 尺寸、轮廓、倾角与亮度范围逐项参照原版 `i_efx.dat`，并用平滑分形噪声消除 4bpp 色带。
- */
+/** 程序化生成六种天气效果的无 DOM/Phaser RGBA 像素纹理。 */
 export function synthesizeWeatherPixels(kind: WeatherKind): ProceduralWeatherPixels {
   const { width, height } = WEATHER_SPECS[kind];
   const data = new Uint8ClampedArray(width * height * 4);
 
   if (kind === 'fog') {
-    // 原版 type 0（197×159，SCREEN，水平漂移）：宽展不规则的卷云薄雾，中心柔和灰白（峰值 ~142，均亮 ~54）。
     const cx = width * 0.50;
     const cy = height * 0.50;
     const rx = width * 0.48;
@@ -133,13 +129,11 @@ export function synthesizeWeatherPixels(kind: WeatherKind): ProceduralWeatherPix
         const ny = (y - cy) / ry;
         const baseR = Math.hypot(nx, ny);
         if (baseR > 1.32) continue;
-        // 低频轮廓扰动造出自然云瓣，避免规则椭圆感。
         const angle = Math.atan2(ny, nx);
         const lobe = (valueNoise2D(Math.cos(angle) * 1.6 + 3.1, Math.sin(angle) * 1.6 + 5.7, 101) - 0.5) * 0.28
           + (valueNoise2D(x * 0.024, y * 0.024, 137) - 0.5) * 0.18;
         const radial = 1 - smoothstep(0.28, 1.0, baseR + lobe);
         if (radial <= 0) continue;
-        // 域扭曲 4 层 fBm 形成柔和流动的雾丝纹理。
         const wx = (fbm(x * 0.026, y * 0.026, 3, 211) - 0.5) * 28;
         const wy = (fbm(x * 0.026 + 7.3, y * 0.026 + 2.9, 3, 251) - 0.5) * 22;
         const cloud = fbm((x + wx) * 0.034, (y + wy) * 0.042, 4, 307);
@@ -154,7 +148,6 @@ export function synthesizeWeatherPixels(kind: WeatherKind): ProceduralWeatherPix
   }
 
   if (kind === 'cloud-shadow') {
-    // 原版 type 5（145×114，MULTIPLY，水平漂移）：柔和多瓣云影，中心压暗约 54%（dst * 0.46）。
     const cx = width * 0.50;
     const cy = height * 0.50;
     const rx = width * 0.44;
@@ -180,10 +173,8 @@ export function synthesizeWeatherPixels(kind: WeatherKind): ProceduralWeatherPix
   }
 
   if (kind === 'sunbeam') {
-    // 原版 type 2（97×140，ADD，静止）：从右上向左下斜射的暖金阳光束，内含多道柔和光丝。
     const cx = width * 0.50;
     const cy = height * 0.50;
-    // 原版光束倾角约 25°（右上向左下倾斜）
     const angle = 25 * (Math.PI / 180);
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
@@ -193,7 +184,6 @@ export function synthesizeWeatherPixels(kind: WeatherKind): ProceduralWeatherPix
         if (guard <= 0) continue;
         const dx = x - cx;
         const dy = y - cy;
-        // u：垂直于光束轴（横向宽度）；v：沿光束方向（纵向长度）
         const u = dx * cosA + dy * sinA;
         const v = -dx * sinA + dy * cosA;
         const nu = u / 38;
@@ -201,7 +191,6 @@ export function synthesizeWeatherPixels(kind: WeatherKind): ProceduralWeatherPix
         const across = 1 - smoothstep(0.08, 1.05, Math.abs(nu) + (valueNoise2D(x * 0.04, y * 0.04, 509) - 0.5) * 0.16);
         const along = 1 - smoothstep(0.18, 1.05, Math.abs(nv) + (valueNoise2D(u * 0.08 + 4, v * 0.02, 541) - 0.5) * 0.18);
         if (across <= 0 || along <= 0) continue;
-        // 沿光束平行的多道光缕（高频在 u，低频在 v）
         const streak1 = 0.5 + 0.5 * Math.cos(u * 0.25 - 0.35);
         const streak2 = valueNoise2D(u * 0.14 + 11.2, v * 0.018 + 3.7, 577);
         const rays = 0.62 + 0.22 * streak1 + 0.16 * streak2;
@@ -213,7 +202,6 @@ export function synthesizeWeatherPixels(kind: WeatherKind): ProceduralWeatherPix
   }
 
   if (kind === 'sunspot') {
-    // 原版 type 1（121×85，Color-Dodge，静止）：横向暖色林间柔光斑（峰值约 90/89/82）。
     const cx = width * 0.50;
     const cy = height * 0.50;
     const rx = width * 0.45;
@@ -236,7 +224,6 @@ export function synthesizeWeatherPixels(kind: WeatherKind): ProceduralWeatherPix
   }
 
   if (kind === 'lantern-glow') {
-    // 原版 type 4（73×95，Color-Dodge 双层硬件叠加，静止）：竖向暖色柔光（峰值约 165/162/140）。
     const cx = width * 0.50;
     const cy = height * 0.50;
     const rx = width * 0.45;
@@ -257,7 +244,6 @@ export function synthesizeWeatherPixels(kind: WeatherKind): ProceduralWeatherPix
     return { width, height, data };
   }
 
-  // shade：原版 type 3（133×117，原版 Overlay s∈[73..128]，静止）：柔和不规则暗影斑块。
   const cx = width * 0.50;
   const cy = height * 0.50;
   const rx = width * 0.44;

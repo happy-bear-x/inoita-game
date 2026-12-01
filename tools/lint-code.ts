@@ -15,18 +15,11 @@ export const DEFAULT_MAX_FUNCTION_LINES = 200;
 
 /** Temporary ratchet limits for monoliths scheduled for decomposition in Milestones 4-6. */
 export const FILE_LINE_RATCHET: Readonly<Record<string, number>> = {
-  'src/domain/session.ts': 1220,
-  'src/ui/panels/gm-panel.ts': 1060,
-  'src/rendering/story-presenter.ts': 1000,
+  'src/domain/session.ts': 1196,
 };
 
 /** Temporary ratchet limits for oversized functions scheduled for decomposition in Milestones 4-6. */
-export const FUNCTION_LINE_RATCHET: Readonly<Record<string, number>> = {
-  'src/debug/gm-actions.ts:createGmActions': 540,
-  'src/application/story-performance-validation.ts:validateStoryPerformance': 285,
-  'src/domain/quest-book.ts:plan': 240,
-  'src/ui/pressure-debug-panel.ts:constructor': 235,
-};
+export const FUNCTION_LINE_RATCHET: Readonly<Record<string, number>> = {};
 
 const EMPTY_CATCH_ALLOWLIST = new Set<string>();
 

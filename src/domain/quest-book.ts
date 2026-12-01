@@ -2,22 +2,12 @@ import type { QuestGroupDefinition, QuestReward, QuestRewardReceipt, QuestStatus
 import { evaluateStoryCondition, storyConditionReferences, type StoryCondition, type StoryConditionContext } from './story-condition.ts';
 import { moneyGain } from './economy.ts';
 
-/**
- * 已接取的三个状态。`QuestBook.accepted` 与任务日志的过滤共用这一份，
- * 免得改一处而另一处仍在用旧口径。
- */
 export const ACCEPTED_QUEST_STATUSES: readonly QuestStatus[] = ['active', 'ready', 'completed'];
 
-/** 内容里的支线任务标识（按任务组的 `kind === 'side'` 归集）。 */
 export function sideQuestIds(groups: readonly QuestGroupDefinition[]): ReadonlySet<string> {
   return new Set(groups.filter(group => group.kind === 'side').flatMap(group => group.questIds));
 }
 
-/**
- * 任务定义本身要不要出现在玩家眼前：日志外任务与内部任务都不出现。
- * 与有没有进度无关——`QuestBook.journalVisible` 与任务日志的过滤都从这里取这一条。
- * 日志外任务照常接取、计数、交付和显示场景标记，只是不写进任务日志。
- */
 export function questInJournal(definition: QuestRules): boolean {
   return definition.journal !== false && definition.completion !== 'internal';
 }
@@ -79,7 +69,7 @@ export type QuestCommand =
   | { type: 'accept'; quest: string; cycle?: number; source?: 'interaction' | 'script' }
   | { type: 'complete' | 'script-ready' | 'script-complete' | 'reset'; quest: string; cycle?: number }
   | { type: 'fact'; fact: QuestFact }
-  /** 把所有已接取的支线任务重置：收回它要收集的物品并把状态写回未接取。原版事件命令 `0x4a`。 */
+  /** 重置所有已接取的支线任务，收回其交付物。 */
   | { type: 'reset-side-quests' }
   | { type: 'refresh' };
 export interface QuestSettlement { quest: string; cycle: number; reward: QuestRewardReceipt }
@@ -92,7 +82,129 @@ interface QuestPlan {
   readonly rewards: readonly QuestSettlement[];
 }
 interface QuestRestorePlan { readonly baseRevision: number; readonly nextState: QuestBookState }
-/** 批次回滚基线：只记状态根，条目不可变所以不需要复制。 */
+interface QuestPlanContext {
+  readonly definitions: ReadonlyMap<string, QuestRules>;
+  readonly questDependents: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly sideQuests: ReadonlySet<string>;
+  readonly context: QuestContext;
+  readonly view: QuestEvaluationView;
+  readonly states: Map<string, QuestProgress>;
+  readonly runningIds: string[];
+  readonly factSequences: Map<string, number>;
+  readonly grants: Map<string, number>;
+  readonly removals: Map<string, number>;
+  readonly balances: Map<string, number>;
+  readonly rewards: QuestSettlement[];
+  readonly write: (id: string, patch: Partial<QuestProgress>) => void;
+  readonly removeRunning: (id: string) => void;
+  readonly count: (item: string) => number;
+  readonly add: (map: Map<string, number>, item: string, quantity: number) => void;
+  readonly grant: (item: string, quantity: number) => void;
+  readonly refreshAll: () => void;
+  readonly refreshAffected: (seed: Iterable<string>, flags?: QuestRefreshFlags) => void;
+  readonly refreshQuest: (id: string, flags?: QuestRefreshFlags) => void;
+  readonly settle: (quest: QuestRules, state: QuestProgress) => void;
+}
+
+function applyFactCommand(ctx: QuestPlanContext, fact: QuestFact): void {
+  const { source, sequence } = fact.occurrence;
+  if (!source || !fact.target) throw new Error('任务事实缺少来源或目标');
+  integer(sequence, 1, '事实序号');
+  integer(fact.quantity ?? 1, 1, '事实数量');
+  if (sequence <= (ctx.factSequences.get(source) ?? 0)) return;
+  ctx.factSequences.set(source, sequence);
+  const affected = new Set<string>();
+  for (const id of ctx.runningIds) {
+    const quest = ctx.definitions.get(id), state = ctx.states.get(id);
+    if (!quest || !state || state.status !== 'active' || quest.completion !== 'all') continue;
+    let goals = state.goals;
+    for (const goal of quest.goals) if (goal.kind === fact.kind && (fact.characterId !== undefined && goal.characterId !== undefined
+      ? goal.characterId === fact.characterId : goal.target === fact.target)) {
+      const value = Math.min(goal.quantity, goals[goal.id] + (fact.quantity ?? 1));
+      if (goals[goal.id] === value) continue;
+      if (goals === state.goals) goals = { ...goals };
+      goals[goal.id] = value;
+    }
+    if (goals !== state.goals) { ctx.write(id, { goals }); affected.add(id); }
+  }
+  if (affected.size) ctx.refreshAffected(affected);
+}
+
+function resetSideQuestsCommand(ctx: QuestPlanContext, withDependents: (ids: Iterable<string>) => string[]): void {
+  const affected = new Set<string>();
+  for (let index = 0; index < ctx.runningIds.length;) {
+    const id = ctx.runningIds[index];
+    if (!ctx.sideQuests.has(id)) { index++; continue; }
+    const quest = ctx.definitions.get(id)!, state = ctx.states.get(id)!;
+    for (const item of quest.handoverItems ?? []) {
+      const held = ctx.count(item.item);
+      const quantity = item.removal === 'all-matching' ? held : Math.min(held, item.quantity);
+      if (!quantity) continue;
+      ctx.balances.set(item.item, held - quantity); ctx.add(ctx.removals, item.item, quantity);
+    }
+    integer(state.cycle + 1, 0, '任务周期');
+    ctx.write(id, { cycle: state.cycle + 1, status: 'locked', goals: initialProgress(quest).goals });
+    ctx.removeRunning(id);
+    affected.add(id);
+  }
+  if (affected.size) ctx.refreshAffected(withDependents(affected), { items: true });
+}
+
+function withQuestDependents(questDependents: ReadonlyMap<string, ReadonlySet<string>>, ids: Iterable<string>): string[] {
+  const seed = new Set(ids);
+  for (const id of seed) for (const dependent of questDependents.get(id) ?? []) seed.add(dependent);
+  return [...seed];
+}
+
+function runSingleQuestCommand(
+  ctx: QuestPlanContext,
+  action: Exclude<QuestCommand, { type: 'refresh' | 'fact' | 'reset-side-quests' }>,
+  quest: QuestRules,
+  state: QuestProgress,
+): void {
+  switch (action.type) {
+    case 'accept': {
+      if (quest.completion === 'internal' && action.source !== 'script') throw new Error('内部任务只能由剧情授予');
+      if (state.status === 'active') break;
+      if (state.status === 'ready') { ctx.write(quest.id, { status: 'active' }); break; }
+      const goals = state.status === 'completed' ? initialProgress(quest).goals : state.goals;
+      if (state.status !== 'completed' && state.status !== 'available'
+        && !(quest.completion === 'internal' && action.source === 'script' && state.status === 'locked'))
+        throw new Error('任务尚不可接取');
+      const cycle = state.cycle + (state.status === 'completed' ? 1 : 0);
+      integer(cycle, 0, '任务周期');
+      ctx.write(quest.id, { status: 'active', goals, cycle });
+      if (!ctx.runningIds.includes(quest.id)) ctx.runningIds.push(quest.id);
+      for (const item of quest.onAcceptItems ?? []) ctx.grant(item.item, item.quantity);
+      if (quest.completion === 'talk') ctx.write(quest.id, { status: 'ready' });
+      break;
+    }
+    case 'complete':
+      if (quest.interactionEvent) throw new Error('任务由剧情事件处理交互与结算');
+      if (state.status !== 'ready') throw new Error('任务目标尚未达成');
+      ctx.settle(quest, state); break;
+    case 'script-ready': {
+      if (state.status === 'ready') break;
+      if (quest.completion === 'all') throw new Error('常规任务通过目标进度达成');
+      const started = !['active', 'ready'].includes(state.status);
+      const goals = started ? initialProgress(quest).goals : state.goals;
+      if (started && !ctx.runningIds.includes(quest.id)) ctx.runningIds.push(quest.id);
+      const cycle = state.cycle + (state.status === 'completed' ? 1 : 0);
+      integer(cycle, 0, '任务周期');
+      ctx.write(quest.id, { status: 'ready', goals, cycle }); break;
+    }
+    case 'script-complete':
+      if (state.status === 'completed') break;
+      ctx.settle(quest, state); break;
+    case 'reset': integer(state.cycle + 1, 0, '任务周期');
+      ctx.write(quest.id, { cycle: state.cycle + 1, status: 'locked', goals: initialProgress(quest).goals });
+      ctx.removeRunning(quest.id); break;
+  }
+  ctx.refreshQuest(quest.id, action.type === 'accept' || action.type === 'complete' || action.type === 'script-complete'
+    ? { items: true } : {});
+}
+
+/** 批次回滚基线：仅记录不可变状态根，无需复制条目。 */
 export interface QuestBookCheckpoint {
   readonly states: ReadonlyMap<string, QuestProgress>;
   readonly runningIds: readonly string[];
@@ -121,18 +233,13 @@ function integer(value: number, minimum: number, description: string): void {
   if (!Number.isSafeInteger(value) || value < minimum) throw new Error(`${description}无效`);
 }
 const EMPTY_IDS: ReadonlySet<string> = new Set();
-/**
- * 重算一条任务的可接取状态与物品目标；没有变化时返回原对象。
- *
- * 这是全量刷新、增量刷新和 `plan` 动作后刷新共用的唯一规则，避免三处写法漂移。
- */
+/** 重算一条任务的可接取状态与物品目标（全量刷新、增量刷新及 plan 共用）。 */
 function evaluateProgress(quest: QuestRules, state: QuestProgress, view: QuestEvaluationView): QuestProgress {
-  // 调试接取条件要求 ready/active 时，普通的物品目标重算会把状态改回去；钉住的进度优先。
   const forced = view.forcedProgress?.get(quest.id);
   if (forced) return forced;
   const available = quest.completion !== 'internal'
     && (evaluateStoryCondition(quest.availableWhen, view.conditionContext) || view.forcedAvailable?.has(quest.id) === true);
-  // 只有「可接取 ⇄ 锁定」会翻转；已接取的任务不会因为条件失效而退回。
+  // 只有「可接取 ⇄ 锁定」会翻转；已接取任务不会因条件失效退回。
   let status = state.status;
   if (status === 'available' && !available) status = 'locked';
   else if (status === 'locked' && available) status = 'available';
@@ -155,26 +262,19 @@ function evaluateProgress(quest: QuestRules, state: QuestProgress, view: QuestEv
   if (status === state.status && goals === state.goals) return state;
   return frozenProgress({ ...state, status, goals });
 }
-/**
- * 冻结一条任务进度。条目一旦建成就不可原地修改：`plan` 改状态靠换一个新对象。
- *
- * 这是写时复制的前提——未改动的条目可以在批次之间、以及在预演沙盒与真实任务簿之间按
- * **对象身份**共享，不必克隆。共享的是不可变对象，所以不是别名。
- */
+/** 冻结进度以支持写时复制，未改动条目可跨批次按引用共享。 */
 function frozenProgress(progress: QuestProgress): QuestProgress {
   return Object.freeze({ ...progress, goals: Object.freeze({ ...progress.goals }) });
 }
 function initialProgress(quest: QuestRules): QuestProgress {
   return frozenProgress({ status: 'locked', cycle: 0, completedCycles: 0, goals: Object.fromEntries(quest.goals.map(goal => [goal.id, 0])) });
 }
-/** 两条进度是否逐字段相等；`goals` 按值比较。`plan` 用它判断一批有没有真的改动。 */
 function sameProgress(a: Readonly<QuestProgress>, b: Readonly<QuestProgress>): boolean {
   if (a === b) return true;
   if (a.status !== b.status || a.cycle !== b.cycle || a.completedCycles !== b.completedCycles) return false;
   const keys = Object.keys(a.goals);
   return keys.length === Object.keys(b.goals).length && keys.every(key => a.goals[key] === b.goals[key]);
 }
-/** 运行池按顺序比较：顺序是原生语义（完成时由尾项补位）。 */
 function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
@@ -183,24 +283,16 @@ function sameNumbers(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, numb
   for (const [key, value] of a) if (b.get(key) !== value) return false;
   return true;
 }
-/** 计划内部的私有状态；提交时由 `commit` 接管。 */
 interface PlanEntry {
   states: Map<string, QuestProgress>;
   runningIds: string[];
   factSequences: Map<string, number>;
   changed: boolean;
-  /** 任务状态或运行池有变化；只推进了事件序号时为假。 */
   progressChanged: boolean;
-  /** 本批任务命令显式写过的任务；提交后释放这些任务的调试进度钉住。 */
   releasedForced: string[];
   snapshot?: QuestBookState;
 }
-/**
- * 递归冻结；已冻结的子树不再往下走。
- *
- * 短路依赖「冻结总是自底向上」：本文件里 `frozenProgress`、`preparedDefinitions` 与
- * `nextState` 的物化都先把子对象冻好再冻父对象，所以父对象冻结 ⇒ 整棵子树已冻结。
- */
+/** 递归冻结；依赖“自底向上先冻子对象再冻父对象”的不变量短路。 */
 function freeze<T>(value: T): T {
   if (value && typeof value === 'object') {
     if (Object.isFrozen(value)) return value;
@@ -210,27 +302,14 @@ function freeze<T>(value: T): T {
   return value;
 }
 
-/** 任务定义的只读副本与两张依赖索引，按传入的内容数组身份复用。 */
 interface PreparedDefinitions {
   definitions: ReadonlyMap<string, QuestRules>;
-  /** 条件键（`quest:<id>` 等）→ 引用它的任务。 */
   conditionUsers: ReadonlyMap<string, ReadonlySet<string>>;
-  /** 任务 → 条件里引用它的任务（解锁级联）。 */
   dependents: ReadonlyMap<string, ReadonlySet<string>>;
 }
 const definitionCache = new WeakMap<readonly QuestRules[], PreparedDefinitions>();
 
-/**
- * 克隆、深冻结并校验任务定义；同一份内容数组只做一次。
- *
- * 每次 `new QuestBook` 都重做这遍（505 条定义）是死亡结算里最贵的一项，而定义建成之后只被
- * 读取——`definition(id)` 返回冻结对象、`plan` 只迭代——所以跨实例共享安全。前提是**调用方
- * 不原地修改传入的数组**：内容加载器按文件名缓存，`campaign.quests` 的身份是稳定的。
- * 校验失败不缓存，重复构造仍会重新报错。
- *
- * 条件依赖索引也在这里建一次：`storyConditionReferences` 必须覆盖 `StoryCondition` 的全部
- * 类型，新增条件类型时它的 `switch` 要同步补分支，否则增量刷新会漏掉受影响的任务。
- */
+/** 克隆、深冻结并校验任务定义，按内容数组身份缓存。 */
 function preparedDefinitions(definitions: readonly QuestRules[]): PreparedDefinitions {
   const cached = definitionCache.get(definitions);
   if (cached) return cached;
@@ -277,29 +356,21 @@ function preparedDefinitions(definitions: readonly QuestRules[]): PreparedDefini
   return result;
 }
 
-/** Plans game changes without mutating inventory; the session commits the entire batch synchronously. */
 export class QuestBook {
   private readonly definitions: ReadonlyMap<string, QuestRules>;
-  /** 条件键 → 引用它的任务；只在 `refreshChanges` 里按变化的键取用。 */
   private readonly conditionUsers: ReadonlyMap<string, ReadonlySet<string>>;
-  /** 任务 → 条件里引用它的任务；状态变化时用它做解锁级联。 */
   private readonly questDependents: ReadonlyMap<string, ReadonlySet<string>>;
-  /** 条目不可变（见 `frozenProgress`）；写入一律换对象，所以未改动的条目可以安全共享。 */
   private states: Map<string, QuestProgress>;
   private runningIds: string[] = [];
   private factSequences = new Map<string, number>();
-  /** 任何写入都推进（含事件序号）：计划失效判断和持久快照复用以它为准。 */
   private revision = 0;
-  /** 只在任务状态或运行池变化时推进；击杀、对话只记下新的事件序号时不动。 */
   private progressRevision = 0;
-  /** 计划内部的私有状态，提交时由 `commit` 接管；`nextState` 从这里按需物化。 */
   private readonly plans = new WeakMap<QuestPlan, PlanEntry>();
   private readonly restores = new WeakMap<QuestRestorePlan, QuestBookState>();
   private readonly context: () => QuestContext;
   private readonly sideQuests: ReadonlySet<string>;
-  /** 剧情跳转期间强制保持可接取的任务；只活在内存里，不进状态快照、不进存档。 */
+  /** 仅存活于内存的调试覆盖，不进状态快照与存档。 */
   private readonly forcedAvailable = new Set<string>();
-  /** 跳转接取条件要求的精确任务进度；只活在内存里，不进状态快照、不进存档。 */
   private readonly forcedProgress = new Map<string, QuestProgress>();
 
   constructor(definitions: readonly QuestRules[], context: () => QuestContext, sideQuests: ReadonlySet<string>) {
@@ -312,36 +383,26 @@ export class QuestBook {
     this.states = new Map([...this.definitions].map(([id, quest]) => [id, initialProgress(quest)]));
     this.commit(this.plan({ type: 'refresh' }));
   }
-  /**
-   * 任务进度版本：任务状态、目标进度或运行池变了才推进。任务日志、标记、交互候选、提示这些读取方按它复用。
-   * 每次击杀、对话都会记一个新的事件序号，但多数时候不改变任何任务；那种写入只推进 `stateVersion`。
-   */
   get version(): number { return this.progressRevision; }
-  /** 整份任务簿状态的版本（含事件序号）。存档/检查点复用快照必须用它，否则会漏存新的事件序号。 */
   get stateVersion(): number { return this.revision; }
   definition(id: string): QuestRules | undefined { return this.definitions.get(id); }
-  /** 单条进度；条目本身已冻结，直接交出去即可，不必克隆。 */
   state(id: string): Readonly<QuestProgress> | undefined { return this.states.get(id); }
   status(id: string): QuestStatus { return this.states.get(id)?.status ?? 'locked'; }
   accepted(id: string): boolean { return ACCEPTED_QUEST_STATUSES.includes(this.status(id)); }
   completedCycles(id: string): number { return this.states.get(id)?.completedCycles ?? 0; }
   journalVisible(id: string): boolean { const definition=this.definitions.get(id); return !!definition && questInJournal(definition); }
-  /** 调试用：让任务无视 `availableWhen` 保持可接取；集合变化后立即全量重算一次。 */
   forceAvailable(id: string, enabled: boolean): void {
     if (enabled) this.forcedAvailable.add(id); else this.forcedAvailable.delete(id);
     this.commit(this.plan({ type: 'refresh' }));
   }
-  /** 清空调试强制并重算：原本靠强制解锁的任务会在这次刷新里按 `availableWhen` 回到锁定。 */
   clearForcedAvailable(): void {
     this.forcedAvailable.clear();
     this.commit(this.plan({ type: 'refresh' }));
   }
-  /** 调试用：把任务进度钉在指定值，避免物品目标重算把 ready 改回 active。 */
   forceProgress(id: string, progress: QuestProgress): void {
     this.forcedProgress.set(id, structuredClone(progress));
     this.commit(this.plan({ type: 'refresh' }));
   }
-  /** 一次性清掉剧情跳转的两种内存覆盖，并重算回真实状态。 */
   clearDebugOverrides(): void {
     this.forcedAvailable.clear();
     this.forcedProgress.clear();
@@ -352,33 +413,19 @@ export class QuestBook {
     return structuredClone({ version: QUEST_BOOK_STATE_VERSION, quests: [...this.states], runningQuestIds: this.runningIds,
       factSequences: [...this.factSequences] });
   }
-  /** 某个来源已经记到的事实序号。比 `captureState()` 克隆整本任务簿再读一个数字便宜得多。 */
   factSequence(source: string): number { return this.factSequences.get(source) ?? 0; }
-  /** 批次回滚用的 O(1) 检查点：只记状态根，不复制条目。 */
   checkpoint(): QuestBookCheckpoint {
     return { states: this.states, runningIds: [...this.runningIds], factSequences: new Map(this.factSequences) };
   }
-  /**
-   * 换回检查点记下的状态根。
-   *
-   * 这里**推进** `revision` 而不是回写旧值：`commit` 用 `baseRevision` 判断计划是否失效，
-   * 版本能倒退会让一个已经作废的计划重新变成有效；`Session` 与导演的投影缓存也都以版本
-   * 单调为前提。
-   */
+  /** 换回检查点状态根，并单调递增版本号以使既有未提交计划失效。 */
   rollbackTo(checkpoint: QuestBookCheckpoint): void {
     this.states = new Map(checkpoint.states); this.runningIds = [...checkpoint.runningIds];
     this.factSequences = new Map(checkpoint.factSequences); this.revision++; this.progressRevision++;
   }
 
-  /** 一条变化键对应的任务集合；空集合时不建临时 Set。 */
   conditionUsersFor(key: string): ReadonlySet<string> { return this.conditionUsers.get(key) ?? EMPTY_IDS; }
 
-  /**
-   * 只刷新被这次变化影响的任务：条件键变化找引用该键的任务，背包/操控角色变化找进行中任务。
-   *
-   * 全量刷新只留给启动、读档/检查点恢复和显式 `refresh` 命令；常规剧情、对话和
-   * 拾取都不再扫全部 505 条定义。
-   */
+  /** 按变化键、背包或角色变更做增量刷新。 */
   refreshChanges(changes: QuestRefreshChanges): void {
     const seed = new Set<string>();
     for (const key of changes.keys ?? []) for (const id of this.conditionUsersFor(key)) seed.add(id);
@@ -386,17 +433,12 @@ export class QuestBook {
     if (seed.size) this.refreshAffected(seed, { items: changes.bagChanged, equipped: changes.ownerChanged });
   }
 
-  /**
-   * 刷新一组任务及其依赖链。物品/装备变化会把所有进行中任务并进来，因为同一种物品可能被
-   * 多条任务同时计数；队列去重与步数上限防止 `not` 条件来回翻转导致死循环。
-   */
   refreshAffected(seed: Iterable<string>, flags: QuestRefreshFlags = {}): void {
     const queue = [...seed];
     if (flags.items || flags.equipped) for (const id of this.runningIds) if (!queue.includes(id)) queue.push(id);
     const queued = new Set(queue);
     const context = this.context();
-    // 不在现有状态根上原地写：检查点与 `fork` 沙盒按对象身份共享状态根，
-    // 原地改会让它们看到后来的刷新。第一次真正改动时才复制容器（条目本身不可变）。
+    // 写时复制：检查点与计划沙盒共享状态根，首次真正改动时才浅拷贝容器。
     let next: Map<string, QuestProgress> | undefined;
     const current = (id: string): QuestProgress | undefined => next?.get(id) ?? this.states.get(id);
     const view: QuestEvaluationView = {
@@ -405,7 +447,6 @@ export class QuestBook {
       equippedItemCount: context.equippedItemCount, forcedAvailable: this.forcedAvailable,
       forcedProgress: this.forcedProgress };
     let steps = 0;
-    // 上限和全量刷新的 pass 上限同量级：每条任务最多重算 definitions.size * 2 次。
     while (queue.length && steps++ < this.definitions.size * 2) {
       const id = queue.shift()!; queued.delete(id);
       const quest = this.definitions.get(id), before = current(id);
@@ -419,27 +460,17 @@ export class QuestBook {
     }
     if (next) { this.states = next; this.revision++; this.progressRevision++; }
   }
-  /** 按一组进度容器构造条件上下文；`plan` 的沙盒与真实簿共用同一口径。 */
   private conditionContextFor(context: QuestContext, states: { get(id: string): QuestProgress | undefined }): StoryConditionContext {
     return { questStatus: id => states.get(id)?.status ?? 'locked', questCompletedCycles: id => states.get(id)?.completedCycles ?? 0,
       eventStatus: id => context.eventStatus(id), choice: id => context.choice(id), flag: id => context.flag(id), world: key => context.world(key) };
   }
 
-  /**
-   * 计划一批任务命令。
-   *
-   * `stateIsCurrent` 表示调用方已经在本批开始前把任务状态刷新到当前背包/世界：剧情提交会先
-   * `Session.refresh()`、并在每条任务命令前冲掉累积影响，所以 `plan()` 不必再扫全表。缺省
-   * `false`，旧调用方行为不变。
-   */
   plan(command: QuestCommand | readonly QuestCommand[], options: { stateIsCurrent?: boolean } = {}): QuestPlan {
-    // 写时复制：只拷容器、不拷条目。条目不可变，所以未改动的部分在批次之间按身份共享，
-    // 成本从「O(任务数) 的深拷贝」降到「O(改动) 的换条目」。
+    // 写时复制：仅拷贝容器，条目不可变可跨批次按引用共享。
     const states = new Map(this.states), runningIds = [...this.runningIds], factSequences = new Map(this.factSequences);
     const actions = Array.isArray(command) ? command : [command];
     const context = this.context();
     const dirty = new Set<string>();
-    /** 值级写入：字段真的不同才换条目并记脏；`goals` 按值比较。 */
     const write = (id: string, patch: Partial<QuestProgress>): void => {
       const current = states.get(id)!;
       const merged = { ...current, ...patch };
@@ -464,21 +495,17 @@ export class QuestBook {
     };
     const grant = (item: string, quantity: number): void => { add(grants, item, quantity); const value = count(item) + quantity; integer(value, 0, '物品总量'); balances.set(item, value); };
     const conditionContext: StoryConditionContext = this.conditionContextFor(context, states);
-    // 这一批里显式推进的任务先在本地副本里撤掉钉住，收尾刷新才不会把刚写的正式状态改回去；
-    // 真正的调试集合等 `commit` 成功后再删，预演计划不会误清覆盖。
     const forcedProgress = new Map(this.forcedProgress);
     const view: QuestEvaluationView = {
       conditionContext, itemCount: count, equippedItemCount: context.equippedItemCount,
       forcedAvailable: this.forcedAvailable, forcedProgress };
     const refreshAll = (): void => {
-      // Unlocking can depend on another quest becoming available in the same batch.
       for (let pass = 0; pass <= states.size; pass++) {
         let availabilityChanged = false;
         for (const [id, quest] of this.definitions) {
           const state = states.get(id)!;
           const after = evaluateProgress(quest, state, view);
           if (after === state) continue;
-          // 只有「可接取 ⇄ 锁定」的翻转才需要再跑一轮：别的任务的条件可能读了它。
           if (['available', 'locked'].includes(state.status) && ['available', 'locked'].includes(after.status)
             && state.status !== after.status) availabilityChanged = true;
           write(id, { status: after.status, goals: after.goals });
@@ -486,10 +513,6 @@ export class QuestBook {
         if (!availabilityChanged) break;
       }
     };
-    /**
-     * 动作后的局部刷新：目标任务 + 依赖链；物品/装备变化并入全部进行中任务。
-     * 队列去重与步数上限和全量刷新同量级，防止条件来回翻转。
-     */
     const refreshAffected = (seed: Iterable<string>, flags: QuestRefreshFlags = {}): void => {
       const queue = [...seed];
       if (flags.items || flags.equipped) for (const id of runningIds) if (!queue.includes(id)) queue.push(id);
@@ -507,15 +530,8 @@ export class QuestBook {
             if (!queued.has(dependent)) { queued.add(dependent); queue.push(dependent); }
       }
     };
-    /** 动作自己改过状态时，依赖方不会在队列里观察到那次变化，所以先显式带上直接依赖。 */
-    const withDependents = (ids: Iterable<string>): string[] => {
-      const seed = new Set(ids);
-      // Set 迭代会带上新加入的元素：依赖链按层展开，循环引用由 Set 去重。
-      for (const id of seed) for (const dependent of this.questDependents.get(id) ?? []) seed.add(dependent);
-      return [...seed];
-    };
     const refreshQuest = (id: string, flags: QuestRefreshFlags = {}): void => {
-      refreshAffected(withDependents([id]), flags);
+      refreshAffected(withQuestDependents(this.questDependents, [id]), flags);
     };
     const settle = (quest: QuestRules, state: QuestProgress): void => {
       const required = new Map<string, number>();
@@ -538,120 +554,31 @@ export class QuestBook {
         write(quest.id, { completedCycles: state.completedCycles + 1, cycle: state.cycle + 1, status: 'locked', goals: initialProgress(quest).goals });
       } else write(quest.id, { completedCycles: state.completedCycles + 1, status: 'completed' });
     };
-    // 调用方保证状态已是最新时跳过开头的全表刷新；剧情提交在批次开始前和每条任务命令前都会刷新。
+    const ctx: QuestPlanContext = {
+      definitions: this.definitions, questDependents: this.questDependents, sideQuests: this.sideQuests,
+      context, view, states, runningIds, factSequences, grants, removals, balances, rewards,
+      write, removeRunning, count, add, grant, refreshAll, refreshAffected, refreshQuest, settle,
+    };
     if (!options.stateIsCurrent) refreshAll();
     const releasedForced = new Set<string>();
     for (const action of actions) {
       if (action.type === 'refresh') { refreshAll(); continue; }
-      if (action.type === 'fact') {
-        const fact = action.fact, { source, sequence } = fact.occurrence;
-        if (!source || !fact.target) throw new Error('任务事实缺少来源或目标');
-        integer(sequence, 1, '事实序号'); integer(fact.quantity ?? 1, 1, '事实数量');
-        if (sequence <= (factSequences.get(source) ?? 0)) continue;
-        factSequences.set(source, sequence);
-        // 事实只可能推进进行中任务的目标；不再扫全部任务定义。
-        const affected = new Set<string>();
-        for (const id of runningIds) {
-          const quest = this.definitions.get(id), state = states.get(id);
-          if (!quest || !state || state.status !== 'active' || quest.completion !== 'all') continue;
-          let goals = state.goals;
-          for (const goal of quest.goals) if (goal.kind === fact.kind && (fact.characterId !== undefined && goal.characterId !== undefined
-            ? goal.characterId === fact.characterId : goal.target === fact.target)) {
-            const value = Math.min(goal.quantity, goals[goal.id] + (fact.quantity ?? 1));
-            if (goals[goal.id] === value) continue;
-            if (goals === state.goals) goals = { ...goals };
-            goals[goal.id] = value;
-          }
-          if (goals !== state.goals) { write(id, { goals }); affected.add(id); }
-        }
-        if (affected.size) refreshAffected(affected); continue;
-      }
-      if (action.type === 'reset-side-quests') {
-        // 原版按运行池清支线；移除后重看当前槽，处理搬来的尾项（findings 119、157）。
-        const affected = new Set<string>();
-        for (let index = 0; index < runningIds.length;) {
-          const id = runningIds[index];
-          if (!this.sideQuests.has(id)) { index++; continue; }
-          const quest = this.definitions.get(id)!, state = states.get(id)!;
-          for (const item of quest.handoverItems ?? []) {
-            const held = count(item.item);
-            const quantity = item.removal === 'all-matching' ? held : Math.min(held, item.quantity);
-            if (!quantity) continue;
-            balances.set(item.item, held - quantity); add(removals, item.item, quantity);
-          }
-          integer(state.cycle + 1, 0, '任务周期');
-          write(id, { cycle: state.cycle + 1, status: 'locked', goals: initialProgress(quest).goals });
-          removeRunning(id); affected.add(id);
-        }
-        // 收回支线交付物会改变所有进行中任务的物品目标，收尾按物品变化刷新。
-        if (affected.size) refreshAffected(withDependents(affected), { items: true }); continue;
-      }
+      if (action.type === 'fact') { applyFactCommand(ctx, action.fact); continue; }
+      if (action.type === 'reset-side-quests') { resetSideQuestsCommand(ctx, ids => withQuestDependents(this.questDependents, ids)); continue; }
       const quest = this.definitions.get(action.quest), state = states.get(action.quest);
       if (!quest || !state) throw new Error(`未知任务 ${action.quest}`);
       if (action.cycle !== undefined && action.cycle !== state.cycle) throw new Error(`任务 ${action.quest} 周期已改变`);
-      // 显式任务命令代表正式状态机推进，优先于调试时钉住的 ready/active。
-      // 必须在写入和收尾刷新之前撤掉钉住，否则刷新会把刚写好的正式状态改回 ready。
-      if (action.type === 'accept' || action.type === 'complete' || action.type === 'script-ready'
-        || action.type === 'script-complete' || action.type === 'reset') {
-        releasedForced.add(action.quest);
-        forcedProgress.delete(action.quest);
-      }
-      switch (action.type) {
-        // 原版写的是绝对状态（`QUESTSYSTEM_ChangeQuestState@0x1c0ac8`），只跳过「已经就是目标状态」，
-        // 不拒绝回头路：已交付的任务被重新接取时，原版照常清空计数、重新进运行池并再发接取物品
-        // （状态 1 分支只对「当前状态 2」特判成仅改状态）。记忆关卡的重复挑战依赖这条回头路。
-        case 'accept': {
-          if (quest.completion === 'internal' && action.source !== 'script') throw new Error('内部任务只能由剧情授予');
-          if (state.status === 'active') break;
-          if (state.status === 'ready') { write(quest.id, { status: 'active' }); break; }
-          const goals = state.status === 'completed' ? initialProgress(quest).goals : state.goals;
-          if (state.status !== 'completed' && state.status !== 'available'
-            && !(quest.completion === 'internal' && action.source === 'script' && state.status === 'locked'))
-            throw new Error('任务尚不可接取');
-          const cycle=state.cycle+(state.status==='completed'?1:0);
-          integer(cycle,0,'任务周期');
-          write(quest.id, { status: 'active', goals, cycle });
-          if (!runningIds.includes(quest.id)) runningIds.push(quest.id);
-          for (const item of quest.onAcceptItems ?? []) grant(item.item, item.quantity);
-          // 原版新建运行池条目后立即调用 IsComplete；类型 0 直接满足（findings/234）。
-          if (quest.completion === 'talk') write(quest.id, { status: 'ready' });
-          break;
-        }
-        case 'complete':
-          if (quest.interactionEvent) throw new Error('任务由剧情事件处理交互与结算');
-          if (state.status !== 'ready') throw new Error('任务目标尚未达成');
-          settle(quest, state); break;
-        case 'script-ready': {
-          if (state.status === 'ready') break;
-          if (quest.completion === 'all') throw new Error('常规任务通过目标进度达成');
-          // 原版状态 2 分支只在任务不在运行池时新建一条计数记录，已有的计数保持不变。
-          const started = !['active', 'ready'].includes(state.status);
-          const goals = started ? initialProgress(quest).goals : state.goals;
-          if (started && !runningIds.includes(quest.id)) runningIds.push(quest.id);
-          const cycle=state.cycle+(state.status==='completed'?1:0);
-          integer(cycle,0,'任务周期');
-          write(quest.id, { status: 'ready', goals, cycle }); break;
-        }
-        case 'script-complete':
-          if (state.status === 'completed') break;
-          settle(quest, state); break;
-        case 'reset': integer(state.cycle + 1, 0, '任务周期');
-          write(quest.id, { cycle: state.cycle + 1, status: 'locked', goals: initialProgress(quest).goals });
-          removeRunning(quest.id); break;
-      }
-      // 接取/结算可能增减物品（接取物品、交付、奖励），要让所有进行中任务的物品目标重算；
-      // 只完成状态翻转的命令不必碰物品。
-      refreshQuest(quest.id, action.type === 'accept' || action.type === 'complete' || action.type === 'script-complete'
-        ? { items: true } : {});
+      // 正式任务命令优先于调试钉住；必须在写入前移除本地副本中的覆盖，以免后续刷新写回 ready。
+      releasedForced.add(action.quest);
+      forcedProgress.delete(action.quest);
+      runSingleQuestCommand(ctx, action, quest, state);
     }
-    // 变更判断改为结构比较：只逐字段比「被写过的条目」，不做全量序列化。
-    // 写成 no-op 的条目（同批先改后改回）最终与批前相等，所以这里仍会判成没变。
     const progressChanged = !sameList(runningIds, this.runningIds)
       || [...dirty].some(id => !sameProgress(states.get(id)!, this.states.get(id)!));
     const changed = progressChanged || !sameNumbers(factSequences, this.factSequences);
     const delta = new Map([...new Set([...grants.keys(), ...removals.keys()])].map(item => [item, (grants.get(item) ?? 0) - (removals.get(item) ?? 0)]));
     const entry: PlanEntry = { states, runningIds, factSequences, changed, progressChanged, releasedForced: [...releasedForced] };
-    // 计划对象浅冻即可：条目自己已冻结，`nextState` 是 getter，递归冻结会把它提前物化。
+    // nextState 为惰性 getter，此处仅浅冻计划对象以免提前物化整份快照。
     const plan: QuestPlan = Object.freeze({ baseRevision: this.revision, changed,
       itemGrants: Object.freeze([...delta].filter(([, quantity]) => quantity > 0).map(([item, quantity]) => Object.freeze({ item, quantity }))),
       itemRemovals: Object.freeze([...delta].filter(([, quantity]) => quantity < 0).map(([item, quantity]) => Object.freeze({ item, quantity: -quantity }))),
@@ -672,13 +599,6 @@ export class QuestBook {
     if (entry.progressChanged) this.progressRevision++;
     for (const id of entry.releasedForced) this.forcedProgress.delete(id);
   }
-  /**
-   * 派生一个**共享同一份不可变状态根**的沙盒：不克隆状态、也不跑初始 refresh。
-   *
-   * 两边都可以照常 `plan`/`commit`——写入是换条目而不是改条目，所以沙盒的预演不会碰到
-   * 来源簿的状态。提交侧用 `adopt` 把沙盒的结果拿回去。
-   */
-  /** 接管另一个（同一份任务定义）任务簿的状态根；对方此后的提交与本次接管互不影响。 */
   prepareRestore(input: QuestBookState, sessionSequences?:readonly (readonly [string,number])[]): QuestRestorePlan {
     const next = structuredClone(input);
     if (next.version !== QUEST_BOOK_STATE_VERSION) throw new Error('任务快照版本不支持');
@@ -721,24 +641,16 @@ export class QuestBook {
     if(sessionSequences!==undefined)merge(sessionSequences,0);
     next.factSequences=[...sequences];
     next.quests = [...states];
-    // `next` 已经是入参的私有克隆，`freeze` 会连它一起冻住，不必再克隆一次。
     const plan: QuestRestorePlan = freeze({ baseRevision: this.revision, nextState: next });
     this.restores.set(plan, next); return plan;
   }
-  /**
-   * 安装一份**由本类 `captureState()` 产出、且出自同一份任务定义**的状态。
-   *
-   * 预演（`Session.planStoryCommands`）与提交（`applyStoryCommands`）之间传的就是这种状态，
-   * 逐任务逐目标重校验一遍只是重复劳动。**外部输入——读档、检查点、回滚——必须继续走
-   * `prepareRestore`**，那里的校验是防篡改的。这里保留 O(任务数) 的「未知任务」断言，
-   * 作为「同源」这条前提的最低保障。传入的状态归本对象所有，调用方不得再改它。
-   */
+  /** 仅用于同源已校验内部状态快速接管；外部快照必须走 prepareRestore。 */
   installTrustedState(state: QuestBookState): void {
     if (state.version !== QUEST_BOOK_STATE_VERSION) throw new Error('任务快照版本不支持');
     const states = new Map(state.quests);
     for (const id of states.keys()) if (!this.definitions.has(id)) throw new Error(`任务快照引用未知任务 ${id}`);
     for (const [id, quest] of this.definitions) if (!states.has(id)) states.set(id, initialProgress(quest));
-    // 就地把条目冻上：安装进来的对象此后归本对象所有，冻结是「共享而非别名」这条不变量的闭合点。
+    // 就地冻结以满足不可变共享不变量。
     for (const progress of states.values()) freeze(progress);
     this.states = states; this.runningIds = [...state.runningQuestIds];
     this.factSequences = new Map(state.factSequences); this.revision++; this.progressRevision++;

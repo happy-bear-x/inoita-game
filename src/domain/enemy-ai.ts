@@ -11,22 +11,15 @@ import { enemyAwarenessRangeUnits } from './enemy-engagement.ts';
 import { awarenessRangeQueryRadius, bodyReachFromFoot, type CombatQueryCircle } from './combat-spatial-index.ts';
 
 export interface EnemyPort extends CombatPort {
-  /** 物理系统每步读取下一个路径点；行为决策仍按原版逻辑帧执行。 */
   followPath(nextWaypoint: () => Point | undefined): void;
   home(): Point;
   focusTarget?():string|undefined;
-  /** 按脚点圆查询附近候选；结果去重并保持原候选顺序。省略时调用方回退全量扫描。 */
   nearbyCandidates?(circles: readonly CombatQueryCircle[]): Combatant[];
-  /** 锁定目标时上报一次，供召唤物立刻知道这里开战了；目标清空后可再次上报。 */
   engaged?(targetId:string):void;
-  /** 当前生命与上限；用于原版释放条件的 HP 阈值判定。 */
   health?(id:string):{current:number;maximum:number}|undefined;
   navigationBounds(): GameRectangle;
-  /** 每渲染帧共享的寻路扩展预算；缺省时按单次上限同步推进（测试与无场景调用）。 */
   pathBudget?:{take(owner:string,limit:number):number};
-  /** 冻结通行快照；有它时跨帧搜索读同一份地图。 */
   navigationSnapshot?():{bounds:GameRectangle;canStand(point:Point):boolean;canStandXY?(x:number,y:number):boolean};
-  /** 同一目标多个单位共享的流场；建好之前返回 undefined，调用方继续走 A*。 */
   flowField?(targetId:string,target:Combatant):{next(from:Point):Point|undefined}|undefined;
   threat?:{
     select(current:string|undefined):string|undefined;
@@ -57,36 +50,26 @@ interface EnemyControllerState {
   idleElapsed:number;
   wanderDestination?:Point;
   combat?:CombatSnapshot;
-  /** 已用掉「每场一次」的技能标识。 */
   spentOnce?:string[];
 }
 
 const REPATH_INTERVAL_MS=180;
-/** 跨帧搜索每次推进的扩展上限；多个 AI 共享渲染帧预算。 */
 const SEARCH_SLICE=128;
 const REACHABILITY_SLICE=8;
 const REACHABLE_CELL_SIZE=64;
-/** 没有旧路线时的请求上限，仍由共享预算限制实际扩展数。 */
 const HOLD_SEARCH_CAP=1024;
-/** 闲逛路径很短，一次同步算完。 */
 const WANDER_SEARCH_CAP=512;
-/** 目标不可达后的重试间隔（常见 RPG 做法：0.5–1 秒）。 */
 const FAILED_PATH_MS=600;
 const ARRIVAL_DISTANCE_PX=.5;
-/** 原版释放条件的生命千分比上限；`always` 不设阈值，直接可放。 */
 const RELEASE_HEALTH_RATE:Record<EnemyReleaseCondition,number|undefined>=
   {'hp-below-30':30,'hp-below-50':50,'hp-below-70':70,'hp-below-95':95,'always':undefined};
-/** 原版闲逛：0..99 掷点低于 30 才迈步；原地 30% 转身，迈步前 50% 先转向。 */
 const WANDER_MOVE_PERCENT=30;
 const WANDER_IDLE_TURN_PERCENT=30;
 const WANDER_MOVE_TURN_PERCENT=50;
-/** 技能和警戒范围每格 8 像素。 */
 const RANGE_UNIT_PX=8;
 
-/** 睡着的敌人每隔几逻辑帧才想一次事，约 300 毫秒。 */
 export const ENEMY_IDLE_THINK_FRAMES=5;
 
-/** 只决定目标、路径和动作；位置推进及碰撞仍由场景物理系统负责。 */
 export class EnemyController {
   private readonly id: string;
   private readonly behavior: EnemyBehavior;
@@ -356,12 +339,11 @@ export class EnemyController {
     this.idleElapsed=0;
     const distance=attackDistance(actor.position,actor.bounds,target.position,target.bounds);
     const rangeBonus=this.port.rangeBonusUnits?.(this.id)??0;
-    // 原版 MONSTERAI_RunAIProc 选技前必查距离；最小近身攻击距离恒为 2，有效射程不足时跳过并回退普攻。
     const ready=this.skills.filter(skill=>this.combat!.skillReady(skill.id)&&this.combat!.canSelectSkill(skill)&&this.releaseAllowed(skill)
       &&(!needsTarget(skill.action)||skill.action.approachDistanceUnits+rangeBonus>=ATTACK_DISTANCE_BASE_UNITS));
     const available=this.port.threat?ready:ready.filter(skill=>!needsTarget(skill.action)||distance<=skill.action.approachDistanceUnits+rangeBonus);
     if(available.length){
-      // 原版 MONSTERAI_RunAIProc 遍历全部绑定、匹配项逐个覆盖输出，取最后一个。
+      // 多项可放时取最后一项命中绑定的技能。
       const skill=available[available.length-1];
       if(needsTarget(skill.action)&&this.holdImmobileAction(actor,target,skill.action.approachDistanceUnits+rangeBonus,skill))return;
       this.path=[];this.destination=undefined;this.search=undefined;
@@ -401,7 +383,6 @@ export class EnemyController {
     if(this.behavior.canMove&&this.behavior.moveSpeedPxPerSecond>0&&ranges.length)this.navigate(actor,target.position,target,Math.max(...ranges));
     else this.port.stop();
   }
-  /** 原版释放条件：MONSKILLBASE 第 1 字节的 MONAIINFOBASE 行，以及每场只放一次的门。 */
   private releaseAllowed(skill:EnemyPlayableSkill):boolean {
     if(skill.once&&this.spentOnce.has(skill.id))return false;
     const rate=RELEASE_HEALTH_RATE[skill.releaseCondition??'always'];

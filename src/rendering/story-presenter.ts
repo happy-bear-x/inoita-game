@@ -4,70 +4,29 @@ import { prepareSceneVisit } from '../domain/scene-visit.ts';
 import { assertScenePlan, planScene } from '../domain/scene-plan.ts';
 import { diffSceneActors } from '../domain/scene-delta.ts';
 import { cachedDropCatalog } from '../domain/drops.ts';
-import type { SceneActorState, SceneSnapshot } from '../domain/scene-snapshot.ts';
+import type { SceneSnapshot } from '../domain/scene-snapshot.ts';
 import { SCENE_KEYS } from '../application/scene-keys.ts';
 import Phaser from 'phaser';
 import type { StoryContext } from '../application/ports.ts';
-import type { ActorDefinition, ClipName, Facing, TravelDestination, WorldMap } from '../domain/content.ts';
+import type { ActorDefinition, Facing, TravelDestination, WorldMap } from '../domain/content.ts';
 import type { PerformanceAction, PerformancePlayback, StoryCurtain, StoryPresentationPort, StoryStage, StoryStageSnapshot } from '../domain/story-performance.ts';
 import { cameraDuration, mapEffectTone } from '../domain/story-performance.ts';
 import { faceTarget } from '../domain/basic-attack.ts';
 import { characterAnimationState, characterAssets, setCharacterClip } from './characters.ts';
-import type { MovementWorld } from './movement-world.ts';
 import { missingSceneAssets } from './scene-assets.ts';
 import type { CharacterVisual } from './characters.ts';
 import { createEffect } from './effects.ts';
 import type { StoryEntityState } from '../domain/story-world.ts';
 import { freezeSnapshot, storyDevMode } from '../domain/dev-mode.ts';
+import {
+  STORY_CURTAIN_COVERAGE_SCALE, STORY_CURTAIN_DEPTH, STORY_GROUND_EFFECT_DEPTH, STORY_TOP_EFFECT_DEPTH,
+  type LogicalSceneAction, type Performer, type StoryStageHost, type StoryWorldHost,
+  type VisualAction, type WalkAction,
+} from './story-presenter-types.ts';
 
-export interface StoryWorldHost {
-  readonly map?: WorldMap;
-  readonly player?: { readonly actor: ActorDefinition; readonly container: { readonly x: number; readonly y: number } };
-  readonly facing: Facing;
-  readonly movement?: { readonly navigation: NavigationWorld };
-  readonly cameras: { readonly main: { readonly scrollX: number; readonly scrollY: number } };
-  readonly scene: {
-    get(key: string): unknown;
-    launch(key: string, data?: object): unknown;
-    moveAbove(keyA: string, keyB: string): unknown;
-  };
-  worldReady(): boolean;
-  captureStoryScene(): SceneSnapshot;
-  prefetchMap(destination: string): void;
-}
+export type { StoryStageHost, StoryWorldHost };
 
-export interface StoryStageHost extends Phaser.Scene {
-  readonly map?: WorldMap;
-  readonly movement?: MovementWorld;
-  readonly characters: ReadonlyMap<string, CharacterVisual>;
-  showInitialCurtain?(curtain: StoryCurtain): void;
-  clearEarlyCurtain(): void;
-  appearanceFor(actor: SceneActorState, stage: StoryStageSnapshot, playerAppearance?: ActorDefinition): ActorDefinition | undefined;
-  showStage(stage: StoryStageSnapshot, signal: AbortSignal, playerAppearance?: ActorDefinition): Promise<void>;
-  ensureActors(stage: StoryStageSnapshot): void;
-  refreshActorAppearance(actor: SceneActorState, stage: StoryStageSnapshot, playerAppearance: ActorDefinition | undefined, signal: AbortSignal): Promise<CharacterVisual | undefined>;
-  prepareActorAssets(actorId: string, signal: AbortSignal): Promise<void>;
-  prepareClipAssets(actor: ActorDefinition, clip: ClipName, signal: AbortSignal): Promise<void>;
-  prepareEffectAssets(name: string, signal: AbortSignal): Promise<void>;
-  releaseStage(preserveEarlyCurtain?: boolean): void;
-}
-
-/** 地点特效地面层：在底图之上、人物之下。 */
-const STORY_GROUND_EFFECT_DEPTH = -9999;
-/** 地点特效顶层：在人物之上、树冠（10000）之下。 */
-const STORY_TOP_EFFECT_DEPTH = 9999;
-/** 幕布盖住全部世界层。 */
-const STORY_CURTAIN_DEPTH = 20000;
-/** 幕布按视口三倍铺开，镜头缩放时四边仍能盖住画面。 */
-const STORY_CURTAIN_COVERAGE_SCALE = 3;
-
-interface Performer { visual: CharacterVisual; facing: Facing; unpositioned?:boolean; storyPoseHold?: boolean; clearPose?: () => void }
-type VisualAction = Exclude<PerformanceAction, { type: 'parallel' }>;
-type WalkAction = Extract<VisualAction, { type: 'walk' }>;
-/** 跳过时只需要改逻辑舞台状态的演员动作。 */
-type LogicalSceneAction = Extract<VisualAction, { type: 'town-pose' | 'world-object' | 'appear' | 'show' | 'leave' | 'face' | 'pose' | 'walk' }>;
-
-/** 独立舞台只产生语义结果，由运行时提交到正式世界。 */
+/** 独立剧情舞台协调器：与正式世界隔离执行演出并收集语义变更。 */
 export class StoryPresenter implements StoryPresentationPort {
   private readonly world: () => StoryWorldHost | undefined;
   private readonly scene: () => StoryStageHost;
@@ -79,12 +38,10 @@ export class StoryPresenter implements StoryPresentationPort {
   private worldOriginRevision?: number;
   private finalStage?: StoryStageSnapshot;
   private state?: StoryStageSnapshot;
-  /** 跳过期间只推进逻辑舞台；需要选择或任务弹窗时才补画一次。 */
   private skipping = false;
   private scenes = new Map<string, SceneSnapshot>();
   private committedScenes = new Map<string, SceneSnapshot>();
   private epoch = 0;
-  /** 从正式世界或独立快照接手时用实际地形选点；指定地图的分镜使用已校验的脚本落点。 */
   private dynamicStage = true;
   private walkTerrain?: { map: string; navigation: NavigationWorld };
   private closing?: Promise<void>;
@@ -142,7 +99,6 @@ export class StoryPresenter implements StoryPresentationPort {
     if (!restored && !stage.camera && stage.map === mapId) camera.setScroll(world.cameras.main.scrollX, world.cameras.main.scrollY);
     this.baseline = this.captureStage();
   }
-  /** 等待者可取消；迟到结果只由原工作自己的信号和版本检查决定是否应用。 */
   private waitPreparation<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
     return new Promise((resolve, reject) => {
       const abort = () => { signal.removeEventListener('abort', abort); reject(signal.reason); };
@@ -175,7 +131,7 @@ export class StoryPresenter implements StoryPresentationPort {
     signal.throwIfAborted();
     const stage = this.scene();
     if (stage.sys.isActive()) { if (initialCurtain) stage.showInitialCurtain?.(initialCurtain); return; }
-    // 实际 CREATE 只登记一次；跳过取消等待后，补画与收尾仍能等待同一个启动结果。
+    // CREATE 仅登记一次，供跳过取消等待后的补画与收尾复用同一启动 Promise。
     const opening = new Promise<void>((resolve, reject) => {
       try {
         this.requireWorld().scene.launch(SCENE_KEYS.storyStage, { signal, onReady: resolve, onError: reject, initialCurtain });
@@ -191,7 +147,6 @@ export class StoryPresenter implements StoryPresentationPort {
     if (this.skipping) return this.captureLogicalStage();
     const scene = this.scene();
     if (!scene.map || !this.state || !this.actors.has('player')) return this.finalStage;
-    // 演员外壳每个快照一份，外观本身按引用共享；开发/测试模式冻结外观，写坏会立刻报错。
     const actors = this.state.scene.actors.map(actor => {
       const performer = this.actors.get(actor.id);
       if (!performer) return { ...actor };
@@ -204,7 +159,6 @@ export class StoryPresenter implements StoryPresentationPort {
       const animation = visual.layers[0]?.anims;
       if (animation?.currentAnim) {
         const state = characterAnimationState(visual);
-        // 单帧动画的 Phaser 进度是 NaN，快照只保存有限值。
         next.animationProgress = state.progress;
         next.animationPlaying = state.playing;
       }
@@ -212,8 +166,7 @@ export class StoryPresenter implements StoryPresentationPort {
     });
     const snapshot: StoryStageSnapshot = { ...this.state, scene: { ...this.state.scene, actors } };
     const camera = scene.cameras.main;
-    // Phaser 的镜头中点就是 `scrollX + width / 2`，与 zoom 无关（BaseCamera.centerOnX 与
-    // Camera.preRender 都不除 zoom）；多除一次会在 zoom != 1 时把恢复的镜头甩到地图边缘。
+    // Phaser 镜头中点 `scrollX + width / 2` 与 zoom 无关；若再除 zoom 会在 zoom != 1 时漂移。
     const center = { x: camera.scrollX + camera.width / 2, y: camera.scrollY + camera.height / 2 };
     if (Number.isFinite(center.x) && Number.isFinite(center.y)) snapshot.camera = center;
     snapshot.curtain = { opacity: this.opacity, color: this.color };
@@ -223,7 +176,6 @@ export class StoryPresenter implements StoryPresentationPort {
     return syncStoryScene(snapshot);
   }
 
-  /** 跳过时没有实际演员对象，快照直接取逻辑舞台的坐标和显隐。 */
   private captureLogicalStage(): StoryStageSnapshot | undefined {
     const state = this.state;
     if (!state) return this.finalStage;
@@ -248,11 +200,9 @@ export class StoryPresenter implements StoryPresentationPort {
     this.skipping = true;
     this.state = snapshot;
     this.scenes.set(snapshot.map, structuredClone(snapshot.scene));
-    // 跳过的舞台不经过 showStage，地图音乐和环境音要在这里跟着逻辑场景切换。
     this.app.audio?.enterMap?.(snapshot.map);
     if (snapshot.audio) this.app.audio?.restoreStoryAudio(snapshot.audio);
   }
-  /** 选择或任务弹窗前把逻辑舞台真正画一次；素材走正常加载，缺什么补什么。 */
   setBackdrop(covered: boolean): void { this.app.ui.setSkipBackdrop(covered); }
   async flushStage(signal: AbortSignal): Promise<void> {
     if (!this.skipping) return;
@@ -327,14 +277,6 @@ export class StoryPresenter implements StoryPresentationPort {
     if (!actor) throw new Error('剧情人物未出场：' + id);
     return actor;
   }
-  /**
-   * 「这一刻在这张图上」的演员；位置未知（`unpositioned`，停在哨兵坐标）时返回 undefined。
-   *
-   * 原版对找不到的角色，任何指向它的命令都什么都不做（findings 105），`walk` 早就是这么做的。
-   * 镜头和特效若照做，会摇到场外坐标、打在空处；姿态则是对一个看不见的人做动作。判据与
-   * `walk` 的跳过同一条：世界投影里接得到位置的演员早就不是 `unpositioned`（findings 189），
-   * 所以这条只挡「真的还没到场」的人。
-   */
   private present(id: string): Performer | undefined {
     const canonical = this.state?.bindings.find(([alias]) => alias === id)?.[1] ?? id;
     const actor = this.actors.get(canonical);
@@ -347,7 +289,6 @@ export class StoryPresenter implements StoryPresentationPort {
     this.effects.clear();
     if (!preserveCurtain) { this.curtain?.destroy(); this.curtain = undefined; }
   }
-  /** 地点特效的两个固定层：地面层在底图之上，顶层在角色之上、树冠之下。 */
   private effectLayer(ground: boolean): Phaser.GameObjects.Layer {
     const existing = ground ? this.groundEffects : this.topEffects;
     if (existing?.scene) return existing;
@@ -355,11 +296,7 @@ export class StoryPresenter implements StoryPresentationPort {
     if (ground) this.groundEffects = layer; else this.topEffects = layer;
     return layer;
   }
-  /**
-   * 地图效果开关：原版 `0x32`／`0x33` 写 `MAP_nBaseEffect`，它决定世界层每帧要不要走
-   * `GRP_AddColorTone(2,0)`。复刻用舞台相机上的颜色矩阵滤镜表达同一件事；原版这个开关不随
-   * 切图复位，所以重建舞台时不清理它，只在剧情结束时随舞台相机一起消失。
-   */
+  /** 地图色调滤镜仅在剧情结束释放舞台相机时销毁，切幕时不复位。 */
   private applyMapEffect(enabled: boolean): void {
     this.mapEffect = enabled;
     const filters = this.scene().cameras.main.filters;
@@ -397,7 +334,6 @@ export class StoryPresenter implements StoryPresentationPort {
     const terrain = owner?.map ?? await this.loadStageMap(map, signal);
     signal.throwIfAborted();
     if (epoch !== this.epoch) throw new DOMException('演出实例已更新', 'AbortError');
-    // 尚未画出的舞台只持有本图的地形，并行走位共用同一份查询。
     if (this.walkTerrain?.map !== map) this.walkTerrain = { map, navigation: new NavigationWorld(terrain) };
     return this.walkTerrain.navigation;
   }
@@ -539,13 +475,11 @@ export class StoryPresenter implements StoryPresentationPort {
   private drawCurtain(): void {
     const scene = this.scene();
     if (!this.curtain?.scene) this.curtain = scene.add.rectangle(0, 0, 1, 1, this.color).setOrigin(0).setScrollFactor(0).setDepth(STORY_CURTAIN_DEPTH);
-    // 画面遮罩也会受镜头倍率影响，向四边留足覆盖范围。
     this.curtain.setPosition(-scene.scale.width, -scene.scale.height)
       .setSize(scene.scale.width * STORY_CURTAIN_COVERAGE_SCALE, scene.scale.height * STORY_CURTAIN_COVERAGE_SCALE)
       .setFillStyle(this.color).setAlpha(this.opacity).setVisible(this.opacity > 0);
     scene.clearEarlyCurtain();
   }
-  /** 每个等待都由场景时钟推进；暂停、跳过、取消使用同一条清理路径。 */
   private wait(playback: PerformancePlayback, start: (complete: () => void) => () => void, settle: () => void = () => {}): Promise<void> {
     playback.signal.throwIfAborted();
     if (playback.skipSignal.aborted) { settle(); return Promise.resolve(); }
@@ -595,7 +529,6 @@ export class StoryPresenter implements StoryPresentationPort {
       this.face(actor, facing);
       if (action.followCamera) scene.cameras.main.centerOn(action.x, action.y);
     };
-    // 隐藏演员没有物理更新，直接写入已经确定的落点。
     if (!movement.actor(visual).enabled()) { land(); return; }
     const body = movement.body(visual), immovable = body.immovable;
     if (action.followCamera) scene.cameras.main.startFollow(visual.container, true, 1, 1);
@@ -627,10 +560,8 @@ export class StoryPresenter implements StoryPresentationPort {
     const flatten = (action: PerformanceAction): VisualAction[] => action.type === 'parallel' ? action.actions.flatMap(flatten) : [action];
     const flat = actions.flatMap(flatten);
     await Promise.all(flat.map(action => this.executeAction(action, playback)));
-    // 跳过时没有实际演员对象，逻辑状态已经由每个子动作写好，不再做整组落位。
     if (playback.skipSignal.aborted) return;
-    // 每个动作结束时只按当时的位置单独落位；整组走完后再按最终站位统一落一次，
-    // 让同时移动的角色作为一组互相校验，而不是按到达先后各自占位。
+    // 子动作单独落位后，按最终站位整组重新校验一次，避免按到达先后互相阻挡。
     const movement = this.scene().movement;
     if (!movement) return;
     const placements = flat.flatMap(action => {
@@ -639,8 +570,6 @@ export class StoryPresenter implements StoryPresentationPort {
       const performer = this.actors.get(bound ?? action.target);
       if (!performer || action.type === 'walk' && performer.unpositioned) return [];
       return [{ visual: performer.visual,
-        // 走位和退场按实际脚点整组落位；只有 appear 用内容坐标。走位失败时实际脚点
-        // 才是可达位置，原动作坐标可能仍然是阻挡格。
         position: action.type === 'appear' ? { x: action.x, y: action.y } : movement.position(performer.visual),
         enabled: action.type === 'appear' || action.type === 'walk' && performer.visual.container.visible }];
     });
@@ -653,8 +582,7 @@ export class StoryPresenter implements StoryPresentationPort {
     const scene = this.scene();
     scene.ensureActors(next);
     this.state = next;
-    // `appear` 在朝向没变时也要重设一次待机姿态。这里用新状态里的别名绑定查目标实例，
-    // 不经过 `this.actor()`：`create` 刚追加的实例还没在本轮循环里登记进 `this.actors`。
+    // appear 在朝向不变时也需重设待机；这里直接查新 bindings，因刚创建的实例尚未进 this.actors。
     const appearing = action.type === 'appear'
       ? next.bindings.find(([alias]) => alias === action.target)?.[1] : undefined;
     const placements: {visual: CharacterVisual; position: {x:number;y:number}; enabled: boolean}[] = [];
@@ -698,8 +626,6 @@ export class StoryPresenter implements StoryPresentationPort {
       if (current) this.applyLogicalStage(current); else this.skipping = true;
     } else if (!playback.skipSignal.aborted) this.skipping = false;
     if (this.skipping) {
-      // 跳过只推进逻辑舞台：舞台切换解析快照但不重建地图，演员动作只改坐标和显隐。
-      // 选择或任务弹窗之前会调用 flushStage 按这份逻辑快照补画一次。
       switch (action.type) {
         case 'instant-message': this.app.ui.showInstant(action.text); return;
         case 'stage': await this.stage(action, playback.signal, pendingEntrances, playback.skipSignal); return;
@@ -789,13 +715,10 @@ export class StoryPresenter implements StoryPresentationPort {
         this.applySceneAction(action); return;
       }
       case 'show': {
-        // 原版走位前会 `CHARSYSTEM_Revive`：人物已经在台上、只是没画出来。
-        // 这里只开显示，不挪位置——位置仍由舞台或之前的走位决定。
         this.applySceneAction(action); return;
       }
       case 'leave': {
         const target = this.actor(action.target).visual.container;
-        // 退场只隐藏人物，已经开始的特效留在原地播完。
         for (const effect of this.effects) if (effect.parentContainer === target) {
           const x = target.x + effect.x, y = target.y + effect.y;
           target.remove(effect); scene.add.existing(effect); effect.setPosition(x, y).setDepth(target.depth + 1);
@@ -833,9 +756,6 @@ export class StoryPresenter implements StoryPresentationPort {
         if (!performer) return;
         const visual = performer.visual;
         const target = visual.container;
-        // 表情属于角色本人：角色不在画面上时不要让它单独浮在地图上。
-        // event-4 在 `show player` 之前对隐藏的玩家放 `story-attention`，以前会在
-        // 地图入口留下一个没有人的感叹号。
         if (!target.visible) return;
         if (!await this.prepareVisual(playback.signal, playback.skipSignal,
           signal => scene.prepareEffectAssets(action.effect, signal))) return;
@@ -901,15 +821,12 @@ export class StoryPresenter implements StoryPresentationPort {
       } else this.face(actor, actor.facing);
       if (this.state?.scene) this.applyLogicalAction(action);
     }
-
   }
-
   private applyLogicalAction(action: LogicalSceneAction): void {
     if (!this.state) throw new Error('跳过时剧情舞台尚未准备好');
     const next = applyStorySceneAction(this.state, action);
     this.state = next;
     this.scenes.set(next.map, structuredClone(next.scene));
-
   }
   private refreshLogicalAppearance(): void {
     const stage = this.captureLogicalStage();
@@ -918,11 +835,10 @@ export class StoryPresenter implements StoryPresentationPort {
     this.state = stage;
     this.scenes.set(stage.map, structuredClone(stage.scene));
   }
-
-  private clearRefreshedAppearances(stage:StoryStageSnapshot):void {
-    const world=this.app.session.storyWorld;
-    for(const actor of stage.scene.actors){
-      if(actor.id==='player'||actor.memberId||world.hasAppearanceOverride(actor.actor))delete actor.appearance;
+  private clearRefreshedAppearances(stage: StoryStageSnapshot): void {
+    const world = this.app.session.storyWorld;
+    for (const actor of stage.scene.actors) {
+      if (actor.id === 'player' || actor.memberId || world.hasAppearanceOverride(actor.actor)) delete actor.appearance;
     }
   }
   async finish(completed: boolean, signal?: AbortSignal): Promise<void> {
@@ -933,9 +849,7 @@ export class StoryPresenter implements StoryPresentationPort {
       for (const actor of this.actors.values()) this.scene().movement?.stop(actor.visual);
       return;
     }
-    // 跳过时没有需要恢复的画面：逻辑状态已随命令回滚，直接拆掉舞台即可。
     if (this.skipping) { await this.release(); return; }
-    // 节点取消时正式世界尚未修改；恢复舞台由运行时提供仍有效的信号。
     this.epoch++;
     if (signal && !signal.aborted && this.baseline) await this.restoreStage(this.baseline, signal);
     else {
@@ -964,10 +878,6 @@ export class StoryPresenter implements StoryPresentationPort {
       this.closing = closing;
       try { await closing; } finally { if (this.closing === closing) this.closing = undefined; }
     }
-    // 舞台切过别的图之后，音乐停在那一幕的配置上。原版每 255 帧按当前地图重新
-    // 调用 `SOUNDSYSTEM_Play_BGM_AMBIENT_CURRENT`，回到正式世界时地图会重新成为
-    // 当前地图；这里在演出交还操作权时补同一次应用，255 的地图仍按原版保留当前曲目。
-    // 回主菜单时 `ui.mode` 已经切走，不能再把地图音乐盖到菜单主题上。
     const world = this.world();
     if (this.app.ui?.mode === 'game' && world?.map) this.app.audio?.enterMap(world.map.id);
   }

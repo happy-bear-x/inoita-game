@@ -2,29 +2,20 @@ import type { CollisionBox, EnemySpawn, EntityPlacement } from './content.ts';
 import type { ChestOpenResult } from './drops.ts';
 
 export const CHEST_OPEN_MS = 600;
-/** 原版实体的范围矩形是 16×16、锚在脚底（见 findings 49）。 */
 export const FOOT_BOX_SIZE = 16;
-/** `UTIL_GetRectDistance` 把两轴间隙之和右移 3 位，所以距离单位是 8 px。 */
 const RECT_DISTANCE_UNIT = 8;
-/** `GAMESTATE_PressKeyPlay` 要求 `CHAR_GetDistance` 不超过 6。 */
 const RECT_DISTANCE_LIMIT = 6;
-/** 玩家和实体边缘贴在一起时允许的最大间隙：1 个 8 px 单位（一格）。 */
 export const BODY_ADJACENT_GAP = 8;
-/** 商店可以隔着柜台说话：柜台深度再加一格，最多 4 个 8 px 单位。 */
 export const SHOP_COUNTER_GAP = 32;
 
 export interface ChestVisitsState { map?:string; visit:number; opened:string[]; consumed:string[]; enemies:EnemySpawn[] }
 
-/** 开启记录跨地图访问保留；宝箱怪只属于一次地图访问，同图场景重建继续使用这份记录。 */
 export class ChestVisits {
   private map?: string;
   private visit = 0;
-  /** 普通地图宝箱：键为 `地图:实体`，开启后离开地图再回来也不会重新出现。 */
   private readonly opened = new Set<string>();
-  /** 剧情摆放的一次性宝箱：同样按 `地图:实体` 持久保存，不能反复领取。 */
   private readonly consumed = new Set<string>();
   private readonly enemies: EnemySpawn[] = [];
-  /** 生成记录或本次访问变化时递增；只读投影可以据此复用上一次的结果。 */
   private revisionValue = 0;
   get revision(): number { return this.revisionValue; }
   captureState():ChestVisitsState { return structuredClone({map:this.map,visit:this.visit,opened:[...this.opened],consumed:[...this.consumed],enemies:this.enemies}); }
@@ -35,7 +26,6 @@ export class ChestVisits {
     this.consumed.clear();for(const id of restored.consumed)this.consumed.add(id);
     this.enemies.splice(0,this.enemies.length,...restored.enemies);
   }
-  /** 丢弃一条生成记录；槽位覆盖写入使用它。 */
   removeSpawn(id:string):boolean {
     const index=this.enemies.findIndex(enemy=>enemy.id===id);
     if(index<0)return false;
@@ -53,17 +43,12 @@ export class ChestVisits {
   isOpened(map: string, entity: string, oneTime = false): boolean {
     return (oneTime ? this.consumed : this.opened).has(this.persistentKey(map, entity));
   }
-  /** 泉水喝出怪物：和宝箱怪走同一份生成记录，随本次地图访问一起重建。 */
   spawnEnemy(map: string, key: string, enemyId: string, position: {x:number;y:number}): void {
     this.revisionValue++;
     const id=`spring:${this.visit}:${map}:${key}`;
     this.removeSpawn(id);
     this.enemies.push({ id, enemyId, x: position.x, y: position.y, respawn: false });
   }
-  /**
-   * 可破坏物里开出的怪：同样只活到本次地图访问结束。
-   * 同一槽位再次被打碎时用完整 id 覆盖旧记录，返回被移除的 id 供调用方清理会话状态。
-   */
   spawnBreakableEnemies(map: string, key: string, enemyIds: readonly string[], position: {x:number;y:number}): string[] {
     if (map !== this.map) return [];
     this.revisionValue++;
@@ -95,14 +80,6 @@ export class ChestVisits {
   }
 }
 
-/**
- * 原版 `MAP_AddNPCItemLocation` 对宝箱的判定：每次进图重掷一次；已开启的摆放点
- * 由 `ChestVisits.isOpened` 过滤，不会重新出现。
- *
- * 普通宝箱掷 1..99，不超过 29 才出现（约 29%）；优质宝箱先过同一道关，再过一道
- * 「1..99 达到 60」的关——过了才是优质宝箱，没过就降级成普通宝箱，所以优质宝箱
- * 实际约 11.6%。这一次没出现就返回 undefined。
- */
 const PLACEMENT_DICE = 99;
 
 export function rollPlacement(entity: EntityPlacement, random: () => number): EntityPlacement | undefined {
@@ -113,21 +90,12 @@ export function rollPlacement(entity: EntityPlacement, random: () => number): En
   return entity;
 }
 
-/**
- * 原版挑「身边的可交互对象」用的距离（`PLAYER_DoCheckNearNPC` 0x1be0b0）：
- * 两个脚底坐标的曼哈顿距离不超过 24 px 才算身边；已经在手上的目标放宽到 25 px。
- */
 export const NEAR_OBJECT_DISTANCE = 24;
 
-/** 原版 `PLAYER_DoCheckNearNPC` 的距离判定。 */
 export function nearInteractable(from: {x:number;y:number}, target: {x:number;y:number}): boolean {
   return Math.abs(from.x - target.x) + Math.abs(from.y - target.y) <= NEAR_OBJECT_DISTANCE;
 }
 
-/**
- * 目标碰撞盒（锚在脚底）与玩家 16×16 脚底框之间的两轴间隙之和，单位 px。
- * `flip` 时按原版镜像横轴，盒子的左边界变成 `-x - width`。
- */
 function bodyGap(
   from: {x:number;y:number},
   target: {x:number;y:number},
@@ -142,12 +110,6 @@ function bodyGap(
   return gapX + gapY;
 }
 
-/**
- * 身边的可交互对象。原版先按脚底曼哈顿 24 px 挑；目标自身带实体范围、把玩家挡在
- * 24 px 外时，再按玩家脚底框与目标真实碰撞盒的间隙兜底。普通剧情和 NPC 只放宽到
- * 贴身（1 格），商店可以隔着柜台（4 格）；大体积机关贴边站也能交互，但不会把
- * 16×24 的交互对象放宽到两三格之外。
- */
 export function nearInteractive(
   from: {x:number;y:number},
   target: {x:number;y:number},
@@ -159,10 +121,6 @@ export function nearInteractive(
     || (!!collision && bodyGap(from, target, collision, flip) <= bodyReach);
 }
 
-/**
- * 原版 `CHAR_GetDistance`（0x1767ac）= `UTIL_GetRectDistance`（0x1ddd38）：
- * 两个 16×16 脚底矩形的两轴间隙之和 ÷ 8。`GAMESTATE_PressKeyPlay`（0x12f6f8）要求它不超过 6。
- */
 export function canReachChest(from: {x:number;y:number}, chest: {x:number;y:number}): boolean {
   const gapX = Math.max(0, Math.abs(from.x - chest.x) - FOOT_BOX_SIZE);
   const gapY = Math.max(0, Math.abs(from.y - chest.y) - FOOT_BOX_SIZE);

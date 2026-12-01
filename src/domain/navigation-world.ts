@@ -4,38 +4,26 @@ import { emitDomainDiagnostic } from './domain-diagnostics.ts';
 
 const TERRAIN_RADIUS = 4;
 const COLLISION_EPSILON = 1e-7;
-/** 没有首选落点时的同步兜底搜索预算；超过后交给调用方回退，避免整张图扫完。 */
 const PLACEMENT_SEARCH_BUDGET = 512;
-/** 占位广相的格子边长。和地图瓦片同尺寸；它只筛候选，相交仍由 `overlapsAt` 精确判定。 */
 const OCCUPANCY_CELL_SIZE = 16;
-/** 内容机关索引的格子边长；登记碰撞盒覆盖的每一格，查询也只收集查询盒覆盖的格子。 */
 const CONTENT_INDEX_CELL_SIZE = 16;
-/** 广相格子键的进位；地图坐标远小于这个范围，去掉字符串键的分配。 */
 const OCCUPANCY_CELL_STRIDE = 1 << 20;
 const TERRAIN_DIRECTIONS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 export interface NavigationShape { collision?: GameRectangle }
-/** 通行阵营：玩家、佣兵和友方召唤物同属 party，彼此不占位；敌人与中立 NPC 保持实体碰撞。 */
+/** party 同阵营互不阻挡；其余组合保留实体碰撞。 */
 export type NavigationFaction = 'party' | 'hostile' | 'neutral';
 export interface NavigationActor {
   shape(): NavigationShape;
   position(): Point;
-  /** 把当前位置写进调用方给的点；高频通行查询用它避免每次新建坐标对象。 */
   positionInto?(out: Point): Point;
   enabled(): boolean;
   faction?(): NavigationFaction;
-  /** 演出角色按脚本走位：只受地形约束，不被其他人物或机关的占位挡住。 */
   ghost?(): boolean;
-  /**
-   * 由移动层驱动的队伍单位（主角、佣兵、友方召唤物）。这类单位即使位置没变、或当前隐藏，
-   * 落位也要通过整盒校验；内容实体与敌人不设此标记，保持内容坐标的可信语义。
-   */
   strictTerrain?(): boolean;
-  /** 不会自己移动的内容机关（火焰、路障、宝箱）；卡住自愈只处理这一类。 */
   content?(): boolean;
 }
 export interface Placement { actor: NavigationActor; position: Point; enabled?: boolean }
 
-/** 同属 party 的单位互不阻挡；其他组合保持实体碰撞。 */
 export function blocksActor(first: NavigationActor, second: NavigationActor): boolean {
   return !(first.faction?.() === 'party' && second.faction?.() === 'party');
 }
@@ -43,7 +31,6 @@ export function blocksActor(first: NavigationActor, second: NavigationActor): bo
 interface NavigationQuerySnapshot {
   readonly bounds:GameRectangle;
   readonly start:Point;
-  /** 与地图共享的只读地形；整张地图生命周期内不变，查询不需要复制。 */
   readonly terrain?:CollisionMap;
   canStand(point:Point):boolean;
   canStandXY?(x:number,y:number):boolean;
@@ -59,7 +46,6 @@ function terrainFreeAt(bounds:GameRectangle,terrain:CollisionMap|undefined,point
   return terrainFreeAtXY(bounds,terrain,point.x,point.y);
 }
 
-/** 整盒版地形判定：`rect` 是已经加上锚点的世界矩形。 */
 function bodyFreeAt(bounds:GameRectangle,terrain:CollisionMap|undefined,rect:GameRectangle):boolean {
   if(rect.x<bounds.x-COLLISION_EPSILON||rect.y<bounds.y-COLLISION_EPSILON||
     rect.x+rect.width>bounds.x+bounds.width+COLLISION_EPSILON||rect.y+rect.height>bounds.y+bounds.height+COLLISION_EPSILON)return false;
@@ -74,18 +60,15 @@ export function overlaps(a: GameRectangle, b: GameRectangle): boolean {
   return a.x < b.x + b.width - COLLISION_EPSILON && a.x + a.width > b.x + COLLISION_EPSILON &&
     a.y < b.y + b.height - COLLISION_EPSILON && a.y + a.height > b.y + COLLISION_EPSILON;
 }
-/** 与 `overlaps(collisionAt(shape,point), other)` 等价，但不为每次比较分配矩形。 */
 function overlapsAt(shape: GameRectangle, point: Point, other: GameRectangle): boolean {
   const x = point.x + shape.x, y = point.y + shape.y;
   return x < other.x + other.width - COLLISION_EPSILON && x + shape.width > other.x + COLLISION_EPSILON &&
     y < other.y + other.height - COLLISION_EPSILON && y + shape.height > other.y + COLLISION_EPSILON;
 }
-/** `blockedByActors` 的临时坐标：只在一次比较内读写，不交给外部，也不跨调用保留。 */
 const actorPositionScratch: Point = { x: 0, y: 0 };
 function occupancyCellKey(column: number, row: number): number {
   return column * OCCUPANCY_CELL_STRIDE + row;
 }
-/** 矩形覆盖到的广相格子都要登记；大碰撞盒跨多格时不能漏掉任何一格。 */
 function addOccupancy(cells: Map<number, GameRectangle[]>, box: GameRectangle): void {
   const left = Math.floor(box.x / OCCUPANCY_CELL_SIZE), right = Math.floor((box.x + box.width) / OCCUPANCY_CELL_SIZE);
   const top = Math.floor(box.y / OCCUPANCY_CELL_SIZE), bottom = Math.floor((box.y + box.height) / OCCUPANCY_CELL_SIZE);
@@ -94,10 +77,7 @@ function addOccupancy(cells: Map<number, GameRectangle[]>, box: GameRectangle): 
     if (bucket) bucket.push(box); else cells.set(key, [box]);
   }
 }
-/**
- * 查询矩形覆盖的广相格子必须全部检查。只查脚点所在的一格会漏掉伸进相邻格的碰撞盒，
- * 尤其是 32/48 像素宽的 Boss；格子只减少候选，最终仍用 `overlapsAt` 做精确相交。
- */
+/** 遍历查询包围盒覆盖的所有广相格后用 overlapsAt 精确判交。 */
 function blockedInOccupancyXY(cells: Map<number, GameRectangle[]>, collision: GameRectangle, pointX: number, pointY: number): boolean {
   const x = pointX + collision.x, y = pointY + collision.y;
   const left = Math.floor(x / OCCUPANCY_CELL_SIZE), right = Math.floor((x + collision.width) / OCCUPANCY_CELL_SIZE);
@@ -188,15 +168,10 @@ export class NavigationWorld {
     }
     this.contentActorCells.set(actor, keys);
   }
-  /**
-   * 地图加载完调用：把 8 px 地形连通块的建表成本移出第一次召唤/落点查询。
-   * 不调用也能工作，`terrainRoute` 会在首次查询时惰性建表。
-   */
   prepareTerrainRouting(): void { this.terrainComponents ??= this.buildTerrainComponents(); }
   terrainFree(point: Point): boolean {
     return terrainFreeAt(this.bounds,this.terrain,point);
   }
-  /** 脚点所在格是不是水；越界和没有水格的图都返回 false。 */
   isWater(point: Point): boolean {
     const map = this.terrain;
     if (!map || !this.water) return false;
@@ -205,11 +180,9 @@ export class NavigationWorld {
     if (column < 0 || row < 0 || column >= map.columns || row >= map.rows) return false;
     return this.water[row * map.columns + column] === 1;
   }
-  /** 分帧搜索读取同一时刻的完整通行状态；执行路径时仍使用实时 canStand 检查。 */
   captureStandability(actor:NavigationActor,contentOnly=false):NavigationQuerySnapshot {
     const bounds=Object.freeze({...this.bounds}),start=Object.freeze({...actor.position()});
     const source=actor.shape().collision,collision=source?{...source}:undefined;
-    // 地形整图只读，直接共享；占位按 16px 广相登记，查询只对格内候选做精确相交。
     const terrain=this.terrain;
     const occupied=new Map<number,GameRectangle[]>();
     if(collision&&!actor.ghost?.())for(const other of contentOnly?this.contentActors:this.actors){
@@ -221,36 +194,26 @@ export class NavigationWorld {
     const canStandXY=(x:number,y:number)=>terrainFreeAtXY(bounds,terrain,x,y)
       &&(!collision||!blockedInOccupancyXY(occupied,collision,x,y));
     return {bounds,start,terrain,canStandXY,canStand(point){
-      // 与 `canStand()` 同口径：地形和地图边界对所有角色都生效；没有碰撞盒只表示不查人物占位。
       return contentOnly?canStandXY(point.x,point.y):terrainFree(point)&&(!collision||!blockedInOccupancy(occupied,collision,point));
     }};
   }
   canPlace(shape: NavigationShape, point: Point, ignore?: NavigationActor, placements: readonly Placement[] = []): boolean {
-    // 没有实体范围的角色不参与通行判定：这类角色在原版也没有足底范围（地图出口、三盏神灯、
-    // 次元之门、桥），位置本来就常贴在墙上或地图边界。
     const box = collisionAt(shape, point);
     if (!box) return true;
     return this.terrainFree(point) && !this.blockedByActors(box, ignore, placements);
   }
-  /**
-   * 召唤落点用的落位判定：与 `canPlace` 同一套实体重叠规则，只把地形那一步从窄足底换成
-   * **整个碰撞盒**。凭空出现的生物不该把身体压在墙里或伸出地图边界，而行走、寻路和普通
-   * 摆放继续走窄足底口径——这个不对称是有意的，别为了「统一」把它扩散到移动上。
-   */
+  /** 召唤落点用整盒地形校验（不同于行走/摆放的窄足底口径），防止召唤物嵌墙。 */
   canPlaceBody(shape: NavigationShape, point: Point, ignore?: NavigationActor, placements: readonly Placement[] = []): boolean {
     const box = collisionAt(shape, point);
     if (!box) return true;
     return bodyFreeAt(this.bounds, this.terrain, box) && !this.blockedByActors(box, ignore, placements);
   }
-  /** 只问地形：身体整盒是否压在阻挡格或地图外。诊断用它把「嵌墙」与「被人挡住」分开。 */
   bodyTerrainFree(shape: NavigationShape, point: Point): boolean {
     const box = collisionAt(shape, point);
     return !box || bodyFreeAt(this.bounds, this.terrain, box);
   }
   private blockedByActors(box: GameRectangle, ignore?: NavigationActor, placements: readonly Placement[] = []): boolean {
-    // 绝大多数查询没有瞬移/落位覆盖；空 placements 时别为每个查询建一张 Map。
     const replacements = placements.length ? new Map(placements.map(p => [p.actor, p])) : undefined;
-    // 发起者是演出幽灵时谁也挡不住它；这一条与被查对象无关，循环外判一次即可。
     if (ignore?.ghost?.()) return false;
     for (const actor of this.actors) {
       if (actor === ignore) continue;
@@ -266,22 +229,13 @@ export class NavigationWorld {
     }
     return false;
   }
-  /**
-   * 移动与寻路用的可站判定。地形对**任何**角色都成立：脚点不能落在阻挡格，不阻挡别人的角色
-   * 也不能穿墙——原版 NPCINFOBASE 的 0x80 位只说明它不挡人，移动仍受地形约束，`settleStep`
-   * 也按同一口径把脚点挤进阻挡格的位移退回。人物重叠只对有实体范围的角色成立。
-   * 摆放校验走 `canPlace`：没有实体范围的角色允许贴墙站着，两者的差别就在这里。
-   */
+  /** 移动与寻路可站判定：所有角色均受地形约束；仅无实体碰撞盒者可在 canPlace 中贴墙站立。 */
   canStand(actor: NavigationActor, point: Point): boolean {
     if (!this.terrainFree(point)) return false;
-    // `canPlace` 会再查一次地形和碰撞盒；这里已经查过地形，只补人物占位。
     const box = collisionAt(actor.shape(), point);
     return !box || !this.blockedByActors(box, actor);
   }
-  /**
-   * 角色是否被不会自己移动的内容机关压住。卡住自愈只处理内容实体：敌方/队友的贴身接触
-   * 交给物理分离，不能每帧把队伍单位传走。
-   */
+  /** 卡住自愈只避让静态内容机关，避免每帧把队伍成员挤走。 */
   blockedByContent(shape: NavigationShape, point: Point, ignore?: NavigationActor): boolean {
     const box = collisionAt(shape, point);
     if (!box) return false;

@@ -887,10 +887,7 @@ export class Session {
   deliverablesFor(actor: string): CampaignQuest[] { this.refresh(); return this.questCoordinator.deliverablesFor(this.questBook, actor); }
   marker(actor: string, characterId?: string): QuestStatus | null { this.refresh(); return this.questCoordinator.marker(this.questBook, actor, characterId); }
   markerActor(actor: string, characterId?: string): boolean { return this.questCoordinator.markerActor(this.questBook, actor, characterId); }
-  /**
-   * 查询角色在当前地图上就绪的近身剧情事件（对齐原版 `EVTSYSTEM_GetTalkEvent`）：
-   * 首次触发优先于可重复回放；已激活运行中的事件不重复命中。
-   */
+  /** 首次触发优先于可重复回放；运行中的事件不重复命中。 */
   nearEvent(
     entity: Pick<EntityPlacement, 'id' | 'actor' | 'characterId'>,
     mapId = this.storyWorld.currentLocation?.map,
@@ -924,10 +921,7 @@ export class Session {
     const state = this.enemyStore.raw(encounterSpawnId(encounterId, spawnId));
     return state?.deadUntil !== undefined && !state.capture;
   }
-  /**
-   * 仅在正式读取持久存档（`restoreSaveGame`）时调用：幂等结清旧存档里已被后续战斗/切图剧情收尾的残留 `waiting` 遭遇。
-   * 内部沙盒（`prepareSceneVisit`）与运行时检查点恢复只调 `restoreState`，不走此修补入口。
-   */
+  /** 仅用于正式读档（restoreSaveGame）：幂等结清已被后续剧情收尾的残留 waiting 遭遇。 */
   repairSupersededWaitingEncounters(): void {
     const encounters = new Map<string, { map: string; status: string; spawns: readonly { id: string; enemyId: string }[] }>();
     for (const encounter of this.storyWorld.activeEncounters) {

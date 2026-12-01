@@ -8,7 +8,6 @@ import type { EnhancementOdds } from './enhancement.ts';
 import { EQUIPMENT_SLOTS, USE_HANDLING, USE_INTERFACE_ONLY, USE_NOT_IMPLEMENTED, unimplementedItemUse, type Equipment, type EquipmentSlot, type ItemCatalog, type ItemInstance, type ItemResult } from './items.ts';
 
 const emptyCatalog: ItemCatalog = { items: {}, startingEquipment: {}, startingInventory: [], startingShortcut: '', dualWieldClasses: [], merchantItems: [], classSkills: {}, recipes: {} };
-/** 混沌合成写入的比例上限；等级偏移沿用原版有符号字节的存储范围。 */
 const CHAOS_VALUE_PERCENT_MAX = 200;
 const CHAOS_LEVEL_OFFSET_LIMIT = 127;
 const copy = (entry: ItemInstance): ItemInstance => structuredClone(entry);
@@ -17,17 +16,11 @@ export interface BagRules {
   equipProblem(entry:ItemInstance):string|undefined;
   targetProblem(source:ItemInstance,target:ItemInstance):ItemNotice|undefined;
   applyUse(source:ItemInstance,target:ItemInstance|undefined,skill?:string,memberId?:string):string|void;
-  /**
-   * 强化结算。原版有成败与概率，随机源由调用方给，界面只读结果。
-   * 缺省时按「必定 +1」处理，方便不需要概率的场景。
-   */
   enchant?:(source:ItemInstance,target:ItemInstance,random:()=>number)=>{level:number;message:string;notice?:ItemNotice};
-  /** 强化概率；只给界面展示，不参与结算。缺省时不展示概率。 */
   odds?:(source:ItemInstance,target:ItemInstance)=>EnhancementOdds|undefined;
 }
 
 export interface SkillUnlockRules {
-  /** 共享技能记录与开封事务由会话装配，背包只负责抽取与消耗。 */
   has(skill:string):boolean;
   unlock(skill:string):string;
   atomic<T>(operation:()=>T):T;
@@ -35,42 +28,22 @@ export interface SkillUnlockRules {
 
 export interface BagState {
   instances: ItemInstance[];
-  /** 五个背包袋各自的格位：下标是该袋自己的格位号，空格是显式 undefined。 */
   pouches: Record<InventoryPouch, (string | undefined)[]>;
-  /** 全部页面独立保存格位，与分类页面共享物品实例。 */
   allCells: (string | undefined)[];
-  /** 玩家手动摆放过的实例：每个页面独立，整理时留在当前格号。 */
   pinnedItems: Record<InventoryView, string[]>;
   worn: Equipment;
   companionEquipment: [string, Equipment][];
-  /** 已离队剧情伙伴的普通装备表：实例仍在背包里，重新入队时穿回同一批。 */
   retiredEquipment?: [string, Equipment][];
   serial: number;
-  /** 每个角色一份十二格快捷栏：技能与物品共用，见 `shortcut-bar.ts`。 */
   shortcuts: [string, ShortcutRow][];
   recipes: string[];
 }
 
-/** 空的固定表：每个页面一组实例 id，整理时这些物品留在当前格号。 */
 function emptyPinnedItems(): Record<InventoryView, Set<string>> {
   return Object.fromEntries(INVENTORY_SIDE_FILTERS.map(view => [view, new Set<string>()])) as Record<InventoryView, Set<string>>;
 }
 
-/**
- * 一份背包状态是否自洽。
- *
- * 这是「全部页与分类袋各存一套格位、每个页面另记一份固定表」这套手工纪律的**唯一机器检查**：
- * 同一批物品的落位分两处保存，固定表又按页面引用这些实例，`put`、`clearCells`、`placeInCell`、
- * `organize` 每次都要同时维护。将来多出任何一条绕过它们的写入路径，两套数组就会悄悄分叉；
- * 加上这道检查之前，这种分叉要到下一次恢复检查点才报错，届时已经难定位是哪条路径写坏的。
- *
- * 三处调用：`captureState`（坏状态不许出站）、`restoreState`（不许把坏存档灌进来）、
- * `verifyConsistency`（测试显式自检）。**不能只挂在 `notify()` 上**——
- * `add` 与 `consume` 都不通知变化，挂在那里会漏掉最常见的两条写入路径。
- *
- * 只覆盖背包自己判得了的事实。「装备与快捷栏的拥有者是真实队员」「快捷栏引用的技能存在」
- * 要队伍名单和技能表，留在 `Session.validateInventoryState`。
- */
+/** 校验全部页、分类袋与固定表的双写一致性（进出边界自动调用）。 */
 export function verifyBagState(state: BagState, catalog: ItemCatalog): void {
   const knownItems = Object.keys(catalog.items).length > 0;
   if (!Number.isSafeInteger(state.serial) || state.serial < 0) throw new Error('背包物品序号无效');
@@ -138,14 +111,8 @@ export class Bag {
   readonly catalog: ItemCatalog;
   readonly classId: string;
   private readonly instances = new Map<string, ItemInstance>();
-  /**
-   * 五个背包袋各自的格位：下标是该袋自己的格位号，空格写成显式 undefined。
-   * 每个分类保留自己的空位，格子随物品增加，靠「整理」收拢。
-   * 袋里只放散装物品；穿在身上的实例不在任何袋里。
-   */
   private pouches: Record<InventoryPouch, (string | undefined)[]> = { weapon: [], armor: [], consumable: [], material: [], quest: [] };
   private all: (string | undefined)[] = [];
-  /** 玩家手动摆放过的实例，按页面分开记；`organize` 不移动这些物品。 */
   private pinned = emptyPinnedItems();
   private worn: Equipment = {};
   private readonly companionEquipment = new Map<string, Equipment>();
@@ -160,7 +127,6 @@ export class Bag {
   private rules?:BagRules;
   private skillUnlocks?:SkillUnlockRules;
   private countsCache?:{revision:number;value:Map<string,number>};
-  /** counts 整表重建次数；消耗走增量更新时不增加。测试用它确认没有退回整表重算。 */
   private countsRebuilds = 0;
 
   constructor(changed: () => void, catalog: ItemCatalog = emptyCatalog, classId = '', seed: 'none' | 'game' = 'none', rules?:BagRules) {
@@ -194,19 +160,16 @@ export class Bag {
       this.lastResult=result;this.notify();return result;
     });
   }
-  /** 显式自检：测试用它确认当前背包自洽。正常流程由 `captureState`/`restoreState` 两个边界自动调用。 */
   verifyConsistency(): void { verifyBagState(this.snapshot(),this.catalog); }
   captureState(): BagState {
     const state=this.snapshot();
-    // 出站自检：坏状态不该离开背包，否则要等到下一次恢复检查点才暴露，届时已难定位。
     verifyBagState(state,this.catalog);
     return state;
   }
-  /** 内部回滚路径专用：跳过校验，免得错误处理本身再抛错、把真正的异常盖掉。 */
+  /** 内部回滚路径专用：跳过校验以免掩盖外层异常。 */
   restoreUnchecked(state: BagState): void { this.writeState(structuredClone(state)); }
   restoreState(state: BagState): void {
     const restored=structuredClone(state);
-    // 先验克隆体再覆盖：抛错时现有背包原样保留，不会留下改了一半的状态。
     verifyBagState(restored,this.catalog);
     this.writeState(restored);
   }
@@ -424,14 +387,7 @@ export class Bag {
     }
     if(changed)this.notify();
   }
-  /**
-   * 拖动的唯一落格动作，对应原版 `UIEquip_InvenItemControlEventProc @0x149f28`：清空来源格 →
-   * `INVEN_MoveItem` → 目标格原有物品被写回来源格。目标格空着就是「搬进那一格、原格留空」，
-   * 有物品就是「交换」。
-   *
-   * 全部页面的物品可以自由交换；分类页面只接受该分类的物品。每次只修改目标页面的格位。
-   * 返回是否真的换了位置；没换就不出声、不重绘。
-   */
+  /** 目标格为空则移入、非空则互换，仅修改对应视图格位。 */
   placeInCell(id: string, view: InventoryView, cell: number): boolean {
     const entry=this.instances.get(id);
     if(!entry)return false;
@@ -561,7 +517,6 @@ export class Bag {
     for(const id of oldIds)if(id&&!newIds.has(id))this.put(id);
     if(owner==='player')this.worn=next;else this.companionEquipment.set(owner,next);this.notify();
   }
-  /** 原版先检查这对物品能否应用，再决定应用或交换；耐久与孔数属于应用结果。 */
   canApply(sourceId:string,targetId:string):boolean {
     const source=this.instances.get(sourceId),target=this.instances.get(targetId);
     if(!source||this.cellOf(sourceId)<0||!target||sourceId===targetId)return false;

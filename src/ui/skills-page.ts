@@ -96,9 +96,6 @@ export class SkillsPage {
   renderSkills():void{
     this.skillTextSpecs=[];this.skillTabs.clear();this.skillCells.clear();
     const v=this.host.body!,panels=this.app.menuPanels;
-    // 原版技能页也只调 `UI_DrawBorderRect`（`UISkill_Draw @0x163e6c`），左栏与右栏的标题条、
-    // 内容区各是一块图框；面板里露出的是黑色 65% 遮罩下的世界画面。右栏内容框从 y=49 起
-    // （`0x16421c` 的 `y + 0x31`、高 `0x17e` = 382），与人物页一致，紧贴技能点顶栏底边。
     v.border(panels.assets,85,0,409,431);drawSolidBorder(v,537,0,409,53);v.border(panels.assets,537,49,409,382);
     this.host.drawPartyColumn(v);
     (['directory','ai','settings'] as const).forEach((section,index)=>{const button=v.button('',486,38+index*118,46,118,()=>{if(this.skillSection===section)return;this.skillSection=section;const detail=this.host.scrollNames.get('description');if(detail)detail.scrollTop=0;this.host.scrollOffsets.delete('skills:description');this.updateSkillsMember();},{image:panels.assets[`skill-tab-${section}`],disabled:section!=='directory'&&(!this.session!.party||(section==='settings'&&!this.skillProgression()))}).setData('label',{directory:'技能目录',ai:'AI 设置',settings:'设置'}[section]);this.skillTabs.set(section,button);});
@@ -123,13 +120,8 @@ export class SkillsPage {
   }
   private renderSkillDirectory(character:BattleClass,draft:SkillLoadout):void{
     const v=this.host.body!,panels=this.app.menuPanels;
-    // 选中框画在格内 (-14,-14) 并要与格子一起滚动，所以留它一条 16 像素的裁剪外扩，
-    // 否则第一列与第一行的圆环会被滚动区切成缺边的「C」形。
-    // 可视区收进左框内沿：原版滚动区是 (21,18,374,394)，内容组再左内缩 10。这里把滚动原点
-    // 移到 (116,24)（相对原可视区右移 10、下移 6），再用 16 的裁剪外扩；下沿正好停在底框上沿，
-    // 内容不会盖住列标题和底框。
+    // 16px 裁剪外扩防止首列/首行 (-14,-14) 选中圆环被滚动区裁边。
     const tree=this.host.scroll('directory',116,24,364,367,this.host.body!,16);
-    // 列标题原来是 72×17 的烘焙文字图，改成 DOM 后不再发虚。
     panels.skillColumns.forEach((column,index)=>this.skillTextSpecs.push({
       key:`skill-column-${index}`,text:column.label,x:116+1+index*91+36,y:24+8.5,
       style:{size:14,color:'#9a9a9a',anchorX:.5,anchorY:.5},scroll:'directory',clip:{top:24,bottom:391}
@@ -138,16 +130,9 @@ export class SkillsPage {
       const entry=this.app.battleCatalog.skills[id],position=panels.skillPositions[index]!,level=draft.levels[id]??0;
       const button=v.button('',position.column*91,20+position.row*89,75,75,()=>this.selectSkill(id),{image:entry.icon,parent:tree.content,guard:tree.guard}).setData('label',entry.name);
       button.addAt(v.image(panels.assets['skill-slot'],-9,-9,93,93,button),0);
-      // 未学习：原版在图标之上叠一张 75×75 的黑色半透明椭圆（图组 17 索引 11，已导出为
-      // `skill-locked`），既没有等级底图也没有数字；已学习才画 17/15 的底图与图组 15 的等级数字
-      // （`UISkill_SkillDrawIcon @0x162a2c`：底图在格内 +(57,51)、数字在 +(63,57)）。
       const levelNodes:UiImage[]=[];
       if(!level)levelNodes.push(v.image(panels.assets['skill-locked'],0,0,75,75,button));
       else levelNodes.push(v.image(panels.assets['skill-rank'],57,51,24,25,button),v.image(panels.assets[`skill-rank-${level}`],63,57,10,13,button));
-      // 选中框有两张：图组 17 索引 17 在大圆环之外还包住右下角的等级圈，索引 20 只有干净的大圆环。
-      // 原版 `UISkill_DrawSkillGrid @0x1628e8` 按格子状态二选一，且与 `UISkill_SkillDrawIcon
-      // @0x162c0c` 画等级底图读的是同一个动作记录位，所以两张图永远与格子一致——没有等级圈的
-      // 格子用带角标的那张，右下角就会凭空多出一团亮斑。
       const marker=id===this.skill?v.image(panels.assets[level?'skill-selected':'skill-selected-ai'],-14,-14,106,102,button):undefined;
       this.skillCells.set(id,{button,level,marker,levelNodes});
     });
@@ -156,14 +141,11 @@ export class SkillsPage {
   private renderSkillAi(character:BattleClass,draft:SkillLoadout):void{
     const v=this.host.body!,panels=this.app.menuPanels,party=this.session!.party!;
     const list=this.host.scroll('ai',116,24,364,367,this.host.body!,16);
-    // AI 页只有两列主动技能；第三张是目录页的「被动技能」标题，原版这里只画前两个。
     panels.skillColumns.slice(0,2).forEach((column,index)=>this.skillTextSpecs.push({
       key:`skill-ai-column-${index}`,text:column.label,x:116+1+index*182+36,y:24+8.5,
       style:{size:14,color:'#9a9a9a',anchorX:.5,anchorY:.5},scroll:'ai',clip:{top:24,bottom:391}
     }));
-    // 两列之间与右列外侧的压暗分隔条。颜色与原版压暗带相同（RGB 111,111,111），但**不是**
-    // `panels/round-band.ts` 那条：这里是没有圆角件的 37 宽直条，不透明度也直接按 0–255 给
-    // （30/255），而 `drawRoundBand` 的强度是 0–100 且带四角图。别把它们当成同一元件合并。
+    // 直条无圆角件，透明度按 30/255（不同于 round-band）。
     v.rect(19,39,37,487,0x6f6f6f,30/255,list.content);v.rect(201,39,37,397,0x6f6f6f,30/255,list.content);
     character.skills.slice(0,9).forEach((id,index)=>{
       const position=panels.skillPositions[index]!,entry=this.app.battleCatalog.skills[id]!,level=draft.levels[id]??0;
@@ -205,12 +187,10 @@ export class SkillsPage {
       naturalCap=companion&&!mercenary?companion.snapshot().skillCaps[skill.id]:undefined,
       unlocked=companion?companion.skills.unlockedState()[skill.id]!==undefined:false,
       maximum=companion?(mercenary?companion.skills.normalMaximum(skill.id,this.app.battleCatalog):unlocked?skill.ranks.length:Math.max(naturalCap??0,level)):skill.normalMaxLevel;
-    // AI 页未掌握的格子只保留选中状态，右侧说明区清空（原版 UISkill_AIMainExe 调 UIDesc_SetOff）。
     if(this.skillSection==='ai'&&level===0)return;
     const detailHeight=this.skillSection==='ai'?342:279;
     const detail=this.host.scroll('description',565,71,353,detailHeight);
     const clip={top:71,bottom:71+detailHeight};
-    // 说明正文按现有断行结果落字；滚动时 DOM 层按 `description` 的偏移重算位置。
     const descriptionParts=skillDescriptionParts(skill,level,mercenary?(maximum?skill.ranks.length:undefined):companion?maximum:undefined,
       mercenary&&maximum?maximum:undefined);
     if(mercenary&&!maximum)descriptionParts.splice(1,0,{text:'该佣兵未开放此技能\n'});
@@ -235,9 +215,6 @@ export class SkillsPage {
       });
     }
     this.host.finishScroll('description',detail,y);
-    // 底部两枚按钮按原版：学习（学习就是升级，立即扣点，条件不足时禁用）与快捷键（主动技能才有，
-    // 已学习才可用，已在当前快捷组里时换成「取消快捷键」）。三张图是 `UISkill_SetDescMenu @0x164488`
-    // 的 subID 16／17／18，字已经印在图里，所以按钮不画文字，标签只留给键盘与调试。
     const menu=DESCRIPTION_PANEL.menu,rowX=537+menu.x,rowY=menu.y;
     const buttons:{image:string;label:string;disabled?:boolean;run:()=>void}[]=[];
     if(progression){
@@ -245,8 +222,6 @@ export class SkillsPage {
       buttons.push({image:panels.assets['skill-learn'],label:cost?`学习 ${cost}`:'学习',disabled:!!problem,
         run:()=>this.learnSkill(progression,skill.id)});
     }
-    // 「快捷键」进登记那一屏，「取消快捷键」直接把这门技能从两组里清掉——原版也是两枚按钮两个回调
-    // （`UISkill_ButtonShortcutExe 0x164660` 与 `UISkill_ButtonRemoveShortcutExe 0x1645f8`）。
     if(skill.kind==='active'){
       const assigned=level>0&&this.shortcutBar().assigned('skill',skill.id);
       buttons.push({image:panels.assets[assigned?'skill-shortcut-cancel':'skill-shortcut'],
@@ -255,8 +230,6 @@ export class SkillsPage {
     }
     const start=menu.offsets[Math.min(buttons.length,3)]??0;
     buttons.forEach((button,index)=>{
-      // 命中区是 125×55，但原图是 149×75、按原版落在 (x−12, y−9) 且不缩放，所以自己摆：
-      // 常态图垫在最下面，按下层用 `pressedRect` 落到同一处。
       const hit=v.button('',rowX+start+index*menu.button.stride,rowY,menu.button.width,menu.button.height,button.run,
         {bare:true,pressed:panels.assets['skill-button-pressed'],pressedRect:{x:-12,y:-9,width:149,height:75},disabled:button.disabled}).setData('label',button.label);
       hit.addAt(v.image(button.image,-12,-9,149,75,hit),0);
