@@ -600,17 +600,17 @@ export class WorldCombat {
 
   private isUnavailableEnemyTarget(id: string): boolean {
     const enemy = combatActor(this.arena, id, actor => actor.key);
-    return !!enemy && (!this.roster.isPresent(id, enemy.definition.id) || this.pendingDefeats.has(id) || this.hitResolution.isAwaitingDefeat(id) || this.roster.hasZeroHealth(id));
+    return !this.roster.isPresent(id, enemy?.definition.id) || this.pendingDefeats.has(id) || this.hitResolution.isAwaitingDefeat(id) || this.roster.hasZeroHealth(id);
   }
 
   private combatant(id: string): Combatant | undefined {
-    const member = this.memberOf(id);
-    const ally = id === 'player' ? undefined : combatActor(this.allies, id, actor => actor.id);
-    const enemy = member ? undefined : combatActor(this.arena, id, actor => actor.key);
-    const visual = id === 'player' ? this.scene.player : (ally?.visual ?? enemy?.visual);
-    if (!visual?.container.active || !this.movement) return undefined;
-    if (member && (!member.player.health || this.fallen.has(id))) return undefined;
-    if (enemy && this.pendingDefeats.has(id)) return undefined;
+    if (!this.movement || this.pendingDefeats.has(id) || (this.memberOf(id) && !this.activeParty.includes(id))) return undefined;
+    const visual = this.visualOf(id);
+    if (!visual?.container.active || !visual.actor.collision) return undefined;
+    const enemy = combatActor(this.arena, id, actor => actor.key);
+    if (enemy && !this.roster.isPresent(id, enemy.definition.id)) return undefined;
+    const ally = combatActor(this.allies, id, actor => actor.id);
+    if ((id === 'player' || ally) && !this.memberOf(id)?.player.health && !this.hitResolution.isAwaitingDefeat(id)) return undefined;
     return {
       id,
       team: id === 'player' || ally || (enemy?.summonedBy && this.memberOf(enemy.summonedBy)) ? 'party' : 'hostile',
@@ -877,6 +877,7 @@ export class WorldCombat {
     this.conditions.clear();
     this.summons.clear();
     this.playerAssets?.release(); this.playerAssets = undefined;
+    this.skillAssets.dispose();
     this.restoredAssets?.release(); this.restoredAssets = undefined;
     this.storyAssets?.release(); this.storyAssets = undefined;
     this.pressureAssets?.release(); this.pressureAssets = undefined;

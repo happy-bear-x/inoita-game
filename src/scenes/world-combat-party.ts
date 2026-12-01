@@ -313,7 +313,7 @@ export class WorldCombatPartyCoordinator {
     }
   }
 
-  private async mountAlly(party: PartyRoster, id: string): Promise<'mounted' | 'retry' | 'skip'> {
+  private async mountAlly(party: PartyRoster, id: string): Promise<'mounted' | 'retry' | 'skip' | 'abort'> {
     const host = this.host;
     const member = party.get(id);
     let actor = member && host.app.world.actors[member.definition.actor];
@@ -398,7 +398,7 @@ export class WorldCombatPartyCoordinator {
       return 'mounted';
     } catch (error) {
       lease?.release();
-      if (isAbortError(error) || host.isSessionClosed()) return 'skip';
+      if (isAbortError(error) || host.isSessionClosed()) return 'abort';
       if (isStaleAppearanceError(error)) {
         host.partySyncPending = true;
         host.nextPartySyncAt = host.scene.time.now + 100;
@@ -429,8 +429,9 @@ export class WorldCombatPartyCoordinator {
         retry = true;
         continue;
       }
-      if ((await this.mountAlly(party, id)) === 'retry') retry = true;
-      if (host.closed) return;
+      const outcome = await this.mountAlly(party, id);
+      if (outcome === 'abort' || host.closed) return;
+      if (outcome === 'retry') retry = true;
     }
     host.invalidateCombatantsCache();
     this.syncControlled();

@@ -516,7 +516,7 @@ async function performStoryJump(
     const event = accept?.eventId && campaign.events.find(entry => entry.id === accept.eventId);
     if (event && event.condition && !session.evaluateCondition(event.condition)) throw new Error('到达现场后仍未满足接取剧情的条件');
   } catch (error) {
-    return rollbackStoryJump(ctx, before, plan, error instanceof Error ? error.message : String(error));
+    return await rollbackStoryJump(ctx, before, plan, error instanceof Error ? error.message : String(error));
   } finally {
     director?.setAutomaticEventFilter(undefined);
   }
