@@ -1,33 +1,49 @@
-import { CombatClock, type CombatClockState } from './combat-clock.ts';
-import { CombatCooldownStore, type CombatCooldownState } from './combat-cooldowns.ts';
+import { CombatClock } from './combat-clock.ts';
+import { CombatCooldownStore } from './combat-cooldowns.ts';
 import { FrenzyAnimationMemory } from './frenzy-animation.ts';
-import { RecoveryItems, type RecoveryItemsState } from './recovery-items.ts';
-import { CombatResourceRecovery, type CombatResourceRecoveryState, type ResourceRecoveryActor, type ResourceRecoveryPulse } from './combat-resources.ts';
-import { ShopVisits, type ShopVisitsState } from './shop.ts';
-import { ChestVisits, type ChestVisitsState } from './chests.ts';
-import { SpringVisits, type SpringVisitsState } from './springs.ts';
-import { LegendaryWeapons, type LegendaryWeaponsState } from './legendary-weapon.ts';
-import { groundLootFor, GroundLootStore, type GroundLootState } from './ground-loot.ts';
-import { QuestItemGenerators, type QuestItemGenerationState } from './quest-item-spawns.ts';
+import { RecoveryItems } from './recovery-items.ts';
+import { CombatResourceRecovery, type ResourceRecoveryActor, type ResourceRecoveryPulse } from './combat-resources.ts';
+import { ShopVisits } from './shop.ts';
+import { ChestVisits } from './chests.ts';
+import { SpringVisits } from './springs.ts';
+import { LegendaryWeapons } from './legendary-weapon.ts';
+import { groundLootFor } from './ground-loot.ts';
+import { QuestItemGenerators } from './quest-item-spawns.ts';
 import { boundedHealth } from './status-hud.ts';
 import { StorySkillProgression } from './story-skills.ts';
-import { Bag, type BagState } from './bag.ts';
-import type { SkillConfigurationState } from './skill-configuration.ts';
+import { Bag } from './bag.ts';
 import type { ItemCatalog } from './items.ts';
-import type { DropCatalog, DropReward, QuestDropRequirement, ReservedDropState } from './drops.ts';
-import type { ActorDefinition, CampaignEnemyPlacement, ChestKind, EntityPlacement, EnemySpawn, QuestItemSpawn, QuestRewardReceipt, QuestStatus, TravelDestination, VisibilityRules, WorldMap } from './content.ts';
+import type { DropCatalog, DropReward, QuestDropRequirement } from './drops.ts';
+import type {
+  ActorDefinition,
+  CampaignEnemyPlacement,
+  ChestKind,
+  EntityPlacement,
+  EnemySpawn,
+  QuestItemSpawn,
+  QuestRewardReceipt,
+  QuestStatus,
+  TravelDestination,
+  VisibilityRules,
+  WorldMap,
+} from './content.ts';
 import type { Campaign, CampaignQuest } from './campaign.ts';
-import { QuestBook, sideQuestIds, type QuestBookState, type QuestCommand, type QuestProgress, type QuestFact, type QuestSettlement } from './quest-book.ts';
-import { evaluateStoryCondition, type StoryCondition, type StoryConditionContext, type StoryWorldValue } from './story-condition.ts';
-import { StoryWorldState, encounterSpawnId, type StoryWorldSnapshot } from './story-world.ts';
+import { QuestBook, sideQuestIds, type QuestCommand, type QuestFact, type QuestProgress } from './quest-book.ts';
+import {
+  evaluateStoryCondition,
+  type StoryCondition,
+  type StoryConditionContext,
+  type StoryWorldValue,
+} from './story-condition.ts';
+import { StoryWorldState, encounterSpawnId } from './story-world.ts';
 import type { StoryCommand, StoryEvent } from './story-graph.ts';
-import { ENCOUNTER_RESULT_HISTORY_LIMIT, findSupersededWaitingEncounters, StoryRuntime, type StoryRuntimeSnapshot } from './story-runtime.ts';
+import { StoryRuntime, type StoryRuntimeSnapshot } from './story-runtime.ts';
 import { toPlaybackCheckpoint } from './playback-checkpoint.ts';
 import type { StoryPlayerState } from './story-interface.ts';
-import { LOGIC_FRAME_MS, type BattleCatalog } from './battle.ts';
-import { BattleCharacter, type BattleCharacterState, type CharacterStatsCatalog } from './character-stats.ts';
+import type { BattleCatalog } from './battle.ts';
+import { BattleCharacter, type CharacterStatsCatalog } from './character-stats.ts';
 import { PartyRoster, type CompanionCatalog } from './party.ts';
-import { LootPity, type LootPityState } from './loot-pity.ts';
+import { LootPity } from './loot-pity.ts';
 import { emitDomainDiagnostic } from './domain-diagnostics.ts';
 import {
   DEFAULT_ENEMY_RESPAWN_MS,
@@ -36,22 +52,17 @@ import {
   type EnemyState,
 } from './session-enemies.ts';
 import { SessionQuestCoordinator } from './session-quests.ts';
+import { validateSessionStoryLinks } from './session-state-validation.ts';
+import { SessionStateSnapshotter, type SessionState } from './session-state-snapshot.ts';
 import {
-  validateSessionInventoryState,
-  validateSessionRestoreScalars,
-  validateSessionSkillState,
-  validateSessionStoryLinks,
-} from './session-state-validation.ts';
-import {
-  applyActorStoryCommand,
-  leaveStoryCompanionWithBaseline,
-  storyCommandSubsystems,
-  type AtomicFrame,
+  applySessionStoryCommands,
+  buildSupersededEncounterRepair,
+  buildWeakenQuestTargetCommand,
+  resolveNearStoryEvent,
   type AtomicSubsystem,
-  type StoryCommandBaseline,
   type StoryCommitReceipt,
-  type StorySubsystem,
 } from './session-story-commands.ts';
+import { SessionTransactionCoordinator, type SessionCorePort } from './session-transactions.ts';
 import {
   openSessionChest,
   placeSessionGroundRewards,
@@ -62,64 +73,10 @@ import {
   type MapBoundary,
 } from './session-settlement.ts';
 
-const nearEventsCache = new WeakMap<Campaign, ReadonlyMap<string, readonly StoryEvent[]>>();
-
-function nearEventsByActor(campaign: Campaign): ReadonlyMap<string, readonly StoryEvent[]> {
-  const cached = nearEventsCache.get(campaign);
-  if (cached) return cached;
-  const groups = new Map<string, StoryEvent[]>();
-  for (const event of campaign.events) {
-    if (event.source !== 'near' || !event.near) continue;
-    const list = groups.get(event.near);
-    if (list) list.push(event);
-    else groups.set(event.near, [event]);
-  }
-  for (const list of groups.values()) list.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
-  nearEventsCache.set(campaign, groups);
-  return groups;
-}
-
 export { DEFAULT_ENEMY_RESPAWN_MS, OFFSCREEN_ENEMY_RESPAWN_MS };
-export type { EnemyDefeatInput, EnemyDefeatResult, MapBoundary, StoryCommitReceipt };
+export type { EnemyDefeatInput, EnemyDefeatResult, MapBoundary, SessionState, StoryCommitReceipt };
 
 type SessionListener = (session: Session) => void;
-type SnapshotSlot = 'questBook' | 'storyWorld' | 'bag' | 'enemies' | 'receipts' | 'chests' | 'groundLoot';
-
-/** 会话拥有的游戏状态；渲染对象与订阅由运行现场持有。 */
-export interface SessionState {
-  classId?: string;
-  questBook: QuestBookState;
-  storyWorld: StoryWorldSnapshot;
-  runtime: StoryRuntimeSnapshot;
-  receipts: QuestSettlement[];
-  factSequences: [string, number][];
-  trackedQuest?: string;
-  player?: StoryPlayerState;
-  money: number;
-  gameTimeMs: number;
-  enemies: [string, EnemyState][];
-  bag: BagState;
-  hero?: BattleCharacterState;
-  skills: SkillConfigurationState;
-  party?: ReturnType<PartyRoster['captureState']>;
-  recovery: RecoveryItemsState;
-  resourceRecovery: CombatResourceRecoveryState;
-  combatClock?: CombatClockState;
-  cooldowns?: CombatCooldownState;
-  frenzyAnimations?: [string, number][];
-  chests: ChestVisitsState;
-  springs: SpringVisitsState;
-  legendaryWeapons?: LegendaryWeaponsState;
-  shops: ShopVisitsState;
-  groundLoot: GroundLootState;
-  questItemGeneration: QuestItemGenerationState;
-  /** 温和保底的连续未命中计数与 Boss 首杀记录。 */
-  lootPity?: LootPityState;
-  /** 付费道具独立掉落的解锁保底与一次性领取记录。 */
-  reservedDrops?: ReservedDropState;
-  /** 队伍物品掉率乘数（千分比）；当前内容没有已验证来源，默认 0。 */
-  partyItemChance?: number;
-}
 
 /** 本次运行的故事状态。这个模块不依赖 Phaser，也不认识源格式。 */
 export class Session {
@@ -157,7 +114,19 @@ export class Session {
 
   private readonly enemyStore = new SessionEnemyStore();
   private readonly questCoordinator: SessionQuestCoordinator;
-  private runtimeSnapshot: StoryRuntimeSnapshot = { version: 2, sequence: 0, runs: [], completedEvents: [], handledOccurrences: [], encounterResults: [], pendingOccurrences: [], occurrenceSequences: [] };
+  private readonly corePort: SessionCorePort;
+  private readonly transactions: SessionTransactionCoordinator;
+  private readonly snapshotter: SessionStateSnapshotter;
+  private runtimeSnapshot: StoryRuntimeSnapshot = {
+    version: 2,
+    sequence: 0,
+    runs: [],
+    completedEvents: [],
+    handledOccurrences: [],
+    encounterResults: [],
+    pendingOccurrences: [],
+    occurrenceSequences: [],
+  };
   private runtimeValidator?: StoryRuntime;
   /** 每个选择标识被写入的次数，值相同也加一。剧情选择事件靠它判断“玩家又选了一次”。 */
   private readonly choiceWrites = new Map<string, number>();
@@ -174,17 +143,8 @@ export class Session {
   private gameTimeMs = 0;
   private restoreRevision = 0;
   private runtimeRevisionValue = 0;
-  private snapshotCache: Partial<Record<SnapshotSlot, { version: number; value: unknown }>> = {};
   private notificationBatchDepth = 0;
   private pendingNotification = false;
-  /** 正在执行的 `atomic`；只有最外层持有自己的帧，嵌套调用把触碰面并进来。 */
-  private readonly atomicFrames: AtomicFrame[] = [];
-  /** 演出期间的按子系统懒回滚日志：第一次碰到某个子系统时才抓旧值。 */
-  private performanceLogging = false;
-  /** 正在执行导演自己的延迟提交：这些改动由命令回执负责，不进演出日志。 */
-  private storyCommandDepth = 0;
-  private performanceTouched = new Set<StorySubsystem>();
-  private performanceBaseline: StoryCommandBaseline = {};
   private coins = 0;
   private playerState?: Readonly<StoryPlayerState>;
 
@@ -203,9 +163,13 @@ export class Session {
   get hasLivingMember(): boolean { return this.party ? this.party.livingIds.length > 0 : (this.player?.health ?? 0) > 0; }
   get flags(): ReadonlySet<string> { return this.storyWorld.flagIds; }
   /** 任务列表的只读投影；同一任务簿版本内返回同一份，调用方不得改写。 */
-  get quests(): ReadonlyMap<string, Readonly<QuestProgress & { count: number }>> { return this.questCoordinator.quests(this.questBook); }
+  get quests(): ReadonlyMap<string, Readonly<QuestProgress & { count: number }>> {
+    return this.questCoordinator.quests(this.questBook);
+  }
   get nowMs(): number { return this.gameTimeMs; }
-  get resourceRecoveryDelayMs(): number { return this.resourceRecovery.millisecondsUntilNextPulse - this.combatClock.fractionalMs; }
+  get resourceRecoveryDelayMs(): number {
+    return this.resourceRecovery.millisecondsUntilNextPulse - this.combatClock.fractionalMs;
+  }
   /** 当前战斗帧是否会触发资源恢复脉冲。 */
   get recoveryPulseDue(): boolean { return this.resourceRecovery.pulseDueAtFrame(this.combatTick); }
   get combatTick(): number { return this.combatClock.currentFrame; }
@@ -252,32 +216,115 @@ export class Session {
       const definition = items?.items[item];
       if (!memberId || memberId === 'player') return this.skills.applyItem(item, skill);
       const member = this.party?.get(memberId);
-      if (!member || member.source !== 'mercenary' || definition?.use?.kind !== 'learn' || !skill || !battle) throw new Error('无法为该成员使用技能书');
+      if (!member || member.source !== 'mercenary' || definition?.use?.kind !== 'learn' || !skill || !battle) {
+        throw new Error('无法为该成员使用技能书');
+      }
       const rank = member.skills.book(skill, battle);
       return `${battle.skills[skill].name}提升至 ${rank} 级`;
     });
     hero?.setBonusSkillPointsPerLevel(() => this.levelUpBonusSkillPoints());
     this.party = hero && items && stats && companions
       ? new PartyRoster(
-        hero, stats, items, companions,
-        () => { this.recordPerformance(['party', 'bag']); this.emit(); },
-        id => { this.cooldowns.removeActor(id); this.frenzyAnimations.removeActor(id); this.lootPity.removeMember(id); },
+        hero,
+        stats,
+        items,
+        companions,
+        () => {
+          this.transactions.recordPerformance(['party', 'bag']);
+          this.emit();
+        },
+        id => {
+          this.cooldowns.removeActor(id);
+          this.frenzyAnimations.removeActor(id);
+          this.lootPity.removeMember(id);
+        },
         sourceItem => this.recordQuestFact('recruit', sourceItem, 'recruit'),
         operation => this.atomic(operation, ['bag', 'party', 'questBook']),
         battle,
         () => this.levelUpBonusSkillPoints(),
       )
       : undefined;
-    this.bag = hero?.bag ?? new Bag(() => { this.recordPerformance(['bag']); this.emit(); }, items, character?.classId, items ? 'game' : 'none');
+    this.bag = hero?.bag ?? new Bag(
+      () => {
+        this.transactions.recordPerformance(['bag']);
+        this.emit();
+      },
+      items,
+      character?.classId,
+      items ? 'game' : 'none',
+    );
     if (this.party && battle) {
       this.bag.setSkillUnlockRules({
         has: skill => this.party!.hasSharedSkill(skill),
-        unlock: skill => { this.party!.unlockSharedSkill(skill); return `${battle.skills[skill].name}已永久解锁`; },
+        unlock: skill => {
+          this.party!.unlockSharedSkill(skill);
+          return `${battle.skills[skill].name}已永久解锁`;
+        },
         atomic: operation => this.atomic(operation, ['party', 'bag']),
       });
     }
     this.questBook = new QuestBook(this.campaign.quests, () => this.questContext(), sideQuestIds(this.campaign.questGroups));
-    hero?.subscribe(() => { this.recordPerformance(['hero', 'bag']); this.emit(); });
+    this.corePort = {
+      bag: this.bag,
+      hero: this.hero,
+      skills: this.skills,
+      party: this.party,
+      questBook: this.questBook,
+      questCoordinator: this.questCoordinator,
+      storyWorld: this.storyWorld,
+      enemyStore: this.enemyStore,
+      lootPity: this.lootPity,
+      shops: this.shops,
+      chests: this.chests,
+      choiceWrites: this.choiceWrites,
+      claimedReservedDrops: this.claimedReservedDrops,
+      groundLoot: () => groundLootFor(this),
+      getCoins: () => this.coins,
+      setCoins: value => { this.coins = value; },
+      getReservedDropMisses: () => this.reservedDropMisses,
+      setReservedDropMisses: value => { this.reservedDropMisses = value; },
+      getPlayerState: () => this.playerState,
+      setPlayerState: value => { this.playerState = value; },
+      getRuntimeSnapshot: () => this.runtimeSnapshot,
+      restoreRuntimeSnapshot: value => {
+        this.runtimeSnapshot = value;
+        this.runtimeRevisionValue++;
+      },
+      bumpChoiceWriteRevision: () => { this.choiceWriteRevisionValue++; },
+    };
+    this.transactions = new SessionTransactionCoordinator({
+      ...this.corePort,
+      getPendingNotification: () => this.pendingNotification,
+      setPendingNotification: value => { this.pendingNotification = value; },
+      batchNotifications: operation => this.batchNotifications(operation),
+      emit: () => this.emit(),
+    });
+    this.snapshotter = new SessionStateSnapshotter({
+      ...this.corePort,
+      campaign: this.campaign,
+      battle: this.battle,
+      stats: this.stats,
+      companions: this.companions,
+      characterClassId: this.character?.classId,
+      recovery: this.recovery,
+      resourceRecovery: this.resourceRecovery,
+      combatClock: this.combatClock,
+      cooldowns: this.cooldowns,
+      frenzyAnimations: this.frenzyAnimations,
+      springs: this.springs,
+      legendaryWeapons: this.legendaryWeapons,
+      questItemGenerators: this.questItemGenerators,
+      definition: id => this.definition(id),
+      prepareRuntime: snapshot => this.prepareRuntime(snapshot),
+      getGameTimeMs: () => this.gameTimeMs,
+      setGameTimeMs: value => { this.gameTimeMs = value; },
+      getPartyItemChance: () => this.partyItemChance,
+      setPartyItemChance: value => { this.partyItemChance = value; },
+    });
+    hero?.subscribe(() => {
+      this.transactions.recordPerformance(['hero', 'bag']);
+      this.emit();
+    });
     this.refresh();
   }
 
@@ -324,42 +371,27 @@ export class Session {
   }
 
   /** 演出开始：打开懒日志，不抓任何状态。 */
-  beginPerformanceLog(): void { this.performanceLogging = true; this.performanceTouched.clear(); this.performanceBaseline = {}; }
+  beginPerformanceLog(): void { this.transactions.beginPerformanceLog(); }
   /** 演出正常提交：丢掉旧值。 */
-  commitPerformanceLog(): void { this.performanceLogging = false; this.performanceTouched.clear(); this.performanceBaseline = {}; }
+  commitPerformanceLog(): void { this.transactions.commitPerformanceLog(); }
   /** 取消演出：只恢复演出期间第一次碰到的子系统。 */
-  rollbackPerformanceLog(): void {
-    if (!this.performanceLogging) return;
-    const touched = this.performanceTouched, baseline = this.performanceBaseline;
-    this.performanceLogging = false;
-    this.performanceTouched = new Set();
-    this.performanceBaseline = {};
-    if (!touched.size) return;
-    this.restoreStoryCommandBaseline(touched, baseline);
-    this.emit();
-  }
-  private recordPerformance(subsystems: Iterable<StorySubsystem>): void {
-    if (!this.performanceLogging || this.storyCommandDepth > 0) return;
-    const fresh = new Set<StorySubsystem>();
-    for (const subsystem of subsystems) if (!this.performanceTouched.has(subsystem)) { this.performanceTouched.add(subsystem); fresh.add(subsystem); }
-    if (fresh.size) Object.assign(this.performanceBaseline, this.captureStoryCommandBaseline(fresh));
-  }
+  rollbackPerformanceLog(): void { this.transactions.rollbackPerformanceLog(); }
 
   gainMoney(amount: number): void {
     if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isSafeInteger(this.coins + amount)) throw new Error('金币数量无效');
-    this.recordPerformance(['coins']);
+    this.transactions.recordPerformance(['coins']);
     this.coins += amount;
     this.emit();
   }
   spendMoney(amount: number): void {
     if (!Number.isSafeInteger(amount) || amount < 0 || amount > this.coins) throw new Error('金币不足');
-    this.recordPerformance(['coins']);
+    this.transactions.recordPerformance(['coins']);
     this.coins -= amount;
     this.emit();
   }
 
   setHealth(value: number): void {
-    this.recordPerformance(['hero', 'party', 'playerState']);
+    this.transactions.recordPerformance(['hero', 'party', 'playerState']);
     if (this.hero) { this.hero.setHealth(value); return; }
     if (!this.playerState) return;
     this.playerState = Object.freeze({ ...this.playerState, health: boundedHealth(value, this.playerState.maxHealth) });
@@ -390,7 +422,8 @@ export class Session {
       ...this.conditionContext(),
       classId: this.hero?.classId ?? this.character?.classId,
       itemCount: (id: string) => this.itemCount(id),
-      equippedItemCount: (item: string) => Object.values(this.bag.equipmentItems(this.bag.equipmentFor(this.party?.controlledId ?? 'player'))).filter(id => id === item).length,
+      equippedItemCount: (item: string) =>
+        Object.values(this.bag.equipmentItems(this.bag.equipmentFor(this.party?.controlledId ?? 'player'))).filter(id => id === item).length,
     };
   }
 
@@ -415,7 +448,8 @@ export class Session {
   }
 
   private completedEventSet(): ReadonlySet<string> {
-    const events = this.runtimeSnapshot.completedEvents, cached = this.completedEventsProjection;
+    const events = this.runtimeSnapshot.completedEvents;
+    const cached = this.completedEventsProjection;
     if (cached?.events === events) return cached.set;
     const set = new Set(events);
     this.completedEventsProjection = { events, set };
@@ -434,8 +468,14 @@ export class Session {
 
   private createRuntimeValidator(): StoryRuntime {
     return new StoryRuntime(this.campaign, {
-      prepare: async () => {}, capture: () => undefined, present: async () => ({}), finish: async () => {},
-      apply: () => {}, commit: () => {}, rollback: () => {}, evaluate: condition => this.evaluateCondition(condition),
+      prepare: async () => {},
+      capture: () => undefined,
+      present: async () => ({}),
+      finish: async () => {},
+      apply: () => {},
+      commit: () => {},
+      rollback: () => {},
+      evaluate: condition => this.evaluateCondition(condition),
     });
   }
   private prepareRuntime(snapshot: StoryRuntimeSnapshot): StoryRuntimeSnapshot {
@@ -449,10 +489,10 @@ export class Session {
     return new Session(this.campaign, this.playerState, this.character, this.bag.catalog, hero, this.battle, this.stats, this.companions);
   }
 
-  captureState(): SessionState { return this.captureStateWith(this.questBook.captureState()); }
+  captureState(): SessionState { return this.snapshotter.capture(this.questBook.captureState()); }
   /** 存档用：舞台演员外观不是持久数据，写档前剥离。 */
   capturePersistentState(): SessionState {
-    const state = this.captureStateWith(undefined, true);
+    const state = this.snapshotter.capture(undefined, true);
     state.runtime = toPlaybackCheckpoint(state.runtime);
     return state;
   }
@@ -467,141 +507,21 @@ export class Session {
       this.seedReservedClaims([item]);
     }
   }
-  private restoreReservedDrops(state?: ReservedDropState): void {
-    const value = state ?? { unlockMisses: 0, claimed: [] };
-    if (!Number.isSafeInteger(value.unlockMisses) || value.unlockMisses < 0 || !Array.isArray(value.claimed) || value.claimed.some(item => typeof item !== 'string')) {
-      throw new Error('保留掉落状态无效');
-    }
-    this.reservedDropMisses = value.unlockMisses;
-    this.claimedReservedDrops.clear();
-    for (const item of value.claimed) this.claimedReservedDrops.add(item);
-  }
-
-  private cachedSnapshot<T>(slot: SnapshotSlot, version: number, capture: () => T): T {
-    const cached = this.snapshotCache[slot];
-    if (cached?.version === version) return cached.value as T;
-    const value = capture();
-    this.snapshotCache[slot] = { version, value };
-    return value;
-  }
-
-  private captureStateWith(questBook: QuestBookState | undefined, reuse = false): SessionState {
-    const captureEnemies = (): SessionState['enemies'] => this.enemyStore.captureEntries();
-    const captureReceipts = (): SessionState['receipts'] => this.questCoordinator.captureReceipts();
-    const questBookState = reuse
-      ? this.cachedSnapshot('questBook', this.questBook.stateVersion, () => this.questBook.captureState())
-      : (questBook ?? this.questBook.captureState());
-    const storyWorld = reuse ? this.cachedSnapshot('storyWorld', this.storyWorld.revision, () => this.storyWorld.captureState()) : this.storyWorld.captureState();
-    const bag = reuse ? this.cachedSnapshot('bag', this.bag.revision, () => this.bag.captureState()) : this.bag.captureState();
-    const enemies = reuse ? this.cachedSnapshot('enemies', this.enemyRevision, captureEnemies) : captureEnemies();
-    const receipts = reuse ? this.cachedSnapshot('receipts', this.receiptRevision, captureReceipts) : captureReceipts();
-    const chests = reuse ? this.cachedSnapshot('chests', this.chests.revision, () => this.chests.captureState()) : this.chests.captureState();
-    const ground = groundLootFor(this);
-    const groundLoot = reuse ? this.cachedSnapshot('groundLoot', ground.revision, () => ground.captureState()) : ground.captureState();
-    return {
-      classId: this.hero?.classId ?? this.character?.classId,
-      questBook: questBookState,
-      storyWorld,
-      runtime: this.runtimeSnapshot,
-      receipts,
-      factSequences: questBookState.factSequences.map(([source, value]) => [source, value]),
-      trackedQuest: this.questCoordinator.trackedQuestId,
-      player: this.playerState,
-      money: this.coins,
-      gameTimeMs: this.gameTimeMs,
-      enemies,
-      bag,
-      hero: this.hero?.captureState(),
-      skills: this.skills.captureState(),
-      party: this.party?.captureState(),
-      recovery: this.recovery.captureState(),
-      resourceRecovery: this.resourceRecovery.captureState(),
-      combatClock: this.combatClock.captureState(),
-      cooldowns: this.cooldowns.captureState(),
-      frenzyAnimations: this.frenzyAnimations.captureState(),
-      chests,
-      springs: this.springs.captureState(),
-      legendaryWeapons: this.legendaryWeapons.captureState(),
-      shops: this.shops.captureState(),
-      questItemGeneration: this.questItemGenerators.captureState(),
-      groundLoot,
-      lootPity: this.lootPity.captureState(),
-      reservedDrops: { unlockMisses: this.reservedDropMisses, claimed: [...this.claimedReservedDrops].sort() },
-      partyItemChance: this.partyItemChance,
-    };
-  }
-
-  private restoreUnchecked(restored: SessionState): void {
-    this.snapshotCache = {};
-    this.questCoordinator.invalidateProjections();
-    this.bag.restoreUnchecked(restored.bag);
-    if (restored.hero) this.hero!.restoreState(restored.hero);
-    this.skills.restoreState(restored.skills);
-    if (restored.party) this.party!.restoreState(restored.party);
-    this.questBook.restoreState(restored.questBook);
-    this.storyWorld.restoreState(restored.storyWorld);
-    this.choiceWrites.clear();
-    this.choiceWriteRevisionValue++;
-    this.runtimeSnapshot = restored.runtime;
-    this.runtimeRevisionValue++;
-    this.questCoordinator.restoreReceipts(restored.receipts);
-    this.enemyStore.restoreEntries(restored.enemies);
-    this.questCoordinator.setTrackedQuestId(restored.trackedQuest);
-    this.playerState = restored.player ? Object.freeze({ ...restored.player }) : undefined;
-    this.coins = restored.money;
-    this.gameTimeMs = restored.gameTimeMs;
-    this.recovery.restoreState(restored.recovery);
-    this.chests.restoreState(restored.chests);
-    this.springs.restoreState(restored.springs);
-    this.legendaryWeapons.restoreState(restored.legendaryWeapons);
-    this.shops.restoreState(restored.shops);
-    const clock = restored.combatClock ?? { frame: Math.floor(restored.resourceRecovery.elapsedMs / LOGIC_FRAME_MS), remainderMs: restored.resourceRecovery.elapsedMs % LOGIC_FRAME_MS };
-    this.combatClock.restoreState(clock);
-    this.cooldowns.restoreState(restored.cooldowns ?? { actors: [] });
-    this.frenzyAnimations.restoreState(restored.frenzyAnimations ?? []);
-    this.resourceRecovery.restoreState({ ...restored.resourceRecovery, elapsedMs: clock.frame * LOGIC_FRAME_MS });
-    groundLootFor(this).restoreState(restored.groundLoot);
-    this.questItemGenerators.restoreState(restored.questItemGeneration, groundLootFor(this));
-    this.lootPity.restoreState(restored.lootPity ?? { version: 2, members: [], chests: [], bossDefeats: [] });
-    this.restoreReservedDrops(restored.reservedDrops);
-    this.partyItemChance = restored.partyItemChance ?? 0;
-  }
 
   restoreState(state: SessionState): void {
-    this.performanceLogging = false;
-    this.performanceTouched = new Set();
-    this.performanceBaseline = {};
-    const restored = structuredClone(state);
-    if (restored.classId !== (this.hero?.classId ?? this.character?.classId) || !!restored.hero !== !!this.hero || !!restored.party !== !!this.party) {
-      throw new Error('检查点与当前游戏角色不一致');
-    }
-    if (!Array.isArray(restored.factSequences)) throw new Error('检查点任务事实序号无效');
-    restored.questBook = this.questBook.prepareRestore(restored.questBook, restored.factSequences).nextState;
-    this.storyWorld.prepareRestore(restored.storyWorld);
-    this.prepareRuntime(restored.runtime);
-    validateSessionInventoryState(restored, this.bag.catalog, this.battle);
-    validateSessionSkillState(restored, {
-      catalog: this.bag.catalog,
-      battle: this.battle,
-      stats: this.stats,
-      companions: this.companions,
-      partyDefinitions: this.party?.catalog.definitions,
-    });
-    const ground = new GroundLootStore();
-    ground.restoreState(restored.groundLoot);
-    new QuestItemGenerators().restoreState(restored.questItemGeneration, ground);
-    validateSessionStoryLinks(this.campaign, restored.storyWorld, restored.runtime);
-    validateSessionRestoreScalars(restored, { definition: id => this.definition(id), catalog: this.bag.catalog });
-    const before = this.captureState(), pending = this.pendingNotification;
+    this.transactions.resetPerformanceLog();
+    const restored = this.snapshotter.prepareRestoreCandidate(state);
+    const before = this.captureState();
+    const pending = this.pendingNotification;
     this.batchNotifications(() => {
       try {
-        this.restoreUnchecked(restored);
+        this.snapshotter.restoreUnchecked(restored);
         this.refresh();
         this.releaseReadyQuestActors();
         this.restoreRevision++;
         this.emit();
       } catch (error) {
-        this.restoreUnchecked(before);
+        this.snapshotter.restoreUnchecked(before);
         this.pendingNotification = pending;
         throw error;
       }
@@ -617,7 +537,9 @@ export class Session {
       return step(frame);
     });
   }
-  recoverCombatResources(actors: readonly ResourceRecoveryActor[]): ResourceRecoveryPulse[] { return this.resourceRecovery.advanceToFrame(this.combatTick, actors); }
+  recoverCombatResources(actors: readonly ResourceRecoveryActor[]): ResourceRecoveryPulse[] {
+    return this.resourceRecovery.advanceToFrame(this.combatTick, actors);
+  }
   reviveCombatActor(id: string): void { this.cooldowns.resetActor(id); this.resourceRecovery.resetDeadline(this.combatTick); }
 
   enemyVitals(id: string): Readonly<EnemyState> { return this.enemyStore.vitals(id); }
@@ -631,7 +553,9 @@ export class Session {
   }
   clearEnemyDefeat(id: string, offscreen = false): boolean { return this.enemyStore.clearDefeat(id, this.gameTimeMs, offscreen); }
   setEnemyVitals(id: string, health: number, mana: number): void { this.enemyStore.setVitals(id, health, mana); }
-  canRespawnEnemy(spawn: EnemySpawn | CampaignEnemyPlacement, offscreen = false): boolean { return this.enemyStore.canRespawn(spawn, this.gameTimeMs, offscreen); }
+  canRespawnEnemy(spawn: EnemySpawn | CampaignEnemyPlacement, offscreen = false): boolean {
+    return this.enemyStore.canRespawn(spawn, this.gameTimeMs, offscreen);
+  }
 
   /** 类型 3 任务把低血量的怪物变成同格可交互角色，交互之后才记目标次数。 */
   weakenQuestTarget(enemyId: string, source: { id: string; map: string; x: number; y: number }): boolean {
@@ -639,26 +563,7 @@ export class Session {
     const state = this.enemyStore.raw(source.id);
     if (!match || state?.capture || state?.deadUntil !== undefined) return false;
     this.batchNotifications(() => {
-      this.applyStoryCommands([
-        {
-          type: 'world',
-          command: {
-            kind: 'place',
-            scope: 'visit',
-            entity: {
-              id: 'quest-target:' + source.id,
-              map: source.map,
-              actor: match.change.actor,
-              characterId: match.quest.goals.find(goal => goal.id === match.change.goal)?.characterId,
-              authority: 'story',
-              x: source.x,
-              y: source.y,
-              visible: true,
-              hint: match.change.interactText || match.change.changedText,
-            },
-          },
-        },
-      ]);
+      this.applyStoryCommands([buildWeakenQuestTargetCommand(source, match)]);
       this.enemyStore.markCaptured(source.id, source.map, this.storyWorld.visit);
       this.emit();
     });
@@ -698,7 +603,8 @@ export class Session {
       placeGroundRewards: (map, x, y, rewards) => this.placeGroundRewards(map, x, y, rewards),
       atomic: (operation, touched) => this.atomic(operation, touched),
       runDeferredDefeatBatch: (defeats, operation) => {
-        const pending = this.pendingNotification, previousDefeats = this.deferredDefeats;
+        const pending = this.pendingNotification;
+        const previousDefeats = this.deferredDefeats;
         this.deferredDefeats = defeats;
         this.notificationBatchDepth++;
         try { return operation(); } finally {
@@ -715,12 +621,12 @@ export class Session {
   }
 
   placeGroundRewards(map: string, x: number, y: number, rewards: readonly DropReward[]): void {
-    const frames = this.atomicFrames;
+    const transactions = this.transactions;
     placeSessionGroundRewards({
       bag: this.bag,
       groundLoot: groundLootFor(this),
       atomic: (operation, touched) => this.atomic(operation, touched),
-      get currentAtomicFrame() { return frames[0]; },
+      get currentAtomicFrame() { return transactions.currentAtomicFrame; },
     }, map, x, y, rewards);
   }
 
@@ -765,34 +671,7 @@ export class Session {
   }
 
   atomic<T>(operation: () => T, touched: readonly AtomicSubsystem[]): T {
-    const outer = this.atomicFrames.length === 0;
-    const frame: AtomicFrame = outer ? { touched: new Set(), baseline: {} } : this.atomicFrames[0]!;
-    if (outer) this.atomicFrames.push(frame);
-    const pending = this.pendingNotification;
-    try {
-      this.touchAtomic(frame, touched);
-      return this.batchNotifications(() => {
-        try { return operation(); } catch (error) {
-          if (outer) {
-            this.restoreStoryCommandBaseline(frame.touched, frame.baseline);
-            if (frame.groundMaps) for (const restore of [...frame.groundMaps.values()].reverse()) restore();
-            this.pendingNotification = pending;
-          }
-          throw error;
-        }
-      });
-    } finally {
-      if (outer) this.atomicFrames.pop();
-    }
-  }
-
-  private touchAtomic(frame: AtomicFrame, subsystems: Iterable<AtomicSubsystem>): void {
-    const fresh = new Set<AtomicSubsystem>();
-    for (const subsystem of subsystems) if (!frame.touched.has(subsystem)) fresh.add(subsystem);
-    if (!fresh.size) return;
-    const baseline = this.captureStoryCommandBaseline(fresh);
-    for (const subsystem of fresh) frame.touched.add(subsystem);
-    Object.assign(frame.baseline, baseline);
+    return this.transactions.runAtomic(operation, touched);
   }
 
   emit(): void {
@@ -803,9 +682,8 @@ export class Session {
 
   private releaseReadyQuestActors(): void {
     this.questCoordinator.releaseReadyActors(this.questBook, this.storyWorld, () => {
-      this.recordPerformance(['storyWorld']);
-      const frame = this.atomicFrames[0];
-      if (frame) this.touchAtomic(frame, ['storyWorld']);
+      this.transactions.recordPerformance(['storyWorld']);
+      this.transactions.touchCurrentAtomic(['storyWorld']);
     });
   }
 
@@ -816,12 +694,11 @@ export class Session {
       this.party?.controlledId ?? 'player',
       () => this.questContext(),
       {
-        onMutateQuestBook: () => this.recordPerformance(['questBook']),
+        onMutateQuestBook: () => this.transactions.recordPerformance(['questBook']),
         storyWorld: this.storyWorld,
         onBeforeReleaseVisitors: () => {
-          this.recordPerformance(['storyWorld']);
-          const frame = this.atomicFrames[0];
-          if (frame) this.touchAtomic(frame, ['storyWorld']);
+          this.transactions.recordPerformance(['storyWorld']);
+          this.transactions.touchCurrentAtomic(['storyWorld']);
         },
       },
     );
@@ -845,7 +722,8 @@ export class Session {
 
   interact(target: string, instance: string, characterId?: string): boolean {
     if (instance.startsWith('quest-target:')) {
-      const source = this.enemyStore.raw(instance.slice('quest-target:'.length))?.capture, entity = this.storyWorld.entity(instance);
+      const source = this.enemyStore.raw(instance.slice('quest-target:'.length))?.capture;
+      const entity = this.storyWorld.entity(instance);
       if (!source || source.visit !== this.storyWorld.visit || !entity || !this.storyWorld.visible(instance)) return false;
     }
     const entries = this.questCoordinator.waitingGoalEntries(this.questBook, target, characterId);
@@ -863,7 +741,9 @@ export class Session {
     return entries.some(entry =>
       (this.questBook.state(entry.quest.id)?.goals[entry.goal.id] ?? 0) > (before.get(progressKey(entry.quest, entry.goal)) ?? 0));
   }
-  nextQuestFact(kind: QuestFact['kind'], target: string, source: string = kind): QuestFact { return this.questCoordinator.nextQuestFact(this.questBook, kind, target, source); }
+  nextQuestFact(kind: QuestFact['kind'], target: string, source: string = kind): QuestFact {
+    return this.questCoordinator.nextQuestFact(this.questBook, kind, target, source);
+  }
   recordQuestFact(kind: QuestFact['kind'], target: string, source: string = kind): void {
     this.applyStoryCommands([{ type: 'quest', command: { type: 'fact', fact: this.nextQuestFact(kind, target, source) } }]);
   }
@@ -892,24 +772,15 @@ export class Session {
     entity: Pick<EntityPlacement, 'id' | 'actor' | 'characterId'>,
     mapId = this.storyWorld.currentLocation?.map,
   ): StoryEvent | undefined {
-    const candidates = nearEventsByActor(this.campaign).get(entity.actor);
-    if (!candidates?.length) return undefined;
-    this.refresh();
-    const runs = this.runtimeSnapshot.runs;
-    const completed = this.completedEventSet();
-    let replay: StoryEvent | undefined;
-    for (const event of candidates) {
-      if (event.map !== undefined && event.map !== mapId) continue;
-      if (event.entity !== undefined && event.entity !== entity.id) continue;
-      if (event.nearCharacterId !== undefined && event.nearCharacterId !== entity.characterId) continue;
-      if (runs.some(run => run.eventId === event.id && (run.status === 'running' || run.status === 'waiting'))) continue;
-      const done = completed.has(event.id);
-      if (done && !event.repeat) continue;
-      if (event.condition && !this.evaluateCondition(event.condition)) continue;
-      if (!done) return event;
-      replay ??= event;
-    }
-    return replay;
+    return resolveNearStoryEvent(
+      this.campaign,
+      this.runtimeSnapshot,
+      () => this.completedEventSet(),
+      entity,
+      mapId,
+      () => this.refresh(),
+      condition => this.evaluateCondition(condition),
+    );
   }
   hasNearEvent(
     entity: Pick<EntityPlacement, 'id' | 'actor' | 'characterId'>,
@@ -923,110 +794,21 @@ export class Session {
   }
   /** 仅用于正式读档（restoreSaveGame）：幂等结清已被后续剧情收尾的残留 waiting 遭遇。 */
   repairSupersededWaitingEncounters(): void {
-    const encounters = new Map<string, { map: string; status: string; spawns: readonly { id: string; enemyId: string }[] }>();
-    for (const encounter of this.storyWorld.activeEncounters) {
-      encounters.set(encounter.id, encounter);
-    }
-    const superseded = findSupersededWaitingEncounters(
+    const repair = buildSupersededEncounterRepair(
       this.campaign,
+      this.storyWorld,
       this.runtimeSnapshot,
-      encounters,
       (encounterId, spawnId) => this.isEncounterSpawnDefeated(encounterId, spawnId),
     );
-    if (!superseded.length) return;
-    const settledIds = new Set(superseded.map(entry => entry.runId));
-    let completedEvents = [...this.runtimeSnapshot.completedEvents];
-    let encounterResults = [...this.runtimeSnapshot.encounterResults];
-    const commands: StoryCommand[] = [];
-    for (const entry of superseded) {
-      commands.push(...entry.commands);
-      if (entry.eventId && !completedEvents.includes(entry.eventId)) {
-        completedEvents = [...completedEvents, entry.eventId];
-      }
-      const resultId = `result:${entry.encounterId}:won`;
-      if (!encounterResults.includes(resultId)) {
-        encounterResults = [...encounterResults, resultId].slice(-ENCOUNTER_RESULT_HISTORY_LIMIT);
-      }
-    }
-    const nextRuntime: StoryRuntimeSnapshot = {
-      ...this.runtimeSnapshot,
-      runs: this.runtimeSnapshot.runs.filter(run => !settledIds.has(run.id)),
-      completedEvents,
-      encounterResults,
-    };
-    this.applyStoryCommands(commands, nextRuntime);
-    emitDomainDiagnostic(
-      'save-repaired-waiting-encounters',
-      {
-        runs: superseded.map(entry => entry.runId),
-        events: superseded.flatMap(entry => (entry.eventId ? [entry.eventId] : [])),
-      },
-      false,
-    );
+    if (!repair) return;
+    this.applyStoryCommands(repair.commands, repair.nextRuntime);
+    emitDomainDiagnostic('save-repaired-waiting-encounters', { runs: repair.runs, events: repair.events }, false);
   }
   currentQuest(): CampaignQuest | undefined { return this.questCoordinator.currentQuest(this.questBook); }
   trackQuest(id: string): boolean {
     if (!this.questCoordinator.trackQuest(this.questBook, id)) return false;
     this.emit();
     return true;
-  }
-
-  private captureStoryCommandBaseline(touched: ReadonlySet<AtomicSubsystem>): StoryCommandBaseline {
-    const baseline: StoryCommandBaseline = {};
-    if (touched.has('bag')) baseline.bag = this.bag.captureState();
-    if (touched.has('hero') && this.hero) baseline.hero = this.hero.captureState();
-    if (touched.has('skills')) baseline.skills = this.skills.captureState();
-    if (touched.has('party') && this.party) baseline.restoreParty = this.party.checkpoint();
-    if (touched.has('questBook')) baseline.quests = this.questBook.checkpoint();
-    if (touched.has('storyWorld')) {
-      baseline.world = this.storyWorld.captureState();
-      baseline.choiceWrites = [...this.choiceWrites];
-      baseline.visitorReleaseRevision = this.questCoordinator.visitorReleaseRevision;
-    }
-    if (touched.has('enemies')) baseline.enemies = this.enemyStore.captureEntries();
-    if (touched.has('groundLoot')) baseline.loot = groundLootFor(this).captureState();
-    if (touched.has('coins')) baseline.coins = this.coins;
-    if (touched.has('receipts')) baseline.receipts = this.questCoordinator.captureBaselineReceipts();
-    if (touched.has('reservedDrops')) baseline.reservedDrops = { unlockMisses: this.reservedDropMisses, claimed: [...this.claimedReservedDrops] };
-    if (touched.has('lootPity')) baseline.lootPity = this.lootPity.captureState();
-    if (touched.has('playerState')) baseline.playerState = this.playerState;
-    if (touched.has('runtimeSnapshot')) baseline.runtime = this.runtimeSnapshot;
-    if (touched.has('shops')) baseline.shops = this.shops.captureState();
-    if (touched.has('chests')) baseline.chests = this.chests.captureState();
-    return baseline;
-  }
-
-  private restoreStoryCommandBaseline(touched: ReadonlySet<AtomicSubsystem>, baseline: StoryCommandBaseline): void {
-    if (touched.has('bag')) this.bag.restoreUnchecked(baseline.bag!);
-    if (touched.has('hero') && baseline.hero) this.hero!.restoreState(baseline.hero);
-    if (touched.has('skills')) this.skills.restoreState(baseline.skills!);
-    if (touched.has('party')) baseline.restoreParty?.();
-    if (baseline.departures) for (const restore of baseline.departures.values()) restore();
-    if (touched.has('questBook')) { this.questBook.rollbackTo(baseline.quests!); this.questCoordinator.invalidateProjections(); }
-    if (touched.has('storyWorld')) {
-      this.storyWorld.restoreState(baseline.world!);
-      this.choiceWrites.clear();
-      for (const [id, count] of baseline.choiceWrites ?? []) this.choiceWrites.set(id, count);
-      this.choiceWriteRevisionValue++;
-      if (baseline.visitorReleaseRevision !== undefined) this.questCoordinator.setVisitorReleaseRevision(baseline.visitorReleaseRevision);
-    }
-    if (touched.has('enemies')) this.enemyStore.restoreEntries(baseline.enemies!);
-    if (touched.has('groundLoot')) groundLootFor(this).restoreState(baseline.loot!);
-    if (touched.has('coins')) this.coins = baseline.coins!;
-    if (touched.has('receipts')) this.questCoordinator.restoreReceipts(baseline.receipts!.map(([, receipt]) => receipt));
-    if (touched.has('reservedDrops')) {
-      this.reservedDropMisses = baseline.reservedDrops!.unlockMisses;
-      this.claimedReservedDrops.clear();
-      for (const item of baseline.reservedDrops!.claimed) this.claimedReservedDrops.add(item);
-    }
-    if (touched.has('lootPity')) this.lootPity.restoreState(baseline.lootPity!);
-    if (touched.has('playerState')) this.playerState = baseline.playerState;
-    if (touched.has('runtimeSnapshot')) {
-      this.runtimeSnapshot = baseline.runtime!;
-      this.runtimeRevisionValue++;
-    }
-    if (touched.has('shops')) this.shops.restoreState(baseline.shops!);
-    if (touched.has('chests')) this.chests.restoreState(baseline.chests!);
   }
 
   adoptRuntime(snapshot: StoryRuntimeSnapshot): void {
@@ -1055,129 +837,30 @@ export class Session {
     checkpoint?: StoryRuntimeSnapshot,
     options: { deferFinalize?: boolean } = {},
   ): StoryCommitReceipt {
-    if (!commands.length) {
-      if (!checkpoint) return { finalize() {}, rollback() {} };
-      const prev = this.runtimeSnapshot;
-      let active = true;
-      this.adoptRuntime(checkpoint);
-      if (this.runtimeSnapshot.runs !== prev.runs || this.runtimeSnapshot.completedEvents !== prev.completedEvents) {
-        this.emit();
-      }
-      return {
-        finalize: () => { active = false; },
-        rollback: () => {
-          if (!active) return;
-          active = false;
-          this.runtimeSnapshot = prev;
-          this.runtimeRevisionValue++;
-          this.emit();
-        },
-      };
-    }
-    this.refresh();
-    const touched = new Set<StorySubsystem>();
-    for (const command of commands) for (const subsystem of storyCommandSubsystems(command)) touched.add(subsystem);
-    touched.add('questBook');
-    if (this.storyWorld.hasVisitAbsences) touched.add('storyWorld');
-    if (checkpoint) touched.add('runtimeSnapshot');
-    if (!options.deferFinalize) this.recordPerformance(touched);
-    const baseline = this.captureStoryCommandBaseline(touched), pending = this.pendingNotification;
-    let active = true;
-    const receipt: StoryCommitReceipt = {
-      finalize: () => { active = false; },
-      rollback: () => {
-        if (!active) return;
-        active = false;
-        this.restoreStoryCommandBaseline(touched, baseline);
-        this.pendingNotification = pending;
-        this.emit();
-      },
-    };
-    if (options.deferFinalize) this.storyCommandDepth++;
-    try {
-      this.batchNotifications(() => {
-        try {
-          const playerState = this.playerState ? { ...this.playerState } : undefined;
-          for (const command of commands) {
-            if (command.type === 'quest' || command.type === 'interaction' || command.type === 'talk') this.refresh();
-            switch (command.type) {
-              case 'quest': this.applyQuestCommand(command.command); break;
-              case 'interaction':
-                if (!command.target || !command.instance) throw new Error('剧情交互目标无效');
-                this.applyQuestCommand({ type: 'fact', fact: { kind: 'interact', target: command.target, occurrence: { source: 'interaction', sequence: this.questBook.factSequence('interaction') + 1 } } });
-                break;
-              case 'talk':
-                if (!command.target) throw new Error('剧情对话目标无效');
-                this.applyQuestCommand({ type: 'fact', fact: { kind: 'talk', target: command.target, occurrence: { source: 'talk', sequence: this.questBook.factSequence('talk') + 1 } } });
-                break;
-              case 'item-give': case 'item-take':
-                if (!Number.isSafeInteger(command.quantity) || command.quantity <= 0) throw new Error('剧情物品数量无效');
-                if (command.type === 'item-give') { this.bag.add(command.item, command.quantity); this.noteReservedGrant(command.item); }
-                else if (!(command.allowPartial && this.bag.count(command.item) === 0) && !this.bag.remove(command.item, command.allowPartial ? Math.min(command.quantity, this.bag.count(command.item)) : command.quantity)) {
-                  throw new Error('剧情物品不足');
-                }
-                break;
-              case 'money-give': case 'money-take':
-                if (!Number.isSafeInteger(command.amount) || command.amount <= 0) throw new Error('剧情金币数量无效');
-                if (command.type === 'money-take') {
-                  if (command.amount > this.coins && !command.allowPartial) throw new Error('剧情金币不足');
-                  this.spendMoney(Math.min(command.amount, this.coins));
-                } else this.gainMoney(command.amount);
-                break;
-              case 'item-drop':
-                if (!this.bag.catalog.items[command.item] || !Number.isSafeInteger(command.quantity) || command.quantity <= 0 || !Number.isFinite(command.x) || !Number.isFinite(command.y)) {
-                  throw new Error('剧情地面物品无效');
-                }
-                groundLootFor(this).add(command.map ?? this.storyWorld.currentLocation?.map ?? this.campaign.start.map, command.x, command.y, [{ kind: 'item', item: command.item, quantity: command.quantity }]);
-                break;
-              case 'flag': this.storyWorld.apply({ kind: 'flag', id: command.flag, value: command.value ?? true }); break;
-              case 'choice':
-                this.storyWorld.apply({ kind: 'choice', id: command.choice, value: command.value });
-                this.choiceWrites.set(command.choice, (this.choiceWrites.get(command.choice) ?? 0) + 1);
-                this.choiceWriteRevisionValue++;
-                break;
-              case 'world':
-                this.storyWorld.apply(command.command);
-                if (command.command.kind === 'encounter-result') this.enemyStore.forgetEncounters(this.storyWorld.consumePrunedEncounters());
-                break;
-              case 'travel': this.storyWorld.apply({ kind: 'travel', destination: command.destination }); break;
-              case 'encounter': this.storyWorld.apply({ kind: 'encounter', encounter: command.encounter }); break;
-              case 'party-leave':
-                leaveStoryCompanionWithBaseline(command.companion, baseline, {
-                  party: this.party, cooldowns: this.cooldowns, frenzyAnimations: this.frenzyAnimations,
-                  lootPity: this.lootPity, performanceLogging: this.performanceLogging, storyCommandDepth: this.storyCommandDepth,
-                  performanceBaseline: this.performanceBaseline,
-                });
-                break;
-              case 'party-join': case 'party-control': case 'health': case 'mana': case 'equip': case 'unequip-destroy':
-                applyActorStoryCommand(command, {
-                  bag: this.bag, hero: this.hero, party: this.party, fallback: playerState,
-                  fallbackClassId: this.character?.classId, lootPity: this.lootPity,
-                });
-                break;
-              default: throw new Error('未知剧情游戏命令');
-            }
-          }
-          if (touched.has('playerState')) this.playerState = playerState ? Object.freeze(playerState) : undefined;
-          if (checkpoint) this.adoptRuntime(checkpoint);
-          if (this.runtimeSnapshot.runs.some(run => run.waiting) || commands.some(command => command.type === 'encounter')) {
-            validateSessionStoryLinks(this.campaign, this.storyWorld.captureState(), this.runtimeSnapshot);
-          }
-          this.refresh();
-          this.releaseReadyQuestActors();
-          this.questCoordinator.recordProjection(this.questBook, this.bag.revision, this.party?.controlledId ?? 'player', () => this.questContext());
-          this.emit();
-        } catch (error) {
-          this.restoreStoryCommandBaseline(touched, baseline);
-          this.pendingNotification = pending;
-          throw error;
-        }
-      });
-    } finally {
-      if (options.deferFinalize) this.storyCommandDepth--;
-    }
-    if (!options.deferFinalize) active = false;
-    return receipt;
+    return applySessionStoryCommands({
+      ...this.corePort,
+      campaign: this.campaign,
+      fallbackClassId: this.character?.classId,
+      cooldowns: this.cooldowns,
+      frenzyAnimations: this.frenzyAnimations,
+      leaveBaselineState: () => this.transactions.leaveCompanionBaselineState(),
+      gainMoney: amount => this.gainMoney(amount),
+      spendMoney: amount => this.spendMoney(amount),
+      noteReservedGrant: item => this.noteReservedGrant(item),
+      adoptRuntime: snapshot => this.adoptRuntime(snapshot),
+      getPendingNotification: () => this.pendingNotification,
+      setPendingNotification: value => { this.pendingNotification = value; },
+      batchNotifications: operation => this.batchNotifications(operation),
+      emit: () => this.emit(),
+      refresh: () => this.refresh(),
+      releaseReadyQuestActors: () => this.releaseReadyQuestActors(),
+      questContext: () => this.questContext(),
+      applyQuestCommand: questCommand => this.applyQuestCommand(questCommand),
+      recordPerformance: touched => this.transactions.recordPerformance(touched),
+      captureBaseline: touched => this.transactions.captureBaseline(touched),
+      restoreBaseline: (touched, baseline) => this.transactions.restoreBaseline(touched, baseline),
+      runDeferredStoryScope: (deferFinalize, operation) => this.transactions.runDeferredStoryScope(deferFinalize, operation),
+    }, commands, checkpoint, options);
   }
 
   movePlayer(destination: TravelDestination): boolean {
