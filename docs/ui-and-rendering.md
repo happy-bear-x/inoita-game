@@ -29,6 +29,8 @@ sources:
   - src/rendering/story-presenter-actions.ts
   - src/rendering/scene-assets.ts
   - src/rendering/texture-lifecycle.ts
+  - src/rendering/appearance-ownership.ts
+  - src/domain/wardrobe.ts
   - src/rendering/wardrobe.ts
   - src/rendering/outfit-pool.ts
   - src/rendering/webgl-recovery.ts
@@ -86,6 +88,7 @@ related:
 - **会话级外观池与显存预算（`rendering/outfit-pool.ts`、`wardrobe.ts`）**：
   - 纸娃娃换装通过 Phaser `DynamicTexture` 将头脸、发型、盔甲、主副手与披风合成为帧贴图（城镇状态按武器是否具备专属斜背动作自动选择 `town-idle/walk` 或徒手城镇动作）。
   - `OutfitPool` 按会话共享在途合成与结果，角色容器经 `appearance-ownership.ts` 独立借用使用权（菜单预览仅合成 `idle-south`，伙伴确认招募后才 `full + pin` 预拼整套，全局 LRU 上限 **8 套**、颜色+模板缓冲估算上限 **64 MiB**）；单帧合成按约 **4ms** 时间片让出主线程（每批最多 128 个部件），防止换装卡顿。
+  - 原版人形纸娃娃共用的 11 类四向剧情姿态登记于 `wardrobe.json` 的 `storyPoses`（构建期拆入 `wardrobe/poses/`），日常战斗外观剥离 `base.clips` 中的无装扮静态剧情姿态以阻断隐式裸装回退，由 `StoryStageScene` 仅在用到对应姿态时单条按需补合（`supplementFor` 随主外观联动释放）并经 `mergeAppearances` 组合为不可变外观。
 - **WebGL 上下文丢失原地自愈（`webgl-recovery.ts`、`outfit-pool.ts`）**：手机切后台或驱动重置触发 WebGL 丢失后，Phaser 自动重建普通图片纹理，项目在 `restorewebgl`（`onWebGLRestore`）事件中按原纹理键原地重画 **`OutfitPool` 在用的 `DynamicTexture` 合成人物外观**（角色与动画无需重建；在途半成品丢弃重跑；滚动裁剪已由纯 DOM `overflow: hidden` 实现），同时由 `public/diagnostics.js` 监听原生 `webglcontextlost` / `webglcontextrestored` 上报 `'webgl-context-lost'` / `'webgl-context-restored'` 诊断。
 
 ## 4. 贴图单写入者加载、零租约回收与世界高频表现优化

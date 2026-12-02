@@ -34,6 +34,7 @@ export interface StoryStageHost extends Phaser.Scene {
   refreshActorAppearance(actor: SceneActorState, stage: StoryStageSnapshot, playerAppearance: ActorDefinition | undefined, signal: AbortSignal): Promise<CharacterVisual | undefined>;
   prepareActorAssets(actorId: string, signal: AbortSignal): Promise<void>;
   prepareClipAssets(actor: ActorDefinition, clip: ClipName, signal: AbortSignal): Promise<void>;
+  prepareActorClip?(actorId: string, clip: ClipName, signal: AbortSignal): Promise<void>;
   prepareEffectAssets(name: string, signal: AbortSignal): Promise<void>;
   releaseStage(preserveEarlyCurtain?: boolean): void;
 }

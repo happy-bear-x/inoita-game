@@ -34,8 +34,8 @@ export function visibleStoryClasses(catalog: StoryClassCatalog, debugMode = fals
 
 /** 职业决定装备与属性；剧情仍通过同一个主角身份引用凯恩。
  *
- *  职业外观只提供战斗动作（idle/walk/attack）；主角定义里的剧情姿态（lie-side、cry、
- *  look-around 等）必须保留，否则剧情演出会报「角色动作缺少资源」。
+ *  主角基础定义里的剧情姿态供静态剧本校验与未挂载衣柜的无头会话使用；
+ *  正式运行与剧情舞台均由衣柜按实时穿戴从 `wardrobe.storyPoses` 动态合成。
  */
 export function newStorySession(campaign: Campaign, hero: ActorDefinition, selected: StoryClass, items?: ItemCatalog, stats?:CharacterStatsCatalog, battle?:BattleCatalog, companions?:CompanionCatalog): Session {
   const appearance = { ...hero, clips: { ...hero.clips, ...selected.playerActor.clips },

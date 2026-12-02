@@ -30,9 +30,14 @@ export interface WardrobeCatalog {
   stances: Record<string, Partial<Record<ClipName, string>>>;
   /** 与武器架势无关的共用姿态（如战斗阵亡 die）；按需读取，不自动混入默认战斗外观合成列表。 */
   sharedPoses?: Partial<Record<ClipName, string>>;
+  /** 原版人形纸娃娃共用的剧情演出姿态（如 look-around、cry、give、pick-up 等）；舞台按需合成，不混入日常战斗默认列表。 */
+  storyPoses?: Partial<Record<ClipName, string>>;
 }
 export function sharedWardrobePoses(catalog: WardrobeCatalog): Partial<Record<ClipName, string>> {
   return catalog.sharedPoses ? { ...catalog.sharedPoses } : {};
+}
+export function storyWardrobePoses(catalog: WardrobeCatalog): Partial<Record<ClipName, string>> {
+  return catalog.storyPoses ? { ...catalog.storyPoses } : {};
 }
 export function wardrobePoseRelativeFile(id: string): string {
   return `wardrobe/poses/${encodeURIComponent(id)}.json`;
@@ -68,7 +73,16 @@ export function allTownMovementPoseIds(catalog: WardrobeCatalog): string[] {
   }
   return [...ids];
 }
-export function costumeRecipe(catalog: WardrobeCatalog, items: ItemCatalog, equipment: Partial<Record<EquipmentSlot, string>>, classId?: string, appearanceId?: string, learnedSkills?: ReadonlySet<string>, townPose = false) {
+export function costumeRecipe(
+  catalog: WardrobeCatalog,
+  items: ItemCatalog,
+  equipment: Partial<Record<EquipmentSlot, string>>,
+  classId?: string,
+  appearanceId?: string,
+  learnedSkills?: ReadonlySet<string>,
+  townPose = false,
+  storyClips?: Iterable<ClipName>,
+) {
   const companion = appearanceId ? catalog.companions?.[appearanceId] : undefined;
   const variants = { ...catalog.defaults, ...companion?.variants };
   for (const [slot, id] of Object.entries(equipment)) {
@@ -87,6 +101,14 @@ export function costumeRecipe(catalog: WardrobeCatalog, items: ItemCatalog, equi
   const townPoses = townPose ? townMovementPoses(catalog, main) : {};
   const poses = weaponPoses ? { ...weaponPoses, ...townPoses } : undefined;
   if (!poses) throw new Error('这组武器缺少人物动作');
+  const requestedStoryPoses: Partial<Record<ClipName, string>> = {};
+  if (storyClips) {
+    for (const clip of storyClips) {
+      const poseId = catalog.storyPoses?.[clip];
+      if (!poseId) throw new Error(`剧情人物动作缺失：${clip}`);
+      requestedStoryPoses[clip] = poseId;
+    }
+  }
   const skills = classId ? catalog.skillStances[classId]?.[`${main}:${off}`] : undefined;
   // 只合成已学技能的姿态；未学技能不参与外观，学会后再补。姿态动作全部保留，
   // 因为 attack-2/3、frenzy 等名字不一定和 actor 的 clip 列表一一对应。
@@ -100,7 +122,10 @@ export function costumeRecipe(catalog: WardrobeCatalog, items: ItemCatalog, equi
     ? Object.fromEntries(Object.entries(skills.poses).filter(([name]) => keepPose(name))) as Partial<Record<ClipName, string>>
     : skills?.poses;
   return {
-    variants, poses: classId ? { ...poses, ...filteredClassPoses, ...filteredStancePoses } : poses,
+    variants,
+    poses: classId
+      ? { ...poses, ...filteredClassPoses, ...filteredStancePoses, ...requestedStoryPoses }
+      : { ...poses, ...requestedStoryPoses },
     actions: skills?.actions ?? {}, attack: catalog.attacks[`${main}:${off}`], dualWieldAttack: catalog.dualWieldAttacks?.[`${main}:${off}`], frenzyAttack: catalog.frenzyAttacks?.[`${main}:${off}`], frenzyWaitFrames: catalog.frenzyWaitFrames?.[`${main}:${off}`]
   };
 }

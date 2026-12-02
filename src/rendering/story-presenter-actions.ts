@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { StoryContext } from '../application/ports.ts';
-import type { ActorDefinition } from '../domain/content.ts';
+import type { ActorDefinition, ClipName } from '../domain/content.ts';
 import type { SceneSnapshot } from '../domain/scene-snapshot.ts';
 import type { PerformanceAction, PerformancePlayback, StoryStage, StoryStageSnapshot } from '../domain/story-performance.ts';
 import { applyStorySceneAction } from '../domain/story-scene.ts';
@@ -32,6 +32,7 @@ export interface StoryActionHost {
   clearRefreshedAppearances(stage: StoryStageSnapshot): void;
   stage(declaration: StoryStage | StoryStageSnapshot, signal: AbortSignal, pendingEntrances?: readonly string[], skipSignal?: AbortSignal): Promise<void>;
   prepareVisual(signal: AbortSignal, skipSignal: AbortSignal | undefined, task: (visualSignal: AbortSignal) => Promise<void>): Promise<boolean>;
+  preparePerformerClip(target: string, performer: Performer, clip: ClipName, signal: AbortSignal): Promise<void>;
   walk(action: WalkAction, playback: PerformancePlayback): Promise<void>;
   poseAction(action: Extract<VisualAction, { type: 'pose' }>, playback: PerformancePlayback): Promise<void>;
   pan(x: number, y: number, motion: 'pan' | 'cut', playback: PerformancePlayback): Promise<void>;
@@ -153,9 +154,9 @@ async function executeFaceAction(
 ): Promise<void> {
   const actor = host.present(action.target);
   if (actor?.storyPoseHold !== undefined && actor.visual.clipName) {
-    const clip = actor.visual.clipName.replace(/-(north|south|east|west)$/, `-${action.facing}`) as NonNullable<CharacterVisual['clipName']>;
+    const clip = actor.visual.clipName.replace(/-(north|south|east|west)$/, `-${action.facing}`) as ClipName;
     if (!await host.prepareVisual(playback.signal, playback.skipSignal,
-      signal => host.scene().prepareClipAssets(actor.visual.actor, clip, signal))) {
+      signal => host.preparePerformerClip(action.target, actor, clip, signal))) {
       const current = host.captureStage();
       if (current) host.applyLogicalStage(current);
       host.applyLogicalAction(action);

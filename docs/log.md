@@ -111,3 +111,10 @@
 
 - **零分配地形与静态机关攻击视线（`src/domain/navigation.ts`、`src/domain/navigation-world.ts`）**：新增 `segmentBlockedByTerrain`（二维瓦片格精确步进 + `# .` / `. #` 对角线阶梯崖壁夹角拦截）与 `segmentBlockedByBox`（启用态静态中立 `content` 机关包围盒线段裁剪），在 `NavigationWorld.hasLineOfAttack` 统一判定地面脚底攻击视线，忽略敌我战斗单位与可破坏物，彻底解决盘山折返地形（`sameTerrainRegion` 为真但隔崖相邻）的隔山互打。
 - **全链路命中、范围、位移与 AI 寻路收口（`src/domain/combat.ts`、`src/domain/combat-targeting.ts`、`src/domain/combat-hit-settlement.ts`、`src/domain/enemy-ai.ts`、`src/domain/party-ai.ts`、`src/domain/party-tactics.ts`、`src/domain/friendly-summon-ai.ts`）**：将 `hasLineOfAttack` 接入敌我普攻选敌、近战出手帧、追踪弹道抵达复核、敌对 `target-area`/圆形/直线/扇形/十字/前方圆范围结算、目标溅射与熔甲反伤溅射，以及 `rearLanding` 薄墙防穿墙瞬移；受控角色对受阻目标请求动作立即取消直线接近防止摇杆卡墙；常规主动怪感知及怪物/伙伴/召唤物 A\* `isGoal` 均要求射程与攻击视线同时满足，确保远程单位绕过短墙与盘山拐角后再停步出手。新增 `tests/combat-line-of-attack.test.ts` 并同步更新 [combat-and-ai.md](combat-and-ai.md)。
+
+---
+
+## [2026-12-02] update | 补齐原版纸娃娃剧情姿态（`wardrobe.storyPoses`）并修复演出装扮回退
+
+- **衣柜内容契约与全部件覆盖（`public/content/wardrobe.json`、`public/assets/wardrobe/parts-1.png`、`domain/wardrobe.ts`、`item-catalog-validation.ts`）**：从原版 `i_player` 导出全部 11 类四向人形剧情姿态（44 个动作映射、新增 33 条帧序列与 `lie-side` 6×4 辅助图块 `cast-prop-2`）写入 `wardrobe.storyPoses` 并纳入 `parseWardrobe` 校验。
+- **阻断隐式裸装回退与舞台按需单条补合（`outfit-pool.ts`、`wardrobe.ts`、`appearance-ownership.ts`、`story-stage-scene.ts`、`story-presenter.ts`）**：`OutfitPool` 合成穿戴外观时从 `base.clips` 剥离 `storyPoses` 静态原图（局部 `clipNames` 外观仅保留请求剪辑），杜绝播放未合动作时切回初始无装扮序列图；`StoryStageScene` 在 `showStage`、`refreshActorAppearance` 与 `prepareActorClip`（承接 `pose` 及保持姿态 `face` 转向）中按实时穿戴单条补合所需剧情姿态并经 `mergeAppearances` 组合不可变外观，保持日常战斗零额外显存占用并兼容 WebGL 上下文恢复。同步更新 [ui-and-rendering.md](ui-and-rendering.md) 与 [story-and-quests.md](story-and-quests.md)。

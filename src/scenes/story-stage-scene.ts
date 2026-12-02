@@ -3,12 +3,14 @@ import Phaser from 'phaser';
 import type { StoryContext } from '../application/ports.ts';
 import type { AssetLease } from '../application/assets.ts';
 import type { ActorDefinition, ClipName, WorldMap } from '../domain/content.ts';
+import type { EquipmentSlot } from '../domain/items.ts';
 import type { SceneActorState } from '../domain/scene-snapshot.ts';
 import { validateStoryStageSnapshot, type StoryCurtain, type StoryStageSnapshot } from '../domain/story-performance.ts';
 import { assertScenePlan, planScene } from '../domain/scene-plan.ts';
 import { NavigationWorld } from '../domain/navigation-world.ts';
 import { MovementWorld } from '../rendering/movement-world.ts';
 import { learnedSkillIds } from '../domain/skill-configuration.ts';
+import { mergeAppearances } from '../rendering/appearance-ownership.ts';
 import { characterAssets, type CharacterVisual } from '../rendering/characters.ts';
 import { effectAssets } from '../rendering/effects.ts';
 import { characterSceneClips } from '../rendering/combat-asset-descriptors.ts';
@@ -18,11 +20,36 @@ import { mapSurfaceAssets } from '../rendering/map-layers.ts';
 import { createMapWeather, type MapWeatherHandle } from '../rendering/map-weather.ts';
 import { displaySettings } from '../application/display-settings.ts';
 import { worldZoom } from '../ui/viewport.ts';
+import type { Outfit } from '../rendering/outfit-pool.ts';
 import { Wardrobe } from '../rendering/wardrobe.ts';
 
 /** 舞台画出地图后用来盖住下方正式世界的底色；与 WorldScene 相机底色一致（world-scene.ts:171）。 */
 export const STAGE_BACKDROP_COLOR = '#000000';
 export const STAGE_TRANSPARENT_COLOR = 'rgba(0,0,0,0)';
+
+function resolveMemberWardrobeInput(
+  app: StoryContext,
+  memberId: string,
+  fallbackBase?: ActorDefinition,
+): {
+  base: ActorDefinition;
+  equipment: Partial<Record<EquipmentSlot, string>>;
+  classId?: string;
+  learnedSkills?: ReadonlySet<string>;
+} | undefined {
+  if (!app.session?.bag) return undefined;
+  const member = memberId === 'player' ? undefined : app.session.party?.get(memberId);
+  const character = memberId === 'player' ? app.session.character : undefined;
+  if (memberId !== 'player' && !member) return undefined;
+  const base = character?.appearance ?? (member ? app.world.actors[member.definition.actor] : fallbackBase);
+  if (!base) return undefined;
+  const bag = app.session.bag;
+  const equipment = member ? bag.equipmentItems(bag.equipmentFor(memberId)) : bag.equipmentItems();
+  const classId = character?.classId ?? member?.classId;
+  const skills = character ? app.session.skills : member?.skills;
+  const learnedSkills = classId && app.battleCatalog ? learnedSkillIds(app.battleCatalog, classId, skills) : undefined;
+  return { base, equipment, classId, learnedSkills };
+}
 
 /** 独立演出世界：正式地图的访问记录、战斗和摆放点均由 WorldScene 保留。 */
 export class StoryStageScene extends Phaser.Scene {
@@ -41,6 +68,8 @@ export class StoryStageScene extends Phaser.Scene {
   /** 舞台是否已经用不透明底色完全盖住正式世界。 */
   private covered = false;
   private readonly wardrobes = new Map<string, Wardrobe>();
+  private readonly memberOutfits = new Map<string, Outfit>();
+  private readonly actorMembers = new Map<string, string>();
   private earlyCurtain?: Phaser.GameObjects.Rectangle;
   constructor(app: StoryContext) {
     super({ key: SCENE_KEYS.storyStage, physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 0 }, debug: false } } });
@@ -63,6 +92,7 @@ export class StoryStageScene extends Phaser.Scene {
         this.scale.off('resize', this.resizeView, this);
         this.releaseStage();
         this.wardrobes.clear();
+        this.memberOutfits.clear();
         fail(new Error('剧情舞台在就绪前关闭'));
       });
       this.events.once(Phaser.Scenes.Events.CREATE, () => {
@@ -114,6 +144,15 @@ export class StoryStageScene extends Phaser.Scene {
     return stage.cast.some(member => member.binding === 'world' && aliases.has(member.id)
       && (!!member.enemyId || member.actor.startsWith('enemy-')));
   }
+  private createMemberWardrobe(): Wardrobe {
+    return new Wardrobe(
+      this,
+      this.app.wardrobe,
+      this.app.items,
+      (ids, signal) => this.app.content.wardrobePoses(ids, signal),
+      this.app.outfits,
+    );
+  }
   /** 新地图加载完成前保留上一幅画面；迟到的加载只释放自己的租约。 */
   async showStage(stage: StoryStageSnapshot, signal: AbortSignal, playerAppearance?: ActorDefinition): Promise<void> {
     signal.throwIfAborted(); validateStoryStageSnapshot(stage);
@@ -130,7 +169,9 @@ export class StoryStageScene extends Phaser.Scene {
       const appearance = this.appearanceFor(actor, stage, playerAppearance);
       if (!appearance) throw new Error('角色资源缺失：' + actor.actor);
       appearances.set(actor.id, appearance);
-      needed.push(...characterAssets(appearance, characterSceneClips(appearance, actor.clip)));
+      const memberId = actor.id === 'player' ? 'player' : actor.memberId;
+      const usesWardrobe = !!memberId && !!this.app.wardrobe && !!resolveMemberWardrobeInput(this.app, memberId);
+      if (!usesWardrobe) needed.push(...characterAssets(appearance, characterSceneClips(appearance, actor.clip)));
     }
     needed.push(...this.app.wardrobe.textures.map(texture => ({ kind: 'image' as const, ...texture })));
     const lease = await loadSceneAssets(this, needed, { lifetime: 'manual', signal });
@@ -138,7 +179,7 @@ export class StoryStageScene extends Phaser.Scene {
       signal.throwIfAborted();
       if (revision !== this.revision || !this.sys.isActive()) throw new DOMException('演出舞台已更新', 'AbortError');
     };
-    const outfits: { wardrobe: Wardrobe; outfit: Awaited<ReturnType<Wardrobe['prepare']>> }[] = [];
+    const outfits: { actorId: string; memberId: string; wardrobe: Wardrobe; outfit: Outfit }[] = [];
     const createdWardrobes = new Map<string, Wardrobe>();
     let nextLayers: (() => void) | undefined;
     let nextWeather: MapWeatherHandle | undefined;
@@ -148,23 +189,35 @@ export class StoryStageScene extends Phaser.Scene {
       guard();
       for (const actor of actors) {
         const memberId = actor.id === 'player' ? 'player' : actor.memberId;
-        if (!memberId) continue;
-        const member = memberId === 'player' ? undefined : this.app.session.party?.get(memberId);
-        const character = memberId === 'player' ? this.app.session.character : undefined;
-        const base = character?.appearance ?? (member && this.app.world.actors[member.definition.actor]);
-        if (!base) continue;
+        if (!memberId || !this.app.wardrobe) continue;
+        const input = resolveMemberWardrobeInput(this.app, memberId);
+        if (!input) continue;
         let wardrobe = createdWardrobes.get(memberId) ?? this.wardrobes.get(memberId);
         if (!wardrobe) {
-          wardrobe = new Wardrobe(this, this.app.wardrobe, this.app.items, (ids, signal) => this.app.content.wardrobePoses(ids, signal), this.app.outfits);
+          wardrobe = this.createMemberWardrobe();
           createdWardrobes.set(memberId, wardrobe);
         }
-        const bag = this.app.session.bag;
-        const equipment = member ? bag.equipmentItems(bag.equipmentFor(memberId)) : bag.equipmentItems();
-        const classId = character?.classId ?? member?.classId;
-        const skills = character ? this.app.session.skills : member?.skills;
-        const learnedSkills = classId ? learnedSkillIds(this.app.battleCatalog, classId, skills) : undefined;
-        const outfit = await wardrobe.prepare(base, equipment, classId, { signal, learnedSkills, townPose: actor.townPose ?? map.townPose });
-        guard(); appearances.set(actor.id, outfit.actor); outfits.push({ wardrobe, outfit });
+        const townPose = actor.townPose ?? map.townPose;
+        const outfit = await wardrobe.prepare(input.base, input.equipment, input.classId, {
+          signal,
+          learnedSkills: input.learnedSkills,
+          townPose,
+        });
+        guard();
+        let resolvedActor = outfit.actor;
+        if (actor.clip && !resolvedActor.clips[actor.clip] && this.app.wardrobe.storyPoses?.[actor.clip]) {
+          const extra = await wardrobe.prepare(input.base, input.equipment, input.classId, {
+            signal,
+            townPose,
+            storyClips: [actor.clip],
+            clipNames: [actor.clip],
+            supplementFor: outfit,
+          });
+          guard();
+          resolvedActor = mergeAppearances(resolvedActor, extra.actor);
+        }
+        appearances.set(actor.id, resolvedActor);
+        outfits.push({ actorId: actor.id, memberId, wardrobe, outfit });
       }
       nextLayers = drawStoryMap(this, map);
       nextWeather = createMapWeather(this, map, { enabled: displaySettings.weather });
@@ -199,7 +252,11 @@ export class StoryStageScene extends Phaser.Scene {
     for (const [id, visual] of nextCharacters) this.characters.set(id, visual);
     this.player = this.characters.get('player');
     for (const [id, wardrobe] of createdWardrobes) this.wardrobes.set(id, wardrobe);
-    for (const { wardrobe, outfit } of outfits) wardrobe.activate(outfit);
+    for (const { actorId, memberId, wardrobe, outfit } of outfits) {
+      wardrobe.activate(outfit);
+      this.memberOutfits.set(memberId, outfit);
+      this.actorMembers.set(actorId, memberId);
+    }
     this.resizeView(); this.cameras.main.centerOn(stage.x, stage.y);
     this.setWorldCovered(true);
     this.app.audio?.enterMap(stage.map);
@@ -223,6 +280,39 @@ export class StoryStageScene extends Phaser.Scene {
   }
   async prepareClipAssets(actor: ActorDefinition, clip: ClipName, signal: AbortSignal): Promise<void> {
     await this.prepareAssets(characterAssets(actor, [clip]), signal, this.revision);
+  }
+  async prepareActorClip(actorId: string, clip: ClipName, signal: AbortSignal): Promise<void> {
+    const visual = this.characters.get(actorId);
+    if (!visual) return;
+    const memberId = this.actorMembers.get(actorId);
+    if (memberId && !visual.actor.clips[clip] && this.app.wardrobe?.storyPoses?.[clip]) {
+      const revision = this.revision;
+      const input = resolveMemberWardrobeInput(this.app, memberId);
+      const wardrobe = this.wardrobes.get(memberId);
+      const mainOutfit = this.memberOutfits.get(memberId);
+      if (input && wardrobe && mainOutfit) {
+        await this.prepareAssets(
+          this.app.wardrobe.textures.map(texture => ({ kind: 'image' as const, ...texture })),
+          signal,
+          revision,
+        );
+        const extra = await wardrobe.prepare(input.base, input.equipment, input.classId, {
+          signal,
+          storyClips: [clip],
+          clipNames: [clip],
+          supplementFor: mainOutfit,
+        });
+        if (signal.aborted || revision !== this.revision || !this.sys.isActive()) {
+          signal.throwIfAborted();
+          throw new DOMException('演出舞台已更新', 'AbortError');
+        }
+        if (this.characters.get(actorId) === visual && !visual.actor.clips[clip]) {
+          visual.actor = mergeAppearances(visual.actor, extra.actor);
+        }
+        return;
+      }
+    }
+    await this.prepareClipAssets(visual.actor, clip, signal);
   }
   async prepareEffectAssets(name: string, signal: AbortSignal): Promise<void> {
     const effect = this.app.world.storyEffects?.[name];
@@ -293,29 +383,45 @@ export class StoryStageScene extends Phaser.Scene {
     if (!current || !map || !movement || map.id !== stage.map) return undefined;
     const memberId = actor.id === 'player' ? 'player' : actor.memberId;
     if (!memberId) return undefined;
-    const member = memberId === 'player' ? undefined : this.app.session.party?.get(memberId);
-    const character = memberId === 'player' ? this.app.session.character : undefined;
-    const base = character?.appearance
-      ?? (member ? this.app.world.actors[member.definition.actor] : playerAppearance);
-    if (!base) return undefined;
-    const bag = this.app.session.bag;
-    const equipment = member ? bag.equipmentItems(bag.equipmentFor(memberId)) : bag.equipmentItems();
-    const classId = character?.classId ?? member?.classId;
-    const skills = character ? this.app.session.skills : member?.skills;
-    const learnedSkills = classId ? learnedSkillIds(this.app.battleCatalog, classId, skills) : undefined;
+    const input = resolveMemberWardrobeInput(this.app, memberId, playerAppearance);
+    if (!input) return undefined;
     let wardrobe = this.wardrobes.get(memberId);
     if (!wardrobe) {
-      wardrobe = new Wardrobe(this, this.app.wardrobe, this.app.items,
-        (ids, s) => this.app.content.wardrobePoses(ids, s), this.app.outfits);
+      if (!this.app.wardrobe) return undefined;
+      wardrobe = new Wardrobe(
+        this,
+        this.app.wardrobe,
+        this.app.items,
+        (ids, s) => this.app.content.wardrobePoses(ids, s),
+        this.app.outfits,
+      );
       this.wardrobes.set(memberId, wardrobe);
     }
-    const outfit = await wardrobe.prepare(base, equipment, classId,
-      { signal, learnedSkills, townPose: actor.townPose ?? map.townPose });
+    const townPose = actor.townPose ?? map.townPose;
+    const outfit = await wardrobe.prepare(input.base, input.equipment, input.classId, {
+      signal,
+      learnedSkills: input.learnedSkills,
+      townPose,
+    });
     signal.throwIfAborted();
+    let resolvedActor = outfit.actor;
+    if (actor.clip && !resolvedActor.clips[actor.clip] && this.app.wardrobe?.storyPoses?.[actor.clip]) {
+      const extra = await wardrobe.prepare(input.base, input.equipment, input.classId, {
+        signal,
+        townPose,
+        storyClips: [actor.clip],
+        clipNames: [actor.clip],
+        supplementFor: outfit,
+      });
+      signal.throwIfAborted();
+      resolvedActor = mergeAppearances(resolvedActor, extra.actor);
+    }
     wardrobe.activate(outfit);
+    this.memberOutfits?.set(memberId, outfit);
+    this.actorMembers?.set(actor.id, memberId);
     const position = movement.position(current);
     const next = drawStoryCharacters(this, [{ ...actor, x: position.x, y: position.y }],
-      new Map([[actor.id, outfit.actor]])).get(actor.id);
+      new Map([[actor.id, resolvedActor]])).get(actor.id);
     if (!next) return undefined;
     movement.remove(current);
     if (current.container.scene) current.container.destroy();
@@ -336,10 +442,12 @@ export class StoryStageScene extends Phaser.Scene {
     this.movement?.destroy(); this.movement = undefined;
     for (const character of this.characters.values()) if (character.container.scene) character.container.destroy();
     this.characters.clear();
+    this.actorMembers.clear();
     this.player = undefined;
     if (!preserveEarlyCurtain) {
       for (const wardrobe of this.wardrobes.values()) wardrobe.destroy();
       this.wardrobes.clear();
+      this.memberOutfits.clear();
     }
     this.unsubscribeWeather?.(); this.unsubscribeWeather = undefined;
     this.mapWeather?.destroy(); this.mapWeather = undefined;

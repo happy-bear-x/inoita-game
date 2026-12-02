@@ -415,6 +415,7 @@ const wardrobe = shape<WardrobeCatalog>({
   })),
   stances: record(record(text)),
   sharedPoses: optional(record(text)),
+  storyPoses: optional(record(text)),
   skills: record(record(text)),
   attacks: (value, path) => record(basicAttack)(value, path),
   dualWieldAttacks: optional((value, path) => record(boundBasicAttack)(value, path)),
@@ -434,7 +435,7 @@ export function parseWardrobe(value: unknown): WardrobeCatalog {
   for (const variants of [result.defaults, ...Object.values(result.companions ?? {}).map(companion => companion.variants), ...Object.values(result.equipment).flatMap(entry => [entry.main, entry.offHand])]) {
     for (const variantKey of Object.values(variants)) requireValue(result.variants[variantKey], 'wardrobe.equipment', '服装样式不存在');
   }
-  for (const stance of [...Object.values(result.stances), ...Object.values(result.skills), ...(result.sharedPoses ? [result.sharedPoses] : [])]) {
+  for (const stance of [...Object.values(result.stances), ...Object.values(result.skills), ...(result.sharedPoses ? [result.sharedPoses] : []), ...(result.storyPoses ? [result.storyPoses] : [])]) {
     for (const pose of Object.values(stance)) requireValue(result.poses[pose!], 'wardrobe.stances', '动作不存在');
   }
   for (const id of Object.keys(result.stances)) requireValue(result.attacks[id], 'wardrobe.attacks', '普攻规则缺失');

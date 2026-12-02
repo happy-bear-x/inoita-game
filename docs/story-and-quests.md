@@ -39,6 +39,7 @@ sources:
   - src/application/story-performance-validation.ts
   - tests/quest-e2e-campaign.test.ts
   - tests/quest-e2e-mechanisms.test.ts
+  - tests/story-wardrobe-poses.test.ts
 related:
   - architecture.md
   - combat-and-ai.md
@@ -115,6 +116,7 @@ StoryDirector.project → WorldScene.projectStoryWorld()（委托 world-story-pr
 - **舞台点名机制**：舞台只绘制主角与本幕 `cast` 显式点名的演员；正式世界的召唤物一律不进舞台，未被点名的佣兵和剧情伙伴留在正式世界。同时声明 `memberId` 与 `characterId` 时由队伍成员接管，收尾移除同图旧 NPC 副本；节点执行 `party-leave` 则保留为地图 NPC。
 - **临时隐藏（`stageHidden`）**：`cast` 声明 `visible: false` 且本幕稍后有 `appear` / `show` 的角色，开场先在舞台快照中临时隐藏地图现成实例，出场时清除标记，绝不写回正式世界。
 - **收放武器（`town-pose`）**：只覆盖主角站立/行走姿态并局部刷新主角外观（`refreshActorAppearance`），同图未设 `resetActors` 的分镜保留，真实换图或舞台声明 `resetActors: true` 时恢复地图默认。
+- **换装演员剧情姿态（`wardrobe.storyPoses`）**：主角与已入队伙伴在舞台执行 `look-around`、`cry`、`give`、`pick-up`、`fall-down`、`lie-down`、`lie-side` 等剧情姿态（含保持姿态期间 `face` 转向与跳过后 `flushStage` 补画）时，经 `StoryStageScene.prepareActorClip` / `showStage` 按当前实时装备单条合成纸娃娃贴图，全程保留头盔/面具、盔甲与披风装扮。
 
 ## 4. 跳过剧情、世界交互与区域阻拦
 

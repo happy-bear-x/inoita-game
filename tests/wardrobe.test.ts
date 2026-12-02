@@ -5,7 +5,7 @@ import type Phaser from 'phaser';
 import type { ActorDefinition } from '../src/domain/content.ts';
 import type { ItemCatalog } from '../src/domain/items.ts';
 import type { WardrobeCatalog } from '../src/domain/wardrobe.ts';
-import { retainAppearance } from '../src/rendering/appearance-ownership.ts';
+import { mergeAppearances, retainAppearance } from '../src/rendering/appearance-ownership.ts';
 import { Wardrobe } from '../src/rendering/wardrobe.ts';
 import { OutfitPool, OUTFIT_CACHE_LIMIT } from '../src/rendering/outfit-pool.ts';
 import { retainLoadedSceneAssets } from '../src/rendering/scene-assets.ts';
@@ -421,4 +421,103 @@ test('visual appearance ownership survives pool disposal and stale actors cannot
   first.release();first.release();assert.ok(run.textures.has(outfit.textures[0]));
   second.release();assert.equal(run.textures.size,0);
   assert.equal(retainAppearance(run.actor),undefined);
+});
+
+test('wardrobe storyPoses cover all 11 paper-doll story actions without bloating default combat recipes', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { costumeRecipe, storyWardrobePoses } = await import('../src/domain/wardrobe.ts');
+  const catalog = JSON.parse(await readFile(new URL('../public/content/wardrobe.json', import.meta.url), 'utf8')) as WardrobeCatalog;
+  const items = JSON.parse(await readFile(new URL('../public/content/items.json', import.meta.url), 'utf8')) as ItemCatalog;
+  const storyPoses = storyWardrobePoses(catalog);
+  const expectedPoses = ['stand', 'fall-down', 'recovery', 'lie-down', 'lie-side', 'sway', 'cry', 'look-around', 'pick-up', 'give', 'skill-2'] as const;
+  assert.equal(Object.keys(storyPoses).length, expectedPoses.length * 4);
+  for (const pose of expectedPoses) {
+    for (const facing of ['north', 'south', 'east', 'west'] as const) {
+      const clip = `${pose}-${facing}` as const;
+      const poseId = storyPoses[clip];
+      assert.ok(poseId && catalog.poses[poseId], `缺少纸娃娃剧情姿态：${clip}`);
+    }
+  }
+  const hatId = Object.keys(items.items).find(id => items.items[id]?.equipment?.slot === 'head' && catalog.equipment[id])!;
+  assert.ok(hatId);
+  const combatRecipe = costumeRecipe(catalog, items, { head: hatId }, 'dark-knight');
+  assert.equal(combatRecipe.poses['look-around-south'], undefined, '日常战斗外观默认不预合剧情姿态');
+  const storyRecipe = costumeRecipe(catalog, items, { head: hatId }, 'dark-knight', undefined, undefined, false, ['look-around-south', 'lie-side-east']);
+  assert.equal(storyRecipe.poses['look-around-south'], storyPoses['look-around-south']);
+  assert.equal(storyRecipe.poses['lie-side-east'], storyPoses['lie-side-east']);
+  assert.equal(storyRecipe.variants['head-front'], catalog.equipment[hatId]!.main['head-front']);
+});
+
+test('equipped outfits strip unequipped base story poses and compose single story clips on demand with WebGL recovery', async t => {
+  const run = setup(t);
+  run.wardrobe.destroy();
+  const stampedFrames: string[] = [];
+  t.mock.method(run.scene.textures, 'addDynamicTexture', (key: string) => {
+    run.textures.add(key);
+    const op = { stamps: 0, clears: 0, renders: 0 };
+    run.ops.set(key, op);
+    return {
+      clear() { op.clears++; },
+      stamp(_tex: string, frame: string) { op.stamps++; stampedFrames.push(frame); },
+      add() {},
+      render() { op.renders++; },
+    };
+  });
+  run.catalog.defaults['head-front'] = 'bare-head';
+  run.catalog.variants['bare-head'] = ['piece-bare'];
+  run.catalog.variants['hat-style'] = ['piece-hat'];
+  run.catalog.variants['other-hat'] = ['piece-hat-2'];
+  run.catalog.sprites['piece-bare'] = { texture: 'source', x: 0, y: 0, width: 8, height: 8, anchorX: 4, anchorY: 4 };
+  run.catalog.sprites['piece-hat'] = { texture: 'source', x: 8, y: 0, width: 8, height: 8, anchorX: 4, anchorY: 4 };
+  run.catalog.sprites['piece-hat-2'] = { texture: 'source', x: 16, y: 0, width: 8, height: 8, anchorX: 4, anchorY: 4 };
+  run.catalog.equipment.hat = { main: { 'head-front': 'hat-style' }, offHand: {} };
+  run.catalog.equipment.hat2 = { main: { 'head-front': 'other-hat' }, offHand: {} };
+  const items = {
+    items: {
+      hat: { kind: 'helmet', equipment: { slot: 'head' } },
+      hat2: { kind: 'helmet', equipment: { slot: 'head' } },
+    },
+  } as unknown as ItemCatalog;
+  run.catalog.poses.idle.frames = [[{ part: 'head-front', piece: 0, x: 0, y: 0, scaleX: 1, scaleY: 1, angle: 0, alpha: 1 }]];
+  run.catalog.poses.turn = { frames: [[{ part: 'head-front', piece: 0, x: 1, y: 0, scaleX: 1, scaleY: 1, angle: 0, alpha: 1 }]], frameRate: 16, mirrorX: false };
+  run.catalog.storyPoses = { 'look-around-south': 'turn' };
+  const pool = new OutfitPool(run.scene, run.catalog, items);
+  t.after(() => pool.destroy());
+  const wardrobe = new Wardrobe({ ...run.scene, events: new EventEmitter() } as unknown as Phaser.Scene, run.catalog, items, undefined, pool);
+
+  const staticBareClip = {
+    frameWidth: 8, frameHeight: 8, frames: 1, originX: 0, originY: 0, frameRate: 10, mirrorX: false,
+    layers: [{ key: 'kiyan-bare-look-around', file: 'assets/characters/kiyan/look-around-east-normal.png', blend: 'normal' as const }],
+  };
+  const baseWithStatic = { ...run.actor, clips: { 'idle-south': staticBareClip, 'look-around-south': staticBareClip } };
+  const mainOutfit = await wardrobe.prepare(baseWithStatic, { head: 'hat' }, 'hero');
+  wardrobe.activate(mainOutfit);
+  assert.equal(mainOutfit.actor.clips['idle-south']?.layers[0]?.file, '', '待机使用动态换装贴图');
+  assert.equal(mainOutfit.actor.clips['look-around-south'], undefined, '剥离无装扮静态剧情姿态，严禁隐式回退到裸装原图');
+
+  stampedFrames.length = 0;
+  const supplement = await wardrobe.prepare(baseWithStatic, { head: 'hat' }, 'hero', {
+    storyClips: ['look-around-south'],
+    clipNames: ['look-around-south'],
+    supplementFor: mainOutfit,
+  });
+  assert.deepEqual(Object.keys(supplement.actor.clips), ['look-around-south'], '按需补合只生成请求的单个动作');
+  assert.deepEqual(stampedFrames, ['piece-hat'], '转头动作绘制当前佩戴的帽子切片');
+
+  const merged = mergeAppearances(mainOutfit.actor, supplement.actor);
+  assert.equal(merged.clips['look-around-south']?.layers[0]?.file, '');
+  assert.equal(merged.clips['idle-south'], mainOutfit.actor.clips['idle-south']);
+  const visualLease = retainAppearance(merged)!;
+  assert.ok(visualLease);
+
+  run.renderer.emit('restorewebgl');
+  for (const key of [...mainOutfit.textures, ...supplement.textures]) {
+    assert.equal(run.ops.get(key)!.renders, 2, 'WebGL 恢复时主外观与补合剧情动作原地重绘');
+  }
+
+  const nextMain = await wardrobe.prepare(baseWithStatic, { head: 'hat2' }, 'hero');
+  wardrobe.activate(nextMain);
+  assert.ok(run.textures.has(supplement.textures[0]!), '画面容器仍持有合并外观租约时不提前回收贴图');
+  visualLease.release();
+  wardrobe.destroy();
 });

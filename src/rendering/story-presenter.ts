@@ -8,7 +8,7 @@ import type { SceneSnapshot } from '../domain/scene-snapshot.ts';
 import { SCENE_KEYS } from '../application/scene-keys.ts';
 import Phaser from 'phaser';
 import type { StoryContext } from '../application/ports.ts';
-import type { ActorDefinition, Facing, TravelDestination, WorldMap } from '../domain/content.ts';
+import type { ActorDefinition, ClipName, Facing, TravelDestination, WorldMap } from '../domain/content.ts';
 import type { PerformanceAction, PerformancePlayback, StoryCurtain, StoryPresentationPort, StoryStage, StoryStageSnapshot } from '../domain/story-performance.ts';
 import { cameraDuration, mapEffectTone } from '../domain/story-performance.ts';
 import { faceTarget } from '../domain/basic-attack.ts';
@@ -637,6 +637,7 @@ export class StoryPresenter implements StoryPresentationPort {
       clearRefreshedAppearances: stage => owner.clearRefreshedAppearances(stage),
       stage: (decl, signal, pending, skip) => owner.stage(decl, signal, pending, skip),
       prepareVisual: (signal, skip, task) => owner.prepareVisual(signal, skip, task),
+      preparePerformerClip: (target, performer, clip, signal) => owner.preparePerformerClip(target, performer, clip, signal),
       walk: (action, playback) => owner.walk(action, playback),
       poseAction: (action, playback) => owner.poseAction(action, playback),
       pan: (x, y, motion, playback) => owner.pan(x, y, motion, playback),
@@ -671,6 +672,13 @@ export class StoryPresenter implements StoryPresentationPort {
     if (this.skipping) await executeSkippingStoryAction(host, action, playback, pendingEntrances);
     else await executeLiveStoryAction(host, action, playback, pendingEntrances);
   }
+  private preparePerformerClip(target: string, performer: Performer, clip: ClipName, signal: AbortSignal): Promise<void> {
+    const scene = this.scene();
+    const canonical = this.state?.bindings.find(([alias]) => alias === target)?.[1] ?? target;
+    return scene.prepareActorClip
+      ? scene.prepareActorClip(canonical, clip, signal)
+      : scene.prepareClipAssets(performer.visual.actor, clip, signal);
+  }
   private async poseAction(action: Extract<VisualAction, { type: 'pose' }>, playback: PerformancePlayback): Promise<void> {
     const actor = this.present(action.target);
     if (!actor) {
@@ -680,11 +688,15 @@ export class StoryPresenter implements StoryPresentationPort {
     }
     const scene = this.scene();
     const clip = `${action.pose}-${actor.facing}` as const;
-    if (this.skipping && scene.textures && missingSceneAssets(scene, characterAssets(actor.visual.actor, [clip])).length) {
+    if (
+      this.skipping &&
+      (!actor.visual.actor.clips[clip] ||
+        (scene.textures && missingSceneAssets(scene, characterAssets(actor.visual.actor, [clip])).length > 0))
+    ) {
       this.applyLogicalAction(action); return;
     }
     if (!this.skipping && !await this.prepareVisual(playback.signal, playback.skipSignal,
-      signal => scene.prepareClipAssets(actor.visual.actor, clip, signal))) {
+      signal => this.preparePerformerClip(action.target, actor, clip, signal))) {
       const logical = this.captureStage(); if (logical) this.applyLogicalStage(logical);
       this.applyLogicalAction(action); return;
     }

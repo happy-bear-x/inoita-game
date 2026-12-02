@@ -19,8 +19,12 @@ export interface WardrobePrepareOptions {
   townPose?: boolean;
   /** 菜单预览只需要 idle-south；省略表示整套动作。 */
   clipNames?: Iterable<string>;
+  /** 剧情舞台按需补合的纸娃娃剧情姿态（来自 `wardrobe.storyPoses`）。 */
+  storyClips?: Iterable<ClipName>;
   /** 预览外观：只给菜单里的小人用，不替换世界角色当前外观。 */
   preview?: boolean;
+  /** 依附于指定主外观的局部补合动作；随该主外观切换或衣柜销毁时一同释放。 */
+  supplementFor?: Outfit;
   /** 只合成这些技能的动作；省略表示该职业全部技能（构建期/测试）。 */
   learnedSkills?: ReadonlySet<string>;
   signal?: AbortSignal;
@@ -68,9 +72,12 @@ export class OutfitPool {
   get available(): boolean { return this.active; }
   key(base: ActorDefinition, equipment: Partial<Record<EquipmentSlot, string>>, classId?: string,
     options?: WardrobePrepareOptions): string {
-    const recipe = costumeRecipe(this.catalog, this.items, equipment, classId, base.id, options?.learnedSkills, options?.townPose);
-    return JSON.stringify([base.id, base.clips, recipe.poses, Object.entries(recipe.variants).sort(),
-    options?.clipNames === undefined ? null : [...options.clipNames].sort()]);
+    const recipe = costumeRecipe(this.catalog, this.items, equipment, classId, base.id, options?.learnedSkills, options?.townPose, options?.storyClips);
+    const requested = options?.clipNames === undefined ? null : [...options.clipNames].sort();
+    const selectedPoses = requested
+      ? Object.fromEntries(requested.map(name => [name, recipe.poses[name as ClipName]]))
+      : recipe.poses;
+    return JSON.stringify([base.id, requested ? null : base.clips, selectedPoses, Object.entries(recipe.variants).sort(), requested]);
   }
   async acquire(base: ActorDefinition, equipment: Partial<Record<EquipmentSlot, string>>, classId: string | undefined,
     options: WardrobePrepareOptions | undefined, signal: AbortSignal): Promise<OutfitLease> {
@@ -189,7 +196,7 @@ export class OutfitPool {
   }
   private async prepare(base: ActorDefinition, equipment: Partial<Record<EquipmentSlot, string>>, classId: string | undefined,
     options: WardrobePrepareOptions | undefined, signal: AbortSignal): Promise<Outfit> {
-    const recipe = costumeRecipe(this.catalog, this.items, equipment, classId, base.id, options?.learnedSkills, options?.townPose);
+    const recipe = costumeRecipe(this.catalog, this.items, equipment, classId, base.id, options?.learnedSkills, options?.townPose, options?.storyClips);
     const requested = options?.clipNames === undefined ? undefined : new Set(options.clipNames);
     const poses = Object.entries(recipe.poses).filter(([name]) => !requested || requested.has(name));
     const missing = [...new Set(poses.map(([, id]) => id).filter((id): id is string => !!id && !this.catalog.poses[id]))];
@@ -206,7 +213,7 @@ export class OutfitPool {
         signal.throwIfAborted();
         const revision = this.contextRevision;
         let outfit: Outfit;
-        try { outfit = await this.compose(base, recipe, poses, signal); }
+        try { outfit = await this.compose(base, recipe, poses, requested !== undefined, signal); }
         catch (error) {
           if (!(error instanceof InterruptedComposition)) throw error;
           if (attempt >= 2) throw new Error('绘图服务反复中断，请重新打开游戏后读取存档。', { cause: error });
@@ -225,7 +232,7 @@ export class OutfitPool {
     } catch (error) { sources.release(); throw error; }
   }
   private async compose(base: ActorDefinition, recipe: ReturnType<typeof costumeRecipe>, poses: [string, string | undefined][],
-    signal: AbortSignal): Promise<Outfit> {
+    partialClips: boolean, signal: AbortSignal): Promise<Outfit> {
     const textures: string[] = [], clips: ActorDefinition['clips'] = {}, paints: (() => void)[] = [];
     const revision = this.contextRevision;
     const checkContext = () => {
@@ -323,8 +330,14 @@ export class OutfitPool {
       checkContext();
       budget.finish();
       globalThis.storyDiagnostics?.record('outfit-compose-summary', { clips: poses.length, parts: partCount, longestWorkMs: Math.round(budget.longestMs * 10) / 10 });
+      const storyOwned = this.catalog.storyPoses;
+      const fallbackClips: ActorDefinition['clips'] = partialClips
+        ? {}
+        : storyOwned
+          ? (Object.fromEntries(Object.entries(base.clips).filter(([name]) => !(name in storyOwned))) as ActorDefinition['clips'])
+          : base.clips;
       const outfit = {
-        actor: { ...base, clips: { ...base.clips, ...clips } }, textures, users: 0,
+        actor: { ...base, clips: { ...fallbackClips, ...clips } }, textures, users: 0,
         redraw: () => { for (const paint of paints) paint(); }
       };
       return outfit;
