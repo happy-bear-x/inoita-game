@@ -16,6 +16,7 @@
 | 理清启动装配、模块依赖方向、`Session` 事务或三套时钟 | [系统架构、分层与会话核心](architecture.md) | [src/AGENTS.md](../src/AGENTS.md)、[domain/AGENTS.md](../src/domain/AGENTS.md) | `npm test -- tests/domain-dag-and-session-collaborators.test.ts tests/session-lifecycle.test.ts` |
 | 写/改剧情脚本、任务条件、演员绑定、交互距离或跳过演出 | [剧情编排、任务状态机与电影舞台](story-and-quests.md) | [domain/AGENTS.md](../src/domain/AGENTS.md)、[scenes/AGENTS.md](../src/scenes/AGENTS.md) | `npm run validate:content`、`npm run audit:story` |
 | 改普攻/技能范围、伤害反应、刷怪刷新、佣兵跟随/战术或召唤物 | [战斗内核、敌人生命周期与队伍 AI](combat-and-ai.md) | [domain/AGENTS.md](../src/domain/AGENTS.md)、[scenes/AGENTS.md](../src/scenes/AGENTS.md) | `npm test -- tests/combat-kernel.test.ts tests/party-follow.test.ts` |
+| 查/调五维面板、命中闪避减伤、技能/状态/仇恨公式，或查怪物缩放、佣兵掷骰、强化混沌与定价表 | [角色面板与战斗伤害数值](character-and-combat-numbers.md)、[成长、装备强化与经济数值](progression-and-economy-numbers.md) | [domain/AGENTS.md](../src/domain/AGENTS.md) | `npm test -- tests/character-stats.test.ts tests/physical-hit.test.ts tests/enemy-stats.test.ts tests/enhancement.test.ts` |
 | 改背包堆叠、掉落保底、原版付费保留道具、剧情装备或商店合成 | [物品、掉落保底、保留道具与经济系统](items-and-economy.md) | [domain/AGENTS.md](../src/domain/AGENTS.md) | `npm test -- tests/loot-redesign.test.ts tests/reserved-drop-system.test.ts` |
 | 改菜单面板、HUD、键盘作用域、提示文案、纸娃娃换装或贴图回收 | [DOM/Phaser 双层界面、衣柜合成与渲染生命周期](ui-and-rendering.md) | [ui/AGENTS.md](../src/ui/AGENTS.md)、[rendering/AGENTS.md](../src/rendering/AGENTS.md) | `npm test -- tests/dom-surface.test.ts tests/wardrobe.test.ts tests/texture-lifecycle.test.ts` |
 | 改音乐音效、五类 WebP 图集、素材裁剪、内容编译或角色像素动画 | [音频管理、五类无损 WebP 图集与内容构建管线](audio-and-assets.md) | [tools/AGENTS.md](../tools/AGENTS.md)、[generated/AGENTS.md](../src/generated/AGENTS.md) | `npm run validate:content`、`npm run audit:assets`、`npm run test:content-build` |
@@ -35,6 +36,8 @@
 ### 核心子系统（`subsystem`）
 - [story-and-quests.md](story-and-quests.md) — `campaign.json` 节点规范、`QuestBook` 状态机与双版本号、`StoryRuntime`/`StoryDirector`、`ActorRef`/`ScenePlan`/`authority`、舞台隔离与跳过补画、交互优先级与 487 任务闭环校验。
 - [combat-and-ai.md](combat-and-ai.md) — 战斗动作与几何范围、属性聚合与命中反应、敌人名册与死亡单唯一结算、佣兵职责跟随/共享流场/A* 预算与战术 AI、友方召唤物、三套技能成长与压测模式。
+- [character-and-combat-numbers.md](character-and-combat-numbers.md) — 60ms 帧与千分比掷骰口径、7 职业初始属性与五维武器折算、角色面板全套派生公式、物理/魔法分段命中与 5 步减伤暴击乘区、双持、攻速移速冷却蓝耗、1860ms 资源脉冲、6 阶攻击触发/异常帧龄/召唤派生与仇恨账本公式。
+- [progression-and-economy-numbers.md](progression-and-economy-numbers.md) — 1–105 级经验曲线与全队分配、怪物精英/人数缩放与等级差经验、佣兵纹章权重/五维骰面/24 项组队技能表、装备 15 档品级/温和保底步长/打孔强化概率/混沌加工/古剑拔取、铜币定价回收价与药水/魔法药丸/5 档泉水/旅馆复活报价。
 - [items-and-economy.md](items-and-economy.md) — 背包合并键与锁定、等级掉落窗与全队黄紫保底、原版付费保留道具（`reservedDrops`）与 6 项免费化、剧情专属装备（`storyEquipment`）与离队退役表、世界设施与 10× 经济倍率。
 - [ui-and-rendering.md](ui-and-rendering.md) — DOM/Phaser 双层界面职责、`#game-frame` CSS 坐标与安全区、`InputRouter` 5 级键盘路由、显式签名重绘、8 类提示通道铁律、`OutfitPool` 动态外观合成/WebGL 自愈与 `loadSceneAssets` 贴图回收。
 - [audio-and-assets.md](audio-and-assets.md) — `AudioScene` 生命周期与 iOS 音频恢复、`asset-source/` 与五类无损 WebP 图集紧凑编码、运行时保留集裁剪、`content-build` 编译拆包与生产哨兵、标题后台预载与进图素材边界。

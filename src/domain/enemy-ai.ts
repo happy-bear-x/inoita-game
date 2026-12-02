@@ -26,6 +26,7 @@ export interface EnemyPort extends CombatPort {
     notice(source: string): void;
     has(source: string): boolean;
     clear(): void;
+    tauntedBy?(): string | undefined;
   };
 }
 interface EnemySnapshot {
@@ -54,6 +55,7 @@ interface EnemyControllerState {
 }
 
 const REPATH_INTERVAL_MS = 180;
+const CHASE_RETARGET_INTERVAL_MS = 300;
 const SEARCH_SLICE = 128;
 const REACHABILITY_SLICE = 8;
 const REACHABLE_CELL_SIZE = 64;
@@ -89,6 +91,9 @@ export class EnemyController {
   /** 上一次决策与这一次之间实际过了多久；慢拍时用于补齐待机计时。 */
   private elapsedMs = LOGIC_FRAME_MS;
   private nextPathAt = 0;
+  /** 追赶途中周期复核仇恨的节流截止时间，防止每帧重选导致 A* 抖动，同时避免风筝死锁。 */
+  private nextRetargetAt = 0;
+  private preselectedTargetId?: string;
   /** 仅在明确判为不可达时写入的退避截止时间；与路径中途重规划节流 `nextPathAt` 分离。 */
   private failedPathUntil = 0;
   private path: Point[] = [];
@@ -165,6 +170,7 @@ export class EnemyController {
     this.state = saved.state; this.targetId = saved.targetId; this.pendingReturn = saved.pendingReturn;
     this.threatCombatActive = saved.threatCombatActive ?? !!saved.targetId;
     this.accumulator = saved.accumulator; this.clock = saved.clock; this.nextPathAt = this.mapWide && !saved.path.length ? saved.clock : saved.nextPathAt;
+    this.nextRetargetAt = saved.clock + CHASE_RETARGET_INTERVAL_MS; this.preselectedTargetId = undefined;
     this.failedPathUntil = this.mapWide && !saved.path.length ? saved.clock : (saved.failedPathUntil ?? 0); this.path = saved.path;
     this.destination = saved.destination; this.destinationRange = saved.destinationRange; this.progressPosition = saved.progressPosition;
     this.lastProgressAt = saved.lastProgressAt; this.idleElapsed = saved.idleElapsed; this.wanderDestination = saved.wanderDestination;
@@ -219,21 +225,26 @@ export class EnemyController {
     this.combat?.targetRemoved(targetId);
     if (current !== targetId) return;
     this.heldSearch = undefined;
-    if (reason === 'inactive' && !this.mapWide) { this.port.threat?.clear(); this.threatCombatActive = false; }
+    this.preselectedTargetId = undefined;
+    if (reason === 'inactive' && !this.mapWide && !this.port.threat?.select(undefined)) {
+      this.port.threat?.clear();
+      this.threatCombatActive = false;
+    }
     this.targetId = undefined; this.pendingReturn = false; this.reportedEngagedId = undefined;
-    this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined; this.nextPathAt = 0; this.failedPathUntil = 0; this.port.stop();
+    this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined;
+    this.nextPathAt = 0; this.nextRetargetAt = 0; this.failedPathUntil = 0; this.port.stop();
     this.state = this.combat?.actionState() === 'attacking' ? 'attacking' : 'idle';
   }
   disable(): void {
-    this.heldSearch = undefined; this.directView = undefined; this.flowActive = false;
+    this.heldSearch = undefined; this.directView = undefined; this.flowActive = false; this.preselectedTargetId = undefined;
     this.combat?.cancel(true, !this.port.threat);
-    this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined; this.failedPathUntil = 0; this.wanderDestination = undefined; this.idleElapsed = 0; this.port.stop();
+    this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined; this.nextRetargetAt = 0; this.failedPathUntil = 0; this.wanderDestination = undefined; this.idleElapsed = 0; this.port.stop();
     if (this.state !== 'returning') this.state = this.targetId ? 'chasing' : 'idle';
   }
   cancel(): void {
-    this.heldSearch = undefined; this.directView = undefined; this.flowActive = false;
+    this.heldSearch = undefined; this.directView = undefined; this.flowActive = false; this.preselectedTargetId = undefined;
     this.combat?.cancel(true); this.state = 'idle'; this.targetId = undefined; this.pendingReturn = false; this.threatCombatActive = false;
-    this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined; this.failedPathUntil = 0; this.accumulator = 0; this.wanderDestination = undefined; this.idleElapsed = 0; this.port.stop();
+    this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined; this.nextRetargetAt = 0; this.failedPathUntil = 0; this.accumulator = 0; this.wanderDestination = undefined; this.idleElapsed = 0; this.port.stop();
   }
   dispose(): void { this.cancel(); this.disposed = true; this.combat?.dispose(); }
 
@@ -275,12 +286,50 @@ export class EnemyController {
     if (previous && !canTargetCombatant(actor, previous)) this.targetRemoved(previous.id);
   }
 
-  private handleThreatPreDecision(previousAction: ReturnType<CombatController['actionState']>): boolean {
+  private tryRetargetDuringApproach(actor: Combatant): boolean {
+    const threat = this.port.threat;
+    if (!threat) return false;
+    const activeTarget = this.combat!.activeAction()?.targetId ?? this.combat!.selectedTargetId() ?? this.targetId;
+    const taunter = threat.tauntedBy?.();
+    const taunterActor = taunter !== undefined ? this.port.actor(taunter) : undefined;
+    const immediateTaunt =
+      taunter !== undefined &&
+      taunter !== activeTarget &&
+      !!taunterActor &&
+      this.port.isAlive?.(taunter) !== false &&
+      canTargetCombatant(actor, taunterActor);
+    if (!immediateTaunt && this.clock < this.nextRetargetAt) return false;
+    this.nextRetargetAt = this.clock + CHASE_RETARGET_INTERVAL_MS;
+    this.scanThreatAwareness(actor);
+    const preferred = threat.select(activeTarget);
+    if (!preferred || preferred === activeTarget) return false;
+    this.heldSearch = undefined;
+    this.directView = undefined;
+    this.flowActive = false;
+    this.combat!.cancel();
+    this.preselectedTargetId = preferred;
+    this.path = [];
+    this.destination = undefined;
+    this.search = undefined;
+    this.progressPosition = undefined;
+    this.pendingReturn = false;
+    this.nextPathAt = 0;
+    this.failedPathUntil = 0;
+    return true;
+  }
+
+  private handleThreatPreDecision(actor: Combatant, previousAction: ReturnType<CombatController['actionState']>): boolean {
     if (!this.port.threat) return false;
     const action = this.combat!.actionState();
-    if (action === 'approaching' || action === 'attacking') {
+    if (action === 'attacking') {
       this.targetId = this.combat!.selectedTargetId() ?? this.targetId;
-      this.state = action === 'attacking' ? 'attacking' : 'chasing';
+      this.state = 'attacking';
+      return true;
+    }
+    if (action === 'approaching') {
+      if (this.tryRetargetDuringApproach(actor)) return false;
+      this.targetId = this.combat!.selectedTargetId() ?? this.targetId;
+      this.state = 'chasing';
       return true;
     }
     if (previousAction === 'approaching') {
@@ -329,8 +378,13 @@ export class EnemyController {
 
   private selectNextTarget(actor: Combatant): boolean {
     if (this.port.threat) {
-      this.scanThreatAwareness(actor);
-      this.targetId = this.port.threat.select(this.combat!.selectedTargetId());
+      if (this.preselectedTargetId !== undefined) {
+        this.targetId = this.preselectedTargetId;
+        this.preselectedTargetId = undefined;
+      } else {
+        this.scanThreatAwareness(actor);
+        this.targetId = this.port.threat.select(this.combat!.selectedTargetId());
+      }
       if (this.targetId) { this.threatCombatActive = true; return false; }
       if (this.threatCombatActive) { this.returnHome(); return true; }
       return false;
@@ -373,6 +427,7 @@ export class EnemyController {
       return true;
     }
     this.state = this.combat!.actionState() === 'attacking' ? 'attacking' : 'chasing';
+    if (this.state === 'chasing') this.nextRetargetAt = this.clock + CHASE_RETARGET_INTERVAL_MS;
     return true;
   }
 
@@ -413,6 +468,7 @@ export class EnemyController {
       return true;
     }
     this.state = this.combat!.actionState() === 'attacking' ? 'attacking' : 'chasing';
+    if (this.state === 'chasing') this.nextRetargetAt = this.clock + CHASE_RETARGET_INTERVAL_MS;
     return true;
   }
 
@@ -424,7 +480,7 @@ export class EnemyController {
     this.combat.update();
     const capabilities = combatStateCapabilities(actor.states ?? []);
     if (!capabilities.canAct) { this.disable(); return; }
-    if (this.handleThreatPreDecision(previousAction)) return;
+    if (this.handleThreatPreDecision(actor, previousAction)) return;
     if (this.state === 'returning') { this.tickReturning(actor); return; }
     if (this.selectNextTarget(actor)) return;
 

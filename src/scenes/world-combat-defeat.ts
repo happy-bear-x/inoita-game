@@ -330,6 +330,7 @@ export class WorldCombatDefeatCoordinator implements WorldCombatDefeatOwner {
     this.deathTweens.delete(id);
     this.fallen.delete(id);
     host.settlement.forgetDealtDamage(id);
+    host.threat.removeActor(id);
     host.conditions.remove(id);
     member.clearCombatResourceLimits();
     host.party.partyControllers.get(id)?.reset();

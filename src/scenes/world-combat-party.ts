@@ -278,6 +278,7 @@ export class WorldCombatPartyCoordinator implements WorldCombatPartyOwner {
       focusTarget: () => host.focusTargetId,
       partyTarget: () => host.settlement.currentTargetOf(host.controlledId),
       targetOf: actorId => host.settlement.currentTargetOf(actorId),
+      isTank: actorId => host.stats.isTankRole(actorId),
       inCombat: () => !!host.focusTargetId || host.enemies.awareness.inCombat((host.app.session.combatTick ?? 0) * LOGIC_FRAME_MS),
       skills: () => this.partySkills.get(id) ?? [],
       skillUses: skill => host.app.session.party?.catalog.autoSkills[skill]?.uses ?? [],

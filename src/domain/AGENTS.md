@@ -22,5 +22,5 @@
 
 ## 关联 Wiki 与验证
 
-- 关联概念页：[系统架构](../../docs/architecture.md)、[剧情与任务](../../docs/story-and-quests.md)、[战斗与 AI](../../docs/combat-and-ai.md)、[物品与经济](../../docs/items-and-economy.md)、[本地与云存档](../../docs/save-and-cloud.md)。
+- 关联概念页：[系统架构](../../docs/architecture.md)、[剧情与任务](../../docs/story-and-quests.md)、[战斗与 AI](../../docs/combat-and-ai.md)、[角色与战斗数值](../../docs/character-and-combat-numbers.md)、[成长与经济数值](../../docs/progression-and-economy-numbers.md)、[物品与经济](../../docs/items-and-economy.md)、[本地与云存档](../../docs/save-and-cloud.md)。
 - 验证：`npm test -- tests/domain-dag-and-session-collaborators.test.ts tests/session.test.ts tests/save-game.test.ts`。

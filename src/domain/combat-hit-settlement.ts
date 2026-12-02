@@ -330,7 +330,9 @@ export function dispatchSummonOwnerReactions(
     host.react({ kind: 'summon-attack-success', ownerId, opponentId: event.targetId, damageKind, outcome: hit.kind });
   }
   const chance = summonTauntChanceFor(host, summon, ownerId);
-  if (host.port.threat && chance > 0 && host.port.enemyTarget(event.targetId) !== event.casterId && passesChanceThreshold(chance, () => host.random())) {
+  const currentTarget = host.port.enemyTarget(event.targetId);
+  const tankHolding = !!currentTarget && host.stats.isTankRole(currentTarget);
+  if (host.port.threat && chance > 0 && currentTarget !== event.casterId && !tankHolding && passesChanceThreshold(chance, () => host.random())) {
     host.port.threat.taunt(event.casterId, event.targetId);
   }
   if (host.port.memberOf(ownerId)) {
@@ -519,7 +521,7 @@ export function transferHolySacrifice(
 ): void {
   const rate = host.stats.actorAttribute(event.targetId, 'damageTransferPerThousand');
   const result = resolveHolySacrifice(hit.damage, damageKind, rate, () => {
-    const id = host.port.conditions.snapshot(event.targetId).find(condition => condition.kind === 'buff' && condition.id === 'holy-sacrifice')?.sourceId;
+    const id = host.port.conditions.buffSource(event.targetId, 'holy-sacrifice');
     const fighter = id ? host.stats.fighterOf(id) : undefined;
     if (!id || !fighter) return;
     return {

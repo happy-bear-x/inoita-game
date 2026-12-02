@@ -10,7 +10,7 @@ import {
   type SkillDefinition,
   type SkillLoadout,
 } from './battle.ts';
-import type { BattleStatKey } from './battle-semantics.ts';
+import type { BattleBuffKey, BattleStatKey } from './battle-semantics.ts';
 import { resolveBasicAttack } from './basic-attack.ts';
 import type { Bag } from './bag.ts';
 import {
@@ -30,6 +30,7 @@ import {
 } from './combat-damage-source.ts';
 import type { CombatHitResolution } from './combat-hit-resolution.ts';
 import { calculateManaCost, defaultResourceAttributes } from './combat-resources.ts';
+import { TANK_THREAT_RATE_THRESHOLD, baseMemberThreatGenerationRate } from './combat-threat.ts';
 import type { CompanionSkillProgression } from './companion-progression.ts';
 import type { ActorDefinition } from './content.ts';
 import { baseOffhandAttackChance, chooseDualWield, offhandPhysicalAttack } from './dual-wield.ts';
@@ -55,6 +56,11 @@ import type { PlaybackSkillSelection } from './combatant.ts';
 
 const UNEQUIPPED_EFFECTS = combatEquipmentEffects([]);
 const LOW_HEALTH_THRESHOLD_PERCENT = 30;
+const SELF_TANK_STANCE_BUFFS: readonly BattleBuffKey[] = [
+  'demon-s-shield',
+  'shield-of-rage',
+  'molten-armor',
+];
 
 export interface ReactionSkillEntry {
   configuration: StorySkillProgression | CompanionSkillProgression;
@@ -355,7 +361,7 @@ export class CombatActorStats {
         this.port.items.dualWieldClasses,
       );
     } else if (key === 'threatGenerationRate') {
-      original = 1000;
+      original = member ? this.memberThreatGenerationBase(id, member) : 1000;
     } else if (key in defaults) {
       original =
         defaults[key as keyof typeof defaults] +
@@ -400,6 +406,30 @@ export class CombatActorStats {
       key === 'frenzyAttackChance'
       ? Math.max(0, value)
       : value;
+  }
+
+  private memberThreatGenerationBase(id: string, member: BattleCharacter | CompanionMember): number {
+    const equipped = member.bag?.equipmentItems?.(member.bag.equipmentFor(id));
+    const offhandId = equipped?.['off-hand'];
+    const bodyId = equipped?.body;
+    const offhandShield =
+      member.panel?.offhandShield ?? (!!offhandId && this.port.items.items[offhandId]?.kind === 'shield');
+    const armorKind = bodyId ? (this.port.items.items[bodyId]?.kind ?? '') : '';
+    const hasTankStance =
+      SELF_TANK_STANCE_BUFFS.some(buff => this.port.conditions.hasBuff(id, buff)) ||
+      this.port.conditions.buffSource(id, 'guardian-of-darkness') === id ||
+      this.port.conditions.hasBuffFromSource(id, 'holy-sacrifice');
+    return baseMemberThreatGenerationRate({
+      classId: member.classId ?? '',
+      offhandShield,
+      armorKind,
+      hasTankStance,
+    });
+  }
+
+  /** 当前角色是否为前排坦克职责（供 AI 嘲讽纪律与召唤物按需护主共用）。 */
+  isTankRole(id: string): boolean {
+    return !!this.port.memberOf(id) && this.actorAttribute(id, 'threatGenerationRate') >= TANK_THREAT_RATE_THRESHOLD;
   }
 
   actorAttributes(id: string): CombatActorAttributes | undefined {

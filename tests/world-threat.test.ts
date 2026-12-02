@@ -199,7 +199,7 @@ test('ordinary action healing submits actual HP delta and creates a zero entry a
   f.members.get('ally')!.player.health = 1;
   assert.equal(f.skill(heal, 'ally'), 'success');
   assert.equal(f.members.get('ally')!.player.health, 100);
-  assert.equal(f.threat.captureState().entries[0].score, 1);
+  assert.equal(f.threat.captureState().entries[0].score, 24);
   f.threat.clear();
   assert.equal(f.skill(heal, 'ally'), 'success');
   assert.equal(f.threat.captureState().entries[0].score, 0);
@@ -212,45 +212,36 @@ test('only successful direct action states create state threat', () => {
   const f = fixture();
   const state = { effect: 'state', state: 'stun', ranks: [{ chanceThreshold: 1000, durationMs: 1000 }] };
   assert.equal(f.skill(state), 'success');
-  assert.equal(f.threat.captureState().entries[0].score, 20);
+  assert.equal(f.threat.captureState().entries[0].score, 120);
   f.threat.clear();
   f.setStateRequest(() => ({ state: 'stun', sourceRelation: 'hostile', rules: { immuneToAllStates: true } }));
   assert.equal(f.skill(state), 'failure');
   assert.equal(f.threat.captureState().entries.length, 0);
 });
 
-test('healing threat follows a reaction-selected current target rather than the previous AI decision', () => {
-  const f = fixture();
-  f.setEnemyTarget('enemy', 'caster');
-  f.threat.heal('ally', 'ally', 100);
-  assert.equal(f.threat.captureState().entries.length, 0);
-  f.threat.heal('ally', 'caster', 100);
-  assert.equal(f.threat.captureState().entries[0].sourceId, 'ally');
-});
-
-test('taunt adds normal physical plus magical damage, gates other sources, and leaves current AI target alone', () => {
+test('taunt snaps threat with attack cushion, forces select() to caster during 60-frame lock, and blocks other sources', () => {
   const f = fixture();
   assert.equal(f.skill({ effect: 'taunt' }), 'success');
-  assert.equal(f.threat.captureState().entries[0].score, 30);
+  assert.equal(f.threat.captureState().entries[0].score, 60);
   assert.equal(f.conditions.snapshot('enemy').find(state => state.id === 'taunted')?.sourceId, 'caster');
-  assert.equal(f.enemy.targetId, 'ally');
+  assert.equal(f.threat.select('enemy', 'ally'), 'caster');
   f.threat.damage('ally', 'enemy', 100);
   assert.equal(f.threat.has('enemy', 'ally'), false);
-  f.conditions.update(32 * 60);
+  f.conditions.update(62 * 60);
   assert.equal(f.conditions.hasState('enemy', 'taunted'), false);
   f.threat.damage('ally', 'enemy', 100);
   assert.equal(f.threat.has('enemy', 'ally'), true);
 });
 
-test('taunt state rejection retains its preceding numerical threat and successful Direct result', () => {
+test('taunt state rejection retains its preceding numerical threat and shortened bosses hold taunt for 35 frames', () => {
   const f = fixture();
   f.setStateRequest(() => ({ state: 'taunted', sourceRelation: 'hostile', rules: { immuneToAllStates: true } }));
   assert.equal(f.skill({ effect: 'taunt' }), 'success');
-  assert.equal(f.threat.captureState().entries[0].score, 30);
+  assert.equal(f.threat.captureState().entries[0].score, 60);
   assert.equal(f.conditions.hasState('enemy', 'taunted'), false);
   f.setStateRequest(() => ({ state: 'taunted', sourceRelation: 'hostile', rules: { durationScale: 0.5 } }));
   f.skill({ effect: 'taunt' });
-  f.conditions.update(16 * 60);
+  f.conditions.update(36 * 60);
   assert.equal(f.conditions.hasState('enemy', 'taunted'), true);
   f.conditions.update(60);
   assert.equal(f.conditions.hasState('enemy', 'taunted'), false);
@@ -339,4 +330,48 @@ test('positive physical and magical success wakes sleep while misses and nonposi
       assert.equal(conditions.hasState('target', 'sleep'), !wakes);
     }
   }
+});
+
+test('party aura guardian-of-darkness and ally buff holy-sacrifice grant tank stance threat only to their caster', () => {
+  const conditions = new CombatConditions();
+  const dk = createTestMember({ id: 'dk', classId: 'dark-knight', level: 20 });
+  const dpsWarrior = createTestMember({ id: 'dps', classId: 'warrior', level: 20 });
+  const priest = createTestMember({ id: 'priest', classId: 'priest', level: 20 });
+  const mage = createTestMember({ id: 'mage', classId: 'warlock', level: 20 });
+  const members = new Map<string, TestMemberFixture>([
+    ['dk', dk],
+    ['dps', dpsWarrior],
+    ['priest', priest],
+    ['mage', mage],
+  ]);
+  const harness = createCombatTestHarness({
+    battleCatalog: catalog,
+    conditions,
+    hero: dk,
+    members,
+    activeParty: () => ['dk', 'dps', 'priest', 'mage'],
+  });
+  const emptyBuff = {
+    durationMs: 5000,
+    tickMs: 0,
+    modifiers: [],
+    periodic: [],
+    states: [],
+    appearanceColors: [],
+  };
+  // 黑暗骑士开全队守护光环：仅施法者本人 +400‰，周围双持狂战保持 1300‰（非坦克）、法师保持 700‰
+  for (const targetId of ['dk', 'dps', 'mage']) {
+    conditions.applyBuff(targetId, 'guardian-of-darkness', 1, emptyBuff, 'dk');
+  }
+  assert.equal(harness.stats.actorAttribute('dk', 'threatGenerationRate'), 2000);
+  assert.equal(harness.stats.isTankRole('dk'), true);
+  assert.equal(harness.stats.actorAttribute('dps', 'threatGenerationRate'), 1300);
+  assert.equal(harness.stats.isTankRole('dps'), false);
+  assert.equal(harness.stats.actorAttribute('mage', 'threatGenerationRate'), 700);
+
+  // 祭司对狂战释放圣徒之牺牲：仅施法祭司 +400‰（1000 -> 1400），被保护狂战仍为 1300‰ 不会误标成主坦
+  conditions.applyBuff('dps', 'holy-sacrifice', 1, emptyBuff, 'priest');
+  assert.equal(harness.stats.actorAttribute('priest', 'threatGenerationRate'), 1400);
+  assert.equal(harness.stats.actorAttribute('dps', 'threatGenerationRate'), 1300);
+  assert.equal(harness.stats.isTankRole('dps'), false);
 });

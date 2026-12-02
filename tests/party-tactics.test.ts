@@ -177,14 +177,16 @@ test('close shield bash rates the enemies actually hit after returning from its 
 });
 
 test('monster scream needs an engaged enemy in the summoned creature’s actual shout',()=>{
+  const tanks=new Set<string>();
   const h=fixture('monster-s-scream');
+  Object.assign(h.port,{isTank:(id:string)=>tanks.has(id)});
   h.skills[0].action=battle.skills['monster-s-scream'].companion!.action!;
   const command=battle.enemies.find(enemy=>enemy.id==='enemy-hell-s-pawn-1')!.commandAction!;
   const pawn={...character('pawn','party',136),commandAction:command.companionAction!};
   h.summons.push(pawn);
   assert.equal(h.skill(),undefined,'88px from the pawn is outside its shout');
   pawn.position.x=120;
-  assert.equal(h.skill(),'monster-s-scream','the focused enemy is within 72px');
+  assert.equal(h.skill(),'monster-s-scream','the focused unengaged enemy is within 72px even with isTank wired');
 
   pawn.position.x=560;
   h.second.position.x=600;
@@ -192,5 +194,52 @@ test('monster scream needs an engaged enemy in the summoned creature’s actual 
     h.port.candidates().filter(actor=>circles.some(circle=>Math.abs(circle.x-actor.position.x)<=circle.radius))});
   assert.equal(h.skill(),undefined,'an idle bystander alone does not justify a shout');
   h.attackers.set('second','leader');
-  assert.equal(h.skill(),'monster-s-scream','another engaged enemy is near the pawn');
+  assert.equal(h.skill(),'monster-s-scream','another engaged enemy attacking a non-tank ally triggers a rescue shout');
+  tanks.add('leader');
+  assert.equal(h.skill(),undefined,'summon shout does not steal an enemy already held by a tank ally');
+});
+
+test('AI taunt discipline: non-tanks skip direct taunts, main tank AI uses hybrid skills on bosses/packs, and off-tank AI never steals from tank player',()=>{
+  const tanks=new Set<string>();
+  const buffs=new Set<string>();
+  const h=fixture('shouts-of-threat');
+  Object.assign(h.port,{
+    isTank:(id:string)=>tanks.has(id),
+    hasBuff:(id:string,buff:string)=>buffs.has(`${id}:${buff}`),
+  });
+  h.enemy.position.x=32;
+  h.attackers.set('enemy','leader');
+
+  // 1) 佣兵自身不是坦克职责 -> 不释放自带嘲讽技能
+  assert.equal(h.skill(),undefined);
+
+  // 2) 佣兵是副坦，玩家（leader）是主坦且正在扛怪 -> 不抢玩家主坦仇恨
+  tanks.add('mercenary');
+  tanks.add('leader');
+  assert.equal(h.skill(),undefined);
+
+  // 3) 佣兵是主坦，怪正在追击非坦克脆皮玩家（leader） -> 立即交出紧急嘲讽救援
+  tanks.delete('leader');
+  const chosen=h.choose();
+  assert.ok(chosen&&'skill' in chosen);
+  assert.equal(chosen.skill.id,'shouts-of-threat');
+  assert.equal(chosen.urgent,true);
+
+  // 4) AI 主坦自己已拉稳单个普通小怪且小怪身上已有减速减益 -> 留住嘲讽冷却不空放
+  h.attackers.set('enemy','mercenary');
+  buffs.add('enemy:shouts-of-threat');
+  assert.equal(h.skill(),undefined);
+
+  // 5) AI 黑暗骑士作为全队主坦扛住 Boss（或先手开 Boss） -> 正常释放幻影之剑、诅咒之呐喊与地狱之剑
+  for(const skillId of ['phantom-clash','curse-of-screams','sword-of-hell'] as const){
+    const dk=fixture(skillId);
+    dk.enemy.position.x=32;
+    Object.assign(dk.port,{isTank:(id:string)=>id==='mercenary',isBoss:()=>true});
+    assert.equal(dk.skill(),skillId,`${skillId} 在主坦先手开 Boss 时正常释放`);
+    dk.attackers.set('enemy','mercenary');
+    assert.equal(dk.skill(),skillId,`${skillId} 在主坦稳住 Boss 仇恨期间正常释放`);
+    Object.assign(dk.port,{isTank:()=>true});
+    dk.attackers.set('enemy','leader');
+    assert.equal(dk.skill(),undefined,`${skillId} 在玩家主坦扛 Boss 时绝不抢仇恨`);
+  }
 });

@@ -130,33 +130,56 @@ function setup(skills:EnemyPlayableSkill[]=[],aggression:EnemyBehavior['aggressi
   const second:Combatant={...actor,id:'second',team:'party',position:{x:40,y:32}};
   const selectedFrom:(string|undefined)[]=[];
   const actors=[actor,first,second],scores=new Map<string,number>(),plays:ActionPlayback[]=[],notices:string[]=[];
-  let clears=0,selections=0,directMoves=0,spends=0,cancels=0,checks=0,affordable=true,finish=()=>{},waypoint:(()=>Point|undefined)|undefined;
+  let clears=0,selections=0,directMoves=0,spends=0,cancels=0,checks=0,affordable=true,taunter:string|undefined,finish=()=>{},waypoint:(()=>Point|undefined)|undefined;
   const port:EnemyPort={cooldowns:new CombatCooldownStore(()=>0).forActor(actor.id),actor:id=>actors.find(a=>a.id===id),candidates:()=>actors,facing:()=> 'east',home:()=>({x:16,y:32}),
     navigationBounds:()=>({x:0,y:0,width:512,height:128}),moveToward:()=>{directMoves++;},followPath:next=>{waypoint=next;},stop:()=>{waypoint=undefined;},
     canStand:point=>{checks++;return point.x>=0&&point.y>=0&&!(point.x>=48&&point.x<=56&&point.y<64);},relocate:position=>{actor.position=position;},
     play:(action,_frame,complete)=>{plays.push(action);finish=complete;return ()=>{cancels++;};},frame:()=>{},clearEffects:()=>{},
     canSpendMana:()=>affordable,spendMana:()=>{spends++;return affordable;},
-    threat:{select:current=>{selections++;selectedFrom.push(current);return [...scores].filter(([id])=>port.actor(id)&&!port.actor(id)!.states?.includes('stealthed')).sort((a,b)=>b[1]-a[1])[0]?.[0]??current;},
-      notice:id=>{notices.push(id);scores.set(id,10);},has:id=>scores.has(id),clear:()=>{clears++;scores.clear();}}};
+    threat:{select:current=>{selections++;selectedFrom.push(current);if(taunter&&port.actor(taunter)&&!port.actor(taunter)!.states?.includes('stealthed'))return taunter;return [...scores].filter(([id])=>port.actor(id)&&!port.actor(id)!.states?.includes('stealthed')).sort((a,b)=>b[1]-a[1])[0]?.[0]??current;},
+      notice:id=>{notices.push(id);scores.set(id,10);},has:id=>scores.has(id),clear:()=>{clears++;scores.clear();},tauntedBy:()=>taunter}};
   const behavior:EnemyBehavior={aggression,awarenessRangeUnits:12,canMove:true,canTurn:true,moveSpeedPxPerSecond:100,...overrides};
   const ai=new EnemyController(actor.id,behavior,basic,port,skills,()=>0);
   return {ai,actor,first,second,actors,scores,plays,notices,port,selectedFrom,finish:()=>finish(),waypoint:()=>waypoint?.(),
     clears:()=>clears,selections:()=>selections,directMoves:()=>directMoves,spends:()=>spends,cancels:()=>cancels,checks:()=>checks,
-    affordable:(value:boolean)=>{affordable=value;}};
+    affordable:(value:boolean)=>{affordable=value;},setTaunter:(value:string|undefined)=>{taunter=value;}};
 }
 
-test('notice uses candidate order and starts an A* approach that retains its target until the action ends',()=>{
+test('uncontested A* approach routes around an obstacle, while mid-chase threat overtake switches at 300ms and hard taunt turns in 60ms',()=>{
+  // 1) 无超车时保持完整绕障接近并挥刀，挥砍动画播放中不中途打断
   const run=setup();run.ai.update(60);
   assert.deepEqual(run.notices,['first','second'],'同一决策点里视距内每个合法候选各 notice 一次');
   assert.equal(run.ai.combatController!.snapshot().state,'approaching');assert.ok(run.waypoint());assert.equal(run.directMoves(),0);
-  const selections=run.selections();run.scores.set('second',100);run.ai.onThreatAdded();run.ai.update(60);
-  assert.equal(run.ai.snapshot().targetId,'first');assert.equal(run.selections(),selections);
   const walked:Point[]=[];
   for(let i=0;i<60&&!run.plays.length;i++){const point=run.waypoint();if(point){walked.push(point);run.actor.position={...point};}run.ai.update(60);}
   assert.ok(walked.some(point=>point.y>=64),'the retained approach still routes around an obstacle');
   assert.equal(run.plays[0].target?.id,'first');
-  run.ai.update(60);assert.equal(run.selections(),selections,'playing also keeps the old target');
+  const selectionsWhileAttacking=run.selections();
+  run.scores.set('second',100);run.ai.onThreatAdded();run.ai.update(60);
+  assert.equal(run.selections(),selectionsWhileAttacking,'playing keeps the current swing target without glitching');
   run.finish();run.ai.update(60);assert.equal(run.ai.snapshot().targetId,'second');
+
+  // 2) 风筝追赶途中常规仇恨超车：300ms 节流内不抖动，满 300ms 立刻放弃旧风筝目标转头打 second
+  const kited=setup();kited.ai.update(60);
+  assert.equal(kited.ai.snapshot().targetId,'first');
+  const beforeRetarget=kited.selections();
+  kited.scores.set('second',100);kited.ai.onThreatAdded();
+  for(let step=0;step<4;step++){kited.first.position.x+=8;kited.ai.update(60);}
+  assert.equal(kited.ai.snapshot().targetId,'first','300ms 节流窗口内不反复拆毁 A* 路径');
+  assert.equal(kited.selections(),beforeRetarget);
+  kited.first.position.x+=8;kited.ai.update(60);
+  assert.equal(kited.ai.snapshot().targetId,'second','满 300ms 后即使原目标仍在风筝跑远，怪物也立即改追新仇恨目标');
+
+  // 3) 风筝追赶途中硬嘲讽：无需等 300ms，下一帧（60ms）立刻回头；但若嘲讽者已潜行或退场则不击穿 300ms 节流
+  const taunted=setup();taunted.ai.update(60);
+  assert.equal(taunted.ai.snapshot().targetId,'first');
+  taunted.second.states=['stealthed'];taunted.setTaunter('second');
+  const beforeStealthTick=taunted.selections();
+  taunted.ai.update(60);
+  assert.equal(taunted.selections(),beforeStealthTick,'潜行嘲讽源不每帧击穿 300ms 追击节流');
+  taunted.second.states=[];taunted.scores.set('second',100);taunted.ai.onThreatAdded();
+  taunted.ai.update(60);
+  assert.equal(taunted.ai.snapshot().targetId,'second','有效硬嘲讽在下一逻辑帧立即扭头');
 });
 
 test('once-only skill remains available when its approach is interrupted',()=>{
@@ -182,12 +205,34 @@ test('an immediate forced cast does not require a ledger entry or repeat selecti
   assert.equal(controller.requestTriggeredAction(skill,'second'),'started');assert.equal(run.plays.length,1);assert.equal(run.spends(),1);
 });
 
-test('hidden targets retain their ledger entries while an inactive current target clears only its owner',()=>{
-  const run=setup();run.scores.set('first',10);run.scores.set('second',1);run.ai.update(60);
-  run.first.states=['stealthed'];run.ai.targetRemoved('first');
-  assert.equal(run.ai.snapshot().targetId,undefined);assert.equal(run.waypoint(),undefined);assert.equal(run.clears(),0);assert.equal(run.scores.get('first'),10);
-  run.ai.update(60);assert.equal(run.ai.snapshot().targetId,'second');run.ai.targetRemoved('first','inactive');assert.equal(run.clears(),0);
-  run.ai.targetRemoved('second','inactive');assert.equal(run.clears(),1);assert.equal(run.scores.size,0);
+test('hidden targets retain their ledger entries, fallen targets hand off to surviving teammates, and last inactive target clears owner',()=>{
+  const run=setup();run.scores.set('first',10);run.scores.set('second',5);run.ai.update(60);
+  // first 倒地退场但 second 仍存活在榜：不清空整张仇恨表，下一拍无缝交接给 second
+  run.actors.splice(run.actors.indexOf(run.first),1);
+  run.ai.targetRemoved('first','inactive');
+  assert.equal(run.clears(),0,'仍有存活队友持有仇恨时不应清空仇恨返程');
+  run.ai.update(60);
+  assert.equal(run.ai.snapshot().targetId,'second');
+  // 最后一个可见存活目标也倒地后才清空自身仇恨表
+  run.actors.splice(run.actors.indexOf(run.second),1);
+  run.ai.targetRemoved('second','inactive');
+  assert.equal(run.clears(),1);
+  assert.equal(run.scores.size,0);
+});
+
+test('an inactive reaction-selected current target hands off to remaining targetable entries and clears only when none remain',()=>{
+  const run=setup();run.first.position.x=32;run.scores.set('first',20);run.scores.set('second',10);run.ai.update(60);
+  run.ai.combatController!.setReactionTarget('second');
+  run.actors.splice(run.actors.indexOf(run.second),1);
+  run.ai.update(60);
+  assert.equal(run.clears(),0,'first 仍存活可打时保留其仇恨');
+  run.finish();
+  run.ai.update(60);
+  assert.equal(run.ai.snapshot().targetId,'first');
+  run.actors.splice(run.actors.indexOf(run.first),1);
+  run.ai.targetRemoved('first','inactive');
+  assert.equal(run.clears(),1);
+  assert.equal(run.scores.size,0);
 });
 
 test('contact uses existing threat and does not replace the target or invent a ledger entry',()=>{
@@ -275,12 +320,6 @@ test('a reaction changes the current target used by the next decision without re
   run.ai.combatController!.setReactionTarget('second');run.ai.update(60);
   assert.equal(run.plays[0].target?.id,'first');assert.equal(run.selections(),selections);
   run.finish();run.ai.update(60);assert.equal(run.selectedFrom.at(-1),'second');
-});
-
-test('an inactive reaction-selected current target clears the owner even while the old action is playing',()=>{
-  const run=setup();run.first.position.x=32;run.scores.set('first',20);run.scores.set('second',10);run.ai.update(60);
-  run.ai.combatController!.setReactionTarget('second');run.actors.splice(run.actors.indexOf(run.second),1);run.ai.update(60);
-  assert.equal(run.clears(),1);assert.equal(run.scores.size,0);
 });
 
 const catalog:BattleCatalog=JSON.parse(fs.readFileSync(new URL('../public/content/battle.json',import.meta.url),'utf8'));

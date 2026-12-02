@@ -1,7 +1,7 @@
 ---
 type: subsystem
 title: 物品、掉落保底、保留道具与经济系统
-updated: 2026-11-30
+updated: 2026-12-02
 sources:
   - public/content/items.json
   - public/content/drops.json
@@ -23,13 +23,15 @@ sources:
 related:
   - architecture.md
   - combat-and-ai.md
+  - progression-and-economy-numbers.md
+  - character-and-combat-numbers.md
   - story-and-quests.md
   - ui-and-rendering.md
 ---
 
 # 物品、掉落保底、保留道具与经济系统
 
-物品定义、掉落池、商店与合成配方统一由 `public/content/` 维护，不接入任何真实货币、付费货币、内购入口或广告。
+物品定义、掉落池、商店与合成配方统一由 `public/content/` 维护，不接入任何真实货币、付费货币、内购入口或广告。品级抽样权重、温和保底步长、强化成败与跳级概率、混沌加工区间、装备估值回收价及药水/泉水/旅馆具体数值表见 [成长、装备强化与经济数值](progression-and-economy-numbers.md)。
 
 ## 1. 背包存储、堆叠合并键与地面掉落
 

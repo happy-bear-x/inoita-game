@@ -43,8 +43,10 @@ export function createSettlementThreatSystem(host: CombatSettlementHost): Combat
         ? { physical: physicalNormalDamage(attributes), magic: magicNormalDamage(attributes) }
         : { physical: 0, magic: 0 };
     },
-    tauntSource: id => host.port.conditions.snapshot(id).find(state => state.kind === 'state' && state.id === 'taunted')?.sourceId,
+    tauntSource: id => host.port.conditions.stateSource(id, 'taunted'),
     applyTaunt: (source, target) => host.applyTaunt(source, target),
+    summonOwner: id => host.port.enemyOf(id)?.summonedBy,
+    isTank: id => host.stats.isTankRole(id),
     combatStarted: id => host.port.onThreatCombatStarted?.(id),
   });
 }

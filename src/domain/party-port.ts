@@ -21,6 +21,8 @@ export interface PartyPort extends CombatPort {
   partyTarget?(): string | undefined;
   /** 敌人当前正在打谁；用来找正在攻击玩家/队友的敌人。 */
   targetOf?(actorId: string): string | undefined;
+  /** 角色是否为前排坦克职责；用于约束 AI 队友不乱抢主坦仇恨，只在脆皮受袭时放嘲讽。 */
+  isTank?(actorId: string): boolean;
   /** 整个队伍是否已进入战斗：有指派目标，或最近和敌人真实交战过。 */
   inCombat(): boolean;
   navigationBounds(): GameRectangle;

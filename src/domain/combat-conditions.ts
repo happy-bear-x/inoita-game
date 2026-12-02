@@ -421,6 +421,7 @@ export class CombatConditions {
     this.buffs.clear(); this.states.clear(); this.stateCount = 0; this.temporary.clear(); this.resourceCapacities.clear(); this.resourceCapacityInputs.clear();
   }
   hasState(actorId: string, id: BattleStateKey): boolean { return this.states.get(actorId)?.has(id) ?? false; }
+  stateSource(actorId: string, id: BattleStateKey): string | undefined { return this.states.get(actorId)?.get(id)?.sourceId; }
   activeStates(actorId: string): readonly BattleStateKey[] {
     const own = this.states.get(actorId); if (!own?.size) return NO_STATES;
     let states = this.stateLists.get(actorId);
@@ -428,6 +429,13 @@ export class CombatConditions {
     return states;
   }
   hasBuff(actorId: string, id: BattleBuffKey): boolean { return this.buffs.get(actorId)?.has(id) ?? false; }
+  buffSource(actorId: string, id: BattleBuffKey): string | undefined { return this.buffs.get(actorId)?.get(id)?.sourceId; }
+  hasBuffFromSource(sourceId: string, id: BattleBuffKey): boolean {
+    for (const own of this.buffs.values()) {
+      if (own.get(id)?.sourceId === sourceId) return true;
+    }
+    return false;
+  }
   /** 角色身上是否仍有会持续扣血的周期效果（用于定时检查点避开带毒/流血濒死现场，放行纯特效与治疗增益）。 */
   hasHarmfulPeriodic(actorId: string): boolean {
     const own = this.buffs.get(actorId);

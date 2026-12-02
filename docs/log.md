@@ -89,3 +89,18 @@
 
 - **手动存档确认即承诺与后台保底冲刷**：`SavePage` 拆离 `uiSerial` 与 `pendingSave` 提交状态并新增 `isSaving`、`flushPendingSave()` 与 `save` / `save-error` 诊断埋点，等待下一帧缩略图与落盘期间屏蔽 `Esc` 关菜单并保护可见性，关页/切页/切后台/`pagehide` 时以 `latestSaveThumbnail` 兜底立即转入写盘队列（菜单已关则走 `GameUI.showInstant` 反馈并继续更新 `saveSlot` 与检查点）。
 - **IndexedDB 断连自愈与跨标签页同步**：`IndexedDbSaveStorage` 放宽建库超时至 8 秒、新增 10 秒事务超时与可恢复断连错误（`UnknownError`/`AbortError`/`InvalidStateError`/`TransactionInactiveError`/`TimeoutError`）自动重连重试，并新增 `SaveStorage.refresh()` / `SaveSlots.refresh()` / `subscribe()` + `BroadcastChannel` 跨标签页同步（保留搬迁失败的旧 `localStorage` 存档并在外部变化时自动重绘已打开的存/读档页），接入前台恢复、开存/读档页、读档与云备份/恢复前刷新；同步修复标题页删除弹窗暂停锁死、检查点致命错误页强制退回主菜单、标题页读档刷新与开新档竞态、后台跳过自动存档误清去抖定时及改名落盘中切后台丢失回调，更新 [save-and-cloud.md](save-and-cloud.md)。
+
+---
+
+## [2026-12-02] ingest | 编译角色战斗数值与成长装备经济数值两篇专题 Wiki 页
+
+- **补齐单场战斗数值公式概念页**：新增 [character-and-combat-numbers.md](character-and-combat-numbers.md)，集中整理 60ms 逻辑帧与千分比/骰面约定、7 职业初始五维与主手武器折算系数、角色面板全套派生公式与上下限、物理/魔法 `0..999` 分段命中与 5 步减伤暴击乘区、双持副手换算、攻速/移速/冷却/耗蓝、1860ms 资源恢复脉冲、6 阶普攻附加触发链、异常状态帧龄、召唤物两套寿命截断及敌方仇恨账本公式。
+- **补齐养成、强化与经济恢复数值概念页**：新增 [progression-and-economy-numbers.md](progression-and-economy-numbers.md)，集中整理 1–105 级升级经验曲线（含 100 级陡增墙）与候补/上阵经验分配、怪物精英与队伍人数缩放及等级差经验、15 种招募纹章权重与 6 职业 `Nd4`/`Nd5` 属性骰面、24 项佣兵团组队技能速查表（名册全员生效且不叠加）、15 档品级与万分比温和保底步长、卷轴强化加成与二段跳级概率表、混沌/深渊混沌加工与远古拔剑检定，以及铜币定价回收价、药水/复活卷轴/魔法药丸与 5 档恢复泉水/旅馆/治疗师报价。
+- **路由与互链同步**：在 [index.md](index.md) 注册快速查询路由与子系统索引，并在 [combat-and-ai.md](combat-and-ai.md)、[items-and-economy.md](items-and-economy.md) 与 [src/domain/AGENTS.md](../src/domain/AGENTS.md) 建立双向互链。
+
+---
+
+## [2026-12-02] update | 重塑小队仇恨账本、抬分强制嘲讽、追击动态转火与 AI 嘲讽纪律
+
+- **职业姿态倍率与账本折旧（`combat-threat.ts`、`combat-actor-stats.ts`、`combat-conditions.ts`）**：引入职业基础仇恨倍率（黑骑 `1600‰`、狂战/龙枪 `1300‰`、祭司 `1000‰`、忍者 `800‰`、猎手/黑魔导 `700‰`）与副手真盾 `+500‰`、板甲 `+200‰`、自身坦克防御姿态 `+400‰` 加成（`黑暗的守护者` 与 `圣徒之牺牲` 仅对施法者本人计入姿态加成，`>= 1500‰` 识别为坦克职责 `isTankRole`）；远程折算距离收紧至 `6` 格（`48px`），补齐治疗（`25%/18%`）与直接状态（`12×等级`）仇恨量纲，并在每 `1860ms` 资源脉冲对视距内正数仇恨做 `×88%` 温和折旧（保底 `1` 点不误脱战）。
+- **抬分强制嘲讽、追击转火、复活清表与 AI 纪律（`combat-threat-system.ts`、`enemy-ai.ts`、`party-tactics.ts`、`world-combat-defeat.ts`）**：`taunt` 无视旧嘲讽门将施法者仇恨抬升至最高竞争者 `120% + 2×普攻缓冲`，并在嘲讽者存活未隐身的 `taunted` 期间（`lastActiveFrame = 60 / 35`）强制锁定目标（嘲讽者阵亡/潜行立即释放仇恨门控）；`EnemyController` 在追击途中支持有效硬嘲讽下一帧（`60ms`）立即回头与每 `300ms` 仇恨超车转火，当前目标倒地且仍有其他合法目标时直接交接而不清表，`reviveMember` 救起阵亡队友时同步清空其生前残留仇恨；取消召唤物无条件 `120%` 入场强抢（改为仅在非坦克主人被追击时护主，主坦持怪时抑制驯兽普攻挑衅与地狱之兵吼叫抢怪），约束非坦克 AI 禁放嘲讽技、副坦绝不抢主坦仇恨，同时保留 AI 主坦扛怪期间正常释放破甲/减益/群伤复合嘲讽技。同步更新 [character-and-combat-numbers.md](character-and-combat-numbers.md) 与 [combat-and-ai.md](combat-and-ai.md)。

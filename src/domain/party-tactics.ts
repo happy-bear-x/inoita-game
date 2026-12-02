@@ -2,6 +2,7 @@ import { attackDistance, PIXELS_PER_DISTANCE_UNIT, targetDistance } from './basi
 import type { CombatUnit, EnemyPlayableSkill, SkillAction, SkillEffectCue } from './battle.ts';
 import { areaShapeMaxReachPx, canTargetCombatant, chargeLanding, rearLanding, resolveCueTargets, type SkillMovementPort, type Combatant, type CombatController } from './combat.ts';
 import { attackRangeQueryRadius, awarenessRangeQueryRadius } from './combat-spatial-index.ts';
+import type { PartyBuffSlot } from './party-buff-targets.ts';
 import type { PartySkillUse } from './party.ts';
 import type { PartyPort } from './party-port.ts';
 import { rectDistance } from './rect-distance.ts';
@@ -9,13 +10,13 @@ import { needsTarget } from './skill-action.ts';
 import { MAX_SKILL_TARGETS } from './skill-unit-sequence.ts';
 
 export type PartyAction = { skill: EnemyPlayableSkill; targetId?: string; urgent?: boolean } | { rescue: Combatant; range: number };
-type TacticsPort = SkillMovementPort & Pick<PartyPort, 'skills' | 'skillUses' | 'vitals' | 'actor' | 'targetOf' | 'attacking' | 'attackRange' | 'candidates'
+type TacticsPort = SkillMovementPort & Pick<PartyPort, 'skills' | 'skillUses' | 'vitals' | 'actor' | 'targetOf' | 'isTank' | 'attacking' | 'attackRange' | 'candidates'
   | 'nearbyCandidates' | 'partySlots' | 'healScore' | 'healCandidates' | 'rangeBonusUnits' | 'canSpendMana'
   | 'ownedSummons' | 'isBoss' | 'hasBuff'>;
 type Readiness = Pick<CombatController, 'skillReady' | 'canSelectSkill'>;
 
 interface Effect { cue: SkillEffectCue; unit: CombatUnit }
-interface SkillProfile { effects: Effect[]; enemyRequired: boolean; radius: number; costsHealth: boolean }
+interface SkillProfile { effects: Effect[]; enemyRequired: boolean; radius: number; costsHealth: boolean; hasTaunt: boolean }
 const profiles = new WeakMap<SkillAction, SkillProfile>();
 
 function skillProfile(action: SkillAction): SkillProfile {
@@ -23,7 +24,6 @@ function skillProfile(action: SkillAction): SkillProfile {
   if (previous) return previous;
   const effects: Effect[] = [];
   let radius = 0;
-  // 连斩等动作可多次执行同一组单元，覆盖人数只计算一次。
   for (const event of action.events) {
     if (event.kind !== 'units') continue;
     let search: SkillEffectCue | undefined;
@@ -37,7 +37,13 @@ function skillProfile(action: SkillAction): SkillProfile {
       radius = Math.max(radius, areaShapeMaxReachPx(usedCue.areaShape, usedCue.targetRangePx));
     }
   }
-  const result = { effects, enemyRequired: needsTarget(action), radius, costsHealth: effects.some(({ unit }) => unit.effect === 'self-damage') };
+  const result: SkillProfile = {
+    effects,
+    enemyRequired: needsTarget(action),
+    radius,
+    costsHealth: effects.some(({ unit }) => unit.effect === 'self-damage'),
+    hasTaunt: effects.some(({ unit }) => unit.effect === 'taunt'),
+  };
   profiles.set(action, result);
   return result;
 }
@@ -52,7 +58,6 @@ function impactCaster(actor: Combatant, target: Combatant | undefined, action: S
   if (!target) return;
   if (action.charge) {
     const plan = chargeLanding(actor, target, action.charge, port);
-    // 冲锋命中帧在抵达之后；近身突进此时已回到保存的起点。
     return plan && { ...actor, position: plan.destination };
   }
   const position = rearLanding(actor, target, port);
@@ -60,7 +65,7 @@ function impactCaster(actor: Combatant, target: Combatant | undefined, action: S
 }
 
 /** 同一技能的连续打击共享这次覆盖人数，不会把同一敌人算成一群。 */
-function attackValue(uses: readonly PartySkillUse[], effect: Effect, hostiles: Combatant[], port: TacticsPort, boss: boolean, level: number): number {
+function attackValue(actorId: string, uses: readonly PartySkillUse[], effect: Effect, hostiles: Combatant[], port: TacticsPort, boss: boolean, level: number): number {
   const { unit, cue } = effect;
   const pulses = unit.effect === 'buff' ? unit.ranks[level - 1]?.effect.periodic : undefined;
   const lastingDamage = pulses?.some(p => p.kind === 'magic-curse' || p.kind === 'attack-damage');
@@ -71,12 +76,13 @@ function attackValue(uses: readonly PartySkillUse[], effect: Effect, hostiles: C
     damage = 2 + (single ? 1 : 0) + Math.min(recipients.length - 1, 3) * 5 + (boss ? 5 : 0);
   }
   if (uses.includes('control') && (unit.effect === 'buff' || unit.effect === 'state' || unit.effect === 'taunt')) {
-    // 只有敌人确实在攻击我方时，缴械或减速才产生保护收益。
     const attackingParty = recipients.filter(enemy => {
       const victim = port.targetOf?.(enemy.id);
       const victimActor = victim ? port.actor(victim) : undefined;
-      return victimActor && victimActor.team !== enemy.team
-        && !(unit.effect === 'state' && enemy.states?.includes(unit.state));
+      if (!victim || !victimActor || victimActor.team === enemy.team) return false;
+      if (unit.effect === 'state' && enemy.states?.includes(unit.state)) return false;
+      if (unit.effect === 'taunt' && port.isTank && (victim === actorId || port.isTank(victim))) return false;
+      return true;
     });
     if (attackingParty.length) control = 8 + Math.min(attackingParty.length - 1, 3) * 3;
   }
@@ -88,7 +94,6 @@ function healingValue(affected: Combatant[], port: TacticsPort, unit: CombatUnit
   for (const ally of affected) {
     if (unit.effect === 'buff' && port.hasBuff?.(ally.id, unit.buff)) continue;
     const fraction = healthFraction(port, ally.id);
-    // 持续增益等接战再开启；带即时治疗的复合技能在危急时仍可救人。
     if (!local && (periodic || (boosts && fraction >= 0.35))) continue;
     if (fraction < threshold) { lowest = Math.min(lowest, fraction); wounded++; }
   }
@@ -103,10 +108,102 @@ function summonCanHit(actor: Combatant, target: Combatant | undefined, port: Tac
     const radius = awarenessRangeQueryRadius(Math.ceil(profile.radius / PIXELS_PER_DISTANCE_UNIT) + bonus);
     const candidates = port.nearbyCandidates?.([{ ...summon.position, radius }]) ?? port.candidates();
     const selected = port.actor(port.targetOf?.(summon.id) ?? '');
-    return profile.effects.some(({ cue }) => resolveCueTargets(cue, summon, selected, candidates, [], bonus)
-      .slice(0, MAX_SKILL_TARGETS).some(enemy => enemy.team !== summon.team &&
-        (enemy.id === target?.id || enemy.id === selected?.id || port.actor(port.targetOf?.(enemy.id) ?? '')?.team === actor.team)));
+    return profile.effects.some(({ cue }) => {
+      const hits = resolveCueTargets(cue, summon, selected, candidates, [], bonus)
+        .slice(0, MAX_SKILL_TARGETS)
+        .filter(enemy => enemy.team !== summon.team);
+      if (profile.hasTaunt && port.isTank) {
+        if (hits.some(enemy => {
+          const victim = port.targetOf?.(enemy.id);
+          return !!victim && port.isBoss?.(enemy.id) === true && port.isTank!(victim);
+        })) return false;
+        return hits.some(enemy => {
+          const victim = port.targetOf?.(enemy.id);
+          if (victim && port.isTank!(victim)) return false;
+          const victimActor = victim ? port.actor(victim) : undefined;
+          return enemy.id === target?.id || enemy.id === selected?.id || victimActor?.team === actor.team;
+        });
+      }
+      return hits.some(enemy => {
+        const victim = port.targetOf?.(enemy.id);
+        const victimActor = victim ? port.actor(victim) : undefined;
+        return enemy.id === target?.id || enemy.id === selected?.id || victimActor?.team === actor.team;
+      });
+    });
   }) ?? false;
+}
+
+/**
+ * AI 队友直接嘲讽纪律：非坦克队友禁止释放自带嘲讽技能；
+ * 坦克队友绝不抢另一名坦克队友扛住的首领/目标，有队友被追时优先救场，自身拉稳仇恨或开怪时放行常规战技评分。
+ */
+function evaluateTauntPolicy(
+  actor: Combatant,
+  profile: SkillProfile,
+  caster: Combatant,
+  target: Combatant | undefined,
+  nearby: Combatant[],
+  slots: readonly (PartyBuffSlot<Combatant> | undefined)[],
+  bonus: number,
+  enemyIds: ReadonlySet<string>,
+  port: TacticsPort,
+): { skip: boolean; rescueDefense: number } {
+  if (!profile.hasTaunt || !port.isTank) return { skip: false, rescueDefense: 0 };
+  if (!port.isTank(actor.id)) return { skip: true, rescueDefense: 0 };
+  const peeled = new Set<string>();
+  let stealsOtherTank = false;
+  let stealsBossFromTank = false;
+  for (const { cue, unit } of profile.effects) {
+    if (unit.effect !== 'taunt') continue;
+    const hit = resolveCueTargets(cue, caster, target, nearby, slots, cue.target === 'target-area' ? 0 : bonus);
+    for (const enemy of hit.slice(0, MAX_SKILL_TARGETS)) {
+      if (!enemyIds.has(enemy.id)) continue;
+      const victim = port.targetOf?.(enemy.id);
+      const victimActor = victim ? port.actor(victim) : undefined;
+      if (!victim || victim === actor.id || victimActor?.team !== actor.team) continue;
+      if (port.isTank(victim)) {
+        stealsOtherTank = true;
+        if (port.isBoss?.(enemy.id)) stealsBossFromTank = true;
+      } else {
+        peeled.add(enemy.id);
+      }
+    }
+  }
+  if (stealsBossFromTank || (stealsOtherTank && peeled.size === 0)) return { skip: true, rescueDefense: 0 };
+  if (peeled.size > 0) return { skip: false, rescueDefense: 18 + Math.min(peeled.size - 1, 3) * 4 };
+  return { skip: false, rescueDefense: 0 };
+}
+
+function evaluateAllyBuffEffect(
+  actor: Combatant,
+  uses: readonly PartySkillUse[],
+  profile: SkillProfile,
+  unit: Extract<CombatUnit, { effect: 'buff' }>,
+  affected: readonly Combatant[],
+  target: Combatant | undefined,
+  local: readonly Combatant[],
+  enemyIds: ReadonlySet<string>,
+  range: number,
+  pressured: boolean,
+  distance: (enemy: Combatant) => number,
+  port: TacticsPort,
+): { support: number; defense: number } {
+  let support = 0, defense = 0;
+  for (const ally of affected) {
+    if (ally.team !== actor.team || port.hasBuff?.(ally.id, unit.buff)) continue;
+    if (uses.includes('buff')) {
+      const foe = ally.id === actor.id ? target : port.actor(port.targetOf?.(ally.id) ?? '');
+      const inReach = (enemy: Combatant) => attackDistance(ally.position, ally.bounds, enemy.position, enemy.bounds) <= port.attackRange(ally.id);
+      const fighting = foe && foe.team !== ally.team
+        ? inReach(foe) && ((distance(foe) <= range && enemyIds.has(foe.id)) || (port.attacking(ally.id) && distance(foe) <= range + 2))
+        : local.some(inReach);
+      if (fighting) support = Math.max(support, profile.costsHealth ? 10 : pressured ? 8 : 3);
+    }
+    if (uses.includes('defend') && local.some(enemy => port.targetOf?.(enemy.id) === ally.id)) {
+      defense = Math.max(defense, 12 + (healthFraction(port, ally.id) < 0.5 ? 5 : 0));
+    }
+  }
+  return { support, defense };
 }
 
 /** 普攻的基准收益为 5。多个动作同分时保留技能表中靠前的一项。 */
@@ -138,7 +235,7 @@ export function choosePartyAction(actor: Combatant, target: Combatant | undefine
   const attackers = local.filter(enemy => port.targetOf?.(enemy.id) === actor.id);
   const boss = local.some(enemy => port.isBoss?.(enemy.id));
   const pressured = boss || local.length >= 2;
-  const slots = port.partySlots?.() ?? nearby.filter(a => a.team === actor.team).map(actor => ({ actor, active: true, hasDisplay: true }));
+  const slots = port.partySlots?.() ?? nearby.filter(a => a.team === actor.team).map(a => ({ actor: a, active: true, hasDisplay: true }));
   let healCandidates: ReturnType<NonNullable<TacticsPort['healCandidates']>> | undefined;
   let bestScore = 5, best: PartyAction | undefined;
   for (const skill of available) {
@@ -151,13 +248,14 @@ export function choosePartyAction(actor: Combatant, target: Combatant | undefine
       self.mana === undefined || !self.maxMana || self.mana > self.maxMana * 0.5)) continue;
     const caster = impactCaster(actor, target, action, port);
     if (!caster) continue;
-    let offense = 0, support = 0, defense = 0, healing = 0;
+    const tauntPolicy = evaluateTauntPolicy(actor, profile, caster, target, nearby, slots, bonus, enemyIds, port);
+    if (tauntPolicy.skip) continue;
+    let offense = 0, support = 0, defense = tauntPolicy.rescueDefense, healing = 0;
     for (const { cue, unit } of profile.effects) {
       if (unit.effect === 'visual' || unit.effect === 'set-attribute' || unit.effect === 'clear-attribute') continue;
       if (cue.target === 'ally-heal' && !healCandidates) {
         healCandidates = port.healCandidates?.() ?? slots.flatMap(slot => slot ? [{
-          ...slot, score: port.healScore?.(slot.actor.id)
-            ?? Math.round(100 * healthFraction(port, slot.actor.id))
+          ...slot, score: port.healScore?.(slot.actor.id) ?? Math.round(100 * healthFraction(port, slot.actor.id)),
         }] : []);
       }
       const affected = resolveCueTargets(cue, caster, target, nearby, slots, cue.target === 'target-area' ? 0 : bonus,
@@ -180,22 +278,11 @@ export function choosePartyAction(actor: Combatant, target: Combatant | undefine
           }
         }
       }
-      if (target) offense = Math.max(offense, attackValue(uses, { cue, unit }, affected.filter(a => enemyIds.has(a.id)), port, boss, skill.level ?? 1));
+      if (target) offense = Math.max(offense, attackValue(actor.id, uses, { cue, unit }, affected.filter(a => enemyIds.has(a.id)), port, boss, skill.level ?? 1));
       if (unit.effect === 'buff') {
-        for (const ally of affected) {
-          if (ally.team !== actor.team || port.hasBuff?.(ally.id, unit.buff)) continue;
-          if (uses.includes('buff')) {
-            const foe = ally.id === actor.id ? target : port.actor(port.targetOf?.(ally.id) ?? '');
-            const inReach = (enemy: Combatant) => attackDistance(ally.position, ally.bounds, enemy.position, enemy.bounds) <= port.attackRange(ally.id);
-            const fighting = foe && foe.team !== ally.team
-              ? inReach(foe) && (distance(foe) <= range && enemyIds.has(foe.id) || (port.attacking(ally.id) && distance(foe) <= range + 2))
-              : local.some(inReach);
-            if (fighting)
-              support = Math.max(support, profile.costsHealth ? 10 : pressured ? 8 : 3);
-          }
-          if (uses.includes('defend') && local.some(enemy => port.targetOf?.(enemy.id) === ally.id))
-            defense = Math.max(defense, 12 + (healthFraction(port, ally.id) < 0.5 ? 5 : 0));
-        }
+        const buffGain = evaluateAllyBuffEffect(actor, uses, profile, unit, affected, target, local, enemyIds, range, pressured, distance, port);
+        support = Math.max(support, buffGain.support);
+        defense = Math.max(defense, buffGain.defense);
       }
     }
     if (uses.includes('summon') && local.length && !port.ownedSummons?.(actor.id).length) support = Math.max(support, pressured ? 10 : 4);

@@ -49,6 +49,8 @@ sources:
   - tests/spear-class-integration.test.ts
 related:
   - architecture.md
+  - character-and-combat-numbers.md
+  - progression-and-economy-numbers.md
   - story-and-quests.md
   - items-and-economy.md
   - ui-and-rendering.md
@@ -69,7 +71,7 @@ related:
   - 强制位移均要求落点**整个碰撞盒站得住**且与施法者同属一块连通地形（`sameTerrainRegion` + 直线内容机关检查，不把会移动的敌我角色当永久墙），但无落点时的回退分支不同：
     - **冲锋（`target-charge.ts` `planCharge`）**：目标点放不下时沿施法者→目标连线退至最远整盒可站点，连起点也站不住才阻断取消；
     - **背刺/绕后瞬移（`rear-teleport.ts` `planRearTeleport`）**：在目标背后及周围同心网格搜索可站点，若无合法落点**不取消技能**，而是留在原地剥离位移相关 `units` 并播完动作；逐帧 `positionTransition` 遇阻仅跳过受阻步。
-- **属性聚合与命中反应管线**：
+- **属性聚合与命中反应管线**（具体面板派生、命中格挡暴击乘区、异常帧龄与仇恨公式见 [角色面板与战斗伤害数值](character-and-combat-numbers.md)，怪物缩放与佣兵掷骰/组队技能表见 [成长、装备强化与经济数值](progression-and-economy-numbers.md)）：
   - `CombatActorStats`（`combat-actor-stats.ts`）聚合面板、装备词条、被动、组队光环与 Buff；生命和法力上限只允许由面板（等级/加点/装备）和主动增益决定（被动的 `attribute` 严禁修改 `maxHealth` / `maxMana`）。五维技能权重具名合计后除 10 截断。存在随时间增长的蓝耗修正（`hasManaCostAttributeRamp`）时调用方禁止缓存蓝耗。
   - `CombatSettlementEngine`（`combat-settlement.ts`）联合 `combat-hit-settlement.ts`、`combat-skill-settlement.ts`、`combat-settlement-types.ts`、`combat-effect-executor.ts`、`combat-hit-resolution.ts`、`combat-reaction-pipeline.ts` 与 `combat-follow-ups.ts` 处理命中/技能结算、同帧死亡、保护分摊（如 `resolveHolySacrifice` 圣徒之牺牲）与私有追击（神之定义、地狱之落雷）。一次范围结算中同类命中音效（暴击/格挡/命中/未命中）按「帧号 + 出手者 + 结果类」只响一声。
 
@@ -81,7 +83,7 @@ related:
   - 读档、检查点或刷怪边界遇到 0 血敌人时补开单；存档与检查点捕获前均调 `settleForSave()`，回滚或替换会话前调 `discardPendingDefeats()` 防止旧场景销毁把奖励写进新会话。结算若抛错自动回滚并恢复有来源敌人的血量，允许重新挑战；仅表现报错则保留已提交战果。
 - **视野内外双档刷新与全图首领**：
   - 普通静态刷怪点在死亡结算后：主镜头外扩 48px 视野内等 **60 秒**，视野外等 **20 秒**（均按可操作游戏时间计，暂停不走表；回头进入视野但尚未刷出的怪恢复 60 秒期限）。
-  - `battle.json` 标有 `engagement: "map-wide"` 的首领在进图与演出结束后全图感知队伍；`specialRank`（1/2/3）用于小地图星标、目标栏三星显示及佣兵首领战耗蓝策略（不与掉落 `threat` 混用）。敌人一次性技能在动作真正起手播放时才记已用，追近途中保留机会。
+  - `battle.json` 标有 `engagement: "map-wide"` 的首领在进图与演出结束后全图感知队伍；`specialRank`（1/2/3）用于小地图星标、目标栏三星显示及佣兵首领战耗蓝策略（不与掉落 `threat` 混用）。敌人一次性技能在动作真正起手播放时才记已用，追近途中保留机会；追赶（`approaching`）途中每 300ms 动态复核一次仇恨超车（硬嘲讽当帧立即回头），当前目标倒地时若仍有其他合法仇恨目标则直接交接而不清空整张仇恨表。
 
 ## 3. 队伍跟随、寻路预算、战术 AI 与友方召唤物
 
@@ -93,8 +95,8 @@ related:
   - 200ms 需求窗口内同一目标 16px 分桶（`GOAL_BUCKET_PX = 16`）且**同碰撞盒尺寸**至少有 **3 个敌人**追击时，共享一张 **8px 网格流场**（`PATH_GRID_SIZE = 8`，只把地形与静态 `content` 机关当障碍，最多缓存 4 张，目标移出分桶或闲置 800ms 重算）；
   - 8px 八方向 A\* 按发起者公平分配每帧节点预算（佣兵单次最多 48 节点，定身敌人检查技能可达性每批 8 节点、单次上限 128 节点并保留跨帧搜索前沿），防止前排单位耗尽整帧预算饿死后续单位。
 - **佣兵战术评分（`party-ai.ts`、`party-tactics.ts`）与召唤物（`friendly-summon-ai.ts`、`summon-lifecycle.ts`）**：
-  - 佣兵在 `party-ai.ts` 每 120ms 评估一次：优先打玩家集火目标与正攻击我方的敌人（不主动开野生怪，目标锁 2 秒，离队长超 200px 且出射程放弃）；经 `party-tactics.ts` 按实际可达冲锋/绕后落点、命中敌人数、受伤队友与剩余法力给技能打分，队友危急立即切换救援，远程被近身尝试短撤步风筝。
-  - 地狱之兵与驯兽召唤物按主人身份选择受命动作，跟随并护卫主人；同主人召唤按分组顶替，**主人离场或移除时同步清理整棵召唤子树**及会话血蓝记录。
+  - 佣兵在 `party-ai.ts` 每 120ms 评估一次：优先打玩家集火目标与正攻击我方的敌人（不主动开野生怪，目标锁 2 秒，离队长超 200px 且出射程放弃）；经 `party-tactics.ts` 按实际可达冲锋/绕后落点、命中敌人数、受伤队友与剩余法力给技能打分，队友危急立即切换救援，远程被近身尝试短撤步风筝。带直接嘲讽的技能仅限坦克职责（`threatGenerationRate >= 1500`）AI 释放：绝不抢另一名坦克队友扛住的首领或目标，有非坦克队友被追时高优先级交嘲讽救场，自身拉稳仇恨或先手开怪时正常参与破甲/减益/群伤战技评分。
+  - 地狱之兵与驯兽召唤物按主人身份选择受命动作，跟随并护卫主人（仅在非坦克主人被追击时入场抬升仇恨护主，主坦持怪时驯兽不触发普攻随机挑衅）；同主人召唤按分组顶替，**主人离场或移除时同步清理整棵召唤子树**及会话血蓝记录。
 
 ## 4. 三类角色技能成长、调试职业与挑战压测
 

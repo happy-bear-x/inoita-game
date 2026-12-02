@@ -218,6 +218,7 @@ export class WorldCombatEnemyManager implements WorldCombatEnemyOwner {
               notice: source => host.threat.notice(enemy.key, source),
               has: source => host.threat.has(enemy.key, source),
               clear: () => host.threat.clearOwner(enemy.key),
+              tauntedBy: () => host.conditions.stateSource(enemy.key, 'taunted'),
             },
       canFinishApproach: target => (!!placed.summonedBy && !!host.memberOf(placed.summonedBy)) || host.threat.has(enemy.key, target),
       engaged: targetId => {

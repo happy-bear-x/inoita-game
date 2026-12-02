@@ -1,24 +1,60 @@
 /** 全局账本容量：3 人上阵加各自召唤物时，单敌最多约 6 条存在仇恨；256 留出伤害来源的余量。 */
 export const THREAT_CAPACITY = 256;
 
-/** 超过这个矩形距离，伤害和治疗仇恨按远程权重折算。 */
-const REMOTE_THREAT_RANGE_UNITS = 30;
-/** 远程伤害仇恨按 80% 计，近身保持 100%。 */
+/** 达到或超过该仇恨生成千分比的角色视为前排坦克职责。 */
+export const TANK_THREAT_RATE_THRESHOLD = 1500;
+
+/** 超过 6 格（48px）矩形间距的远程攻击与治疗按远程权重折算。 */
+export const REMOTE_THREAT_RANGE_UNITS = 6;
+/** 远程伤害仇恨按 80% 计，近战保持 100%。 */
 const REMOTE_DAMAGE_THREAT_PERCENT = 80;
 const NEARBY_DAMAGE_THREAT_PERCENT = 100;
-/** 治疗仇恨权重：逐单位治疗量先乘权重，再除以一百万。 */
-const REMOTE_HEALING_THREAT_WEIGHT = 15;
-const NEARBY_HEALING_THREAT_WEIGHT = 20;
-const HEALING_THREAT_DIVISOR = 1_000_000;
-/** 状态仇恨：施法者等级 × 200，再除以十万。 */
-const STATE_THREAT_PER_LEVEL = 200;
-const STATE_THREAT_DIVISOR = 100_000;
-/** 新目标要超过当前目标 110% 才切换，避免分数接近时反复改目标。 */
+/** 治疗仇恨权重：近身 25%、远程 18%（乘千分比生成倍率后除以十万）。 */
+const REMOTE_HEALING_THREAT_WEIGHT = 18;
+const NEARBY_HEALING_THREAT_WEIGHT = 25;
+const HEALING_THREAT_DIVISOR = 100_000;
+/** 直接控制状态仇恨：每级 12 点基础仇恨（乘千分比生成倍率后除以一千）。 */
+const STATE_THREAT_PER_LEVEL = 12;
+const STATE_THREAT_DIVISOR = 1_000;
+/** 新目标要达到当前目标 110% 才切换，避免分数接近时反复改目标。 */
 const THREAT_SWITCH_PERCENT = 110;
 /** 嘲讽把同阵营竞争者压到施法者分数的 80%。 */
 const TAUNT_RIVAL_CEILING_PERCENT = 80;
+/** 视距内正数仇恨每次资源脉冲保留 88%（衰减 12%，保底 1 点不脱战）。 */
+const IN_SIGHT_DECAY_KEEP_PERCENT = 88;
 /** 超出视距后，每次资源脉冲先减半，再扣固定值。 */
 const DECAY_FLAT_PENALTY = 10;
+
+const CLASS_BASE_THREAT_RATE: Readonly<Record<string, number>> = {
+  'dark-knight': 1600,
+  warrior: 1300,
+  lancer: 1300,
+  priest: 1000,
+  assassin: 800,
+  ranger: 700,
+  warlock: 700,
+};
+const SHIELD_THREAT_BONUS = 500;
+const PLATE_THREAT_BONUS = 200;
+const TANK_STANCE_THREAT_BONUS = 400;
+
+export interface MemberThreatProfileInput {
+  classId: string;
+  offhandShield: boolean;
+  armorKind: string;
+  hasTankStance: boolean;
+}
+
+/** 按职业定位、副手真盾、板甲与防御姿态计算队伍成员的基础仇恨生成倍率（千分比）。 */
+export function baseMemberThreatGenerationRate(input: MemberThreatProfileInput): number {
+  const base = CLASS_BASE_THREAT_RATE[input.classId] ?? 1000;
+  return (
+    base +
+    (input.offhandShield ? SHIELD_THREAT_BONUS : 0) +
+    (input.armorKind === 'plate' ? PLATE_THREAT_BONUS : 0) +
+    (input.hasTankStance ? TANK_STANCE_THREAT_BONUS : 0)
+  );
+}
 
 interface ThreatEntry {
   ownerId: string;
@@ -152,11 +188,15 @@ export class ThreatLedger {
   removeActor(id: string): void { this.removeWhere(entry => entry.ownerId === id || entry.sourceId === id); }
   clear(): void { this.records = []; this.index.clear(); }
 
-  /** 在每次资源恢复后调用一次；越距判断使用角色矩形距离与自身视距。 */
+  /** 在每次资源恢复后调用一次：越距非当前目标快速衰减清零，视距内正数仇恨温和折旧但保底 1 点。 */
   decay(isBeyondSight: (ownerId: string, sourceId: string) => boolean): void {
     for (let index = 0; index < this.records.length;) {
-      const entry = this.records[index];
-      if (isBeyondSight(entry.ownerId, entry.sourceId)) entry.score = (entry.score >> 1) - DECAY_FLAT_PENALTY;
+      const entry = this.records[index]!;
+      if (isBeyondSight(entry.ownerId, entry.sourceId)) {
+        entry.score = (entry.score >> 1) - DECAY_FLAT_PENALTY;
+      } else if (entry.score > 1) {
+        entry.score = Math.max(1, divide(Math.imul(entry.score, IN_SIGHT_DECAY_KEEP_PERCENT), 100));
+      }
       if (entry.score < 1) this.removeAt(index);
       else index++;
     }
