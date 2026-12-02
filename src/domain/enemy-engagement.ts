@@ -1,8 +1,7 @@
 import type { EnemyBehavior } from './battle.ts';
+import { PIXELS_PER_DISTANCE_UNIT } from './basic-attack.ts';
 import type { GameRectangle } from './navigation.ts';
 
-/** 技能和警戒范围以 8 像素为一个格距。 */
-const RANGE_UNIT_PX = 8;
 /** 全图参战至少在地图宽高总和之外再留 2 格余量。 */
 const MAP_WIDE_RANGE_MARGIN_UNITS = 2;
 
@@ -11,5 +10,5 @@ export function enemyAwarenessRangeUnits(behavior: EnemyBehavior, bounds: GameRe
   const ordinary = Math.max(0, behavior.awarenessRangeUnits) + sightBonusUnits;
   if (behavior.engagement !== 'map-wide') return ordinary;
   if (!bounds) throw new Error('全图参战的敌人缺少地图边界');
-  return Math.max(ordinary, Math.ceil((bounds.width + bounds.height) / RANGE_UNIT_PX) + MAP_WIDE_RANGE_MARGIN_UNITS);
+  return Math.max(ordinary, Math.ceil((bounds.width + bounds.height) / PIXELS_PER_DISTANCE_UNIT) + MAP_WIDE_RANGE_MARGIN_UNITS);
 }

@@ -2,7 +2,7 @@ import { executeSkillUnits } from './combat-unit-execution.ts';
 import type { BasicAttackSelection, BasicAttackWait, ResolvedBasicAttack, SkillAction, SkillEvent } from './battle.ts';
 import type { ClipName, Facing } from './content.ts';
 import type { GameRectangle, Point } from './navigation.ts';
-import { BASIC_COMBO_WINDOW_FRAMES, attackDistance, faceTarget, targetScore, type BasicAttackHand } from './basic-attack.ts';
+import { BASIC_COMBO_WINDOW_FRAMES, PIXELS_PER_DISTANCE_UNIT, attackDistance, faceTarget, targetScore, type BasicAttackHand } from './basic-attack.ts';
 import { isPureSummonAction, needsTarget, settleSkillRepeat, skillPlaybackEvents, type SkillRepeatState } from './skill-action.ts';
 import { planCharge } from './target-charge.ts';
 import { planRearTeleport } from './rear-teleport.ts';
@@ -278,7 +278,7 @@ export class CombatController {
     );
     // 狙击这类被动的射程加成同时放宽起手搜索与追近距离；单元范围另由 cue 自己的加成处理。
     const rangeBonus = this.port.rangeBonusUnits?.(this.casterId) ?? 0;
-    const target = wanted ? validPrevious ?? (keepLockedSelection ? undefined : enemies.map(actor => ({ actor, score: targetScore(caster.position, actor.position, this.port.facing(), profile.searchRadiusPx + rangeBonus * 8) }))
+    const target = wanted ? validPrevious ?? (keepLockedSelection ? undefined : enemies.map(actor => ({ actor, score: targetScore(caster.position, actor.position, this.port.facing(), profile.searchRadiusPx + rangeBonus * PIXELS_PER_DISTANCE_UNIT) }))
       .filter(item => item.score > 0).sort((a, b) => b.score - a.score)[0]?.actor) : undefined;
     const needsMove = !!target && (
       attackDistance(caster.position, caster.bounds, target.position, target.bounds) > profile.approachDistanceUnits + rangeBonus ||

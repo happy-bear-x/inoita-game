@@ -1,7 +1,7 @@
-import { rectDistance } from './rect-distance.ts';
+import { withinRectRange } from './rect-distance.ts';
 import { PartyFollow } from './party-follow.ts';
 import { LOGIC_FRAME_MS } from './battle.ts';
-import { attackDistance, targetDistance } from './basic-attack.ts';
+import { PIXELS_PER_DISTANCE_UNIT, attackDistance, targetDistance } from './basic-attack.ts';
 import { CombatController, canTargetCombatant, type Combatant } from './combat.ts';
 import { combatStateCapabilities } from './combat-state.ts';
 import { choosePartyAction } from './party-tactics.ts';
@@ -50,7 +50,6 @@ const PARTY_FLANK_RETRY_MS = 2000;
 /** 近战/远程分界：攻击距离超过这个值的伙伴站后排。 */
 const PARTY_RANGED_RANGE_UNITS = 6;
 const TACTIC_INTERVAL_MS = 2 * LOGIC_FRAME_MS;
-const RANGE_UNIT_PX = 8;
 
 /** 搜索只能停在起点或地图网格上。侧翼附近没有合法终点时，直接走普通接敌路线。 */
 function hasFlankLanding(goal: Point, start: Point, bounds: GameRectangle, canStand: (point: Point) => boolean): boolean {
@@ -355,7 +354,7 @@ export class PartyController {
   /** 走到治疗边界即可施放；绕墙时沿用同一份分帧寻路预算。 */
   private approachForRescue(actor: Combatant, ally: Combatant, range: number): boolean {
     const leader = this.port.leader();
-    if (!combatStateCapabilities(actor.states ?? []).canMove || rectDistance(actor, ally) + 2 <= range
+    if (!combatStateCapabilities(actor.states ?? []).canMove || withinRectRange(actor, ally, range)
       || (leader && targetDistance(ally.position, leader.position) > PARTY_CHASE_LEASH_PX)
       || (this.failedRescue?.ally === ally.id && this.clock < this.failedRescue.until)) return false;
     this.followToTarget(actor, ally, range);
@@ -453,7 +452,7 @@ export class PartyController {
       x: target.position.x + normal.x * radius * side,
       y: target.position.y + normal.y * radius * side
     });
-    let radius = Math.max(24, range * RANGE_UNIT_PX + 8);
+    let radius = Math.max(24, range * PIXELS_PER_DISTANCE_UNIT + 8);
     while (radius > 16 && (attackDistance(pointAt(radius), actor.bounds, target.position, target.bounds) > range || !this.canAttackFrom(pointAt(radius), target.position))) radius -= 4;
     if (attackDistance(pointAt(radius), actor.bounds, target.position, target.bounds) > range || !this.canAttackFrom(pointAt(radius), target.position)) return undefined;
     return { side, normal, point: pointAt(radius) };
@@ -536,7 +535,7 @@ export class PartyController {
       const steps = Math.max(1, Math.ceil(length / 4));
       for (let i = 1; i <= steps; i++) {
         const point = { x: actor.position.x + dx * i / steps, y: actor.position.y + dy * i / steps };
-        if (rectDistance({ position: point, bounds: actor.bounds }, target) + 2 <= this.destinationRange) return point;
+        if (withinRectRange({ position: point, bounds: actor.bounds }, target, this.destinationRange)) return point;
       }
     }
     const stop = Math.max(8, Math.hypot(target.bounds.width, target.bounds.height) / 2 + 8);
@@ -559,11 +558,11 @@ export class PartyController {
     // 绕侧时搜索的是具体站位。朝敌人中心搜索并减去整个攻击半径，会白查身体另一侧的格子。
     const goal = anchor?.point ?? destination;
     const inRange = target && !anchor;
-    const radius = inRange ? Math.hypot(actor.bounds.width + target.bounds.width, actor.bounds.height + target.bounds.height) + range * RANGE_UNIT_PX
+    const radius = inRange ? Math.hypot(actor.bounds.width + target.bounds.width, actor.bounds.height + target.bounds.height) + range * PIXELS_PER_DISTANCE_UNIT
       : PATH_GRID_SIZE;
     this.search = createPathSearch(actor.position, {
       bounds, canStand, canStandXY: snapshot?.canStandXY,
-      isGoal: point => (inRange ? (target.team === actor.team ? rectDistance({ position: point, bounds: actor.bounds }, target) + 2 <= range
+      isGoal: point => (inRange ? (target.team === actor.team ? withinRectRange({ position: point, bounds: actor.bounds }, target, range)
         : attackDistance(point, actor.bounds, target.position, target.bounds) <= range && this.canAttackFrom(point, target.position))
         : targetDistance(point, goal) <= PATH_GRID_SIZE && (!anchor || canTraverse(point, anchor.point, canStand))) && canStand(point),
       heuristic: point => Math.max(0, targetDistance(point, goal) - radius)
@@ -608,7 +607,7 @@ export class PartyController {
     this.path = planned.slice(start);
   }
   private goalReachedAt(actor: Combatant, target: Combatant, range: number): boolean {
-    if (target.team === actor.team) return rectDistance(actor, target) + 2 <= range;
+    if (target.team === actor.team) return withinRectRange(actor, target, range);
     return attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= range && this.canAttackTarget(actor, target);
   }
   private readonly nextWaypoint = (): Point | undefined => {

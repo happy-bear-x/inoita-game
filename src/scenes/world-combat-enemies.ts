@@ -1,5 +1,5 @@
 import type { AssetLease } from '../application/assets.ts';
-import { faceTarget, resolveBasicAttack } from '../domain/basic-attack.ts';
+import { PIXELS_PER_DISTANCE_UNIT, faceTarget, resolveBasicAttack } from '../domain/basic-attack.ts';
 import {
   LOGIC_FRAME_MS,
   enemySkills,
@@ -52,6 +52,9 @@ import {
   type WorldCombatEnemyOwner,
   type WorldCombatHost,
 } from './world-combat-types.ts';
+
+/** 召回候选沿完整圆周等分取方向。 */
+const SUMMON_RECALL_ANGLE_STEP = (Math.PI * 2) / SUMMON_RECALL_DIRECTIONS;
 
 /** 敌人与召唤物运行时拥有者：独占场上敌人名单、召唤生命周期、流场缓存与压测刷怪租约。 */
 export class WorldCombatEnemyManager implements WorldCombatEnemyOwner {
@@ -551,7 +554,7 @@ export class WorldCombatEnemyManager implements WorldCombatEnemyOwner {
     const safe = (point: Point) =>
       !hostile.some(value => {
         const position = host.movement.position(value.visual);
-        return Math.floor(Math.max(Math.abs(position.x - point.x), Math.abs(position.y - point.y)) / 8) <= value.definition.behavior.awarenessRangeUnits;
+        return Math.floor(Math.max(Math.abs(position.x - point.x), Math.abs(position.y - point.y)) / PIXELS_PER_DISTANCE_UNIT) <= value.definition.behavior.awarenessRangeUnits;
       });
     if (!safe(owner.position) || !safe(actor.position)) return false;
     const ownerVisual = host.visualOf(owner.id);
@@ -567,7 +570,7 @@ export class WorldCombatEnemyManager implements WorldCombatEnemyOwner {
     const seed = stableSeed(enemy.key);
     for (const radius of SUMMON_RECALL_RADII_PX) {
       for (let index = 0; index < SUMMON_RECALL_DIRECTIONS; index++) {
-        const angle = (((index + (seed % 8)) % 8) * Math.PI) / 4;
+        const angle = ((index + (seed % SUMMON_RECALL_DIRECTIONS)) % SUMMON_RECALL_DIRECTIONS) * SUMMON_RECALL_ANGLE_STEP;
         const point = { x: owner.position.x + Math.cos(angle) * radius, y: owner.position.y + Math.sin(angle) * radius };
         if (
           !host.canPlaceBodyAt(enemy.visual, point) ||

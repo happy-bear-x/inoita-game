@@ -6,7 +6,7 @@ import type { Point } from './navigation.ts';
 import type { PartyBuffSlot } from './party-buff-targets.ts';
 import type { PartySkillUse } from './party.ts';
 import type { PartyPort } from './party-port.ts';
-import { rectDistance } from './rect-distance.ts';
+import { RECT_RANGE_SLACK_UNITS, rectDistance } from './rect-distance.ts';
 import { needsTarget } from './skill-action.ts';
 import { MAX_SKILL_TARGETS } from './skill-unit-sequence.ts';
 
@@ -309,7 +309,7 @@ export function choosePartyAction(actor: Combatant, target: Combatant | undefine
           const reach = Math.floor(cue.targetRangePx / PIXELS_PER_DISTANCE_UNIT) + bonus;
           for (const slot of slots) {
             if (!slot?.active || !slot.hasDisplay) continue;
-            const fraction = healthFraction(port, slot.actor.id), gap = rectDistance(actor, slot.actor) + 2 - reach;
+            const fraction = healthFraction(port, slot.actor.id), gap = rectDistance(actor, slot.actor) + RECT_RANGE_SLACK_UNITS - reach;
             const urgency = 29 + 10 * (1 - fraction);
             if (fraction < 0.35 && gap > 0 && gap <= 4 && urgency > bestScore) {
               best = { rescue: slot.actor, range: reach }; bestScore = urgency;

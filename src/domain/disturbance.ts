@@ -1,5 +1,5 @@
 import type { PlacedRect } from './rect-distance.ts';
-import { rectDistance } from './rect-distance.ts';
+import { withinRectRange } from './rect-distance.ts';
 
 export interface DisturbanceActor extends PlacedRect {
   id: string;
@@ -17,7 +17,7 @@ export function disturbanceCandidate(self: DisturbanceActor, actors: readonly Di
   let best: DisturbanceActor | undefined;
   for (const actor of actors) {
     if (actor.id === self.id || !actor.sameCamp) continue;
-    if (rectDistance(self, actor) + 2 > rangeUnits) continue;
+    if (!withinRectRange(self, actor, rangeUnits)) continue;
     if (actor.ownSummon) return actor.id;
     if (actor.effectiveDefense <= self.effectiveDefense) continue;
     if (!best || actor.effectiveDefense > best.effectiveDefense) best = actor;

@@ -1,5 +1,5 @@
 import type { PlacedRect } from './rect-distance.ts';
-import { rectDistance } from './rect-distance.ts';
+import { withinRectRange } from './rect-distance.ts';
 
 export interface HealCandidate extends PlacedRect { id: string; team: string }
 
@@ -38,7 +38,7 @@ export function selectHealTarget<T extends HealCandidate>(caster: T,
   for (const slot of slots) {
     if (!slot?.active || !slot.hasDisplay || slot.actor.team !== caster.team) continue;
     if (slot.score === undefined) continue;
-    if (rectDistance(caster, slot.actor) + 2 > rangeUnits) continue;
+    if (!withinRectRange(caster, slot.actor, rangeUnits)) continue;
     if (slot.score < bestScore) { best = slot.actor; bestScore = slot.score; }
   }
   return best ?? caster;

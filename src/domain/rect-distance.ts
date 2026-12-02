@@ -22,3 +22,11 @@ export function rectDistance(a: PlacedRect, b: PlacedRect): number {
     b.position.y + b.bounds.y, b.position.y + b.bounds.y + b.bounds.height);
   return Math.floor(gapY / PIXELS_PER_DISTANCE_UNIT) + Math.floor(gapX / PIXELS_PER_DISTANCE_UNIT);
 }
+
+/** 原版范围判定在矩形格距之外固定留 2 格余量。 */
+export const RECT_RANGE_SLACK_UNITS = 2;
+
+/** 矩形格距加上原版固定余量后，是否仍落在给定的格数范围内。 */
+export function withinRectRange(a: PlacedRect, b: PlacedRect, rangeUnits: number): boolean {
+  return rectDistance(a, b) + RECT_RANGE_SLACK_UNITS <= rangeUnits;
+}

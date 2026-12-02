@@ -1,6 +1,6 @@
 import type { EnemyBehavior, EnemyPlayableSkill, EnemyReleaseCondition, ResolvedBasicAttack } from './battle.ts';
 import { LOGIC_FRAME_MS } from './battle.ts';
-import { ATTACK_DISTANCE_BASE_UNITS, attackDistance, targetDistance } from './basic-attack.ts';
+import { ATTACK_DISTANCE_BASE_UNITS, PIXELS_PER_DISTANCE_UNIT, attackDistance, targetDistance } from './basic-attack.ts';
 import { CombatController, canTargetCombatant } from './combat.ts';
 import { combatStateCapabilities } from './combat-state.ts';
 import type { AttackContact, Combatant, CombatPort, CombatSnapshot, Cooldown } from './combat.ts';
@@ -68,7 +68,6 @@ const RELEASE_HEALTH_RATE: Record<EnemyReleaseCondition, number | undefined> =
 const WANDER_MOVE_PERCENT = 30;
 const WANDER_IDLE_TURN_PERCENT = 30;
 const WANDER_MOVE_TURN_PERCENT = 50;
-const RANGE_UNIT_PX = 8;
 
 export const ENEMY_IDLE_THINK_FRAMES = 5;
 
@@ -255,7 +254,7 @@ export class EnemyController {
     return this.canAttackFrom(actor.position, target.position);
   }
   private inAwareness(actor: Combatant, target: Combatant): boolean {
-    if (Math.floor(targetDistance(actor.position, target.position) / RANGE_UNIT_PX) > enemyAwarenessRangeUnits(this.behavior, this.mapWide ? this.port.navigationBounds() : undefined)) {
+    if (Math.floor(targetDistance(actor.position, target.position) / PIXELS_PER_DISTANCE_UNIT) > enemyAwarenessRangeUnits(this.behavior, this.mapWide ? this.port.navigationBounds() : undefined)) {
       return false;
     }
     return this.mapWide || this.canAttackTarget(actor, target);
@@ -706,7 +705,7 @@ export class EnemyController {
     if (search.witness && attackDistance(search.witness, actor.bounds, target.position, target.bounds) <= range && this.canAttackFrom(search.witness, target.position)) return search.witness;
     search.witness = undefined;
     // 攻击距离先截断坐标，再以 8 像素量化；额外 1 像素覆盖坐标截断误差。
-    const padding = Math.max(0, Math.floor(range) - 1) * RANGE_UNIT_PX + 1;
+    const padding = Math.max(0, Math.floor(range) - 1) * PIXELS_PER_DISTANCE_UNIT + 1;
     const left = Math.floor((target.position.x + target.bounds.x - actor.bounds.x - actor.bounds.width - padding) / REACHABLE_CELL_SIZE);
     const right = Math.floor((target.position.x + target.bounds.x + target.bounds.width - actor.bounds.x + padding) / REACHABLE_CELL_SIZE);
     const top = Math.floor((target.position.y + target.bounds.y - actor.bounds.y - actor.bounds.height - padding) / REACHABLE_CELL_SIZE);
@@ -740,7 +739,7 @@ export class EnemyController {
       ? (point: Point) => canStand(point) && attackDistance(point, actor.bounds, target.position, target.bounds) <= range && this.canAttackFrom(point, target.position)
       : (point: Point) => Math.hypot(point.x - destination.x, point.y - destination.y) <= Math.max(PATH_GRID_SIZE, range) && canStand(point);
     // 松的距离下界覆盖双方实体范围和量化余量，保证 A* 不高估剩余路程。
-    const radius = target ? Math.hypot(actor.bounds.width + target.bounds.width, actor.bounds.height + target.bounds.height) + range * RANGE_UNIT_PX : PATH_GRID_SIZE;
+    const radius = target ? Math.hypot(actor.bounds.width + target.bounds.width, actor.bounds.height + target.bounds.height) + range * PIXELS_PER_DISTANCE_UNIT : PATH_GRID_SIZE;
     return {
       bounds: snapshot?.bounds ?? this.port.navigationBounds(), canStand,
       canStandXY: snapshot?.canStandXY ? (x: number, y: number) => snapshot.canStandXY!(x, y) : undefined, isGoal,

@@ -1,5 +1,5 @@
 import type { AreaShape, SkillEffectCue } from './battle.ts';
-import { targetDistance } from './basic-attack.ts';
+import { PIXELS_PER_DISTANCE_UNIT, targetDistance } from './basic-attack.ts';
 import { attackSplashTargets, selectAttackSplashCenter } from './attack-splash.ts';
 import { canTargetCombatant, type Combatant } from './combatant.ts';
 import type { Facing } from './content.ts';
@@ -127,13 +127,13 @@ export function resolveCueTargets(
   healCandidates?: readonly HealSlot<Combatant>[],
   hasLineOfAttack?: (from: Point, to: Point) => boolean,
 ): Combatant[] {
-  const bonusPx = rangeBonusUnits > 0 ? rangeBonusUnits * 8 : 0;
+  const bonusPx = rangeBonusUnits > 0 ? rangeBonusUnits * PIXELS_PER_DISTANCE_UNIT : 0;
   if (bonusPx > 0) cue = { ...cue, targetRangePx: cue.targetRangePx + bonusPx };
   if (cue.target === 'self') return [caster];
   if (cue.target === 'none') return [];
-  if (cue.target === 'party') return partyBuffTargets(caster, partySlots, Math.floor(cue.targetRangePx / 8));
+  if (cue.target === 'party') return partyBuffTargets(caster, partySlots, Math.floor(cue.targetRangePx / PIXELS_PER_DISTANCE_UNIT));
   if (cue.target === 'party-ally') {
-    return partyBuffTargets(caster, partySlots, Math.floor(cue.targetRangePx / 8))
+    return partyBuffTargets(caster, partySlots, Math.floor(cue.targetRangePx / PIXELS_PER_DISTANCE_UNIT))
       .filter(actor => actor.id !== caster.id);
   }
   if (cue.target === 'ally-heal') {
@@ -141,10 +141,10 @@ export function resolveCueTargets(
       const score = slot && healScore ? healScore(slot.actor.id) : undefined;
       return slot && score !== undefined ? { ...slot, score } : undefined;
     });
-    return [selectHealTarget(caster, pool, Math.floor(cue.targetRangePx / 8))];
+    return [selectHealTarget(caster, pool, Math.floor(cue.targetRangePx / PIXELS_PER_DISTANCE_UNIT))];
   }
   if (cue.target === 'target-area') {
-    const splashed = resolveTargetArea(caster, selected, candidates, Math.floor(cue.targetRangePx / 8), caster.position, hasLineOfAttack).targets;
+    const splashed = resolveTargetArea(caster, selected, candidates, Math.floor(cue.targetRangePx / PIXELS_PER_DISTANCE_UNIT), caster.position, hasLineOfAttack).targets;
     return cue.maxTargets !== undefined ? splashed.slice(0, cue.maxTargets) : splashed;
   }
   if (
@@ -170,7 +170,7 @@ export function resolveCueTargets(
     return cue.maxTargets !== undefined ? list.slice(0, cue.maxTargets) : list;
   }
   const withinRange = (actor: Combatant) => cue.targetRangeMetric === 'octagonal-grid'
-    ? Math.floor(targetDistance(center, actor.position) / 8) <= Math.floor(cue.targetRangePx / 8)
+    ? Math.floor(targetDistance(center, actor.position) / PIXELS_PER_DISTANCE_UNIT) <= Math.floor(cue.targetRangePx / PIXELS_PER_DISTANCE_UNIT)
     : Math.hypot(center.x - actor.position.x, center.y - actor.position.y) <= cue.targetRangePx;
   const matched = eligible.filter(withinRange);
   if (cue.maxTargets === undefined) return matched;
