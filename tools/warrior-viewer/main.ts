@@ -11,6 +11,7 @@ import { blendModeOf } from '../../src/rendering/blend-modes.ts';
 import { backdropApproximation, layerDraw } from '../../src/domain/effect-colors.ts';
 import {
   PART_NAMES, Playback, PoseRepository, WARRIOR_CORE_PARTS, actionChoices, actionNotices,
+  DEFAULT_EFFECT_ANCHOR, DEFAULT_EFFECT_TARGET_DISTANCE_PX,
   actionTimeline, activeEffectsAtFrame, armorChoices, compatibleOffhands, effectOverlayBounds,
   facingVector, formatInventoryMarkdown, framePieces, mergePrototypeBattle, mergePrototypeWeapon,
   poseBounds, variantChoices, viewerRecipe, warriorAssetInventory, warriorPoseIds, warriorPresets,
@@ -122,7 +123,7 @@ let pose: CostumePose | undefined;
 let currentTimeline: ActionTimeline = { effects: [], markers: [], sounds: [], shakeFrames: [] };
 let activeEffects: ActiveEffectLayer[] = [];
 let bounds: PoseBounds = { left: 0, top: -40, right: 0, bottom: 0 };
-let effectAnchor: { x: number; y: number } = { x: 0, y: -4 };
+let effectAnchor: { x: number; y: number } = { ...DEFAULT_EFFECT_ANCHOR };
 let variants: Record<string, string> = {};
 let currentPieces: FramePiece[] = [];
 let soloOrder: number | undefined;
@@ -358,7 +359,7 @@ class CharacterScene extends Phaser.Scene {
     let used = 0;
     for (const active of itemsToDraw) {
       const { cue, clip, effectFrame } = active;
-      const dist = cue.targetDistancePx ?? 28;
+      const dist = cue.targetDistancePx ?? DEFAULT_EFFECT_TARGET_DISTANCE_PX;
       const useAnchor = cue.placement === 'attached' && cue.attachmentPoint !== 'feet';
       const baseX = (cue.onTarget ? dir.x * dist : 0) + (useAnchor ? effectAnchor.x : 0);
       const baseY = (cue.onTarget ? dir.y * dist : 0) + (useAnchor ? effectAnchor.y : 0);

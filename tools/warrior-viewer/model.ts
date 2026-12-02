@@ -762,8 +762,12 @@ export function facingVector(facing: Facing): { x: number; y: number } {
   }
 }
 
+/** 特效附着在角色身上的默认锚点与默认目标距离；模型与绘制层共用，避免两处各写一份。 */
+export const DEFAULT_EFFECT_ANCHOR = { x: 0, y: -4 } as const;
+export const DEFAULT_EFFECT_TARGET_DISTANCE_PX = 28;
+
 export function effectOverlayBounds(battle: BattleCatalog, timeline: ActionTimeline, facing: Facing,
-  effectAnchor: { x: number; y: number } = { x: 0, y: -4 }): PoseBounds | null {
+  effectAnchor: { x: number; y: number } = DEFAULT_EFFECT_ANCHOR): PoseBounds | null {
   if (!timeline.effects.length) return null;
   const dir = facingVector(facing);
   let left = 0, top = 0, right = 0, bottom = 0;
@@ -772,7 +776,7 @@ export function effectOverlayBounds(battle: BattleCatalog, timeline: ActionTimel
     const clip = battle.attackEffects[cue.effect]?.clips[cue.variant];
     if (!clip) continue;
     found = true;
-    const dist = cue.targetDistancePx ?? 28;
+    const dist = cue.targetDistancePx ?? DEFAULT_EFFECT_TARGET_DISTANCE_PX;
     const baseX = cue.onTarget ? dir.x * dist : 0;
     const baseY = cue.onTarget ? dir.y * dist : (cue.placement === 'attached' && cue.attachmentPoint !== 'feet' ? effectAnchor.y : 0);
     const ox = clip.originX * clip.frameWidth;
@@ -867,6 +871,7 @@ export function warriorPoseMatrix(catalog: WardrobeCatalog, items: ItemCatalog, 
   }
 
   const categoryOrder = ['地图动作', '基础动作', '普通攻击', '双持攻击', '狂暴攻击', '主动技能', '阵亡动作'];
+  const totalStances = stances.size;
   const result: WarriorPoseTemplate[] = [];
   for (const [id, entry] of grouped) {
     const southPose = catalog.poses[entry.dirIds.south!];
@@ -884,7 +889,7 @@ export function warriorPoseMatrix(catalog: WardrobeCatalog, items: ItemCatalog, 
       id,
       category: entry.category,
       labels: [...entry.labels],
-      stances: entry.stances.size >= 27 ? ['全部 27 种架势'] : [...entry.stances],
+      stances: entry.stances.size >= totalStances ? [`全部 ${totalStances} 种架势`] : [...entry.stances],
       frames: {
         south: southPose.frames.length,
         west: westPose.frames.length,

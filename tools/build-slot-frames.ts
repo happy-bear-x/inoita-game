@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
+import { qualityFrameSpecs } from '../src/ui/item-name-color.ts';
 import { sourceAssetPath } from './asset-source.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,15 +21,16 @@ const RGBA_PIXEL_BYTES = 4;
 const MAX_CHANNEL_VALUE = 255;
 /** 品质色按 R/G/B 三个通道给出。 */
 type Rgb = readonly [red: number, green: number, blue: number];
-/** 品质色见 `src/ui/item-name-color.ts`：稀有度 1–4，再加大混沌两档。 */
-const FRAMES: readonly { file: string; color: Rgb }[] = [
-  { file: 'inventory-slot-rarity-1.png', color: [0x4e, 0xff, 0x00] },
-  { file: 'inventory-slot-rarity-2.png', color: [0x00, 0xb4, 0xff] },
-  { file: 'inventory-slot-rarity-3.png', color: [0xff, 0xe6, 0x00] },
-  { file: 'inventory-slot-rarity-4.png', color: [0x9c, 0x00, 0xff] },
-  { file: 'inventory-slot-chaos.png', color: [0x00, 0x00, 0xff] },
-  { file: 'inventory-slot-epic-chaos.png', color: [0xff, 0x6c, 0x00] }
+/** 品质色与帧名直接复用运行时取色表：稀有度 1–4，再加大混沌两档。 */
+const colorFromHex = (hex: string): Rgb => [
+  Number.parseInt(hex.slice(1, 3), 16),
+  Number.parseInt(hex.slice(3, 5), 16),
+  Number.parseInt(hex.slice(5, 7), 16),
 ];
+const FRAMES: readonly { file: string; color: Rgb }[] = qualityFrameSpecs().map(spec => ({
+  file: `${spec.frame}.png`,
+  color: colorFromHex(spec.color),
+}));
 
 /** 只把边框像素换成目标色：保留原始明暗、抗锯齿与半透明，内底一律不动。 */
 function recolorFrame(source: PNG, color: Rgb): PNG {

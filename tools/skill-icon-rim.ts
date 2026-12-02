@@ -4,6 +4,8 @@ import { PNG } from 'pngjs';
 export const SKILL_ICON_SIZE = 75;
 export const SKILL_ICON_CENTER = 37;
 export const SKILL_RIM_INNER_RADIUS = 34.82;
+/** 75×75 圆框图标透明外边界；圆外出现非透明像素说明素材越界。 */
+const SKILL_OUTER_SOLID_RADIUS = 38.3;
 const SKILL_INNER_SHADOW_START = 33.8;
 
 /** 三张底色截然不同的原版技能图标，用于多图共识提取标准青铜圆框与透明边界，杜绝误选破框单图。 */
@@ -57,7 +59,7 @@ export function extractCanonicalSkillRim(samples: readonly PNG[]): CanonicalSkil
       }
 
       const r = Math.hypot(x - SKILL_ICON_CENTER, y - SKILL_ICON_CENTER);
-      if (r > 38.3 && alpha !== 0) {
+      if (r > SKILL_OUTER_SOLID_RADIUS && alpha !== 0) {
         throw new Error(`技能圆框样本圆外存在非透明像素于 (${x},${y}) r=${r.toFixed(2)} alpha=${alpha}`);
       }
       if (r >= SKILL_RIM_INNER_RADIUS) {

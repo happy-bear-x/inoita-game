@@ -6,7 +6,7 @@ import type { ActorDefinition, WorldIndex, WorldMap } from '../src/domain/conten
 import type { BattleCatalog } from '../src/domain/battle.ts';
 import type { CompanionCatalog } from '../src/domain/party.ts';
 import type { ItemCatalog } from '../src/domain/items.ts';
-import type { WardrobeCatalog } from '../src/domain/wardrobe.ts';
+import { wardrobePoseRelativeFile, type WardrobeCatalog } from '../src/domain/wardrobe.ts';
 import { parseDrops } from '../src/domain/drops.ts';
 import { parseSprings } from '../src/domain/springs.ts';
 import {
@@ -266,7 +266,7 @@ export function validateContent(root = fileURLToPath(new URL('../public/', impor
   const wardrobeJson = read<{ poses?: Record<string, unknown> }>('content/wardrobe.json');
   if (!Object.keys(wardrobeJson.poses ?? {}).length && fs.existsSync(path.join(root, 'content/wardrobe/pose-index.json'))) {
     wardrobeJson.poses = Object.fromEntries(
-      read<string[]>('content/wardrobe/pose-index.json').map(id => [id, read(`content/wardrobe/poses/${encodeURIComponent(id)}.json`)]),
+      read<string[]>('content/wardrobe/pose-index.json').map(id => [id, read(`content/${wardrobePoseRelativeFile(id)}`)]),
     );
   }
   const wardrobe = parseWardrobe(wardrobeJson);
