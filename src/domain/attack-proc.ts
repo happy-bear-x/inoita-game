@@ -1,3 +1,4 @@
+import { nativeChanceRoll } from './action-state.ts';
 import { MAX_SKILL_TARGETS } from './skill-unit-sequence.ts';
 
 /** 单次攻击的附加效果链最多执行 4096 个阶段，避免配置错误造成死循环。 */
@@ -49,7 +50,7 @@ export class AttackProcExecutor {
         const stage = stages[index]!;
         stagesExecuted++;
         const chance = port.readChance(stage.chance);
-        if (chance <= 0 || Math.floor(random() * 999) + 1 >= chance) { index++; continue; }
+        if (chance <= 0 || nativeChanceRoll(random()) >= chance) { index++; continue; }
         if (stage.kind === 'fire') {
           const count = port.fireSplash(Math.trunc(normalDamage * stage.damageRate / 1000));
           if (!Number.isInteger(count) || count < 0 || count > MAX_SKILL_TARGETS) throw new RangeError(`Fire splash target count must be between 0 and ${MAX_SKILL_TARGETS}`);

@@ -11,6 +11,7 @@ import {
   type SkillLoadout,
 } from './battle.ts';
 import type { BattleBuffKey, BattleStatKey } from './battle-semantics.ts';
+import { nativeChanceRoll } from './action-state.ts';
 import { resolveBasicAttack } from './basic-attack.ts';
 import type { Bag } from './bag.ts';
 import {
@@ -693,7 +694,7 @@ export class CombatActorStats {
     }
     if (this.actorAttribute(id, 'frenzyAttackChance') <= 0) return normalStep();
     // 先掷点再读属性：原生读取顺序被战斗测试固定，不能为了复用判定函数调换。
-    const roll = Math.floor(random() * 999) + 1;
+    const roll = nativeChanceRoll(random());
     if (roll >= this.actorAttribute(id, 'frenzyAttackChance')) return normalStep();
     const recipe = costumeRecipe(this.port.wardrobe, this.port.items, member.bag.equipmentItems(member.bag.equipmentFor(id)));
     if (!recipe.frenzyAttack && recipe.frenzyWaitFrames === undefined) {

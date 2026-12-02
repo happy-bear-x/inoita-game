@@ -1,3 +1,4 @@
+import { nativeChanceRoll } from './action-state.ts';
 import { skillForMember, memberSkillGrowth, type BattleCatalog, type SkillLoadout, type SkillAction, type SkillTransition } from './battle.ts';
 import { learnedSkillReactions } from './skill-reactions.ts';
 import type { Combatant } from './combatant.ts';
@@ -18,7 +19,7 @@ export function combatFollowUp(kind: 'god-of-justice' | 'lightning-of-hell', cas
   const learned = port.loadout(casterId); if (!learned) return;
   const reaction = learnedSkillReactions(port.catalog, learned.classId, learned.skills, memberSkillGrowth(casterId)).find(reaction => reaction.kind === kind);
   const chance = reaction && 'chanceThreshold' in reaction ? reaction.chanceThreshold : 0;
-  if (!(chance > 0) || Math.floor(port.random() * 999) + 1 >= chance) return;
+  if (!(chance > 0) || nativeChanceRoll(port.random()) >= chance) return;
   const skillId = kind === 'god-of-justice' ? 'celestial-lightning' : 'lightning-of-hell';
   const level = kind === 'god-of-justice' ? learned.skills.levels[skillId] : 1; if (!level) return;
   const definition = skillForMember(port.catalog, casterId, skillId);

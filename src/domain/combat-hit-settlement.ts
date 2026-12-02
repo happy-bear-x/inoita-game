@@ -1,5 +1,5 @@
 import { actionDamage } from './action-damage.ts';
-import { passesChanceThreshold } from './action-state.ts';
+import { nativeChanceRoll, passesChanceThreshold } from './action-state.ts';
 import { attackSplashTargets, selectAttackSplashCenter } from './attack-splash.ts';
 import { skillForMember, type BattleBuffEffect } from './battle.ts';
 import type { BattleBuffKey, BattleStatKey, BattleStateKey } from './battle-semantics.ts';
@@ -17,7 +17,7 @@ import { resolveCueTargets } from './combat-targeting.ts';
 import type { AttackContact, BasicAreaContact, Combatant } from './combatant.ts';
 import { disturbanceCandidate } from './disturbance.ts';
 import { equipmentStateImmunity } from './equipment-state-immunity.ts';
-import { moltenReflectionDamage, moltenSplashTargets, rollMoltenSplash } from './molten-armor.ts';
+import { MOLTEN_SPLASH_RANGE_UNITS, moltenReflectionDamage, moltenSplashTargets, rollMoltenSplash } from './molten-armor.ts';
 import type { Point } from './navigation.ts';
 import { partyProcSucceeds } from './party-combat.ts';
 import { calculateEffectiveDefense, rollMagicHit, rollPhysicalHit, type PhysicalHit } from './physical-hit.ts';
@@ -38,6 +38,8 @@ import {
 import { scaledBuffEffect, withLifetimeFrames } from './summon-stats.ts';
 
 const HEALING_ENERGY_MAX_HEALTH_DIVISOR = 50;
+/** 火焰附伤以命中点为圆心，波及 3 格内的敌人。 */
+const ATTACK_PROC_FIRE_SPLASH_RANGE_UNITS = 3;
 
 function groupModifiersFor(host: CombatSettlementHost): Partial<Record<string, number>> {
   return host.port.groupModifiers?.() ?? host.stats.groupModifiers();
@@ -359,7 +361,7 @@ export function dispatchDisturbanceReaction(host: CombatSettlementHost, attacker
   if (!skills) return;
   const threshold = skills.reactions.find(reaction => reaction.kind === 'disturbance')?.chanceThreshold ?? 0;
   // Do not consume RNG rolls when disturbance is unlearned so subsequent reaction RNG sequence stays intact.
-  if (!(threshold > 0) || Math.floor(host.random() * 999) + 1 >= threshold) return;
+  if (!(threshold > 0) || nativeChanceRoll(host.random()) >= threshold) return;
   const self = host.port.combatant(defenderId);
   if (!self) return;
   const actors = host.port.combatants().flatMap(candidate => {
@@ -442,7 +444,7 @@ export function dispatchMoltenReflection(host: CombatSettlementHost, event: Atta
     if (source) {
       const targets = host.port.combatants();
       const lineOfAttack = host.port.hasLineOfAttack ? (from: Point, to: Point) => host.port.hasLineOfAttack!(from, to) : undefined;
-      const center = host.attackSplashCenter(source, targets, 4);
+      const center = host.attackSplashCenter(source, targets, MOLTEN_SPLASH_RANGE_UNITS);
       for (const target of moltenSplashTargets(source, center, targets, attackerId, lineOfAttack)) {
         if (splash <= 0 || !host.port.combatant(target.id)) continue;
         host.moltenDirectDamage({ casterId: defenderId, targetId: target.id }, splash);
@@ -498,8 +500,8 @@ export function dispatchAttackProc(host: CombatSettlementHost, event: AttackCont
       if (!source) return 0;
       const candidates = host.port.combatants();
       const lineOfAttack = host.port.hasLineOfAttack ? (from: Point, to: Point) => host.port.hasLineOfAttack!(from, to) : undefined;
-      const center = host.attackSplashCenter(source, candidates, 3);
-      const targets = attackSplashTargets(source, center, candidates, 3, lineOfAttack);
+      const center = host.attackSplashCenter(source, candidates, ATTACK_PROC_FIRE_SPLASH_RANGE_UNITS);
+      const targets = attackSplashTargets(source, center, candidates, ATTACK_PROC_FIRE_SPLASH_RANGE_UNITS, lineOfAttack);
       for (const target of targets) attackProcDamage(host, { casterId: event.casterId, targetId: target.id }, amount);
       return targets.length;
     },
