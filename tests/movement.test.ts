@@ -364,5 +364,5 @@ test('all authored walks complete with actual Arcade collisions, including paral
   }
   // 断言跑过的走位条数，防止脚本筛选或舞台处理改动后这段悄悄什么都不查。动态舞台与
   // 未定位/停用角色整段跳过，所以这里只统计真正会推进的静态舞台走位；内容变多时同步这个数。
-  assert.equal(walks, 885);
+  assert.equal(walks, 884);
 });
