@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lintCode, DEFAULT_MAX_FILE_LINES } from '../tools/lint-code.ts';
+import { lintCode, DEFAULT_MAX_FILE_LINES, DEFAULT_MAX_COMPLEXITY } from '../tools/lint-code.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -38,6 +38,13 @@ test('lintCode detects explicit any, empty catch, stale work refs, non-erasable 
   const longLines = Array.from({ length: DEFAULT_MAX_FILE_LINES + 5 }, (_, i) => `export const c${i} = ${i};`).join('\n');
   fs.writeFileSync(path.join(srcDir, 'too-big.ts'), longLines, 'utf8');
 
+  const complexBranches = Array.from({ length: DEFAULT_MAX_COMPLEXITY + 2 }, (_, i) => `  if (n === ${i}) return ${i};`).join('\n');
+  fs.writeFileSync(
+    path.join(srcDir, 'too-complex.ts'),
+    `export function overlyComplex(n: number): number {\n${complexBranches}\n  return -1;\n}\n`,
+    'utf8',
+  );
+
   const violations = lintCode(tempRoot);
   const rules = new Set(violations.map(v => v.rule));
   assert.ok(rules.has('no-stale-work-ref'), 'detects stale work/findings comment');
@@ -48,4 +55,5 @@ test('lintCode detects explicit any, empty catch, stale work refs, non-erasable 
   assert.ok(rules.has('no-direct-web-storage'), 'detects direct localStorage/sessionStorage access');
   assert.ok(rules.has('no-empty-catch'), 'detects empty catch block without comment');
   assert.ok(rules.has('max-file-lines'), 'detects file exceeding max line threshold');
+  assert.ok(rules.has('max-cyclomatic-complexity'), 'detects function exceeding cyclomatic complexity limit');
 });

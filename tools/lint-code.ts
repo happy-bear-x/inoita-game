@@ -12,12 +12,23 @@ export interface LintViolation {
 
 export const DEFAULT_MAX_FILE_LINES = 900;
 export const DEFAULT_MAX_FUNCTION_LINES = 200;
+export const DEFAULT_MAX_COMPLEXITY = 65;
 
 /** Temporary ratchet limits for monoliths (0 remaining). */
 export const FILE_LINE_RATCHET: Readonly<Record<string, number>> = {};
 
 /** Temporary ratchet limits for oversized functions (0 remaining). */
 export const FUNCTION_LINE_RATCHET: Readonly<Record<string, number>> = {};
+
+/** Explicit complexity ratchets for remaining legacy hotspots (only decrease, never grow). */
+export const COMPLEXITY_RATCHET: Readonly<Record<string, number>> = {
+  'src/application/story-reference-validation.ts:validateStoryReferences': 94,
+  'src/domain/party-tactics.ts:choosePartyAction': 77,
+  'src/domain/story-world.ts:apply': 73,
+  'src/debug/quest-jump-visibility.ts:projectEnemyAvailabilitySwitches': 71,
+  'src/debug/quest-jump-index.ts:buildIndex': 68,
+  'src/domain/bag.ts:verifyBagState': 67,
+};
 
 const EMPTY_CATCH_ALLOWLIST = new Set<string>();
 const DIRECT_WEB_STORAGE_ALLOWLIST = new Set<string>([
@@ -93,6 +104,38 @@ function functionLabel(node: FunctionWithBody): string {
   if (node.name && ts.isIdentifier(node.name)) return node.name.text;
   if (ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name)) return node.parent.name.text;
   return '<anonymous>';
+}
+
+function cyclomaticComplexity(fnNode: FunctionWithBody): number {
+  let complexity = 1;
+  const walk = (node: ts.Node): void => {
+    if (node !== fnNode && isFunctionWithBody(node)) return;
+    if (
+      ts.isIfStatement(node) ||
+      ts.isForStatement(node) ||
+      ts.isForInStatement(node) ||
+      ts.isForOfStatement(node) ||
+      ts.isWhileStatement(node) ||
+      ts.isDoStatement(node) ||
+      ts.isCaseClause(node) ||
+      ts.isCatchClause(node) ||
+      ts.isConditionalExpression(node)
+    ) {
+      complexity++;
+    } else if (ts.isBinaryExpression(node)) {
+      const op = node.operatorToken.kind;
+      if (
+        op === ts.SyntaxKind.AmpersandAmpersandToken ||
+        op === ts.SyntaxKind.BarBarToken ||
+        op === ts.SyntaxKind.QuestionQuestionToken
+      ) {
+        complexity++;
+      }
+    }
+    ts.forEachChild(node, walk);
+  };
+  if (fnNode.body) walk(fnNode.body);
+  return complexity;
 }
 
 function collectCommentViolations(rel: string, content: string, violations: LintViolation[]): void {
@@ -188,6 +231,16 @@ export function lintCode(rootDir: string): LintViolation[] {
         const maxFunc = FUNCTION_LINE_RATCHET[key] ?? DEFAULT_MAX_FUNCTION_LINES;
         if (length > maxFunc) {
           violations.push({ file: rel, line, rule: 'max-function-lines', message: `Function ${label} has ${length} lines (limit ${maxFunc})` });
+        }
+        const complexity = cyclomaticComplexity(node);
+        const maxComplexity = COMPLEXITY_RATCHET[key] ?? DEFAULT_MAX_COMPLEXITY;
+        if (complexity > maxComplexity) {
+          violations.push({
+            file: rel,
+            line,
+            rule: 'max-cyclomatic-complexity',
+            message: `Function ${label} has cyclomatic complexity ${complexity} (limit ${maxComplexity})`,
+          });
         }
       }
 
