@@ -238,17 +238,32 @@ function fixture(classId = 'dark-knight') {
     renderText() {}, paginate: (_ui, text) => [{ text, end: text.length }], async portrait() {}
   };
   const pageFields=new Set(['operation','selectedItem','itemResult','bagPreview','confirmOperation','changeEquipment']);
+  const registryFields=new Set(['bagPage','statusPage','skillsPage','debugPage','savePage','settingsPage','systemPage','shortcutEditor','questPanel','partyPanel','shopPanel','craftingPanel','craftingActor','forge','skillBook','pressureDebug','controlEditor','keyBindingEditor']);
+  const surfaceFields=new Set(['surface','body','hudButtons','modal','description','menuText','popupMask','shortcutScreen','shortcutPrompt','backTab','backdrop','bagPortrait']);
+  const overlayFields=new Set(['modalBox','modalActive','notice','itemNotice','scrollOffsets','scrollNames']);
   const internals = new Proxy(menu as unknown as MenuInternals,{
     get(target,key){
-      const owner=target as unknown as {bagPage?:Record<string,unknown>;menuBusy:boolean};
+      const owner=target as unknown as {pages:Record<string,unknown>;surfaces:Record<string,unknown>;overlays:Record<string,unknown>;menuBusy:boolean};
       if(key==='busy')return owner.menuBusy;
-      if(typeof key==='string'&&pageFields.has(key)){
-        const value=owner.bagPage?.[key];return typeof value==='function'?value.bind(owner.bagPage):value;
+      if(typeof key==='string'){
+        if(pageFields.has(key)){
+          const bag=owner.pages.bagPage as Record<string,unknown>|undefined;
+          const value=bag?.[key];return typeof value==='function'?value.bind(bag):value;
+        }
+        if(registryFields.has(key))return owner.pages[key];
+        if(surfaceFields.has(key))return owner.surfaces[key];
+        if(overlayFields.has(key))return owner.overlays[key];
       }
       return Reflect.get(target,key);
     },
     set(target,key,value){
-      if(typeof key==='string'&&pageFields.has(key)){(target as unknown as {bagPage:Record<string,unknown>}).bagPage[key]=value;return true;}
+      const owner=target as unknown as {pages:Record<string,unknown>;surfaces:Record<string,unknown>;overlays:Record<string,unknown>};
+      if(typeof key==='string'){
+        if(pageFields.has(key)){(owner.pages.bagPage as Record<string,unknown>)[key]=value;return true;}
+        if(registryFields.has(key)){owner.pages[key]=value;return true;}
+        if(surfaceFields.has(key)){owner.surfaces[key]=value;return true;}
+        if(overlayFields.has(key)){owner.overlays[key]=value;return true;}
+      }
       return Reflect.set(target,key,value);
     }
   });
@@ -3754,7 +3769,7 @@ test('挑战调试页支持职业与怪物双页签切换、调整怪物数量�
   f.scene.click(f.scene.button('调试'));
   assert.deepEqual(pauses,[true]);
 
-  const panel=(f.menu as any).pressureDebug;
+  const panel=(f.menu as any).pages.pressureDebug;
   assert.ok(panel,'应打开独立挑战调试弹层');
   assert.equal(panel.currentTab,'class','默认停留在职业页签');
   assert.ok(panel.backdrop.element.style.background.includes('rgba(0, 0, 0')||panel.backdrop.element.style.background.includes('rgba(0,0,0'),'保留全屏半透明黑色遮罩');
@@ -3832,7 +3847,7 @@ test('挑战调试页支持职业与怪物双页签切换、调整怪物数量�
   const escEvent=new Event('keydown',{bubbles:true,cancelable:true});Object.assign(escEvent,{key:'Escape'});
   documentRoot.dispatchEvent(escEvent);
   assert.equal(findPrompt(),undefined,'Escape 关闭输入卡');
-  assert.ok((f.menu as any).pressureDebug,'挑战调试页保持打开');
+  assert.ok((f.menu as any).pages.pressureDebug,'挑战调试页保持打开');
 
   // 重新输入有效怪物数量 25
   f.scene.click(f.scene.button('输入怪物数量'));

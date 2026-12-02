@@ -17,7 +17,7 @@ import { GOLD, UiSurface, type ScrollArea } from './widgets.ts';
 import { MenuTextLayer, type MenuTextOcclude, type MenuTextSpec, type MenuTextWriter } from './dom/menu-text.ts';
 
 import { descriptionTitleOverflow, drawDescriptionClose, drawDescriptionPanel, drawDescriptionRows, drawDescriptionTitle } from './panels/description-panel.ts';
-import { layoutDescriptionTextForSurface } from './panels/description-text.ts';
+import { appendDescriptionTextSpecs, layoutDescriptionTextForSurface } from './panels/description-text.ts';
 
 import { drawBagRail } from './panels/bag-rail.ts';
 
@@ -148,16 +148,6 @@ renderBagText(writer:MenuTextWriter,options?:{dim?:boolean;occlude?:MenuTextOccl
     this.host.view.renderNoticeText(page);
   }
 private classNames(){return Object.fromEntries(this.app.storyClasses.classes.map(value=>[value.id,value.name]));}
-private pushDescriptionText(target:MenuTextSpec[],keyPrefix:string,
-    layout:{lines:{runs:{text:string;color?:string;x:number}[]}[];lineHeight:number},
-    x:number,top:number,width:number,size:number,scroll:string,clip:{top:number;bottom:number},baseY=0):void{
-    layout.lines.forEach((line,lineIndex)=>line.runs.forEach((run,runIndex)=>{
-      target.push({key:`${keyPrefix}-${lineIndex}-${runIndex}`,text:run.text,
-        x:x+run.x,y:top+baseY+lineIndex*layout.lineHeight,
-        style:{size,color:run.color??TEXT_COLORS.white,width,
-          lineHeight:layout.lineHeight,wrap:'word'},scroll,clip});
-    }));
-  }
 private descriptionLayout(view:UiSurface,parts:readonly DescriptionTextPart[],width:number,size:number):
     {lines:{runs:{text:string;color?:string;x:number}[]}[];lineHeight:number;height:number}{
     return layoutDescriptionTextForSurface(view,parts,width,size);
@@ -589,8 +579,8 @@ private renderItemResult():void {
       id=>this.app.battleCatalog.skills[id]?.name??id,id=>this.app.storyClasses.classes.find(c=>c.id===id)?.name??id)
       .forEach((line,index)=>{
         const layout=this.descriptionLayout(v,[{text:line,color:GOLD}],panel.scroll.width,22);
-        this.pushDescriptionText(this.bagDetailTextSpecs,`item-result-${index}`,layout,scrollX,scrollY,panel.scroll.width,22,
-          'item',clip,y);
+        appendDescriptionTextSpecs(this.bagDetailTextSpecs,{keyPrefix:`item-result-${index}`,layout,
+          x:scrollX,y:scrollY+y,width:panel.scroll.width,size:22,scroll:'item',clip});
         y+=layout.height+5+13;
       });
     this.host.view.finishScroll('item',detail,y);

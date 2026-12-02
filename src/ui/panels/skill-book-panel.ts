@@ -10,7 +10,7 @@ import { SKILL_PREVIEW_COLORS, skillDescriptionParts, skillNextLevelPreview } fr
 import { SKILL_BOOK, skillBookCell } from '../skill-book-layout.ts';
 import { TEXT_COLORS } from '../text-style.ts';
 import { GOLD, type ScrollArea, type UiSurface } from '../widgets.ts';
-import { layoutDescriptionTextForSurface, type DescriptionTextLayout } from './description-text.ts';
+import { appendDescriptionTextSpecs, layoutDescriptionTextForSurface, type DescriptionTextLayout } from './description-text.ts';
 
 type DescriptionLayout = DescriptionTextLayout;
 /** 面板借宿主的滚动区登记位置，滚动时 DOM 文字才能跟着内容一起移动。 */
@@ -179,8 +179,10 @@ export class SkillBookPanel {
       layout.scroll.width, layout.scroll.height);
     const clip = {top: layout.scroll.y, bottom: layout.scroll.y + layout.scroll.height};
     const description = this.descriptionLayout(v, skillDescriptionParts(skill, rank), layout.scroll.width, 20);
-    this.addDescriptionText('book-desc', description, layout.scroll.x, layout.scroll.y,
-      layout.scroll.width, 20, scrollName, clip);
+    appendDescriptionTextSpecs(this.textSpecs, {
+      keyPrefix: 'book-desc', layout: description, x: layout.scroll.x, y: layout.scroll.y,
+      width: layout.scroll.width, size: 20, scroll: scrollName, clip,
+    });
     let y = description.height;
     if (!problem) {
       if (y) y += 8;
@@ -223,16 +225,6 @@ export class SkillBookPanel {
   private descriptionLayout(view: UiSurface, parts: readonly DescriptionTextPart[], width: number, size: number):
     DescriptionLayout {
     return layoutDescriptionTextForSurface(view, parts, width, size);
-  }
-
-  private addDescriptionText(prefix: string, layout: DescriptionLayout, x: number, top: number,
-    width: number, size: number, scroll: string, clip: {top: number; bottom: number}): void {
-    layout.lines.forEach((line, lineIndex) => line.runs.forEach((run, runIndex) => {
-      this.textSpecs.push({key: `${prefix}-${lineIndex}-${runIndex}`, text: run.text,
-        x: x + run.x, y: top + lineIndex * layout.lineHeight,
-        style: {size, color: run.color ?? TEXT_COLORS.white, width,
-          lineHeight: layout.lineHeight, wrap: 'word'}, scroll, clip});
-    }));
   }
 
   private select(id: string): void {

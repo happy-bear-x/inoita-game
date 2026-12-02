@@ -15,17 +15,13 @@ import { Storefront } from '../domain/shop.ts';
 import type { StoryInterface } from '../domain/story-interface.ts';
 import type { QuestStartPlan } from '../debug/quest-jump.ts';
 import { BagPage } from './bag-page.ts';
-import type { CharacterPreviewPort } from './character-preview-port.ts';
 import { DebugPage } from './debug-page.ts';
-import type { DomLabel } from './dom/dom-ui.ts';
-import type { MenuTextLayer, MenuTextSpec, MenuTextWriter } from './dom/menu-text.ts';
 import type { UiImage, UiNode, UiPointer } from './dom/node.ts';
 import { CraftingPanel } from './panels/crafting-panel.ts';
 import { ForgePanel, type ForgeTab } from './panels/forge-panel.ts';
 import type { PlaceModal } from './panels/modal-placement.ts';
 import { PartyPanel } from './panels/party-panel.ts';
 import { QuestPanel } from './panels/quest-panel.ts';
-import type { SaveBoardTextSpec } from './panels/save-board.ts';
 import { ShopPanel } from './panels/shop-panel.ts';
 import { SkillBookPanel } from './panels/skill-book-panel.ts';
 import { PressureDebugPanel } from './pressure-debug-panel.ts';
@@ -36,6 +32,7 @@ import { SkillsPage } from './skills-page.ts';
 import { StatusPage } from './status-page.ts';
 import type { StoryMenuSceneInputHost } from './story-ui-input.ts';
 import { CONTENT_ORIGIN, MENU_TABS, type StoryUiOverlayController } from './story-ui-overlays.ts';
+import type { StoryUiPageRegistry, StoryUiSurfaces } from './story-ui-registry.ts';
 import type { StoryMenuPage, StoryMenuViewModelSource } from './story-ui-signature.ts';
 import { SystemPage } from './system-page.ts';
 import type { ScrollArea, UiSurface } from './widgets.ts';
@@ -48,63 +45,24 @@ export interface StoryUiPagesHost {
   readonly busy: boolean;
   page: StoryMenuPage;
   selectedMemberId: string;
-  notice: string;
-  itemNotice?: string;
   sessionSignature: string;
   readonly scene?: StoryMenuSceneInputHost;
-  readonly surface?: UiSurface;
-  readonly body?: UiSurface;
-  readonly description?: UiSurface;
-  readonly modal?: UiSurface;
-  readonly shortcutScreen?: UiSurface;
-  readonly shortcutPrompt?: DomLabel;
-  readonly menuText?: MenuTextLayer;
+  readonly surfaces: StoryUiSurfaces;
+  readonly pages: StoryUiPageRegistry;
+  readonly overlays: StoryUiOverlayController;
   readonly session?: Session;
   readonly world?: WorldIndex;
   readonly content?: StoryInterface;
-  readonly bagPortrait?: CharacterPreviewPort;
-  readonly scrollOffsets: Map<string, number>;
-  readonly scrollNames: Map<string, ScrollArea>;
   readonly suppressDragClick: boolean;
   readonly placeModal: PlaceModal;
   drops: { object: UiNode | UiImage; entry?: string; slot?: EquipmentSlot; view?: InventoryView; cell?: number; craft?: boolean }[];
   keyboardFocus?: UiNode;
-  bagPage?: BagPage;
-  statusPage?: StatusPage;
-  skillsPage?: SkillsPage;
-  savePage: SavePage;
-  debugPage?: DebugPage;
-  settingsPage?: SettingsPage;
-  systemPage?: SystemPage;
-  shortcutEditor?: ShortcutEditor;
-  questPanel?: QuestPanel;
-  partyPanel?: PartyPanel;
-  shopPanel?: ShopPanel;
-  craftingPanel?: CraftingPanel;
-  readonly craftingActor?: string;
-  forge?: ForgePanel;
-  skillBook?: SkillBookPanel;
-  saveTextSpecs(): MenuTextSpec[];
-  setSaveTextSpecs(specs: MenuTextSpec[]): void;
-  saveBoardText(spec: SaveBoardTextSpec): MenuTextSpec;
-  saveModalWriter(): MenuTextWriter;
-  clearModalScrolls(): void;
-  renderSavePage(): void;
-  renderSaveConfirmations(): void;
-  updateItemNotice(): void;
   updatePartyModal(): void;
   updateCraftingModal(): void;
   updateForgeModal(): void;
   completePendingStoryJump(): void;
   requestStoryJump(plan: QuestStartPlan): void;
-  beginModal(width: number, height: number): void;
-  scroll(name: string, x: number, y: number, w: number, h: number, surface?: UiSurface, bleed?: number, bar?: Parameters<UiSurface['scroll']>[5]): ScrollArea;
-  finishScroll(name: string, scroll: ScrollArea, height: number): void;
-  removeDescriptionScrolls(): void;
   drawPartyColumn(v: UiSurface, nodes?: UiNode[]): void;
-  renderTabsText(writer: MenuTextWriter): void;
-  renderNoticeText(writer: MenuTextWriter, fullPage?: boolean): void;
-  modalTextSpec(spec: MenuTextSpec): MenuTextSpec;
   cancelDrag(): void;
   startDrag(pointer: UiPointer, entry: string, scroll: ScrollArea): void;
   openForge(entry: string): void;
@@ -130,63 +88,62 @@ export interface StoryUiPagesHost {
 }
 
 export function attachPersistentPages(h: StoryUiPagesHost): void {
-  h.savePage = new SavePage({
+  const { pages, surfaces, overlays } = h;
+  pages.savePage = new SavePage({
     app: h.app,
     session: () => h.session,
     world: () => h.world,
     contentAssets: () => h.content?.assets ?? {},
-    uiScale: () => h.surface?.root.getWorldTransformMatrix().scaleX ?? 1,
+    uiScale: () => surfaces.surface?.root.getWorldTransformMatrix().scaleX ?? 1,
     render: () => h.render(),
     updateSaveRows: specs => {
-      h.setSaveTextSpecs(
-        h.saveTextSpecs().filter(spec => !spec.key.startsWith('save-slot-')).concat(specs.map(spec => h.saveBoardText(spec))),
-      );
-      h.menuText?.renderPage(h.page);
+      overlays.saveTextSpecs = overlays.saveTextSpecs
+        .filter(spec => !spec.key.startsWith('save-slot-'))
+        .concat(specs.map(spec => overlays.saveBoardText(spec)));
+      surfaces.menuText?.renderPage(h.page);
     },
     updateSaveTitle: (key, title) => {
-      const spec = h.saveTextSpecs().find(value => value.key === key);
+      const spec = overlays.saveTextSpecs.find(value => value.key === key);
       if (spec) spec.text = title;
-      h.menuText?.renderPage(h.page);
+      surfaces.menuText?.renderPage(h.page);
     },
     updateConfirmation: () => {
-      h.clearModalScrolls();
-      h.renderSaveConfirmations();
-      if (!h.savePage.modalOpen) h.menuText?.renderPage(h.page);
+      overlays.clearModalScrolls();
+      overlays.renderSaveConfirmations();
+      if (!pages.savePage?.modalOpen) surfaces.menuText?.renderPage(h.page);
       h.sync();
     },
     sync: () => h.sync(),
     busy: () => h.busy,
-    setItemNotice: message => { h.itemNotice = message; },
-    updateNotice: () => h.updateItemNotice(),
+    setItemNotice: message => { overlays.itemNotice = message; },
+    updateNotice: () => overlays.updateItemNotice(),
     afterManualSave: () => {
       h.app.checkpointAfterManualSave?.();
       h.completePendingStoryJump();
     },
-    modal: () => h.modal!,
-    modalWriter: () => h.saveModalWriter(),
-    beginModal: (width, height) => h.beginModal(width, height),
-    scroll: (name, x, y, width, height, surface) => h.scroll(name, x, y, width, height, surface),
-    finishScroll: (name, scroll, height) => h.finishScroll(name, scroll, height),
+    modal: () => surfaces.modal!,
+    modalWriter: () => overlays.saveModalWriter(),
+    beginModal: (width, height) => overlays.beginModal(width, height),
+    scroll: (name, x, y, width, height, surface) => overlays.scroll(name, x, y, width, height, surface),
+    finishScroll: (name, scroll, height) => overlays.finishScroll(name, scroll, height),
   });
 
-  h.debugPage = new DebugPage({
+  pages.debugPage = new DebugPage({
     app: h.app,
     get open() { return h.open; },
     get page() { return h.page; },
-    get body() { return h.body; },
-    get description() { return h.description; },
-    get menuText() { return h.menuText; },
-    scrollOffsets: h.scrollOffsets,
+    get body() { return surfaces.body; },
+    get description() { return surfaces.description; },
+    get menuText() { return surfaces.menuText; },
+    scrollOffsets: overlays.scrollOffsets,
     session: () => h.session,
     member: () => h.member(),
     classNames: () => h.classNames(),
-    scroll: (name, x, y, width, height, surface) => h.scroll(name, x, y, width, height, surface),
-    finishScroll: (name, scroll, height) => h.finishScroll(name, scroll, height),
-    registerScroll: (name, scroll) => { h.scrollNames.set(name, scroll); },
-    removeScroll: scroll => {
-      for (const [name, value] of h.scrollNames) if (value === scroll) h.scrollNames.delete(name);
-    },
-    removeDescriptionScrolls: () => h.removeDescriptionScrolls(),
+    scroll: (name, x, y, width, height, surface) => overlays.scroll(name, x, y, width, height, surface),
+    finishScroll: (name, scroll, height) => overlays.finishScroll(name, scroll, height),
+    registerScroll: (name, scroll) => { overlays.scrollNames.set(name, scroll); },
+    removeScroll: scroll => overlays.removeScroll(scroll),
+    removeDescriptionScrolls: () => overlays.removeDescriptionScrolls(),
     close: () => h.close(),
     requestStoryJump: plan => h.requestStoryJump(plan),
     runAction: action => h.runBusyAction(action),
@@ -194,64 +151,65 @@ export function attachPersistentPages(h: StoryUiPagesHost): void {
     sync: () => h.sync(),
   });
 
-  h.settingsPage?.destroy();
-  h.settingsPage = new SettingsPage(h.app, {
-    get body() { return h.body; },
-    get menuText() { return h.menuText; },
-    scroll: (...args) => h.scroll(...args),
-    finishScroll: (...args) => h.finishScroll(...args),
+  pages.settingsPage?.destroy();
+  pages.settingsPage = new SettingsPage(h.app, {
+    get body() { return surfaces.body; },
+    get menuText() { return surfaces.menuText; },
+    scroll: (...args) => overlays.scroll(...args),
+    finishScroll: (...args) => overlays.finishScroll(...args),
     openKeyBindingEditor: () => h.openKeyBindingEditor(),
     openControlEditor: () => h.openControlEditor(),
   });
 
-  h.systemPage = new SystemPage(h.app, {
-    get body() { return h.body!; },
+  pages.systemPage = new SystemPage(h.app, {
+    get body() { return surfaces.body!; },
     navigate: page => h.show(page),
     close: () => h.close(),
-    scroll: (...args) => h.scroll(...args),
-    finishScroll: (...args) => h.finishScroll(...args),
-    refresh: () => h.menuText?.renderPage('system'),
+    scroll: (...args) => overlays.scroll(...args),
+    finishScroll: (...args) => overlays.finishScroll(...args),
+    refresh: () => surfaces.menuText?.renderPage('system'),
   });
 }
 
 export function bindSessionPages(h: StoryUiPagesHost, session: Session, world: WorldIndex, content: StoryInterface): void {
-  h.bagPage = new BagPage(session, world, h.app, {
+  const { pages, surfaces, overlays } = h;
+  pages.bagPage = new BagPage(session, world, h.app, {
     get selectedMemberId() { return h.selectedMemberId; },
     get page() { return h.page; },
     get suppressClick() { return h.suppressDragClick; },
-    get notice() { return h.notice; },
-    set notice(value) { h.notice = value; },
-    get itemNotice() { return h.itemNotice; },
-    set itemNotice(value) { h.itemNotice = value; },
-    active: () => h.session === session && h.open && h.page === 'bag' && !h.shortcutEditor?.active,
+    get notice() { return overlays.notice; },
+    set notice(value) { overlays.notice = value; },
+    get itemNotice() { return overlays.itemNotice; },
+    set itemNotice(value) { overlays.itemNotice = value; },
+    active: () => h.session === session && h.open && h.page === 'bag' && !pages.shortcutEditor?.active,
     render: rebuild => {
       if (rebuild) {
         h.renderNow();
         const signature = h.sessionDataSignature();
-        if (signature !== undefined) h.bagPage?.rememberSignature(signature);
+        if (signature !== undefined) pages.bagPage?.rememberSignature(signature);
       } else h.render();
     },
     sync: () => h.sync(),
     cancelDrag: () => h.cancelDrag(),
     startDrag: (pointer, entry, scroll) => h.startDrag(pointer, entry, scroll!),
     view: {
-      get body() { return h.body; },
-      get description() { return h.description; },
-      get modal() { return h.modal; },
-      get menuText() { return h.menuText; },
+      get body() { return surfaces.body; },
+      get description() { return surfaces.description; },
+      get modal() { return surfaces.modal; },
+      get menuText() { return surfaces.menuText; },
       get scene() { return h.scene; },
-      get bagPortrait() { return h.bagPortrait; },
+      get bagPortrait() { return surfaces.bagPortrait; },
       get drops() { return h.drops; },
       set drops(value) { h.drops = value; },
-      scroll: (name, x, y, w, hgt, surface, bleed, bar) => h.scroll(name, x, y, w, hgt, surface, bleed, bar),
-      finishScroll: (name, scroll, height) => h.finishScroll(name, scroll, height),
-      deleteScroll: name => h.scrollOffsets.delete('bag:' + name),
-      removeScroll: name => h.scrollNames.delete(name),
-      removeDescriptionScrolls: () => h.removeDescriptionScrolls(),
+      scroll: (name, x, y, w, hgt, surface, bleed, bar) => overlays.scroll(name, x, y, w, hgt, surface, bleed, bar),
+      finishScroll: (name, scroll, height) => overlays.finishScroll(name, scroll, height),
+      deleteScroll: name => overlays.scrollOffsets.delete('bag:' + name),
+      removeScroll: name => overlays.scrollNames.delete(name),
+      removeDescriptionScrolls: () => overlays.removeDescriptionScrolls(),
       drawPartyColumn: (v, nodes) => h.drawPartyColumn(v, nodes),
-      beginModal: (w, hgt) => h.beginModal(w, hgt),
-      renderTabsText: writer => h.renderTabsText(writer),
-      renderNoticeText: writer => h.renderNoticeText(writer),
+      beginModal: (w, hgt) => overlays.beginModal(w, hgt),
+      renderTabsText: writer => overlays.renderTabsText(writer),
+      renderNoticeText: writer => overlays.renderNoticeText(writer),
     },
     navigation: {
       openForge: entry => h.openForge(entry),
@@ -259,83 +217,83 @@ export function bindSessionPages(h: StoryUiPagesHost, session: Session, world: W
       openShortcutScreen: (kind, id) => h.openShortcutScreen(kind, id),
       clearShortcut: (kind, id) => h.clearShortcut(kind, id),
       shortcutBar: () => h.shortcutBar(),
-      recruited: member => { h.page = 'party'; h.partyPanel!.select(member); },
+      recruited: member => { h.page = 'party'; pages.partyPanel!.select(member); },
       closeMenu: () => h.close(),
     },
   }, content);
 
-  h.statusPage?.destroy();
-  h.statusPage = new StatusPage({
+  pages.statusPage?.destroy();
+  pages.statusPage = new StatusPage({
     app: h.app,
     session,
     world,
     get selectedMemberId() { return h.selectedMemberId; },
     get page() { return h.page; },
-    get body() { return h.body; },
-    get modal() { return h.modal; },
-    get surface() { return h.surface; },
-    get menuText() { return h.menuText; },
-    get notice() { return h.notice; },
-    set notice(value) { h.notice = value; },
+    get body() { return surfaces.body; },
+    get modal() { return surfaces.modal; },
+    get surface() { return surfaces.surface; },
+    get menuText() { return surfaces.menuText; },
+    get notice() { return overlays.notice; },
+    set notice(value) { overlays.notice = value; },
     get keyboardFocus() { return h.keyboardFocus; },
     set keyboardFocus(value) { h.keyboardFocus = value; },
     drawPartyColumn: view => h.drawPartyColumn(view),
-    modalTextSpec: spec => h.modalTextSpec(spec),
-    beginModal: (w, hgt) => h.beginModal(w, hgt),
+    modalTextSpec: spec => overlays.modalTextSpec(spec),
+    beginModal: (w, hgt) => overlays.beginModal(w, hgt),
     sync: () => h.sync(),
     render: () => h.render(),
-    isBusy: () => h.busy || !!h.bagPage?.isBusy,
+    isBusy: () => h.busy || !!pages.bagPage?.isBusy,
     acknowledge: () => { h.sessionSignature = h.sessionDataSignature() ?? h.sessionSignature; },
   });
 
-  h.skillsPage?.destroy();
-  h.skillsPage = new SkillsPage(h.app, session, world, {
+  pages.skillsPage?.destroy();
+  pages.skillsPage = new SkillsPage(h.app, session, world, {
     get selectedMemberId() { return h.selectedMemberId; },
     get active() { return h.session === session && h.open && h.page === 'skills'; },
-    get body() { return h.body; },
-    get modal() { return h.modal; },
-    get menuText() { return h.menuText; },
-    get scrollNames() { return h.scrollNames; },
-    get scrollOffsets() { return h.scrollOffsets; },
-    get notice() { return h.notice; },
-    set notice(value) { h.notice = value; },
-    isBusy: () => h.busy || !!h.bagPage?.isBusy || !!h.statusPage?.isBusy,
+    get body() { return surfaces.body; },
+    get modal() { return surfaces.modal; },
+    get menuText() { return surfaces.menuText; },
+    get scrollNames() { return overlays.scrollNames; },
+    get scrollOffsets() { return overlays.scrollOffsets; },
+    get notice() { return overlays.notice; },
+    set notice(value) { overlays.notice = value; },
+    isBusy: () => h.busy || !!pages.bagPage?.isBusy || !!pages.statusPage?.isBusy,
     acknowledge: () => { h.sessionSignature = h.sessionDataSignature() ?? h.sessionSignature; },
     clearKeyboardFocus: () => { h.keyboardFocus = undefined; },
     drawPartyColumn: view => h.drawPartyColumn(view),
-    scroll: (...args) => h.scroll(...args),
-    finishScroll: (...args) => h.finishScroll(...args),
-    beginModal: (...args) => h.beginModal(...args),
+    scroll: (...args) => overlays.scroll(...args),
+    finishScroll: (...args) => overlays.finishScroll(...args),
+    beginModal: (...args) => overlays.beginModal(...args),
     sync: () => h.sync(),
     openShortcut: (kind, id) => h.openShortcutScreen(kind, id),
     clearShortcut: (kind, id) => h.clearShortcut(kind, id),
   });
 
-  h.shortcutEditor?.close();
-  h.shortcutEditor = new ShortcutEditor(h.app, session, {
+  pages.shortcutEditor?.close();
+  pages.shortcutEditor = new ShortcutEditor(h.app, session, {
     get selectedMemberId() { return h.selectedMemberId; },
-    get screen() { return h.shortcutScreen; },
-    get prompt() { return h.shortcutPrompt; },
+    get screen() { return surfaces.shortcutScreen; },
+    get prompt() { return surfaces.shortcutPrompt; },
     acknowledge: () => { h.sessionSignature = h.sessionDataSignature() ?? h.sessionSignature; },
   });
 
-  h.questPanel = new QuestPanel(
+  pages.questPanel = new QuestPanel(
     session, world, h.app.menuPanels, () => h.render(),
-    (view, name, x, y, width, height) => h.scroll(name, x, y, width, height, view),
-    () => h.menuText?.refresh(), () => h.menuText?.renderPage('quests'),
+    (view, name, x, y, width, height) => overlays.scroll(name, x, y, width, height, view),
+    () => surfaces.menuText?.refresh(), () => surfaces.menuText?.renderPage('quests'),
   );
 
-  h.partyPanel?.close();
-  h.partyPanel?.destroyPreview();
-  h.partyPanel = new PartyPanel(
+  pages.partyPanel?.close();
+  pages.partyPanel?.destroyPreview();
+  pages.partyPanel = new PartyPanel(
     session, world, h.app, () => h.render(), (id, page) => h.selectMember(id, page),
-    (view, name, x, y, width, height) => h.scroll(name, x, y, width, height, view),
-    () => h.menuText?.refresh(), h.bagPortrait, () => h.menuText?.renderPage('party'),
+    (view, name, x, y, width, height) => overlays.scroll(name, x, y, width, height, view),
+    () => surfaces.menuText?.refresh(), surfaces.bagPortrait, () => surfaces.menuText?.renderPage('party'),
     scroll => {
-      for (const [name, value] of h.scrollNames) if (value === scroll) h.scrollNames.delete(name);
+      overlays.removeScroll(scroll);
       scroll.destroy();
-      const index = h.body!.scrolls.indexOf(scroll);
-      if (index >= 0) h.body!.scrolls.splice(index, 1);
+      const index = surfaces.body!.scrolls.indexOf(scroll);
+      if (index >= 0) surfaces.body!.scrolls.splice(index, 1);
     },
     () => h.updatePartyModal(),
     action => h.runBusyAction(action),
@@ -343,32 +301,28 @@ export function bindSessionPages(h: StoryUiPagesHost, session: Session, world: W
 }
 
 export function renderMenuNow(h: StoryUiPagesHost, overlays: StoryUiOverlayController): void {
-  if ((!h.open && !h.prewarming) || !h.surface || !h.body || !h.session) return;
-  h.bagPage?.resetView();
-  h.forge?.captureScroll();
-  h.skillBook?.captureScroll();
-  h.craftingPanel?.captureScroll();
-  h.shopPanel?.captureScroll();
-  h.questPanel?.captureScroll();
-  h.partyPanel?.captureScroll();
-  h.scrollNames.forEach((scroll, name) => h.scrollOffsets.set(`${h.page}:${name}`, scroll.scrollTop));
-  h.scrollNames.clear();
-  h.surface.clear(h.body.root);
-  h.bagPortrait?.detach();
-  h.partyPanel?.detachPreview();
-  h.body.clear();
-  h.description?.clear();
-  h.modal!.clear();
+  const { pages, surfaces } = h;
+  if ((!h.open && !h.prewarming) || !surfaces.surface || !surfaces.body || !h.session) return;
+  pages.bagPage?.resetView();
+  pages.captureAllScrolls();
+  overlays.saveScrollOffsets(h.page);
+  overlays.scrollNames.clear();
+  surfaces.surface.clear(surfaces.body.root);
+  surfaces.bagPortrait?.detach();
+  pages.partyPanel?.detachPreview();
+  surfaces.body.clear();
+  surfaces.description?.clear();
+  surfaces.modal!.clear();
   h.drops = [];
   h.keyboardFocus = undefined;
-  if (!h.member()) { h.statusPage?.discardAllocation(); h.selectedMemberId = 'player'; }
-  const v = h.surface;
-  h.body.root.setPosition(CONTENT_ORIGIN.x, CONTENT_ORIGIN.y);
-  if (h.app.ui.controlLayoutEditing) { h.surface.clearStatic(); h.body.clearStatic(); h.sync(); return; }
-  if (h.shortcutEditor?.active) { h.surface.clearStatic(); h.body.clearStatic(); h.shortcutEditor?.render(); h.renderBackButton(); h.sync(); return; }
-  if (!['bag', 'shop', 'crafting', 'forge', 'learn'].includes(h.page)) h.body.clearStatic();
+  if (!h.member()) { pages.statusPage?.discardAllocation(); h.selectedMemberId = 'player'; }
+  const v = surfaces.surface;
+  surfaces.body.root.setPosition(CONTENT_ORIGIN.x, CONTENT_ORIGIN.y);
+  if (h.app.ui.controlLayoutEditing) { surfaces.surface.clearStatic(); surfaces.body.clearStatic(); h.sync(); return; }
+  if (pages.shortcutEditor?.active) { surfaces.surface.clearStatic(); surfaces.body.clearStatic(); pages.shortcutEditor?.render(); h.renderBackButton(); h.sync(); return; }
+  if (!['bag', 'shop', 'crafting', 'forge', 'learn'].includes(h.page)) surfaces.body.clearStatic();
   const commonTabs = !['shop', 'crafting', 'forge', 'learn', 'save', 'load'].includes(h.page);
-  const chromeKey = commonTabs ? 'chrome:tabs' : `chrome:${h.page}${h.page === 'crafting' ? `:${h.craftingActor}` : ''}`;
+  const chromeKey = commonTabs ? 'chrome:tabs' : `chrome:${h.page}${h.page === 'crafting' ? `:${pages.craftingActor}` : ''}`;
   v.staticLayer(chromeKey, () => {
     if (commonTabs) {
       MENU_TABS.forEach(([page, label], index) => {
@@ -390,65 +344,66 @@ export function renderMenuNow(h: StoryUiPagesHost, overlays: StoryUiOverlayContr
     }
   }
   renderActiveMenuPage(h);
-  if (h.bagPage?.operationOpen) h.bagPage?.renderOperation();
-  if (h.statusPage?.confirming) h.statusPage?.renderAllocationConfirmation();
-  if (h.skillsPage?.confirming) h.skillsPage?.renderSkillResetConfirmation();
+  if (pages.bagPage?.operationOpen) pages.bagPage?.renderOperation();
+  if (pages.statusPage?.confirming) pages.statusPage?.renderAllocationConfirmation();
+  if (pages.skillsPage?.confirming) pages.skillsPage?.renderSkillResetConfirmation();
   overlays.noticeBand = undefined;
-  if (h.itemNotice) overlays.drawItemNotice();
-  if (h.page === 'save' || h.page === 'load') h.renderSaveConfirmations();
-  else h.savePage.renderConfirmations();
-  if (h.bagPage?.operationOpen) h.menuText?.renderPage('operation-notice');
-  else if (h.itemNotice) h.menuText?.renderPage('native-notice');
+  if (overlays.itemNotice) overlays.drawItemNotice();
+  if (h.page === 'save' || h.page === 'load') overlays.renderSaveConfirmations();
+  else pages.savePage?.renderConfirmations();
+  if (pages.bagPage?.operationOpen) surfaces.menuText?.renderPage('operation-notice');
+  else if (overlays.itemNotice) surfaces.menuText?.renderPage('native-notice');
   else if (h.page === 'bag' || h.page === 'status' || h.page === 'party' || h.page === 'quests'
     || h.page === 'skills' || h.page === 'learn' || h.page === 'shop'
     || h.page === 'crafting' || h.page === 'forge' || h.page === 'debug') {
-    h.menuText?.renderPage(h.page);
+    surfaces.menuText?.renderPage(h.page);
   }
-  if (h.page === 'bag') h.bagPage?.markCached();
+  if (h.page === 'bag') pages.bagPage?.markCached();
   h.sync();
 }
 
 export function renderActiveMenuPage(h: StoryUiPagesHost): void {
+  const { pages, surfaces, overlays } = h;
   const textScroll = (name: string, x: number, y: number, width: number, height: number, surface?: UiSurface) =>
-    h.scroll(name, x, y, width, height, surface ?? h.body!);
-  const refreshText = () => h.menuText?.refresh();
+    overlays.scroll(name, x, y, width, height, surface ?? surfaces.body!);
+  const refreshText = () => surfaces.menuText?.refresh();
   const runCommit = (action: () => void) => h.runBusyAction(action);
-  if (h.page === 'bag') h.bagPage?.renderBag();
-  if (h.page === 'status') h.statusPage?.renderStatus();
-  if (h.page === 'skills') h.skillsPage?.renderSkills();
-  if (h.page === 'party') h.partyPanel?.render(h.body!, h.modal!, h.placeModal);
-  if (h.page === 'quests') h.questPanel?.render(h.body!);
+  if (h.page === 'bag') pages.bagPage?.renderBag();
+  if (h.page === 'status') pages.statusPage?.renderStatus();
+  if (h.page === 'skills') pages.skillsPage?.renderSkills();
+  if (h.page === 'party') pages.partyPanel?.render(surfaces.body!, surfaces.modal!, h.placeModal);
+  if (h.page === 'quests') pages.questPanel?.render(surfaces.body!);
   if (h.page === 'shop') {
-    h.shopPanel?.render(h.body!, h.modal!, h.placeModal, h.description!, {
+    pages.shopPanel?.render(surfaces.body!, surfaces.modal!, h.placeModal, surfaces.description!, {
       scroll: textScroll,
       refresh: refreshText,
-      setText: (key, text) => h.menuText?.setText('shop', key, text),
-      updatePage: () => h.menuText?.renderPage('shop'),
+      setText: (key, text) => surfaces.menuText?.setText('shop', key, text),
+      updatePage: () => surfaces.menuText?.renderPage('shop'),
       runTrade: runCommit,
-      updateDescription: draw => { h.description?.clear(); h.removeDescriptionScrolls(); draw(); h.menuText?.renderPage('shop'); },
-      updateModal: draw => { h.clearModalScrolls(); draw(); h.menuText?.renderPage('shop'); h.sync(); },
+      updateDescription: draw => { surfaces.description?.clear(); overlays.removeDescriptionScrolls(); draw(); surfaces.menuText?.renderPage('shop'); },
+      updateModal: draw => { overlays.clearModalScrolls(); draw(); surfaces.menuText?.renderPage('shop'); h.sync(); },
     });
   }
-  if (h.page === 'crafting' && h.craftingPanel) {
-    h.craftingPanel.render(h.body!, h.modal!, h.placeModal, (pointer, entry, scroll) => h.startDrag(pointer, entry, scroll), {
+  if (h.page === 'crafting' && pages.craftingPanel) {
+    pages.craftingPanel.render(surfaces.body!, surfaces.modal!, h.placeModal, (pointer, entry, scroll) => h.startDrag(pointer, entry, scroll), {
       scroll: textScroll,
       refresh: refreshText,
-      updatePage: () => h.menuText?.renderPage('crafting'),
+      updatePage: () => surfaces.menuText?.renderPage('crafting'),
       runCommit,
-      removeScroll: scroll => { for (const [name, value] of h.scrollNames) if (value === scroll) h.scrollNames.delete(name); },
+      removeScroll: scroll => overlays.removeScroll(scroll),
     });
-    h.drops = h.craftingPanel.drops;
+    h.drops = pages.craftingPanel.drops;
   }
-  if (h.page === 'forge' && h.forge) {
-    h.forge.render(h.body!, h.modal!, h.placeModal, {
-      scroll: textScroll, refresh: refreshText, updatePage: () => h.menuText?.renderPage('forge'),
+  if (h.page === 'forge' && pages.forge) {
+    pages.forge.render(surfaces.body!, surfaces.modal!, h.placeModal, {
+      scroll: textScroll, refresh: refreshText, updatePage: () => surfaces.menuText?.renderPage('forge'),
     });
   }
-  if (h.page === 'learn' && h.skillBook) h.skillBook.render(h.body!);
-  if (h.page === 'system') h.systemPage?.render();
-  if (h.page === 'debug') h.debugPage?.render(h.body!);
-  if (h.page === 'save' || h.page === 'load') h.renderSavePage();
-  if (h.page === 'settings') h.settingsPage?.render();
+  if (h.page === 'learn' && pages.skillBook) pages.skillBook.render(surfaces.body!);
+  if (h.page === 'system') pages.systemPage?.render();
+  if (h.page === 'debug') pages.debugPage?.render(surfaces.body!);
+  if (h.page === 'save' || h.page === 'load') overlays.renderSavePage();
+  if (h.page === 'settings') pages.settingsPage?.render();
 }
 
 export function buildMenuSignatureSource(h: StoryUiPagesHost, session: Session): StoryMenuViewModelSource {
@@ -470,8 +425,8 @@ export function buildMenuSignatureSource(h: StoryUiPagesHost, session: Session):
       fullscreenActive: fullscreenActive(),
       controlMode: controlSettings.mode,
     }),
-    learn: () => h.skillBook?.viewModel ?? { entryId: '', message: '' },
-    forge: () => h.forge?.viewModel ?? { tab: 'enchant', confirming: false },
+    learn: () => h.pages.skillBook?.viewModel ?? { entryId: '', message: '' },
+    forge: () => h.pages.forge?.viewModel ?? { tab: 'enchant', confirming: false },
     debug: () => ({ noclip: h.app.gm?.isNoclip() ?? false, doubleSpeed: h.app.gm?.isDoubleSpeed() ?? false }),
   };
 }
@@ -511,15 +466,16 @@ export function buildShopPanel(h: StoryUiPagesHost, shopId: string, mapId: strin
 }
 
 export function buildForgePanel(h: StoryUiPagesHost, targetId: string): ForgePanel | undefined {
+  const { pages, overlays } = h;
   const bag = h.session?.bag;
   const target = bag?.get(targetId);
   const equipment = target && bag ? bag.catalog.items[target.item].equipment : undefined;
   if (!bag || !target || !equipment || h.menuBusy) return undefined;
   h.cancelDrag();
-  h.bagPage?.cancel();
-  h.itemNotice = undefined;
-  h.notice = '';
-  h.bagPage?.prepareChild(targetId);
+  pages.bagPage?.cancel();
+  overlays.itemNotice = undefined;
+  overlays.notice = '';
+  pages.bagPage?.prepareChild(targetId);
   const sockets = target.numbers?.sockets ?? equipment.socketCapacity;
   const tab: ForgeTab = equipment.enchantable ? 'enchant' : sockets > 0 ? 'socket' : target.numbers?.chaos ? 'purify' : 'enchant';
   const member = h.member();
@@ -533,19 +489,20 @@ export function buildForgePanel(h: StoryUiPagesHost, targetId: string): ForgePan
 }
 
 export function buildSkillBookPanel(h: StoryUiPagesHost, entry: string): SkillBookPanel | undefined {
+  const { pages, surfaces, overlays } = h;
   const bag = h.session?.bag;
   const instance = bag?.get(entry);
   if (!bag || !instance || h.menuBusy) return undefined;
   h.cancelDrag();
-  h.bagPage?.cancel();
-  h.itemNotice = undefined;
-  h.notice = '';
+  pages.bagPage?.cancel();
+  overlays.itemNotice = undefined;
+  overlays.notice = '';
   const panel = new SkillBookPanel(
     bag, h.session!.skills, h.app.battleCatalog, h.app.menuPanels, entry,
     () => h.render(), () => h.app.audio?.ui('select'), message => h.closeSkillBook(message),
-    (view, name, x, y, width, height) => h.scroll(name, x, y, width, height, view),
-    () => h.menuText?.refresh(), () => h.menuText?.renderPage('learn'),
-    scroll => { for (const [name, value] of h.scrollNames) if (value === scroll) h.scrollNames.delete(name); },
+    (view, name, x, y, width, height) => overlays.scroll(name, x, y, width, height, view),
+    () => surfaces.menuText?.refresh(), () => surfaces.menuText?.renderPage('learn'),
+    scroll => overlays.removeScroll(scroll),
     h.selectedMemberId === 'player' ? undefined : h.session!.party?.get(h.selectedMemberId),
   );
   panel.open();

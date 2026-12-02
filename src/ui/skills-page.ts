@@ -12,7 +12,7 @@ import { MenuTextLayer, type MenuTextSpec } from './dom/menu-text.ts';
 import { drawDescriptionSeparator } from './panels/description-panel.ts';
 import { drawSolidBorder } from './panels/solid-border.ts';
 import { MENU_FRAME_MODAL_HEIGHT, MENU_FRAME_MODAL_WIDTH } from './panels/modal-placement.ts';
-import { layoutDescriptionTextForSurface } from './panels/description-text.ts';
+import { appendDescriptionTextSpecs, layoutDescriptionTextForSurface } from './panels/description-text.ts';
 import { DESCRIPTION_PANEL } from './bag-layout.ts';
 import { SKILL_PREVIEW_COLORS, skillDescriptionParts, skillLearningParts, skillNextLevelPreview } from './skill-detail-lines.ts';
 import type { DescriptionTextPart } from '../domain/description-text.ts';
@@ -74,20 +74,6 @@ export class SkillsPage {
   private addSkillText(key:string,text:string,x:number,y:number,size:number,color=GOLD,anchorX=0,anchorY=0,
     style:Partial<MenuTextSpec['style']>={},extras:Pick<MenuTextSpec,'scroll'|'clip'>={}):void{
     this.skillTextSpecs.push({key,text,x,y,style:{size,color,anchorX,anchorY,...style},...extras});
-  }
-  private addDescriptionText(keyPrefix:string,layout:{lines:{runs:{text:string;color?:string;x:number}[]}[];lineHeight:number},
-    x:number,top:number,width:number,size:number,scroll:string,clip:{top:number;bottom:number},baseY=0):void{
-    this.pushDescriptionText(this.skillTextSpecs,keyPrefix,layout,x,top,width,size,scroll,clip,baseY);
-  }
-  private pushDescriptionText(target:MenuTextSpec[],keyPrefix:string,
-    layout:{lines:{runs:{text:string;color?:string;x:number}[]}[];lineHeight:number},
-    x:number,top:number,width:number,size:number,scroll:string,clip:{top:number;bottom:number},baseY=0):void{
-    layout.lines.forEach((line,lineIndex)=>line.runs.forEach((run,runIndex)=>{
-      target.push({key:`${keyPrefix}-${lineIndex}-${runIndex}`,text:run.text,
-        x:x+run.x,y:top+baseY+lineIndex*layout.lineHeight,
-        style:{size,color:run.color??TEXT_COLORS.white,width,
-          lineHeight:layout.lineHeight,wrap:'word'},scroll,clip});
-    }));
   }
   private descriptionLayout(view:UiSurface,parts:readonly DescriptionTextPart[],width:number,size:number):
     {lines:{runs:{text:string;color?:string;x:number}[]}[];lineHeight:number;height:number}{
@@ -195,14 +181,14 @@ export class SkillsPage {
       mercenary&&maximum?maximum:undefined);
     if(mercenary&&!maximum)descriptionParts.splice(1,0,{text:'该佣兵未开放此技能\n'});
     const description=this.descriptionLayout(v,descriptionParts,353,22);
-    this.addDescriptionText('skill-desc',description,565,71,353,22,'description',clip);
+    appendDescriptionTextSpecs(this.skillTextSpecs,{keyPrefix:'skill-desc',layout:description,x:565,y:71,width:353,size:22,scroll:'description',clip});
     let y=description.height;
     if(this.skillSection==='ai'){this.host.finishScroll('description',detail,y);return;}
     if(level<maximum&&skill.ranks[level]){
       drawDescriptionSeparator(v,0,y+5,353,detail.content);y+=20;
       const learning=this.descriptionLayout(v,skillLearningParts(skill.name,level,progression?.learningRequirements(skill.id),
         companion&&!progression?companion.skills.nextAutomaticLevel(skill.id):undefined),353,22);
-      this.addDescriptionText('skill-learn',learning,565,71,353,22,'description',clip,y);
+      appendDescriptionTextSpecs(this.skillTextSpecs,{keyPrefix:'skill-learn',layout:learning,x:565,y:71+y,width:353,size:22,scroll:'description',clip});
       y+=learning.height+12;
       skillNextLevelPreview(skill.ranks,level,skill.kind,maximum,skill.display).forEach((row,index)=>{
         const center=353/2,labelColor=row.kind==='mana'?SKILL_PREVIEW_COLORS.mana:TEXT_COLORS.white,valueColor=row.kind==='mana'?SKILL_PREVIEW_COLORS.mana:SKILL_PREVIEW_COLORS.changed;

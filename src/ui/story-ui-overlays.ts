@@ -1,12 +1,14 @@
 import type { StoryUIContext } from '../application/ports.ts';
+import type { WorldIndex } from '../domain/content.ts';
+import { memberArt as memberArtwork } from '../domain/menu-panels.ts';
+import type { CompanionMember } from '../domain/party.ts';
+import { ACTIVE_PARTY_SLOT_COUNT } from '../domain/party-slots.ts';
+import type { Session } from '../domain/session.ts';
+import type { StoryInterface } from '../domain/story-interface.ts';
+import type { PreviewRect } from './character-preview-port.ts';
 import type { DomLabel } from './dom/dom-ui.ts';
 import { MenuTextLayer, type MenuTextOcclude, type MenuTextSpec, type MenuTextWriter } from './dom/menu-text.ts';
 import { UiNode } from './dom/node.ts';
-import type { BagPage } from './bag-page.ts';
-import type { WorldIndex } from '../domain/content.ts';
-import type { StoryInterface } from '../domain/story-interface.ts';
-import type { CraftingPanel } from './panels/crafting-panel.ts';
-import type { ForgePanel } from './panels/forge-panel.ts';
 import {
   MENU_CANVAS_HEIGHT,
   MENU_CANVAS_WIDTH,
@@ -17,26 +19,12 @@ import {
   transformModalTextSpec,
 } from './panels/modal-placement.ts';
 import { drawNativeMessage, NATIVE_MESSAGE_EDGE, type NativeMessageBand } from './panels/native-message.ts';
-import type { PartyPanel } from './panels/party-panel.ts';
 import type { SaveBoardTextSpec } from './panels/save-board.ts';
-import type { ShopPanel } from './panels/shop-panel.ts';
-import type { SkillBookPanel } from './panels/skill-book-panel.ts';
-import type { QuestPanel } from './panels/quest-panel.ts';
-import type { DebugPage } from './debug-page.ts';
-import type { SavePage } from './save-page.ts';
-import type { SettingsPage } from './settings-page.ts';
-import type { SkillsPage } from './skills-page.ts';
-import type { StatusPage } from './status-page.ts';
-import type { SystemPage } from './system-page.ts';
 import { POPUP_FRAME, tradeLayout } from './shop-layout.ts';
-import type { PreviewRect } from './character-preview-port.ts';
+import type { StoryUiPageRegistry, StoryUiSurfaces } from './story-ui-registry.ts';
 import type { StoryMenuPage } from './story-ui-signature.ts';
 import { frameRect } from './viewport.ts';
 import { GOLD, UiSurface, type ScrollArea } from './widgets.ts';
-import type { Session } from '../domain/session.ts';
-import { ACTIVE_PARTY_SLOT_COUNT } from '../domain/party-slots.ts';
-import { memberArt as memberArtwork } from '../domain/menu-panels.ts';
-import type { CompanionMember } from '../domain/party.ts';
 
 export const MENU_TABS: readonly [StoryMenuPage, string][] = [
   ['status', '人物'],
@@ -53,51 +41,22 @@ export interface StoryUiOverlayHost {
   readonly app: StoryUIContext;
   readonly page: StoryMenuPage;
   readonly selectedMemberId: string;
-  readonly surface?: UiSurface;
-  readonly body?: UiSurface;
-  readonly description?: UiSurface;
-  readonly modal?: UiSurface;
-  readonly shortcutScreen?: UiSurface;
-  readonly backTab?: UiSurface;
-  readonly hudButtons?: UiSurface;
-  readonly backdrop?: UiNode;
-  readonly menuText?: MenuTextLayer;
-  readonly scrollNames: Map<string, ScrollArea>;
+  readonly surfaces: StoryUiSurfaces;
+  readonly pages: StoryUiPageRegistry;
   readonly session?: Session;
   readonly world?: WorldIndex;
   readonly content?: StoryInterface;
-  readonly savePage: SavePage;
-  readonly statusPage?: StatusPage;
-  readonly skillsPage?: SkillsPage;
-  readonly bagPage?: BagPage;
-  readonly settingsPage?: SettingsPage;
-  readonly systemPage?: SystemPage;
-  readonly debugPage?: DebugPage;
-  readonly questPanel?: QuestPanel;
-  readonly partyPanel?: PartyPanel;
-  readonly shopPanel?: ShopPanel;
-  readonly craftingPanel?: CraftingPanel;
-  readonly craftingActor?: string;
-  readonly forge?: ForgePanel;
-  readonly skillBook?: SkillBookPanel;
-  notice: string;
-  itemNotice?: string;
-  modalBox: { width: number; height: number };
-  scroll(
-    name: string,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    surface?: UiSurface,
-    bleed?: number,
-    bar?: Parameters<UiSurface['scroll']>[5],
-  ): ScrollArea;
-  beginModal(width: number, height: number): void;
   sync(): void;
 }
 
+/** 正式菜单弹层、提示条、滚动登记表与 DOM 文字覆盖控制器（状态拥有者）。 */
 export class StoryUiOverlayController {
+  modalBox: { width: number; height: number } = { width: tradeLayout.quantity.width, height: tradeLayout.quantity.height };
+  modalActive = false;
+  notice = '';
+  itemNotice?: string;
+  readonly scrollOffsets = new Map<string, number>();
+  readonly scrollNames = new Map<string, ScrollArea>();
   saveTextSpecs: MenuTextSpec[] = [];
   saveModalTextSpecs: MenuTextSpec[] = [];
   noticeTextSpecs: MenuTextSpec[] = [];
@@ -109,25 +68,65 @@ export class StoryUiOverlayController {
     this.host = host;
   }
 
+  beginModal(width: number, height: number): void {
+    this.modalBox = { width, height };
+    placeModalSurface(this.host.surfaces.surface, this.host.surfaces.modal, width, height);
+  }
+
+  scroll(
+    name: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    surface = this.host.surfaces.body!,
+    bleed = 0,
+    bar?: Parameters<UiSurface['scroll']>[5],
+  ): ScrollArea {
+    const scroll = surface.scroll(x, y, w, h, bleed, bar);
+    this.scrollNames.set(name, scroll);
+    scroll.onScroll = () => this.host.surfaces.menuText?.refresh();
+    return scroll;
+  }
+
+  finishScroll(name: string, scroll: ScrollArea, height: number): void {
+    scroll.setHeight(height);
+    scroll.scrollTop = this.scrollOffsets.get(`${this.host.page}:${name}`) ?? 0;
+  }
+
+  saveScrollOffsets(page: StoryMenuPage): void {
+    this.scrollNames.forEach((scroll, name) => this.scrollOffsets.set(`${page}:${name}`, scroll.scrollTop));
+  }
+
+  removeScroll(scroll: ScrollArea): void {
+    for (const [name, value] of this.scrollNames) if (value === scroll) this.scrollNames.delete(name);
+  }
+
+  removeDescriptionScrolls(): void {
+    const description = this.host.surfaces.description;
+    for (const [name, scroll] of this.scrollNames) if (scroll.surface === description) this.scrollNames.delete(name);
+  }
+
   registerMenuPages(menuText: MenuTextLayer): void {
     const h = this.host;
+    const pages = h.pages;
     menuText.register('settings', writer => {
       this.renderTabsText(writer);
-      h.settingsPage?.renderText(writer);
+      pages.settingsPage?.renderText(writer);
       this.renderNoticeText(writer);
     });
     menuText.register('system', writer => this.renderSystemText(writer));
     menuText.register('save', writer => this.renderSaveText(writer));
     menuText.register('load', writer => this.renderSaveText(writer));
     menuText.register('status', writer => {
-      const page = h.statusPage?.confirming ? this.dimPage(writer, this.modalOcclusion()) : writer;
+      const page = pages.statusPage?.confirming ? this.dimPage(writer, this.modalOcclusion()) : writer;
       this.renderTabsText(page);
-      h.statusPage?.renderStatusText(page);
+      pages.statusPage?.renderStatusText(page);
       this.renderNoticeText(page);
-      if (h.statusPage?.confirming) h.statusPage?.renderStatusModalText(writer);
+      if (pages.statusPage?.confirming) pages.statusPage?.renderStatusModalText(writer);
     });
     menuText.register('party', writer => {
-      const panel = h.partyPanel;
+      const panel = pages.partyPanel;
       if (!panel) return;
       const page = panel.modalOpen ? this.dimPage(writer, this.modalOcclusion()) : writer;
       this.renderTabsText(page);
@@ -137,39 +136,39 @@ export class StoryUiOverlayController {
     });
     menuText.register('quests', writer => {
       this.renderTabsText(writer);
-      h.questPanel?.renderText(writer);
+      pages.questPanel?.renderText(writer);
       this.renderNoticeText(writer);
     });
     menuText.register('skills', writer => {
-      const page = h.skillsPage?.confirming ? this.dimPage(writer, this.modalOcclusion()) : writer;
+      const page = pages.skillsPage?.confirming ? this.dimPage(writer, this.modalOcclusion()) : writer;
       this.renderTabsText(page);
-      for (const spec of h.skillsPage?.textSpecs ?? []) page.add(spec);
+      for (const spec of pages.skillsPage?.textSpecs ?? []) page.add(spec);
       this.renderNoticeText(page);
-      if (h.skillsPage?.confirming) {
-        for (const spec of h.skillsPage?.confirmationTextSpecs ?? []) writer.add(this.modalTextSpec(spec));
+      if (pages.skillsPage?.confirming) {
+        for (const spec of pages.skillsPage?.confirmationTextSpecs ?? []) writer.add(this.modalTextSpec(spec));
       }
     });
-    menuText.register('bag', writer => h.bagPage?.renderBagText(writer));
+    menuText.register('bag', writer => pages.bagPage?.renderBagText(writer));
     menuText.register('learn', writer => {
       writer.add({
         key: 'learn-title',
-        text: h.skillBook?.title ?? '使用技能书',
+        text: pages.skillBook?.title ?? '使用技能书',
         x: 512 - CONTENT_ORIGIN.x,
         y: 25 - CONTENT_ORIGIN.y,
         style: { size: 28, color: GOLD, anchorX: .5, anchorY: 0 },
       });
-      h.skillBook?.renderText(writer);
+      pages.skillBook?.renderText(writer);
     });
     menuText.register('shop', writer => {
-      const panel = h.shopPanel;
+      const panel = pages.shopPanel;
       if (!panel) return;
       const page = panel.modalOpen ? this.dimPage(writer, this.modalOcclusion(POPUP_FRAME.corner.outer)) : writer;
       panel.renderText(page);
       if (panel.modalOpen) panel.renderModalText({ add: spec => writer.add(this.modalTextSpec(spec)) });
     });
     menuText.register('crafting', writer => {
-      const actor = h.craftingActor ? h.world?.actors[h.craftingActor] : undefined;
-      const panel = h.craftingPanel;
+      const actor = pages.craftingActor ? h.world?.actors[pages.craftingActor] : undefined;
+      const panel = pages.craftingPanel;
       const band = panel?.modalOpen ? panel.messageBand : undefined;
       const page = panel?.modalOpen ? this.dimPage(writer, this.bandOcclusion(band)) : writer;
       if (actor) {
@@ -186,7 +185,7 @@ export class StoryUiOverlayController {
       if (panel.modalOpen) panel.renderModalText({ add: spec => writer.add(this.modalTextSpec(spec)) });
     });
     menuText.register('forge', writer => {
-      const panel = h.forge;
+      const panel = pages.forge;
       const band = panel?.confirming ? panel.messageBand : undefined;
       const page = panel?.confirming ? this.dimPage(writer, this.bandOcclusion(band)) : writer;
       page.add({
@@ -202,13 +201,13 @@ export class StoryUiOverlayController {
     });
     menuText.register('debug', writer => {
       this.renderTabsText(writer);
-      h.debugPage?.renderText(writer);
+      pages.debugPage?.renderText(writer);
       this.renderNoticeText(writer);
     });
     menuText.register('native-notice', writer => {
       const occlude = this.bandSurfaceOcclusion(this.noticeBand);
       if (h.page === 'bag') {
-        h.bagPage?.renderBagText(writer, { dim: true, occlude: this.bandOcclusion(this.noticeBand) });
+        pages.bagPage?.renderBagText(writer, { dim: true, occlude: this.bandOcclusion(this.noticeBand) });
       } else if (h.page === 'save' || h.page === 'load') {
         for (const spec of this.saveTextSpecs) writer.add({ ...spec, dim: true, occlude });
         this.renderNoticeText({ add: spec => writer.add({ ...spec, dim: true, occlude }) }, true);
@@ -217,15 +216,15 @@ export class StoryUiOverlayController {
     });
     menuText.register('operation-notice', writer => {
       if (h.page === 'bag') {
-        h.bagPage?.renderBagText(writer, { dim: true, occlude: this.modalOcclusion(POPUP_FRAME.corner.outer) });
+        pages.bagPage?.renderBagText(writer, { dim: true, occlude: this.modalOcclusion(POPUP_FRAME.corner.outer) });
       }
-      for (const spec of h.bagPage!.operationTexts) writer.add(this.modalTextSpec(spec));
+      for (const spec of pages.bagPage!.operationTexts) writer.add(this.modalTextSpec(spec));
     });
   }
 
   menuTextPoint(x: number, y: number): { x: number; y: number; scale: number } {
     const fullPage = this.host.page === 'system' || this.host.page === 'save' || this.host.page === 'load';
-    const target = fullPage ? this.host.surface : this.host.body;
+    const target = fullPage ? this.host.surfaces.surface : this.host.surfaces.body;
     return target ? surfaceScreenPoint(target, x, y) : { x, y, scale: 1 };
   }
 
@@ -240,25 +239,25 @@ export class StoryUiOverlayController {
   }
 
   modalOcclusion(pad = 0): MenuTextOcclude | undefined {
-    const { modal, body, modalBox } = this.host;
+    const { modal, body } = this.host.surfaces;
     if (!modal || !body) return undefined;
-    return modalOcclusionRect(modal, body, modalBox.width, modalBox.height, pad);
+    return modalOcclusionRect(modal, body, this.modalBox.width, this.modalBox.height, pad);
   }
 
   bandOcclusion(band?: NativeMessageBand): MenuTextOcclude | undefined {
-    const { modal, body } = this.host;
+    const { modal, body } = this.host.surfaces;
     if (!modal || !body || !band) return undefined;
     return bandOcclusionRect(modal, body, band, NATIVE_MESSAGE_EDGE);
   }
 
   modalSurfaceOcclusion(): MenuTextOcclude | undefined {
-    const { modal, surface, modalBox } = this.host;
+    const { modal, surface } = this.host.surfaces;
     if (!modal || !surface) return undefined;
-    return modalOcclusionRect(modal, surface, modalBox.width, modalBox.height);
+    return modalOcclusionRect(modal, surface, this.modalBox.width, this.modalBox.height);
   }
 
   bandSurfaceOcclusion(band?: NativeMessageBand): MenuTextOcclude | undefined {
-    const { modal, surface } = this.host;
+    const { modal, surface } = this.host.surfaces;
     if (!modal || !surface || !band) return undefined;
     return bandOcclusionRect(modal, surface, band, NATIVE_MESSAGE_EDGE);
   }
@@ -268,10 +267,10 @@ export class StoryUiOverlayController {
   }
 
   renderNoticeText(writer: MenuTextWriter, fullPage = false): void {
-    if (!this.host.notice) return;
+    if (!this.notice) return;
     writer.add({
       key: 'notice',
-      text: this.host.notice,
+      text: this.notice,
       x: fullPage ? 512 : 512 - CONTENT_ORIGIN.x,
       y: fullPage ? 614 : 614 - CONTENT_ORIGIN.y,
       style: { size: 18, color: GOLD, anchorX: .5, anchorY: 0, width: 880, align: 'center' },
@@ -279,13 +278,13 @@ export class StoryUiOverlayController {
   }
 
   modalTextSpec(spec: MenuTextSpec): MenuTextSpec {
-    const { modal, body } = this.host;
+    const { modal, body } = this.host.surfaces;
     if (!modal || !body) return spec;
     return transformModalTextSpec(spec, modal, body);
   }
 
   modalSurfaceTextSpec(spec: MenuTextSpec): MenuTextSpec {
-    const { modal, surface } = this.host;
+    const { modal, surface } = this.host.surfaces;
     if (!modal || !surface) return spec;
     return transformModalTextSpec(spec, modal, surface);
   }
@@ -317,13 +316,14 @@ export class StoryUiOverlayController {
       y: 25 + 85,
       style: { size: 20, color: GOLD, anchorX: .5, anchorY: 0 },
     }));
-    this.host.systemPage?.renderText(writer);
+    this.host.pages.systemPage?.renderText(writer);
     this.renderNoticeText(writer, true);
   }
 
   renderSaveText(writer: MenuTextWriter): void {
-    if (this.host.savePage.modalOpen) {
-      const occlude = this.bandSurfaceOcclusion(this.host.savePage.band) ?? this.modalSurfaceOcclusion();
+    const savePage = this.host.pages.savePage;
+    if (savePage?.modalOpen) {
+      const occlude = this.bandSurfaceOcclusion(savePage.band) ?? this.modalSurfaceOcclusion();
       for (const spec of this.saveTextSpecs) writer.add({ ...spec, dim: true, occlude });
       this.renderNoticeText({ add: spec => writer.add({ ...spec, dim: true, occlude }) }, true);
       for (const spec of this.saveModalTextSpecs) writer.add(spec);
@@ -334,24 +334,28 @@ export class StoryUiOverlayController {
   }
 
   renderSavePage(): void {
-    const surface = this.host.surface!;
+    const surface = this.host.surfaces.surface!;
+    const savePage = this.host.pages.savePage;
+    if (!savePage) return;
     const specs: MenuTextSpec[] = [];
     this.saveTextSpecs = specs;
     this.saveModalTextSpecs = [];
-    this.host.savePage.render(surface, this.host.page === 'load', {
+    savePage.render(surface, this.host.page === 'load', {
       add: spec => specs.push(this.saveBoardText(spec)),
     });
-    if (!this.host.savePage.modalOpen) this.host.menuText?.renderPage(this.host.page);
+    if (!savePage.modalOpen) this.host.surfaces.menuText?.renderPage(this.host.page);
   }
 
   renderSaveConfirmations(): void {
-    if (!this.host.savePage.modalOpen) {
-      this.host.savePage.renderConfirmations();
+    const savePage = this.host.pages.savePage;
+    if (!savePage) return;
+    if (!savePage.modalOpen) {
+      savePage.renderConfirmations();
       return;
     }
     this.saveModalTextSpecs = [];
-    this.host.savePage.renderConfirmations();
-    this.host.menuText?.renderPage(this.host.page);
+    savePage.renderConfirmations();
+    this.host.surfaces.menuText?.renderPage(this.host.page);
   }
 
   saveModalWriter(): MenuTextWriter {
@@ -359,52 +363,52 @@ export class StoryUiOverlayController {
   }
 
   clearModalScrolls(): void {
-    const { modal, scrollNames } = this.host;
+    const modal = this.host.surfaces.modal;
     modal?.clear();
-    for (const [name, scroll] of scrollNames) {
-      if (scroll.surface === modal) scrollNames.delete(name);
+    for (const [name, scroll] of this.scrollNames) {
+      if (scroll.surface === modal) this.scrollNames.delete(name);
     }
   }
 
   refreshPanelModal(page: StoryMenuPage, draw: (modal: UiSurface) => void): void {
-    const modal = this.host.modal;
+    const modal = this.host.surfaces.modal;
     if (!modal || this.host.page !== page) return;
     this.clearModalScrolls();
     draw(modal);
-    this.host.menuText?.renderPage(page);
+    this.host.surfaces.menuText?.renderPage(page);
     this.host.sync();
   }
 
   drawItemNotice(): void {
     const h = this.host;
-    h.beginModal(MENU_CANVAS_WIDTH, MENU_CANVAS_HEIGHT);
+    this.beginModal(MENU_CANVAS_WIDTH, MENU_CANVAS_HEIGHT);
     this.noticeTextSpecs = [];
     const fullPage = h.page === 'system' || h.page === 'save' || h.page === 'load';
     const writer: MenuTextWriter = {
       add: spec => this.noticeTextSpecs.push(fullPage ? this.modalSurfaceTextSpec(spec) : this.modalTextSpec(spec)),
     };
     this.noticeBand = drawNativeMessage(
-      h.modal!,
+      h.surfaces.modal!,
       h.app.menuPanels.assets,
-      h.itemNotice!,
+      this.itemNotice!,
       () => {
-        h.itemNotice = undefined;
+        this.itemNotice = undefined;
         this.updateItemNotice();
       },
       undefined,
       writer,
-      { scroll: (name, x, y, width, height) => h.scroll(name, x, y, width, height, h.modal!) },
+      { scroll: (name, x, y, width, height) => this.scroll(name, x, y, width, height, h.surfaces.modal!) },
     );
   }
 
   updateItemNotice(): void {
     const h = this.host;
-    if (!h.modal) return;
+    if (!h.surfaces.modal) return;
     this.clearModalScrolls();
     this.noticeBand = undefined;
     this.noticeTextSpecs = [];
-    if (h.itemNotice) this.drawItemNotice();
-    h.menuText?.renderPage(h.itemNotice ? 'native-notice' : h.page);
+    if (this.itemNotice) this.drawItemNotice();
+    h.surfaces.menuText?.renderPage(this.itemNotice ? 'native-notice' : h.page);
     h.sync();
   }
 
@@ -442,7 +446,7 @@ export class StoryUiOverlayController {
   }
 
   setBackdropHole(scene: unknown, rect?: PreviewRect): void {
-    const backdrop = this.host.backdrop;
+    const backdrop = this.host.surfaces.backdrop;
     if (!backdrop || !scene) return;
     if (!rect) {
       backdrop.setFillStyle(0, .65);
@@ -478,25 +482,17 @@ export class StoryUiOverlayController {
 
   diagnosticState(scene: unknown, open: boolean, page: StoryMenuPage): Record<string, unknown> {
     if (!scene) return { attached: false };
-    const h = this.host;
+    const { surfaces } = this.host;
     const owned = new Set<unknown>();
     const visit = (node: unknown) => {
       if (!node || owned.has(node)) return;
       owned.add(node);
       for (const child of ((node as { list?: unknown[] }).list ?? [])) visit(child);
     };
-    for (const root of [
-      h.surface?.root,
-      h.body?.root,
-      h.description?.root,
-      h.modal?.root,
-      h.shortcutScreen?.root,
-      h.backTab?.root,
-      h.hudButtons?.root,
-    ]) {
+    for (const root of surfaces.ownedRoots()) {
       if (root) visit(root);
     }
-    if (h.backdrop) owned.add(h.backdrop);
+    if (surfaces.backdrop) owned.add(surfaces.backdrop);
     type LooseNode = { visible?: boolean; texture?: { key?: string }; x?: number; y?: number; width?: number; height?: number; depth?: number; type?: string };
     const loose = ((scene as { children?: { list?: LooseNode[] } }).children?.list ?? [])
       .filter(node => !owned.has(node) && node.visible !== false)

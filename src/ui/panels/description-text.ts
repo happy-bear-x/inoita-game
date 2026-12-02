@@ -2,7 +2,8 @@ import type { DescriptionTextPart } from '../../domain/description-text.ts';
 import { layoutDescriptionText } from '../description-text-layout.ts';
 import { wrapText } from '../text-layout.ts';
 import { DESCRIPTION_TEXT } from '../bag-layout.ts';
-import type { MenuTextClip, MenuTextWriter } from '../dom/menu-text.ts';
+import type { MenuTextClip, MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
+import { TEXT_COLORS } from '../text-style.ts';
 
 const DEFAULT_LINE_SPACING = 5;
 
@@ -110,6 +111,34 @@ export function writeDescriptionText(writer: MenuTextWriter, keyPrefix: string, 
         lineHeight: layout.lineHeight, wrap: 'word' },
       scroll,
       clip
+    });
+  }));
+}
+
+export interface AppendDescriptionTextOptions {
+  readonly keyPrefix: string;
+  readonly layout: Pick<DescriptionTextLayout, 'lines' | 'lineHeight'>;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly size: number;
+  readonly scroll: string;
+  readonly clip: MenuTextClip;
+  readonly defaultColor?: string;
+}
+
+/** 把多色断行结果批量写入 DOM 文字规格表（供背包、技能页、技能书等面板复用）。 */
+export function appendDescriptionTextSpecs(target: MenuTextSpec[], options: AppendDescriptionTextOptions): void {
+  const { keyPrefix, layout, x, y, width, size, scroll, clip, defaultColor = TEXT_COLORS.white } = options;
+  layout.lines.forEach((line, lineIndex) => line.runs.forEach((run, runIndex) => {
+    target.push({
+      key: `${keyPrefix}-${lineIndex}-${runIndex}`,
+      text: run.text,
+      x: x + run.x,
+      y: y + lineIndex * layout.lineHeight,
+      style: { size, color: run.color ?? defaultColor, width, lineHeight: layout.lineHeight, wrap: 'word' },
+      scroll,
+      clip,
     });
   }));
 }
