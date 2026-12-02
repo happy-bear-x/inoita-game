@@ -438,6 +438,14 @@ test('wardrobe storyPoses cover all 11 paper-doll story actions without bloating
       assert.ok(poseId && catalog.poses[poseId], `缺少纸娃娃剧情姿态：${clip}`);
     }
   }
+  // 原版动作行 131（skill-2）是方向类型 1：南 / 侧 / 北三视图，东向镜像侧视图。
+  // 旧导出把它当成两视图，东/西/北都拿到了南或侧的错误帧，这里锁住正确的方向数据。
+  const skillPose = (facing: 'north' | 'south' | 'east' | 'west') => catalog.poses[storyPoses[`skill-2-${facing}`]!]!;
+  assert.deepEqual(skillPose('east').frames, skillPose('west').frames, '东向使用镜像的侧视图');
+  assert.equal(skillPose('east').mirrorX, true);
+  assert.equal(skillPose('west').mirrorX, false);
+  assert.notDeepEqual(skillPose('north').frames, skillPose('south').frames, '北向是独立视图');
+  assert.notDeepEqual(skillPose('west').frames, skillPose('south').frames, '侧视图不能退回南向');
   const hatId = Object.keys(items.items).find(id => items.items[id]?.equipment?.slot === 'head' && catalog.equipment[id])!;
   assert.ok(hatId);
   const combatRecipe = costumeRecipe(catalog, items, { head: hatId }, 'dark-knight');

@@ -4628,7 +4628,7 @@ export const CHARACTER_ATLAS_ALIASES: Readonly<Record<string, string>> = {
   "assets/characters/ivan-451/idle-west-normal.png": "assets/characters/ivan-451/idle-east-normal.png",
   "assets/characters/ivan-451/skill-2-east-normal.png": "assets/characters/ivan-451/skill-2-east-normal.png",
   "assets/characters/ivan-451/skill-2-north-normal.png": "assets/characters/ivan-451/skill-2-north-normal.png",
-  "assets/characters/ivan-451/skill-2-south-normal.png": "assets/characters/ivan-451/skill-2-east-normal.png",
+  "assets/characters/ivan-451/skill-2-south-normal.png": "assets/characters/ivan-451/skill-2-south-normal.png",
   "assets/characters/ivan-451/skill-2-west-normal.png": "assets/characters/ivan-451/skill-2-east-normal.png",
   "assets/characters/ivan-451/walk-east-normal.png": "assets/characters/enemy-ivan-1/walk-east-normal.png",
   "assets/characters/ivan-451/walk-north-normal.png": "assets/characters/enemy-ivan-1/walk-north-normal.png",
