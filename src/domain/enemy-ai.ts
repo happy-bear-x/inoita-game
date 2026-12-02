@@ -13,19 +13,19 @@ import { awarenessRangeQueryRadius, bodyReachFromFoot, type CombatQueryCircle } 
 export interface EnemyPort extends CombatPort {
   followPath(nextWaypoint: () => Point | undefined): void;
   home(): Point;
-  focusTarget?():string|undefined;
+  focusTarget?(): string | undefined;
   nearbyCandidates?(circles: readonly CombatQueryCircle[]): Combatant[];
-  engaged?(targetId:string):void;
-  health?(id:string):{current:number;maximum:number}|undefined;
+  engaged?(targetId: string): void;
+  health?(id: string): { current: number; maximum: number } | undefined;
   navigationBounds(): GameRectangle;
-  pathBudget?:{take(owner:string,limit:number):number};
-  navigationSnapshot?():{bounds:GameRectangle;canStand(point:Point):boolean;canStandXY?(x:number,y:number):boolean};
-  flowField?(targetId:string,target:Combatant):{next(from:Point):Point|undefined}|undefined;
-  threat?:{
-    select(current:string|undefined):string|undefined;
-    notice(source:string):void;
-    has(source:string):boolean;
-    clear():void;
+  pathBudget?: { take(owner: string, limit: number): number };
+  navigationSnapshot?(): { bounds: GameRectangle; canStand(point: Point): boolean; canStandXY?(x: number, y: number): boolean };
+  flowField?(targetId: string, target: Combatant): { next(from: Point): Point | undefined } | undefined;
+  threat?: {
+    select(current: string | undefined): string | undefined;
+    notice(source: string): void;
+    has(source: string): boolean;
+    clear(): void;
   };
 }
 interface EnemySnapshot {
@@ -34,41 +34,41 @@ interface EnemySnapshot {
   cooldowns: Readonly<Record<string, Cooldown>>;
 }
 interface EnemyControllerState {
-  state:EnemySnapshot['state'];
-  targetId?:string;
-  pendingReturn:boolean;
-  threatCombatActive?:boolean;
-  accumulator:number;
-  clock:number;
-  nextPathAt:number;
-  failedPathUntil?:number;
-  path:Point[];
-  destination?:Point;
-  destinationRange?:number;
-  progressPosition?:Point;
-  lastProgressAt:number;
-  idleElapsed:number;
-  wanderDestination?:Point;
-  combat?:CombatSnapshot;
-  spentOnce?:string[];
+  state: EnemySnapshot['state'];
+  targetId?: string;
+  pendingReturn: boolean;
+  threatCombatActive?: boolean;
+  accumulator: number;
+  clock: number;
+  nextPathAt: number;
+  failedPathUntil?: number;
+  path: Point[];
+  destination?: Point;
+  destinationRange?: number;
+  progressPosition?: Point;
+  lastProgressAt: number;
+  idleElapsed: number;
+  wanderDestination?: Point;
+  combat?: CombatSnapshot;
+  spentOnce?: string[];
 }
 
-const REPATH_INTERVAL_MS=180;
-const SEARCH_SLICE=128;
-const REACHABILITY_SLICE=8;
-const REACHABLE_CELL_SIZE=64;
-const HOLD_SEARCH_CAP=1024;
-const WANDER_SEARCH_CAP=512;
-const FAILED_PATH_MS=600;
-const ARRIVAL_DISTANCE_PX=.5;
-const RELEASE_HEALTH_RATE:Record<EnemyReleaseCondition,number|undefined>=
-  {'hp-below-30':30,'hp-below-50':50,'hp-below-70':70,'hp-below-95':95,'always':undefined};
-const WANDER_MOVE_PERCENT=30;
-const WANDER_IDLE_TURN_PERCENT=30;
-const WANDER_MOVE_TURN_PERCENT=50;
-const RANGE_UNIT_PX=8;
+const REPATH_INTERVAL_MS = 180;
+const SEARCH_SLICE = 128;
+const REACHABILITY_SLICE = 8;
+const REACHABLE_CELL_SIZE = 64;
+const HOLD_SEARCH_CAP = 1024;
+const WANDER_SEARCH_CAP = 512;
+const FAILED_PATH_MS = 600;
+const ARRIVAL_DISTANCE_PX = .5;
+const RELEASE_HEALTH_RATE: Record<EnemyReleaseCondition, number | undefined> =
+  { 'hp-below-30': 30, 'hp-below-50': 50, 'hp-below-70': 70, 'hp-below-95': 95, 'always': undefined };
+const WANDER_MOVE_PERCENT = 30;
+const WANDER_IDLE_TURN_PERCENT = 30;
+const WANDER_MOVE_TURN_PERCENT = 50;
+const RANGE_UNIT_PX = 8;
 
-export const ENEMY_IDLE_THINK_FRAMES=5;
+export const ENEMY_IDLE_THINK_FRAMES = 5;
 
 export class EnemyController {
   private readonly id: string;
@@ -76,189 +76,197 @@ export class EnemyController {
   private readonly attack: ResolvedBasicAttack | null;
   private readonly port: EnemyPort;
   private readonly combat?: CombatController;
-  get combatController():CombatController|undefined{return this.combat;}
+  get combatController(): CombatController | undefined { return this.combat; }
   private readonly skills: readonly EnemyPlayableSkill[];
   private readonly random: () => number;
-  private state: EnemySnapshot['state']='idle';
+  private state: EnemySnapshot['state'] = 'idle';
   private targetId?: string;
-  private pendingReturn=false;
-  private threatCombatActive=false;
-  private reportedEngagedId?:string;
-  private accumulator=0;
-  private clock=0;
+  private pendingReturn = false;
+  private threatCombatActive = false;
+  private reportedEngagedId?: string;
+  private accumulator = 0;
+  private clock = 0;
   /** 上一次决策与这一次之间实际过了多久；慢拍时用于补齐待机计时。 */
-  private elapsedMs=LOGIC_FRAME_MS;
-  private nextPathAt=0;
+  private elapsedMs = LOGIC_FRAME_MS;
+  private nextPathAt = 0;
   /** 仅在明确判为不可达时写入的退避截止时间；与路径中途重规划节流 `nextPathAt` 分离。 */
-  private failedPathUntil=0;
-  private path: Point[]=[];
+  private failedPathUntil = 0;
+  private path: Point[] = [];
   private destination?: Point;
   private destinationRange?: number;
   private progressPosition?: Point;
-  private lastProgressAt=0;
-  private disposed=false;
-  private idleElapsed=0;
-  private wanderDestination?:Point;
+  private lastProgressAt = 0;
+  private disposed = false;
+  private idleElapsed = 0;
+  private wanderDestination?: Point;
   /** 正在跨帧推进的搜索；目标变化或恢复检查点时会丢弃。 */
-  private search?:{task:PathSearch;target?:Combatant;targetId?:string;destination:Point;range:number;isGoal:(point:Point)=>boolean;
-    canStand:(point:Point)=>boolean;straight?:{fromX:number;fromY:number;toX:number;toY:number;walkable:boolean}};
-  private heldSearch?:{task:PathSearch;origin:Point;targetId:string;range:number;reached:Map<string,Point[]>;witness?:Point;complete:boolean;retryAt:number};
+  private search?: {
+    task: PathSearch; target?: Combatant; targetId?: string; destination: Point; range: number; isGoal: (point: Point) => boolean;
+    canStand: (point: Point) => boolean; straight?: { fromX: number; fromY: number; toX: number; toY: number; walkable: boolean }
+  };
+  private heldSearch?: { task: PathSearch; origin: Point; targetId: string; range: number; reached: Map<string, Point[]>; witness?: Point; complete: boolean; retryAt: number };
   /** 直线追击缓存：复用这次规划捕获的占位快照，端点不变就不重复扫线。 */
-  private directView?:{canStand:(point:Point)=>boolean;fromX:number;fromY:number;toX:number;toY:number;walkable:boolean};
+  private directView?: { canStand: (point: Point) => boolean; fromX: number; fromY: number; toX: number; toY: number; walkable: boolean };
   /** 正在沿共享流场移动；卡住时和路径一样触发重新规划。 */
-  private flowActive=false;
-  private readonly spentOnce=new Set<string>();
-  private get mapWide():boolean{return this.behavior.engagement==='map-wide';}
+  private flowActive = false;
+  private readonly spentOnce = new Set<string>();
+  private get mapWide(): boolean { return this.behavior.engagement === 'map-wide'; }
 
-  constructor(id:string,behavior:EnemyBehavior,basicAttack:ResolvedBasicAttack|null,port:EnemyPort,skills:readonly EnemyPlayableSkill[]=[],random:()=>number=Math.random,sharedCombat?:CombatController){
-    this.id=id;this.behavior=behavior;this.attack=basicAttack;this.port=port;
-    this.skills=skills;this.random=random;
-    const combatPort:EnemyPort={...port,play:(action,frame,complete)=>{
-      if(action.skill&&skills.some(skill=>skill.once&&skill.id===action.skill!.id))this.spentOnce.add(action.skill.id);
-      return port.play(action,frame,complete);
-    }};
-    if(basicAttack||skills.length||sharedCombat)this.combat=sharedCombat??new CombatController(id,basicAttack,port.threat?{
+  constructor(id: string, behavior: EnemyBehavior, basicAttack: ResolvedBasicAttack | null, port: EnemyPort, skills: readonly EnemyPlayableSkill[] = [], random: () => number = Math.random, sharedCombat?: CombatController) {
+    this.id = id; this.behavior = behavior; this.attack = basicAttack; this.port = port;
+    this.skills = skills; this.random = random;
+    const combatPort: EnemyPort = {
+      ...port, play: (action, frame, complete) => {
+        if (action.skill && skills.some(skill => skill.once && skill.id === action.skill!.id)) this.spentOnce.add(action.skill.id);
+        return port.play(action, frame, complete);
+      }
+    };
+    if (basicAttack || skills.length || sharedCombat) this.combat = sharedCombat ?? new CombatController(id, basicAttack, port.threat ? {
       ...combatPort,
-      approachTarget:(target,range)=>{
-        const actor=port.actor(id);
-        if(actor&&behavior.canMove&&behavior.moveSpeedPxPerSecond>0){
-          if(this.navigate(actor,target.position,target,range))return true;
-          this.pendingReturn=true;
-        }else{
+      approachTarget: (target, range) => {
+        const actor = port.actor(id);
+        if (actor && behavior.canMove && behavior.moveSpeedPxPerSecond > 0) {
+          if (this.navigate(actor, target.position, target, range)) return true;
+          this.pendingReturn = true;
+        } else {
           // 不会移动的敌人（固定炮台类 Boss）原地不动，但目标要留着：走不过去不等于丢掉仇恨。
           port.stop();
           return true;
         }
         return false;
       },
-      canFinishApproach:targetId=>port.threat!.has(targetId)&&(port.canFinishApproach?.(targetId)??true),
-    }:combatPort);
+      canFinishApproach: targetId => port.threat!.has(targetId) && (port.canFinishApproach?.(targetId) ?? true),
+    } : combatPort);
   }
-  snapshot():EnemySnapshot{return {state:this.state,targetId:this.targetId,cooldowns:this.combat?.snapshot().cooldowns??{}};}
+  snapshot(): EnemySnapshot { return { state: this.state, targetId: this.targetId, cooldowns: this.combat?.snapshot().cooldowns ?? {} }; }
   /** 只读行为阶段；不需要冷却快照时用这个。 */
-  actionState():EnemySnapshot['state']{return this.state;}
-  currentTargetId():string|undefined{return this.targetId;}
+  actionState(): EnemySnapshot['state'] { return this.state; }
+  currentTargetId(): string | undefined { return this.targetId; }
   /** 这一逻辑帧是否必须走完整决策；待机和闲逛可以隔几帧再想。 */
-  needsFrame():boolean {
-    if(this.disposed)return false;
-    return this.mapWide||this.targetId!==undefined||this.threatCombatActive||this.pendingReturn
-      ||this.state==='chasing'||this.state==='attacking'||this.state==='returning'
-      ||(this.combat!==undefined&&(this.combat.actionState()!=='idle'||this.combat.selectedTargetId()!==undefined));
+  needsFrame(): boolean {
+    if (this.disposed) return false;
+    return this.mapWide || this.targetId !== undefined || this.threatCombatActive || this.pendingReturn
+      || this.state === 'chasing' || this.state === 'attacking' || this.state === 'returning'
+      || (this.combat !== undefined && (this.combat.actionState() !== 'idle' || this.combat.selectedTargetId() !== undefined));
   }
-  captureState():EnemyControllerState {
-    return structuredClone({state:this.state,targetId:this.targetId,pendingReturn:this.pendingReturn,threatCombatActive:this.threatCombatActive,
-      accumulator:this.accumulator,clock:this.clock,nextPathAt:this.nextPathAt,failedPathUntil:this.failedPathUntil,path:this.path,destination:this.destination,
-      destinationRange:this.destinationRange,progressPosition:this.progressPosition,lastProgressAt:this.lastProgressAt,
-      idleElapsed:this.idleElapsed,wanderDestination:this.wanderDestination,combat:this.combat?.snapshot(),
-      spentOnce:[...this.spentOnce]});
+  captureState(): EnemyControllerState {
+    return structuredClone({
+      state: this.state, targetId: this.targetId, pendingReturn: this.pendingReturn, threatCombatActive: this.threatCombatActive,
+      accumulator: this.accumulator, clock: this.clock, nextPathAt: this.nextPathAt, failedPathUntil: this.failedPathUntil, path: this.path, destination: this.destination,
+      destinationRange: this.destinationRange, progressPosition: this.progressPosition, lastProgressAt: this.lastProgressAt,
+      idleElapsed: this.idleElapsed, wanderDestination: this.wanderDestination, combat: this.combat?.snapshot(),
+      spentOnce: [...this.spentOnce]
+    });
   }
-  restoreState(state:EnemyControllerState):void {
-    if(this.disposed)throw new Error('无法恢复已销毁的敌人行为');
-    const saved=structuredClone(state);this.cancel();this.search=undefined;
-    if(saved.combat)this.combat?.restoreState(saved.combat);
-    this.state=saved.state;this.targetId=saved.targetId;this.pendingReturn=saved.pendingReturn;
-    this.threatCombatActive=saved.threatCombatActive??!!saved.targetId;
-    this.accumulator=saved.accumulator;this.clock=saved.clock;this.nextPathAt=this.mapWide&&!saved.path.length?saved.clock:saved.nextPathAt;
-    this.failedPathUntil=this.mapWide&&!saved.path.length?saved.clock:(saved.failedPathUntil??0);this.path=saved.path;
-    this.destination=saved.destination;this.destinationRange=saved.destinationRange;this.progressPosition=saved.progressPosition;
-    this.lastProgressAt=saved.lastProgressAt;this.idleElapsed=saved.idleElapsed;this.wanderDestination=saved.wanderDestination;
-    this.spentOnce.clear();for(const skillId of saved.spentOnce??[])this.spentOnce.add(skillId);
-    if(this.path.length)this.port.followPath(this.nextWaypoint);
+  restoreState(state: EnemyControllerState): void {
+    if (this.disposed) throw new Error('无法恢复已销毁的敌人行为');
+    const saved = structuredClone(state); this.cancel(); this.search = undefined;
+    if (saved.combat) this.combat?.restoreState(saved.combat);
+    this.state = saved.state; this.targetId = saved.targetId; this.pendingReturn = saved.pendingReturn;
+    this.threatCombatActive = saved.threatCombatActive ?? !!saved.targetId;
+    this.accumulator = saved.accumulator; this.clock = saved.clock; this.nextPathAt = this.mapWide && !saved.path.length ? saved.clock : saved.nextPathAt;
+    this.failedPathUntil = this.mapWide && !saved.path.length ? saved.clock : (saved.failedPathUntil ?? 0); this.path = saved.path;
+    this.destination = saved.destination; this.destinationRange = saved.destinationRange; this.progressPosition = saved.progressPosition;
+    this.lastProgressAt = saved.lastProgressAt; this.idleElapsed = saved.idleElapsed; this.wanderDestination = saved.wanderDestination;
+    this.spentOnce.clear(); for (const skillId of saved.spentOnce ?? []) this.spentOnce.add(skillId);
+    if (this.path.length) this.port.followPath(this.nextWaypoint);
   }
-  update(deltaMs:number):void{
-    if(this.disposed||this.port.isPaused?.()||!Number.isFinite(deltaMs)||deltaMs<=0)return;
-    this.accumulator+=deltaMs;
-    while(this.accumulator>=LOGIC_FRAME_MS){this.accumulator-=LOGIC_FRAME_MS;this.step();}
+  update(deltaMs: number): void {
+    if (this.disposed || this.port.isPaused?.() || !Number.isFinite(deltaMs) || deltaMs <= 0) return;
+    this.accumulator += deltaMs;
+    while (this.accumulator >= LOGIC_FRAME_MS) { this.accumulator -= LOGIC_FRAME_MS; this.step(); }
   }
   /** 宿主在同一共有帧依次调用所有角色，再推进共有时间；传入 nowMs 时按真实间隔补齐。 */
-  step(nowMs?:number):void {
-    if(this.disposed||this.port.isPaused?.())return;
-    if(nowMs===undefined){this.elapsedMs=LOGIC_FRAME_MS;this.clock+=LOGIC_FRAME_MS;}
+  step(nowMs?: number): void {
+    if (this.disposed || this.port.isPaused?.()) return;
+    if (nowMs === undefined) { this.elapsedMs = LOGIC_FRAME_MS; this.clock += LOGIC_FRAME_MS; }
     else {
       // 刚生成的敌人没有历史时钟，按一帧算，避免第一次慢拍就跳过整个待机周期。
-      this.elapsedMs=this.clock===0?LOGIC_FRAME_MS:Math.min(LOGIC_FRAME_MS*ENEMY_IDLE_THINK_FRAMES,Math.max(0,nowMs-this.clock));
-      this.clock=nowMs;
+      this.elapsedMs = this.clock === 0 ? LOGIC_FRAME_MS : Math.min(LOGIC_FRAME_MS * ENEMY_IDLE_THINK_FRAMES, Math.max(0, nowMs - this.clock));
+      this.clock = nowMs;
     }
     this.tick();
     this.reportEngagement();
   }
-  private reportEngagement():void {
-    if(this.targetId===this.reportedEngagedId)return;
-    this.reportedEngagedId=this.targetId;
-    if(this.targetId)this.port.engaged?.(this.targetId);
+  private reportEngagement(): void {
+    if (this.targetId === this.reportedEngagedId) return;
+    this.reportedEngagedId = this.targetId;
+    if (this.targetId) this.port.engaged?.(this.targetId);
   }
-  onContact(event:AttackContact):void{
-    if(this.port.threat){
-      if(!this.disposed&&event.targetId===this.id&&this.port.threat.has(event.casterId))this.onThreatAdded();
+  onContact(event: AttackContact): void {
+    if (this.port.threat) {
+      if (!this.disposed && event.targetId === this.id && this.port.threat.has(event.casterId)) this.onThreatAdded();
       return;
     }
-    if(this.disposed||event.targetId!==this.id||this.state==='returning'||this.pendingReturn||this.behavior.aggression==='none'||!this.combat)return;
-    const actor=this.port.actor(this.id),source=this.port.actor(event.casterId);
-    if(!actor||!source||source.id===actor.id||source.team===actor.team||this.targetId||!canTargetCombatant(actor,source))return;
-    this.targetId=source.id;this.state='chasing';
+    if (this.disposed || event.targetId !== this.id || this.state === 'returning' || this.pendingReturn || this.behavior.aggression === 'none' || !this.combat) return;
+    const actor = this.port.actor(this.id), source = this.port.actor(event.casterId);
+    if (!actor || !source || source.id === actor.id || source.team === actor.team || this.targetId || !canTargetCombatant(actor, source)) return;
+    this.targetId = source.id; this.state = 'chasing';
   }
   /** 仇恨增加只唤醒下一次行动决策，保留当前动作和路径。 */
-  onThreatAdded():void {
-    if(!this.disposed)this.threatCombatActive=true;
+  onThreatAdded(): void {
+    if (!this.disposed) this.threatCombatActive = true;
   }
-  command(skill:EnemyPlayableSkill,targetId:string|undefined,level:number):boolean {
-    if(this.disposed||!this.combat||this.state==='returning'||this.behavior.aggression==='none')return false;
-    const started=this.combat.requestTriggeredAction({...skill,level},targetId,this.behavior.canTurn)==='started';
+  command(skill: EnemyPlayableSkill, targetId: string | undefined, level: number): boolean {
+    if (this.disposed || !this.combat || this.state === 'returning' || this.behavior.aggression === 'none') return false;
+    const started = this.combat.requestTriggeredAction({ ...skill, level }, targetId, this.behavior.canTurn) === 'started';
     // 命令可以没有目标（召唤物的范围动作在原地施放），这时保留它原来的目标不改成 undefined。
-    if(started){if(targetId)this.targetId=targetId;this.pendingReturn=false;this.state=this.combat.actionState()==='attacking'?'attacking':'chasing';}
+    if (started) { if (targetId) this.targetId = targetId; this.pendingReturn = false; this.state = this.combat.actionState() === 'attacking' ? 'attacking' : 'chasing'; }
     return started;
   }
-  targetRemoved(targetId:string,reason:'hidden'|'inactive'='hidden'):void {
-    const current=this.port.threat?this.combat?.selectedTargetId():this.targetId;
+  targetRemoved(targetId: string, reason: 'hidden' | 'inactive' = 'hidden'): void {
+    const current = this.port.threat ? this.combat?.selectedTargetId() : this.targetId;
     this.combat?.targetRemoved(targetId);
-    if(current!==targetId)return;
-    this.heldSearch=undefined;
-    if(reason==='inactive'&&!this.mapWide){this.port.threat?.clear();this.threatCombatActive=false;}
-    this.targetId=undefined;this.pendingReturn=false;this.reportedEngagedId=undefined;
-    this.path=[];this.destination=undefined;this.search=undefined;this.progressPosition=undefined;this.nextPathAt=0;this.failedPathUntil=0;this.port.stop();
-    this.state=this.combat?.actionState()==='attacking'?'attacking':'idle';
+    if (current !== targetId) return;
+    this.heldSearch = undefined;
+    if (reason === 'inactive' && !this.mapWide) { this.port.threat?.clear(); this.threatCombatActive = false; }
+    this.targetId = undefined; this.pendingReturn = false; this.reportedEngagedId = undefined;
+    this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined; this.nextPathAt = 0; this.failedPathUntil = 0; this.port.stop();
+    this.state = this.combat?.actionState() === 'attacking' ? 'attacking' : 'idle';
   }
-  disable():void {
-    this.heldSearch=undefined;this.directView=undefined;this.flowActive=false;
-    this.combat?.cancel(true,!this.port.threat);
-    this.path=[];this.destination=undefined;this.search=undefined;this.progressPosition=undefined;this.failedPathUntil=0;this.wanderDestination=undefined;this.idleElapsed=0;this.port.stop();
-    if(this.state!=='returning')this.state=this.targetId?'chasing':'idle';
+  disable(): void {
+    this.heldSearch = undefined; this.directView = undefined; this.flowActive = false;
+    this.combat?.cancel(true, !this.port.threat);
+    this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined; this.failedPathUntil = 0; this.wanderDestination = undefined; this.idleElapsed = 0; this.port.stop();
+    if (this.state !== 'returning') this.state = this.targetId ? 'chasing' : 'idle';
   }
-  cancel():void{
-    this.heldSearch=undefined;this.directView=undefined;this.flowActive=false;
-    this.combat?.cancel(true);this.state='idle';this.targetId=undefined;this.pendingReturn=false;this.threatCombatActive=false;
-    this.path=[];this.destination=undefined;this.search=undefined;this.progressPosition=undefined;this.failedPathUntil=0;this.accumulator=0;this.wanderDestination=undefined;this.idleElapsed=0;this.port.stop();
+  cancel(): void {
+    this.heldSearch = undefined; this.directView = undefined; this.flowActive = false;
+    this.combat?.cancel(true); this.state = 'idle'; this.targetId = undefined; this.pendingReturn = false; this.threatCombatActive = false;
+    this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined; this.failedPathUntil = 0; this.accumulator = 0; this.wanderDestination = undefined; this.idleElapsed = 0; this.port.stop();
   }
-  dispose():void{this.cancel();this.disposed=true;this.combat?.dispose();}
+  dispose(): void { this.cancel(); this.disposed = true; this.combat?.dispose(); }
 
-  private inAwareness(actor:Combatant,target:Combatant):boolean{
-    return Math.floor(targetDistance(actor.position,target.position)/RANGE_UNIT_PX)<=enemyAwarenessRangeUnits(this.behavior,this.mapWide?this.port.navigationBounds():undefined);
+  private inAwareness(actor: Combatant, target: Combatant): boolean {
+    return Math.floor(targetDistance(actor.position, target.position) / RANGE_UNIT_PX) <= enemyAwarenessRangeUnits(this.behavior, this.mapWide ? this.port.navigationBounds() : undefined);
   }
   /**
    * 需要按警戒范围扫描的候选。全图警戒必须保留全量；普通警戒按 8px 量化距离
    * 换算成脚点圆，再交给场景的空间索引预筛。后置的警戒距离和可选中过滤仍在原处执行。
    */
-  private awarenessCandidates(actor:Combatant):Combatant[] {
-    const nearby=this.port.nearbyCandidates;
-    if(this.mapWide||!nearby)return this.port.candidates();
-    const rangeUnits=enemyAwarenessRangeUnits(this.behavior,undefined);
-    return nearby([{x:actor.position.x,y:actor.position.y,
-      radius:awarenessRangeQueryRadius(rangeUnits,bodyReachFromFoot(actor.bounds))}]);
+  private awarenessCandidates(actor: Combatant): Combatant[] {
+    const nearby = this.port.nearbyCandidates;
+    if (this.mapWide || !nearby) return this.port.candidates();
+    const rangeUnits = enemyAwarenessRangeUnits(this.behavior, undefined);
+    return nearby([{
+      x: actor.position.x, y: actor.position.y,
+      radius: awarenessRangeQueryRadius(rangeUnits, bodyReachFromFoot(actor.bounds))
+    }]);
   }
   /** 全图交战只停止当前追近，保留已有仇恨及寻路重试截止时间。 */
-  private awaitTarget():void {
-    this.heldSearch=undefined;this.directView=undefined;
-    if(this.combat?.actionState()==='approaching')this.combat.cancel();
+  private awaitTarget(): void {
+    this.heldSearch = undefined; this.directView = undefined;
+    if (this.combat?.actionState() === 'approaching') this.combat.cancel();
     else this.combat?.clearSelection();
-    this.state='idle';this.targetId=undefined;this.pendingReturn=false;
-    this.path=[];this.destination=undefined;this.search=undefined;this.progressPosition=undefined;this.wanderDestination=undefined;this.idleElapsed=0;this.port.stop();
+    this.state = 'idle'; this.targetId = undefined; this.pendingReturn = false;
+    this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined; this.wanderDestination = undefined; this.idleElapsed = 0; this.port.stop();
   }
-  private returnHome():void{
-    this.heldSearch=undefined;this.directView=undefined;
-    if(this.mapWide){this.awaitTarget();return;}
-    this.port.threat?.clear();this.threatCombatActive=false;
-    this.combat?.cancel(true);this.state='returning';this.targetId=undefined;this.pendingReturn=false;
-    this.path=[];this.destination=undefined;this.search=undefined;this.progressPosition=undefined;this.failedPathUntil=0;this.wanderDestination=undefined;this.idleElapsed=0;this.port.stop();
+  private returnHome(): void {
+    this.heldSearch = undefined; this.directView = undefined;
+    if (this.mapWide) { this.awaitTarget(); return; }
+    this.port.threat?.clear(); this.threatCombatActive = false;
+    this.combat?.cancel(true); this.state = 'returning'; this.targetId = undefined; this.pendingReturn = false;
+    this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined; this.failedPathUntil = 0; this.wanderDestination = undefined; this.idleElapsed = 0; this.port.stop();
   }
   private syncCurrentTarget(actor: Combatant): void {
     const current = this.port.threat ? this.combat!.selectedTargetId() : this.targetId;
@@ -456,284 +464,290 @@ export class EnemyController {
       this.navigate(actor, target.position, target, Math.max(...ranges));
     } else this.port.stop();
   }
-  private releaseAllowed(skill:EnemyPlayableSkill):boolean {
-    if(skill.once&&this.spentOnce.has(skill.id))return false;
-    const rate=RELEASE_HEALTH_RATE[skill.releaseCondition??'always'];
-    if(rate===undefined)return true;
-    const health=this.port.health?.(this.id);
-    if(!health||health.maximum<=0)return false;
-    return health.current>0&&health.current*100<=health.maximum*rate;
+  private releaseAllowed(skill: EnemyPlayableSkill): boolean {
+    if (skill.once && this.spentOnce.has(skill.id)) return false;
+    const rate = RELEASE_HEALTH_RATE[skill.releaseCondition ?? 'always'];
+    if (rate === undefined) return true;
+    const health = this.port.health?.(this.id);
+    if (!health || health.maximum <= 0) return false;
+    return health.current > 0 && health.current * 100 <= health.maximum * rate;
   }
 
-  private holdImmobileAction(actor:Combatant,target:Combatant,range:number,skill?:EnemyPlayableSkill):boolean {
-    if(!this.port.threat||attackDistance(actor.position,actor.bounds,target.position,target.bounds)<=range||actor.states?.includes('ambush')){this.heldSearch=undefined;return false;}
-    if(this.behavior.canMove&&this.behavior.moveSpeedPxPerSecond>0&&combatStateCapabilities(actor.states??[]).canMove){this.heldSearch=undefined;return false;}
-    const manaCost=skill?(this.port.manaCost?.(skill)??skill.manaCost):undefined;
-    if(manaCost&&this.port.canSpendMana?.(manaCost)===false)return false;
-    this.path=[];this.destination=undefined;this.search=undefined;if(!this.mapWide){this.nextPathAt=0;this.failedPathUntil=0;}
+  private holdImmobileAction(actor: Combatant, target: Combatant, range: number, skill?: EnemyPlayableSkill): boolean {
+    if (!this.port.threat || attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= range || actor.states?.includes('ambush')) { this.heldSearch = undefined; return false; }
+    if (this.behavior.canMove && this.behavior.moveSpeedPxPerSecond > 0 && combatStateCapabilities(actor.states ?? []).canMove) { this.heldSearch = undefined; return false; }
+    const manaCost = skill ? (this.port.manaCost?.(skill) ?? skill.manaCost) : undefined;
+    if (manaCost && this.port.canSpendMana?.(manaCost) === false) return false;
+    this.path = []; this.destination = undefined; this.search = undefined; if (!this.mapWide) { this.nextPathAt = 0; this.failedPathUntil = 0; }
     // 技能搜索未完成时保留目标，下一逻辑帧继续；普攻不需要这次搜索。
-    const reachable=skill?this.reachableNow(actor,target.position,target,range):true;
-    this.path=[];this.destination=undefined;this.search=undefined;this.progressPosition=undefined;this.port.stop();
+    const reachable = skill ? this.reachableNow(actor, target.position, target, range) : true;
+    this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined; this.port.stop();
     // 技能动作需要走到位才算数：够不着就作废并回家。
     // 普通攻击够不着时仍留着目标（原地不动的 Boss 不该因为这一刻打不到就丢掉仇恨），
     // 目标消失后再重新选；真的再也够不着，会由反应与仇恨衰减把它带走。
-    if(skill&&reachable===false)this.returnHome();
-    else{this.state='idle';this.combat?.setReactionTarget(target.id);}
+    if (skill && reachable === false) this.returnHome();
+    else { this.state = 'idle'; this.combat?.setReactionTarget(target.id); }
     return true;
   }
-  private trimReachedPath(actor:Combatant,target?:Combatant,range?:number):void{
-    while(this.path.length){
-      const waypoint=this.path[0],distance=Math.hypot(actor.position.x-waypoint.x,actor.position.y-waypoint.y);
-      if(distance>ARRIVAL_DISTANCE_PX)break;
+  private trimReachedPath(actor: Combatant, target?: Combatant, range?: number): void {
+    while (this.path.length) {
+      const waypoint = this.path[0], distance = Math.hypot(actor.position.x - waypoint.x, actor.position.y - waypoint.y);
+      if (distance > ARRIVAL_DISTANCE_PX) break;
       // 最终路径点若处于攻击距离的 8px 截断边界上（例如 15.6 / 15.9995 -> 16），必须踏到该点才算到达。
-      const keepFinal=this.path.length===1&&target!==undefined&&range!==undefined
-        &&attackDistance(actor.position,actor.bounds,target.position,target.bounds)>range
-        &&attackDistance(waypoint,actor.bounds,target.position,target.bounds)<=range;
-      if(keepFinal)break;
+      const keepFinal = this.path.length === 1 && target !== undefined && range !== undefined
+        && attackDistance(actor.position, actor.bounds, target.position, target.bounds) > range
+        && attackDistance(waypoint, actor.bounds, target.position, target.bounds) <= range;
+      if (keepFinal) break;
       this.path.shift();
     }
   }
-  private navigate(actor:Combatant,destination:Point,target:Combatant|undefined,range=0,follow=true):boolean{
-    const capabilities=combatStateCapabilities(actor.states??[]);
-    if(follow&&(!capabilities.canMove||(target&&!capabilities.canAutoApproach))){this.port.stop();return false;}
-    this.trimReachedPath(actor,target,range);
-    if(!this.progressPosition||Math.hypot(actor.position.x-this.progressPosition.x,actor.position.y-this.progressPosition.y)>=ARRIVAL_DISTANCE_PX){
-      this.progressPosition={...actor.position};this.lastProgressAt=this.clock;
+  private navigate(actor: Combatant, destination: Point, target: Combatant | undefined, range = 0, follow = true): boolean {
+    const capabilities = combatStateCapabilities(actor.states ?? []);
+    if (follow && (!capabilities.canMove || (target && !capabilities.canAutoApproach))) { this.port.stop(); return false; }
+    this.trimReachedPath(actor, target, range);
+    if (!this.progressPosition || Math.hypot(actor.position.x - this.progressPosition.x, actor.position.y - this.progressPosition.y) >= ARRIVAL_DISTANCE_PX) {
+      this.progressPosition = { ...actor.position }; this.lastProgressAt = this.clock;
     }
-    const stalled=(this.path.length>0||this.directView!==undefined||this.flowActive)&&this.clock-this.lastProgressAt>=REPATH_INTERVAL_MS;
-    const moved=!this.destination||targetDistance(this.destination,destination)>=PATH_GRID_SIZE||range!==this.destinationRange;
-    const blocked=this.path.length>0&&!canTraverse(actor.position,this.path[0],point=>this.port.canStand(point));
+    const stalled = (this.path.length > 0 || this.directView !== undefined || this.flowActive) && this.clock - this.lastProgressAt >= REPATH_INTERVAL_MS;
+    const moved = !this.destination || targetDistance(this.destination, destination) >= PATH_GRID_SIZE || range !== this.destinationRange;
+    const blocked = this.path.length > 0 && !canTraverse(actor.position, this.path[0], point => this.port.canStand(point));
     // 目标换了（或从追击切回回家）就丢弃旧搜索，避免把上一条路线接回来。
-    if(this.search&&this.search.targetId!==target?.id)this.search=undefined;
+    if (this.search && this.search.targetId !== target?.id) this.search = undefined;
     // 直线能走到目标时不必再算 A*：移动交给物理层，卡住或目标绕到墙后再走搜索。
-    if(!target)this.flowActive=false;
-    if(this.directView&&!this.search){
-      if(!stalled&&this.directWalkable(actor,this.directGoal(actor,destination,target),this.directView.canStand)){
-        this.path=[];this.flowActive=false;this.port.moveToward(destination);return true;
+    if (!target) this.flowActive = false;
+    if (this.directView && !this.search) {
+      if (!stalled && this.directWalkable(actor, this.directGoal(actor, destination, target), this.directView.canStand)) {
+        this.path = []; this.flowActive = false; this.port.moveToward(destination); return true;
       }
-      this.directView=undefined;
+      this.directView = undefined;
     }
     // 同目标多单位共享流场；建场期间继续走下面的 A*，建好后直接读场里的方向。
-    if(follow&&target&&!this.search&&!this.path.length&&!stalled){
-      const route=this.port.flowField?.(target.id,target);
-      const next=route?.next(actor.position);
-      if(next){
-        this.flowActive=true;this.destination={...destination};this.destinationRange=range;
-        this.port.moveToward(next);return true;
+    if (follow && target && !this.search && !this.path.length && !stalled) {
+      const route = this.port.flowField?.(target.id, target);
+      const next = route?.next(actor.position);
+      if (next) {
+        this.flowActive = true; this.destination = { ...destination }; this.destinationRange = range;
+        this.port.moveToward(next); return true;
       }
-      this.flowActive=false;
+      this.flowActive = false;
     }
-    if(this.search){
+    if (this.search) {
       this.advanceSearch(actor);
-      this.trimReachedPath(actor,target,range);
+      this.trimReachedPath(actor, target, range);
     }
-    if(!this.search){
-      const needEmptySearch=!this.path.length&&this.clock>=this.failedPathUntil;
-      const needMidPathSearch=this.path.length>0&&this.clock>=this.nextPathAt&&(moved||blocked||stalled);
-      if(needEmptySearch||needMidPathSearch){
-        this.beginSearch(actor,destination,target,range,stalled);
-        if(this.directView){this.port.moveToward(destination);return true;}
-        this.trimReachedPath(actor,target,range);
+    if (!this.search) {
+      const needEmptySearch = !this.path.length && this.clock >= this.failedPathUntil;
+      const needMidPathSearch = this.path.length > 0 && this.clock >= this.nextPathAt && (moved || blocked || stalled);
+      if (needEmptySearch || needMidPathSearch) {
+        this.beginSearch(actor, destination, target, range, stalled);
+        if (this.directView) { this.port.moveToward(destination); return true; }
+        this.trimReachedPath(actor, target, range);
       }
     }
     // 搜索还没出结果、手上也没有旧路线时：直线走得通就先朝目标走，被墙挡住才原地等，
     // 免得大块头 Boss 贴着墙磨、或者和迟到的路径打架。
-    if(follow&&this.search&&!this.path.length){
-      if(this.straightWalkable(actor.position,destination))this.port.moveToward(destination);
+    if (follow && this.search && !this.path.length) {
+      if (this.straightWalkable(actor.position, destination)) this.port.moveToward(destination);
       else this.port.stop();
       return true;
     }
-    if(!follow)return this.path.length>0;
-    if(this.nextWaypoint()){this.port.followPath(this.nextWaypoint);return true;}
-    this.port.stop();return this.path.length>0;
+    if (!follow) return this.path.length > 0;
+    if (this.nextWaypoint()) { this.port.followPath(this.nextWaypoint); return true; }
+    this.port.stop(); return this.path.length > 0;
   }
   /** undefined 表示预算用完但尚未判定，不能按无路可走处理。 */
-  private reachableNow(actor:Combatant,destination:Point,target:Combatant,range:number):boolean|undefined{
-    let search=this.heldSearch;
-    if(!search||search.targetId!==target.id||search.range!==range||
-      search.origin.x!==actor.position.x||search.origin.y!==actor.position.y||
-      (search.retryAt>0&&this.clock>=search.retryAt)){
-      const fixedDestination={...destination},fixedTarget={...target,position:fixedDestination};
-      const query=this.searchQuery(actor,fixedDestination,fixedTarget,range),reached=new Map<string,Point[]>();
+  private reachableNow(actor: Combatant, destination: Point, target: Combatant, range: number): boolean | undefined {
+    let search = this.heldSearch;
+    if (!search || search.targetId !== target.id || search.range !== range ||
+      search.origin.x !== actor.position.x || search.origin.y !== actor.position.y ||
+      (search.retryAt > 0 && this.clock >= search.retryAt)) {
+      const fixedDestination = { ...destination }, fixedTarget = { ...target, position: fixedDestination };
+      const query = this.searchQuery(actor, fixedDestination, fixedTarget, range), reached = new Map<string, Point[]>();
       // 搜索只记录连通区域，目标移动不改变查询，也不丢弃尚未探索的前沿。
-      const task=createPathSearch(actor.position,{...query,isGoal:point=>{
-        if(query.canStand(point)){
-          const key=`${Math.floor(point.x/REACHABLE_CELL_SIZE)},${Math.floor(point.y/REACHABLE_CELL_SIZE)}`;
-          const cell=reached.get(key);if(cell)cell.push(point);else reached.set(key,[point]);
+      const task = createPathSearch(actor.position, {
+        ...query, isGoal: point => {
+          if (query.canStand(point)) {
+            const key = `${Math.floor(point.x / REACHABLE_CELL_SIZE)},${Math.floor(point.y / REACHABLE_CELL_SIZE)}`;
+            const cell = reached.get(key); if (cell) cell.push(point); else reached.set(key, [point]);
+          }
+          return false;
         }
-        return false;
-      }});
-      search=this.heldSearch={task,reached,origin:{...actor.position},targetId:target.id,range,complete:false,retryAt:0};
+      });
+      search = this.heldSearch = { task, reached, origin: { ...actor.position }, targetId: target.id, range, complete: false, retryAt: 0 };
     }
-    if(this.heldReachablePosition(search,actor,target,range)){
-      if(!search.retryAt)search.retryAt=this.clock+REPATH_INTERVAL_MS;
+    if (this.heldReachablePosition(search, actor, target, range)) {
+      if (!search.retryAt) search.retryAt = this.clock + REPATH_INTERVAL_MS;
       return true;
     }
-    search.retryAt=0;
-    if(search.complete)return false;
-    let remaining=SEARCH_SLICE;
-    while(remaining>0){
-      const requested=Math.min(REACHABILITY_SLICE,remaining);
-      const granted=this.port.pathBudget?.take(this.id,requested)??requested;
-      if(granted<=0)return undefined;
-      remaining-=granted;
-      const result=search.task.step(granted);
-      search.complete=result.status!=='pending';
-      if(this.heldReachablePosition(search,actor,target,range)){
-        search.retryAt=this.clock+REPATH_INTERVAL_MS;return true;
+    search.retryAt = 0;
+    if (search.complete) return false;
+    let remaining = SEARCH_SLICE;
+    while (remaining > 0) {
+      const requested = Math.min(REACHABILITY_SLICE, remaining);
+      const granted = this.port.pathBudget?.take(this.id, requested) ?? requested;
+      if (granted <= 0) return undefined;
+      remaining -= granted;
+      const result = search.task.step(granted);
+      search.complete = result.status !== 'pending';
+      if (this.heldReachablePosition(search, actor, target, range)) {
+        search.retryAt = this.clock + REPATH_INTERVAL_MS; return true;
       }
-      if(search.complete)return false;
-      if(granted<requested)return undefined;
+      if (search.complete) return false;
+      if (granted < requested) return undefined;
     }
     return undefined;
   }
-  private heldReachablePosition(search:NonNullable<EnemyController['heldSearch']>,actor:Combatant,target:Combatant,range:number):Point|undefined{
-    if(search.witness&&attackDistance(search.witness,actor.bounds,target.position,target.bounds)<=range)return search.witness;
-    search.witness=undefined;
+  private heldReachablePosition(search: NonNullable<EnemyController['heldSearch']>, actor: Combatant, target: Combatant, range: number): Point | undefined {
+    if (search.witness && attackDistance(search.witness, actor.bounds, target.position, target.bounds) <= range) return search.witness;
+    search.witness = undefined;
     // 攻击距离先截断坐标，再以 8 像素量化；额外 1 像素覆盖坐标截断误差。
-    const padding=Math.max(0,Math.floor(range)-1)*RANGE_UNIT_PX+1;
-    const left=Math.floor((target.position.x+target.bounds.x-actor.bounds.x-actor.bounds.width-padding)/REACHABLE_CELL_SIZE);
-    const right=Math.floor((target.position.x+target.bounds.x+target.bounds.width-actor.bounds.x+padding)/REACHABLE_CELL_SIZE);
-    const top=Math.floor((target.position.y+target.bounds.y-actor.bounds.y-actor.bounds.height-padding)/REACHABLE_CELL_SIZE);
-    const bottom=Math.floor((target.position.y+target.bounds.y+target.bounds.height-actor.bounds.y+padding)/REACHABLE_CELL_SIZE);
-    for(let x=left;x<=right;x++)for(let y=top;y<=bottom;y++){
-      const cell=search.reached.get(`${x},${y}`);if(!cell)continue;
-      for(const point of cell)if(attackDistance(point,actor.bounds,target.position,target.bounds)<=range){search.witness=point;return point;}
+    const padding = Math.max(0, Math.floor(range) - 1) * RANGE_UNIT_PX + 1;
+    const left = Math.floor((target.position.x + target.bounds.x - actor.bounds.x - actor.bounds.width - padding) / REACHABLE_CELL_SIZE);
+    const right = Math.floor((target.position.x + target.bounds.x + target.bounds.width - actor.bounds.x + padding) / REACHABLE_CELL_SIZE);
+    const top = Math.floor((target.position.y + target.bounds.y - actor.bounds.y - actor.bounds.height - padding) / REACHABLE_CELL_SIZE);
+    const bottom = Math.floor((target.position.y + target.bounds.y + target.bounds.height - actor.bounds.y + padding) / REACHABLE_CELL_SIZE);
+    for (let x = left; x <= right; x++)for (let y = top; y <= bottom; y++) {
+      const cell = search.reached.get(`${x},${y}`); if (!cell) continue;
+      for (const point of cell) if (attackDistance(point, actor.bounds, target.position, target.bounds) <= range) { search.witness = point; return point; }
     }
     return undefined;
   }
   /** 脚底直线能否走过去：路径还没算完时用它判断能不能先朝目标迈一步。 */
-  private straightWalkable(from:Point,to:Point):boolean{
-    const search=this.search;if(!search)return false;
-    const cached=search.straight;
-    if(cached&&cached.fromX===from.x&&cached.fromY===from.y&&cached.toX===to.x&&cached.toY===to.y)return cached.walkable;
-    const result={fromX:from.x,fromY:from.y,toX:to.x,toY:to.y,walkable:true};
-    const length=Math.hypot(to.x-from.x,to.y-from.y);
-    const steps=Math.max(1,Math.ceil(length/PATH_GRID_SIZE));
-    for(let index=1;index<=steps;index++){
-      const ratio=index/steps;
-      if(!search.canStand({x:from.x+(to.x-from.x)*ratio,y:from.y+(to.y-from.y)*ratio})){
-        result.walkable=false;break;
+  private straightWalkable(from: Point, to: Point): boolean {
+    const search = this.search; if (!search) return false;
+    const cached = search.straight;
+    if (cached && cached.fromX === from.x && cached.fromY === from.y && cached.toX === to.x && cached.toY === to.y) return cached.walkable;
+    const result = { fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, walkable: true };
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    const steps = Math.max(1, Math.ceil(length / PATH_GRID_SIZE));
+    for (let index = 1; index <= steps; index++) {
+      const ratio = index / steps;
+      if (!search.canStand({ x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio })) {
+        result.walkable = false; break;
       }
     }
-    search.straight=result;return result.walkable;
+    search.straight = result; return result.walkable;
   }
-  private searchQuery(actor:Combatant,destination:Point,target:Combatant|undefined,range:number){
-    const snapshot=this.port.navigationSnapshot?.();
-    const canStand=snapshot?(point:Point)=>snapshot.canStand(point):(point:Point)=>this.port.canStand(point);
-    const isGoal=target
-      ?(point:Point)=>canStand(point)&&attackDistance(point,actor.bounds,target.position,target.bounds)<=range
-      :(point:Point)=>Math.hypot(point.x-destination.x,point.y-destination.y)<=Math.max(PATH_GRID_SIZE,range)&&canStand(point);
+  private searchQuery(actor: Combatant, destination: Point, target: Combatant | undefined, range: number) {
+    const snapshot = this.port.navigationSnapshot?.();
+    const canStand = snapshot ? (point: Point) => snapshot.canStand(point) : (point: Point) => this.port.canStand(point);
+    const isGoal = target
+      ? (point: Point) => canStand(point) && attackDistance(point, actor.bounds, target.position, target.bounds) <= range
+      : (point: Point) => Math.hypot(point.x - destination.x, point.y - destination.y) <= Math.max(PATH_GRID_SIZE, range) && canStand(point);
     // 松的距离下界覆盖双方实体范围和量化余量，保证 A* 不高估剩余路程。
-    const radius=target?Math.hypot(actor.bounds.width+target.bounds.width,actor.bounds.height+target.bounds.height)+range*RANGE_UNIT_PX:PATH_GRID_SIZE;
-    return {bounds:snapshot?.bounds??this.port.navigationBounds(),canStand,
-      canStandXY:snapshot?.canStandXY?(x:number,y:number)=>snapshot.canStandXY!(x,y):undefined,isGoal,
-      heuristic:(point:Point)=>Math.max(0,Math.hypot(point.x-destination.x,point.y-destination.y)-radius)};
+    const radius = target ? Math.hypot(actor.bounds.width + target.bounds.width, actor.bounds.height + target.bounds.height) + range * RANGE_UNIT_PX : PATH_GRID_SIZE;
+    return {
+      bounds: snapshot?.bounds ?? this.port.navigationBounds(), canStand,
+      canStandXY: snapshot?.canStandXY ? (x: number, y: number) => snapshot.canStandXY!(x, y) : undefined, isGoal,
+      heuristic: (point: Point) => Math.max(0, Math.hypot(point.x - destination.x, point.y - destination.y) - radius)
+    };
   }
-  private beginSearch(actor:Combatant,destination:Point,target:Combatant|undefined,range:number,stalled:boolean):void{
-    this.flowActive=false;
-    this.nextPathAt=this.clock+REPATH_INTERVAL_MS;this.destination={...destination};this.destinationRange=range;
-    if(stalled)this.lastProgressAt=this.clock;
-    const query=this.searchQuery(actor,destination,target,range);
+  private beginSearch(actor: Combatant, destination: Point, target: Combatant | undefined, range: number, stalled: boolean): void {
+    this.flowActive = false;
+    this.nextPathAt = this.clock + REPATH_INTERVAL_MS; this.destination = { ...destination }; this.destinationRange = range;
+    if (stalled) this.lastProgressAt = this.clock;
+    const query = this.searchQuery(actor, destination, target, range);
     // 直线可走时不创建搜索任务，下次端点变化再用同一份快照复核。
-    if(!stalled&&this.directWalkable(actor,this.directGoal(actor,destination,target),query.canStand)){
-      this.search=undefined;this.path=[];this.nextPathAt=this.clock;this.failedPathUntil=0;this.port.moveToward(destination);return;
+    if (!stalled && this.directWalkable(actor, this.directGoal(actor, destination, target), query.canStand)) {
+      this.search = undefined; this.path = []; this.nextPathAt = this.clock; this.failedPathUntil = 0; this.port.moveToward(destination); return;
     }
-    this.directView=undefined;
-    this.search={task:createPathSearch(actor.position,query),target,targetId:target?.id,destination:{...destination},range,isGoal:query.isGoal,canStand:query.canStand};
+    this.directView = undefined;
+    this.search = { task: createPathSearch(actor.position, query), target, targetId: target?.id, destination: { ...destination }, range, isGoal: query.isGoal, canStand: query.canStand };
     this.advanceSearch(actor);
   }
-  private directWalkable(actor:Combatant,destination:Point,canStand:(point:Point)=>boolean):boolean{
-    const cached=this.directView;
-    if(cached&&cached.canStand===canStand&&cached.fromX===actor.position.x&&cached.fromY===actor.position.y&&cached.toX===destination.x&&cached.toY===destination.y)return cached.walkable;
-    const walkable=canTraverse(actor.position,destination,canStand);
-    this.directView={canStand,fromX:actor.position.x,fromY:actor.position.y,toX:destination.x,toY:destination.y,walkable};
+  private directWalkable(actor: Combatant, destination: Point, canStand: (point: Point) => boolean): boolean {
+    const cached = this.directView;
+    if (cached && cached.canStand === canStand && cached.fromX === actor.position.x && cached.fromY === actor.position.y && cached.toX === destination.x && cached.toY === destination.y) return cached.walkable;
+    const walkable = canTraverse(actor.position, destination, canStand);
+    this.directView = { canStand, fromX: actor.position.x, fromY: actor.position.y, toX: destination.x, toY: destination.y, walkable };
     return walkable;
   }
   /** 直线检查停在目标身体前，避免把目标自己的占位当成墙。 */
-  private directGoal(actor:Combatant,destination:Point,target?:Combatant):Point{
-    if(!target)return destination;
-    const dx=destination.x-actor.position.x,dy=destination.y-actor.position.y,length=Math.hypot(dx,dy);
-    const stop=Math.max(8,Math.hypot(target.bounds.width,target.bounds.height)/2+8);
-    const remaining=length-stop;
-    return remaining<=0?{...actor.position}:{x:actor.position.x+dx/length*remaining,y:actor.position.y+dy/length*remaining};
+  private directGoal(actor: Combatant, destination: Point, target?: Combatant): Point {
+    if (!target) return destination;
+    const dx = destination.x - actor.position.x, dy = destination.y - actor.position.y, length = Math.hypot(dx, dy);
+    const stop = Math.max(8, Math.hypot(target.bounds.width, target.bounds.height) / 2 + 8);
+    const remaining = length - stop;
+    return remaining <= 0 ? { ...actor.position } : { x: actor.position.x + dx / length * remaining, y: actor.position.y + dy / length * remaining };
   }
-  private advanceSearch(actor:Combatant):void{
-    const search=this.search;if(!search)return;
+  private advanceSearch(actor: Combatant): void {
+    const search = this.search; if (!search) return;
     // 手上没有旧路线时多给一次预算，让第一次搜索尽量在一帧内出结果，免得原地干等；
     // 实际能拿多少仍由每帧共享预算封顶，不会让单个敌人独占。
-    const requested=this.path.length?SEARCH_SLICE:HOLD_SEARCH_CAP;
-    const granted=this.port.pathBudget?.take(this.id,requested)??requested;
-    if(granted<=0)return;
-    const result=search.task.step(granted);
-    if(result.status==='pending')return;
-    this.search=undefined;
+    const requested = this.path.length ? SEARCH_SLICE : HOLD_SEARCH_CAP;
+    const granted = this.port.pathBudget?.take(this.id, requested) ?? requested;
+    if (granted <= 0) return;
+    const result = search.task.step(granted);
+    if (result.status === 'pending') return;
+    this.search = undefined;
     // 追着活人却暂时走不过去（被墙挡住）时按重寻路间隔再试；没目标时用更长的退避，省得白算。
-    if(result.status==='unreachable'){
-      this.path=[];
-      this.failedPathUntil=this.clock+(this.targetId?REPATH_INTERVAL_MS:FAILED_PATH_MS);
-      this.nextPathAt=this.failedPathUntil;
+    if (result.status === 'unreachable') {
+      this.path = [];
+      this.failedPathUntil = this.clock + (this.targetId ? REPATH_INTERVAL_MS : FAILED_PATH_MS);
+      this.nextPathAt = this.failedPathUntil;
       return;
     }
-    this.failedPathUntil=0;
+    this.failedPathUntil = 0;
     // 从离当前位置最近的点接着走，别掉头走回起点。
-    let start=0,nearest=Infinity;
-    for(let index=0;index<result.path.length;index++){
-      const point=result.path[index],distance=Math.hypot(point.x-actor.position.x,point.y-actor.position.y);
-      if(distance>=nearest)break;
-      start=index;nearest=distance;
+    let start = 0, nearest = Infinity;
+    for (let index = 0; index < result.path.length; index++) {
+      const point = result.path[index], distance = Math.hypot(point.x - actor.position.x, point.y - actor.position.y);
+      if (distance >= nearest) break;
+      start = index; nearest = distance;
     }
-    this.path=result.path.slice(start);
-    if(!search.target&&!search.range&&(this.path.length||search.isGoal(actor.position)))this.path.push({...search.destination});
+    this.path = result.path.slice(start);
+    if (!search.target && !search.range && (this.path.length || search.isGoal(actor.position))) this.path.push({ ...search.destination });
   }
-  private readonly nextWaypoint=():Point|undefined=>{
-    const actor=this.port.actor(this.id);if(!actor||this.disposed)return;
-    const capabilities=combatStateCapabilities(actor.states??[]);
-    const approachTargetId=this.combat?.activeAction()?.targetId??this.targetId;
-    if(!capabilities.canMove||(approachTargetId&&!capabilities.canAutoApproach))return;
-    const target=approachTargetId?this.port.actor(approachTargetId):undefined;
-    if(target&&!canTargetCombatant(actor,target))return;
-    this.trimReachedPath(actor,target,this.destinationRange);
-    const next=this.path[0];
-    return next&&canTraverse(actor.position,next,point=>this.port.canStand(point))?next:undefined;
+  private readonly nextWaypoint = (): Point | undefined => {
+    const actor = this.port.actor(this.id); if (!actor || this.disposed) return;
+    const capabilities = combatStateCapabilities(actor.states ?? []);
+    const approachTargetId = this.combat?.activeAction()?.targetId ?? this.targetId;
+    if (!capabilities.canMove || (approachTargetId && !capabilities.canAutoApproach)) return;
+    const target = approachTargetId ? this.port.actor(approachTargetId) : undefined;
+    if (target && !canTargetCombatant(actor, target)) return;
+    this.trimReachedPath(actor, target, this.destinationRange);
+    const next = this.path[0];
+    return next && canTraverse(actor.position, next, point => this.port.canStand(point)) ? next : undefined;
   };
-  private wander(actor:Combatant):void{
-    const config=this.behavior.wander;
-    if(!config||!this.behavior.canMove||!this.behavior.canTurn||this.behavior.moveSpeedPxPerSecond<=0||!combatStateCapabilities(actor.states??[]).canMove){this.state='idle';this.port.stop();return;}
-    if(this.wanderDestination){
-      if(!this.progressPosition||Math.hypot(actor.position.x-this.progressPosition.x,actor.position.y-this.progressPosition.y)>=ARRIVAL_DISTANCE_PX){
-        this.progressPosition={...actor.position};this.lastProgressAt=this.clock;
+  private wander(actor: Combatant): void {
+    const config = this.behavior.wander;
+    if (!config || !this.behavior.canMove || !this.behavior.canTurn || this.behavior.moveSpeedPxPerSecond <= 0 || !combatStateCapabilities(actor.states ?? []).canMove) { this.state = 'idle'; this.port.stop(); return; }
+    if (this.wanderDestination) {
+      if (!this.progressPosition || Math.hypot(actor.position.x - this.progressPosition.x, actor.position.y - this.progressPosition.y) >= ARRIVAL_DISTANCE_PX) {
+        this.progressPosition = { ...actor.position }; this.lastProgressAt = this.clock;
       }
-      if(this.nextWaypoint()&&this.clock-this.lastProgressAt<REPATH_INTERVAL_MS){this.port.followPath(this.nextWaypoint);return;}
-      this.wanderDestination=undefined;this.path=[];this.state='idle';this.idleElapsed=0;this.port.stop();return;
+      if (this.nextWaypoint() && this.clock - this.lastProgressAt < REPATH_INTERVAL_MS) { this.port.followPath(this.nextWaypoint); return; }
+      this.wanderDestination = undefined; this.path = []; this.state = 'idle'; this.idleElapsed = 0; this.port.stop(); return;
     }
-    this.state='idle';this.port.stop();this.idleElapsed+=this.elapsedMs;
-    if(this.idleElapsed<config.idleDurationMs)return;
-    this.idleElapsed=0;
-    const move=Math.floor(this.random()*100),turn=Math.floor(this.random()*100);
-    const directions=['south','west','north','east'] as const;
-    let facing=this.port.facing();
-    if(turn<(move<WANDER_MOVE_PERCENT?WANDER_MOVE_TURN_PERCENT:WANDER_IDLE_TURN_PERCENT)){
-      facing=directions[(directions.indexOf(facing)+1)%directions.length];this.port.face?.(facing);
+    this.state = 'idle'; this.port.stop(); this.idleElapsed += this.elapsedMs;
+    if (this.idleElapsed < config.idleDurationMs) return;
+    this.idleElapsed = 0;
+    const move = Math.floor(this.random() * 100), turn = Math.floor(this.random() * 100);
+    const directions = ['south', 'west', 'north', 'east'] as const;
+    let facing = this.port.facing();
+    if (turn < (move < WANDER_MOVE_PERCENT ? WANDER_MOVE_TURN_PERCENT : WANDER_IDLE_TURN_PERCENT)) {
+      facing = directions[(directions.indexOf(facing) + 1) % directions.length]; this.port.face?.(facing);
     }
-    if(move>=WANDER_MOVE_PERCENT)return;
+    if (move >= WANDER_MOVE_PERCENT) return;
     // 闲逛步数取两次 1 至 4 抽样的平均值，向下取整。
-    const distance=Math.floor((1+Math.floor(this.random()*4)+1+Math.floor(this.random()*4))/2)*PATH_GRID_SIZE;
-    const destination={x:Math.trunc(actor.position.x),y:Math.trunc(actor.position.y)};
-    if(facing==='west'||facing==='east')destination.x+=(facing==='west'?-1:1)*distance;
-    else destination.y+=(facing==='north'?-1:1)*distance;
-    const canStand=(point:Point)=>this.port.canStand(point);
-    if(!canStand(destination))return;
-    const granted=this.port.pathBudget?.take(this.id,WANDER_SEARCH_CAP)??WANDER_SEARCH_CAP;
-    if(granted<=0)return;
-    const result=createPathSearch(actor.position,{bounds:this.port.navigationBounds(),canStand,
-      isGoal:point=>Math.hypot(point.x-destination.x,point.y-destination.y)<=PATH_GRID_SIZE&&canTraverse(point,destination,canStand),
-      heuristic:point=>Math.max(0,Math.hypot(point.x-destination.x,point.y-destination.y)-PATH_GRID_SIZE)}).step(granted);
-    if(result.status!=='found')return;
-    const path=result.path;
-    if(!path.length||Math.hypot(path.at(-1)!.x-destination.x,path.at(-1)!.y-destination.y)>ARRIVAL_DISTANCE_PX)path.push(destination);
-    this.path=path;this.destination=undefined;this.wanderDestination=destination;this.state='wandering';
-    this.progressPosition={...actor.position};this.lastProgressAt=this.clock;
+    const distance = Math.floor((1 + Math.floor(this.random() * 4) + 1 + Math.floor(this.random() * 4)) / 2) * PATH_GRID_SIZE;
+    const destination = { x: Math.trunc(actor.position.x), y: Math.trunc(actor.position.y) };
+    if (facing === 'west' || facing === 'east') destination.x += (facing === 'west' ? -1 : 1) * distance;
+    else destination.y += (facing === 'north' ? -1 : 1) * distance;
+    const canStand = (point: Point) => this.port.canStand(point);
+    if (!canStand(destination)) return;
+    const granted = this.port.pathBudget?.take(this.id, WANDER_SEARCH_CAP) ?? WANDER_SEARCH_CAP;
+    if (granted <= 0) return;
+    const result = createPathSearch(actor.position, {
+      bounds: this.port.navigationBounds(), canStand,
+      isGoal: point => Math.hypot(point.x - destination.x, point.y - destination.y) <= PATH_GRID_SIZE && canTraverse(point, destination, canStand),
+      heuristic: point => Math.max(0, Math.hypot(point.x - destination.x, point.y - destination.y) - PATH_GRID_SIZE)
+    }).step(granted);
+    if (result.status !== 'found') return;
+    const path = result.path;
+    if (!path.length || Math.hypot(path.at(-1)!.x - destination.x, path.at(-1)!.y - destination.y) > ARRIVAL_DISTANCE_PX) path.push(destination);
+    this.path = path; this.destination = undefined; this.wanderDestination = destination; this.state = 'wandering';
+    this.progressPosition = { ...actor.position }; this.lastProgressAt = this.clock;
     this.port.followPath(this.nextWaypoint);
   }
 }

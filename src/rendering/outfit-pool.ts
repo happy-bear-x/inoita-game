@@ -37,7 +37,7 @@ interface OutfitEntry {
 export const OUTFIT_CACHE_LIMIT = 8;
 /** 包含颜色与模板缓冲的估算预算；正在使用和合成的外观受保护。 */
 export const OUTFIT_CACHE_BYTES = 64 * 1024 * 1024;
-class InterruptedComposition extends Error {}
+class InterruptedComposition extends Error { }
 /** 每次向动态纹理提交 128 个部件后让出一帧，避免合成卡住主线程。 */
 const STAMP_BATCH_SIZE = 128;
 let serial = 0;
@@ -58,17 +58,19 @@ export class OutfitPool {
 
   constructor(host: Pick<Phaser.Scene, 'textures' | 'anims' | 'game'>, catalog: WardrobeCatalog,
     items: ItemCatalog, poseLoader?: WardrobePoseLoader) {
-    this.host = { textures: host.textures, anims: host.anims, game: host.game,
-      sys: { settings: { key: 'outfit-pool' } } } as Phaser.Scene;
+    this.host = {
+      textures: host.textures, anims: host.anims, game: host.game,
+      sys: { settings: { key: 'outfit-pool' } }
+    } as Phaser.Scene;
     this.catalog = { ...catalog, poses: { ...catalog.poses } }; this.items = items; this.poseLoader = poseLoader;
     this.offRestore = onWebGLRestore(this.host, () => { this.contextRevision++; this.redrawCached(); });
   }
-  get available():boolean { return this.active; }
+  get available(): boolean { return this.active; }
   key(base: ActorDefinition, equipment: Partial<Record<EquipmentSlot, string>>, classId?: string,
     options?: WardrobePrepareOptions): string {
     const recipe = costumeRecipe(this.catalog, this.items, equipment, classId, base.id, options?.learnedSkills, options?.townPose);
     return JSON.stringify([base.id, base.clips, recipe.poses, Object.entries(recipe.variants).sort(),
-      options?.clipNames === undefined ? null : [...options.clipNames].sort()]);
+    options?.clipNames === undefined ? null : [...options.clipNames].sort()]);
   }
   async acquire(base: ActorDefinition, equipment: Partial<Record<EquipmentSlot, string>>, classId: string | undefined,
     options: WardrobePrepareOptions | undefined, signal: AbortSignal): Promise<OutfitLease> {
@@ -80,7 +82,7 @@ export class OutfitPool {
       entry = { controller: new AbortController(), users: 0, promise: undefined! };
       this.entries.set(key, entry);
       entry.promise = this.prepare(base, equipment, classId, options, entry.controller.signal).then(outfit => {
-        if(entry!.controller.signal.aborted){this.dispose(outfit);entry!.controller.signal.throwIfAborted();}
+        if (entry!.controller.signal.aborted) { this.dispose(outfit); entry!.controller.signal.throwIfAborted(); }
         entry!.outfit = outfit;
         const held = entry!;
         registerAppearance(outfit.actor, () => {
@@ -88,12 +90,14 @@ export class OutfitPool {
             throw new DOMException('人物外观已释放', 'AbortError');
           held.users++;
           let released = false;
-          return { release: () => {
-            if (released) return; released = true;
-            held.users--;
-            if (!held.users && held.retired) this.dispose(outfit);
-            this.trim();
-          } };
+          return {
+            release: () => {
+              if (released) return; released = true;
+              held.users--;
+              if (!held.users && held.retired) this.dispose(outfit);
+              this.trim();
+            }
+          };
         });
         this.trim(); return outfit;
       }, error => {
@@ -109,7 +113,7 @@ export class OutfitPool {
       if (!held.users && (!held.outfit || !retain)) {
         if (this.entries.get(key) === held) this.entries.delete(key);
         held.controller.abort(new DOMException('人物外观已无人使用', 'AbortError'));
-        if(held.outfit)this.dispose(held.outfit);
+        if (held.outfit) this.dispose(held.outfit);
       } else if (!held.users && held.retired && held.outfit) this.dispose(held.outfit);
       this.trim();
     };
@@ -220,102 +224,112 @@ export class OutfitPool {
       }
     } catch (error) { sources.release(); throw error; }
   }
-  private async compose(base:ActorDefinition,recipe:ReturnType<typeof costumeRecipe>,poses:[string,string|undefined][],
-    signal:AbortSignal):Promise<Outfit> {
-    const textures:string[]=[], clips:ActorDefinition['clips']={}, paints:(()=>void)[]=[];
+  private async compose(base: ActorDefinition, recipe: ReturnType<typeof costumeRecipe>, poses: [string, string | undefined][],
+    signal: AbortSignal): Promise<Outfit> {
+    const textures: string[] = [], clips: ActorDefinition['clips'] = {}, paints: (() => void)[] = [];
     const revision = this.contextRevision;
     const checkContext = () => {
       signal.throwIfAborted();
       if (revision !== this.contextRevision || isWebGLContextLost(this.host)) throw new InterruptedComposition();
     };
-    const source=(part:CostumePart): {key:string;piece:CostumePiece} | undefined => {
-      const variant=recipe.variants[part.part];
-      if(!variant)return;
-      const key=this.catalog.variants[variant][part.piece];
-      return key?{key,piece:this.catalog.sprites[key]}:undefined;
+    const source = (part: CostumePart): { key: string; piece: CostumePiece } | undefined => {
+      const variant = recipe.variants[part.part];
+      if (!variant) return;
+      const key = this.catalog.variants[variant][part.piece];
+      return key ? { key, piece: this.catalog.sprites[key] } : undefined;
     };
     try {
       checkContext();
       const limit = webGLTextureLimit(this.host);
-      const budget=new CompositionBudget();
+      const budget = new CompositionBudget();
       const pause = async () => { await budget.pause(signal); checkContext(); };
-      let partCount=0;
-      for(const [name,id]of poses) {
+      let partCount = 0;
+      for (const [name, id] of poses) {
         checkContext();
-        const pose=this.catalog.poses[id!];
-        const points: {x:number;y:number}[]=[];
-        for(const frame of pose.frames)for(const part of frame) {
-          if(budget.due)await pause();
-          const info=source(part);if(!info)continue;
-          const {piece}=info,angle=part.angle*Math.PI/180,co=Math.cos(angle),si=Math.sin(angle);
-          for(const x of [0,piece.width])for(const y of [0,piece.height]) {
-            const u=(x-piece.anchorX)*part.scaleX,v=(y-piece.anchorY)*part.scaleY;
-            points.push({x:part.x+u*co-v*si,y:part.y+u*si+v*co});
+        const pose = this.catalog.poses[id!];
+        const points: { x: number; y: number }[] = [];
+        for (const frame of pose.frames) for (const part of frame) {
+          if (budget.due) await pause();
+          const info = source(part); if (!info) continue;
+          const { piece } = info, angle = part.angle * Math.PI / 180, co = Math.cos(angle), si = Math.sin(angle);
+          for (const x of [0, piece.width]) for (const y of [0, piece.height]) {
+            const u = (x - piece.anchorX) * part.scaleX, v = (y - piece.anchorY) * part.scaleY;
+            points.push({ x: part.x + u * co - v * si, y: part.y + u * si + v * co });
           }
         }
-        if(!points.length)points.push({x:0,y:0});
-        const left=Math.floor(Math.min(...points.map(p=>p.x)))-1,top=Math.floor(Math.min(...points.map(p=>p.y)))-1;
-        const width=Math.ceil(Math.max(...points.map(p=>p.x)))-left+1,height=Math.ceil(Math.max(...points.map(p=>p.y)))-top+1;
-        const columns=Math.min(pose.frames.length,Math.max(1,Math.floor(limit/width)));
-        const textureWidth=Math.ceil(columns*width/2)*2,textureHeight=Math.ceil(Math.ceil(pose.frames.length/columns)*height/2)*2;
-        const key=`outfit-${++serial}`,bytes=textureWidth*textureHeight*8;
+        if (!points.length) points.push({ x: 0, y: 0 });
+        const left = Math.floor(Math.min(...points.map(p => p.x))) - 1, top = Math.floor(Math.min(...points.map(p => p.y))) - 1;
+        const width = Math.ceil(Math.max(...points.map(p => p.x))) - left + 1, height = Math.ceil(Math.max(...points.map(p => p.y))) - top + 1;
+        const columns = Math.min(pose.frames.length, Math.max(1, Math.floor(limit / width)));
+        const textureWidth = Math.ceil(columns * width / 2) * 2, textureHeight = Math.ceil(Math.ceil(pose.frames.length / columns) * height / 2) * 2;
+        const key = `outfit-${++serial}`, bytes = textureWidth * textureHeight * 8;
         let texture: Phaser.Textures.DynamicTexture | null;
         try {
           if (!Number.isFinite(bytes) || textureWidth <= 0 || textureHeight <= 0 || textureWidth > limit || textureHeight > limit)
             throw new Error(`人物动作图片超出设备支持范围：${textureWidth}×${textureHeight}，上限 ${limit}`);
           this.trim(bytes); checkContext();
-          texture=this.host.textures.addDynamicTexture(key,textureWidth,textureHeight);
-          if(!texture)throw new Error('人物外观纹理创建失败');
+          texture = this.host.textures.addDynamicTexture(key, textureWidth, textureHeight);
+          if (!texture) throw new Error('人物外观纹理创建失败');
         } catch (error) {
-          globalThis.storyDiagnostics?.record('outfit-texture-error', {actor:base.id,clip:name,width:textureWidth,height:textureHeight,
-            limit,contextLost:isWebGLContextLost(this.host),allocatedBytes:[...this.textureBytes.values()].reduce((sum,value)=>sum+value,0),message:String(error)});
-          if(this.host.textures.exists(key))this.host.textures.remove(key);
+          globalThis.storyDiagnostics?.record('outfit-texture-error', {
+            actor: base.id, clip: name, width: textureWidth, height: textureHeight,
+            limit, contextLost: isWebGLContextLost(this.host), allocatedBytes: [...this.textureBytes.values()].reduce((sum, value) => sum + value, 0), message: String(error)
+          });
+          if (this.host.textures.exists(key)) this.host.textures.remove(key);
           checkContext();
-          throw new Error(`人物外观绘制失败（${name}，${textureWidth}×${textureHeight}），请重新进入游戏。`, {cause:error});
+          throw new Error(`人物外观绘制失败（${name}，${textureWidth}×${textureHeight}），请重新进入游戏。`, { cause: error });
         }
         textures.push(key);
-        this.textureBytes.set(key,bytes);
+        this.textureBytes.set(key, bytes);
         checkContext();
-        const stamps:{texture:string;frame:string;x:number;y:number;config:{originX:number;originY:number;scaleX:number;scaleY:number;angle:number;alpha:number}}[]=[];
-        pose.frames.forEach((parts,index)=>{
-          const x=index%columns*width,y=Math.floor(index/columns)*height;
-          for(const part of parts) {
-            const info=source(part);if(!info)continue;
-            stamps.push({texture:info.piece.texture,frame:info.key,x:x+part.x-left,y:y+part.y-top,
-              config:{originX:info.piece.anchorX/info.piece.width,originY:info.piece.anchorY/info.piece.height,
-                scaleX:part.scaleX,scaleY:part.scaleY,angle:part.angle,alpha:part.alpha}});
+        const stamps: { texture: string; frame: string; x: number; y: number; config: { originX: number; originY: number; scaleX: number; scaleY: number; angle: number; alpha: number } }[] = [];
+        pose.frames.forEach((parts, index) => {
+          const x = index % columns * width, y = Math.floor(index / columns) * height;
+          for (const part of parts) {
+            const info = source(part); if (!info) continue;
+            stamps.push({
+              texture: info.piece.texture, frame: info.key, x: x + part.x - left, y: y + part.y - top,
+              config: {
+                originX: info.piece.anchorX / info.piece.width, originY: info.piece.anchorY / info.piece.height,
+                scaleX: part.scaleX, scaleY: part.scaleY, angle: part.angle, alpha: part.alpha
+              }
+            });
           }
-          texture.add(String(index),0,x,y,width,height);
+          texture.add(String(index), 0, x, y, width, height);
         });
-        const paint=()=>{
-          if(!this.host.textures.exists(key))return;
+        const paint = () => {
+          if (!this.host.textures.exists(key)) return;
           texture.clear();
-          for(const stamp of stamps)texture.stamp(stamp.texture,stamp.frame,stamp.x,stamp.y,stamp.config);
+          for (const stamp of stamps) texture.stamp(stamp.texture, stamp.frame, stamp.x, stamp.y, stamp.config);
           texture.render();
         };
         texture.clear();
-        for(let offset=0;offset<stamps.length;offset+=STAMP_BATCH_SIZE){
+        for (let offset = 0; offset < stamps.length; offset += STAMP_BATCH_SIZE) {
           checkContext();
-          for(const stamp of stamps.slice(offset,offset+STAMP_BATCH_SIZE))texture.stamp(stamp.texture,stamp.frame,stamp.x,stamp.y,stamp.config);
-          texture.render();partCount+=Math.min(STAMP_BATCH_SIZE,stamps.length-offset);
-          if(budget.due)await pause();
+          for (const stamp of stamps.slice(offset, offset + STAMP_BATCH_SIZE)) texture.stamp(stamp.texture, stamp.frame, stamp.x, stamp.y, stamp.config);
+          texture.render(); partCount += Math.min(STAMP_BATCH_SIZE, stamps.length - offset);
+          if (budget.due) await pause();
         }
-        if(!stamps.length)texture.render();
+        if (!stamps.length) texture.render();
         paints.push(paint);
-        const clip:AnimationClip={frameWidth:width,frameHeight:height,frames:pose.frames.length,originX:-left/width,originY:-top/height,
-          frameRate:pose.frameRate,mirrorX:pose.mirrorX,layers:[{key,file:'',blend:'normal'}]};
-        clips[name as ClipName]=clip;
-        if(budget.due)await pause();
+        const clip: AnimationClip = {
+          frameWidth: width, frameHeight: height, frames: pose.frames.length, originX: -left / width, originY: -top / height,
+          frameRate: pose.frameRate, mirrorX: pose.mirrorX, layers: [{ key, file: '', blend: 'normal' }]
+        };
+        clips[name as ClipName] = clip;
+        if (budget.due) await pause();
         checkContext();
       }
       checkContext();
       budget.finish();
-      globalThis.storyDiagnostics?.record('outfit-compose-summary',{clips:poses.length,parts:partCount,longestWorkMs:Math.round(budget.longestMs*10)/10});
-      const outfit={actor:{...base,clips:{...base.clips,...clips}},textures,users:0,
-        redraw:()=>{for(const paint of paints)paint();}};
+      globalThis.storyDiagnostics?.record('outfit-compose-summary', { clips: poses.length, parts: partCount, longestWorkMs: Math.round(budget.longestMs * 10) / 10 });
+      const outfit = {
+        actor: { ...base, clips: { ...base.clips, ...clips } }, textures, users: 0,
+        redraw: () => { for (const paint of paints) paint(); }
+      };
       return outfit;
-    } catch(error){
-      this.dispose({actor:base,textures,users:0,redraw:()=>{}});
+    } catch (error) {
+      this.dispose({ actor: base, textures, users: 0, redraw: () => { } });
       checkContext();
       throw error;
     }

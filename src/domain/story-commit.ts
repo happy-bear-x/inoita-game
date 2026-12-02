@@ -20,24 +20,24 @@ export function storyCommitCommands(commit: StoryNodeCommit, world: StoryWorldSt
   const run = commit.checkpoint.runs.find(candidate => candidate.id === commit.runId);
   const explicitTravel = commands.some(command => command.type === 'travel' || command.type === 'world' && command.command.kind === 'travel');
   const stage = commit.stage ?? run?.stage;
-  commands=commands.flatMap((command,index):StoryCommand[]=>{
-    if(command.type!=='world'||command.command.kind!=='place'||!stage)return [command];
-    const place=command.command;
-    const map=place.entity.map;
-    if(map!==stage.map)return [command];
-    const actor=stage.scene.actors.find(actor=>actor.worldEntityId===place.entity.id);
-    const dirty=changes.some(entity=>entity.id===place.entity.id&&entity.map===map);
-    const laterPlacement=commands.slice(index+1).some(candidate=>candidate.type==='world'&&candidate.command.kind==='place'
-      &&candidate.command.entity.id===place.entity.id&&candidate.command.entity.map===map);
+  commands = commands.flatMap((command, index): StoryCommand[] => {
+    if (command.type !== 'world' || command.command.kind !== 'place' || !stage) return [command];
+    const place = command.command;
+    const map = place.entity.map;
+    if (map !== stage.map) return [command];
+    const actor = stage.scene.actors.find(actor => actor.worldEntityId === place.entity.id);
+    const dirty = changes.some(entity => entity.id === place.entity.id && entity.map === map);
+    const laterPlacement = commands.slice(index + 1).some(candidate => candidate.type === 'world' && candidate.command.kind === 'place'
+      && candidate.command.entity.id === place.entity.id && candidate.command.entity.map === map);
     // 同图最后一次落位承接演出的最终姿态，生命周期与后续删除、迁移仍由节点命令决定。
-    const projected:StoryCommand=dirty&&actor&&!actor.unpositioned&&!actor.removed&&!laterPlacement
-      ?{...command,command:{...place,entity:{...place.entity,x:actor.x,y:actor.y,facing:actor.facing,visible:actor.visible}}}:command;
-    if(!actor?.id.startsWith('entity:'))return [projected];
-    const previousId=actor.id.slice('entity:'.length);
-    if(previousId===place.entity.id)return [projected];
-    const existing=world.entity(previousId);
-    if(existing?.map&&existing.map!==map)return [projected];
-    return [{type:'world',command:{kind:'remove',id:previousId}},projected];
+    const projected: StoryCommand = dirty && actor && !actor.unpositioned && !actor.removed && !laterPlacement
+      ? { ...command, command: { ...place, entity: { ...place.entity, x: actor.x, y: actor.y, facing: actor.facing, visible: actor.visible } } } : command;
+    if (!actor?.id.startsWith('entity:')) return [projected];
+    const previousId = actor.id.slice('entity:'.length);
+    if (previousId === place.entity.id) return [projected];
+    const existing = world.entity(previousId);
+    if (existing?.map && existing.map !== map) return [projected];
+    return [{ type: 'world', command: { kind: 'remove', id: previousId } }, projected];
   });
   // 舞台同时点名了队伍成员和人物编号，说明这个 NPC 已经由队伍系统接管。
   // 收尾时把同图的地图副本隐藏，否则回到正式地图会看到队伍成员和旧 NPC 两份。
@@ -49,18 +49,24 @@ export function storyCommitCommands(commit: StoryNodeCommit, world: StoryWorldSt
         inParty = command.type === 'party-join';
     }
     if (!inParty) continue;
-    commands.push({type:'world',command:{kind:'remove-character',characterId:member.characterId,map:stage!.map,all:true}});
+    commands.push({ type: 'world', command: { kind: 'remove-character', characterId: member.characterId, map: stage!.map, all: true } });
   }
   const bindings: StoryCommand[] = [];
   for (const entity of changes) {
     if (!entity.map || !entity.actor || entity.x === undefined || entity.y === undefined) throw new Error('绑定剧情角色缺少地图与位置');
-    const existing=world.entity(entity.id);
+    const existing = world.entity(entity.id);
     // 隐式走位只更新仍在本图的实例；复活或迁移由显式命令决定。
-    if(existing?.removed)continue;
-    if(existing?.map&&existing.map!==entity.map)continue;
-    const persistent=existing?.map&&existing.actor&&existing.mapVisit===undefined;
-    bindings.push({type:'world',command:{kind:'place',...(!persistent?{scope:'visit' as const}:{}),entity:{...entity,
-      authority:entity.authority??placementAuthority(entity),map:entity.map,actor:entity.actor,x:entity.x,y:entity.y}}});
+    if (existing?.removed) continue;
+    if (existing?.map && existing.map !== entity.map) continue;
+    const persistent = existing?.map && existing.actor && existing.mapVisit === undefined;
+    bindings.push({
+      type: 'world', command: {
+        kind: 'place', ...(!persistent ? { scope: 'visit' as const } : {}), entity: {
+          ...entity,
+          authority: entity.authority ?? placementAuthority(entity), map: entity.map, actor: entity.actor, x: entity.x, y: entity.y
+        }
+      }
+    });
   }
   commands.unshift(...bindings);
   // `retainPlayerPosition` 只说明这一幕从主角真实站位起步，不意味着整段都没动过他：
@@ -73,7 +79,7 @@ export function storyCommitCommands(commit: StoryNodeCommit, world: StoryWorldSt
     performed.facing !== referenceLocation.facing);
   const handingBack = run?.status === 'completed' || run?.status === 'waiting';
   if (handingBack && stage && !explicitTravel && (!stage.retainPlayerPosition || moved))
-    commands.push({type:'travel',destination:{map:stage.map,x:stage.x,y:stage.y,facing:stage.facing}});
+    commands.push({ type: 'travel', destination: { map: stage.map, x: stage.x, y: stage.y, facing: stage.facing } });
   // 原版 `EVTSYSTEM_SetState` 在常规剧情演出中将受控人归还主角（主角倒地时先以 10% 生命复苏）。
   if (handingBack && stage && options?.controlledMemberId && options.controlledMemberId !== 'player'
     && !commands.some(command => command.type === 'party-control')) {
@@ -95,6 +101,6 @@ export function storyCommitCommands(commit: StoryNodeCommit, world: StoryWorldSt
     if (controlToHeroIndex >= 0) commands.splice(controlToHeroIndex, 0, revive);
     else commands.push(revive);
   }
-  if(commit.eventId&&run?.status==='completed')commands.push({type:'flag',flag:commit.eventId});
+  if (commit.eventId && run?.status === 'completed') commands.push({ type: 'flag', flag: commit.eventId });
   return commands;
 }

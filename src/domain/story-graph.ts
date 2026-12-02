@@ -6,26 +6,26 @@ import type { QuestCommand } from './quest-book.ts';
 import type { StoryWorldCommand, StoryEncounter } from './story-world.ts';
 
 /** 剧情调用最多可嵌套的层数，播放、地图预取与内容检查共用。 */
-export const MAX_STORY_CALL_DEPTH=32;
+export const MAX_STORY_CALL_DEPTH = 32;
 
 export interface StoryNodeRef { script: string; node: string }
 type StoryPresentationAction = Exclude<ScriptAction, { type: 'party-join' | 'party-leave' }>
   | { type: 'quest-popup'; kind: 'start' | 'complete'; quest: string };
 export type StoryCommand =
-  | { type:'interaction';target:string;instance:string }
-  | { type:'talk'; target:string }
+  | { type: 'interaction'; target: string; instance: string }
+  | { type: 'talk'; target: string }
   | { type: 'quest'; command: QuestCommand }
   | { type: 'item-give' | 'item-take'; item: string; quantity: number; allowPartial?: boolean }
   /** 金币的给与取。原版把金币当 ITEMDATABASE 的 0 号记录，事件里用 0x11/0x44 收发。 */
   | { type: 'money-give' | 'money-take'; amount: number; allowPartial?: boolean }
-  | { type: 'item-drop'; item:string; quantity:1; map?:string; x:number; y:number }
+  | { type: 'item-drop'; item: string; quantity: 1; map?: string; x: number; y: number }
   | { type: 'flag'; flag: string; value?: boolean }
   | { type: 'choice'; choice: string; value: string }
   | { type: 'party-join' | 'party-leave'; companion: string }
   | { type: 'health' | 'mana'; member: string; value: number | 'full' }
   | { type: 'party-control'; member: string }
-  | { type: 'equip'; member: string; item: string; slot: EquipmentSlot; create?:boolean; ifPresent?:boolean }
-  | {type:'unequip-destroy';member:string;item:string;ifPresent?:boolean}
+  | { type: 'equip'; member: string; item: string; slot: EquipmentSlot; create?: boolean; ifPresent?: boolean }
+  | { type: 'unequip-destroy'; member: string; item: string; ifPresent?: boolean }
   | { type: 'world'; command: StoryWorldCommand }
   | { type: 'travel'; destination: { map: string; x: number; y: number; facing: Facing } }
   | { type: 'encounter'; encounter: StoryEncounter };
@@ -116,13 +116,13 @@ export function validateStoryGraph(graph: StoryGraph): void {
             throw new Error(`剧情 ${script}/${node.id} 选项值重复`);
         }
       }
-      const choices=node.presentation.filter(action=>action.type==='choice');
-      if(choices.length>1||choices.length&&node.exit.type!=='choice')throw new Error(`剧情 ${script}/${node.id} 选择需要独立节点与分支出口`);
-      if(node.exit.type==='choice'){
-        const exit=node.exit;
-        if(choices.length!==1)throw new Error(`剧情 ${script}/${node.id} 分支缺少选择表现`);
-        const options=choices[0].options.map(option=>option.value);
-        if(Object.keys(exit.cases).some(value=>!options.includes(value))||!exit.otherwise&&options.some(value=>!(value in exit.cases)))
+      const choices = node.presentation.filter(action => action.type === 'choice');
+      if (choices.length > 1 || choices.length && node.exit.type !== 'choice') throw new Error(`剧情 ${script}/${node.id} 选择需要独立节点与分支出口`);
+      if (node.exit.type === 'choice') {
+        const exit = node.exit;
+        if (choices.length !== 1) throw new Error(`剧情 ${script}/${node.id} 分支缺少选择表现`);
+        const options = choices[0].options.map(option => option.value);
+        if (Object.keys(exit.cases).some(value => !options.includes(value)) || !exit.otherwise && options.some(value => !(value in exit.cases)))
           throw new Error(`剧情 ${script}/${node.id} 选项与分支出口不匹配`);
       }
       if (node.exit.type === 'choice' && !Object.keys(node.exit.cases).length) throw new Error(`剧情 ${script}/${node.id} 分支为空`);

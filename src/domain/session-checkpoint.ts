@@ -58,16 +58,16 @@ export class SessionCheckpoint<WorldState = undefined> {
  * 检查点会话里上阵队伍是否至少还有一人活着。
  * 旧测试或损坏的局部快照没有血量的，按「无法判断」放行，让真正的存档校验去拒绝。
  */
-export function hasLivingParty(state:SessionState|undefined):boolean {
-  if(!state)return true;
-  const heroHealth=state.hero?.health ?? state.player?.health;
-  const party=state.party;
-  if(!party)return heroHealth===undefined?true:heroHealth>0;
-  const members=new Map(party.members.map(member=>[member.id,member.health]));
-  const living=party.slots.some(id=>{
-    if(!id)return false;
-    if(id==='player')return (heroHealth??0)>0;
-    return (members.get(id)??0)>0;
+export function hasLivingParty(state: SessionState | undefined): boolean {
+  if (!state) return true;
+  const heroHealth = state.hero?.health ?? state.player?.health;
+  const party = state.party;
+  if (!party) return heroHealth === undefined ? true : heroHealth > 0;
+  const members = new Map(party.members.map(member => [member.id, member.health]));
+  const living = party.slots.some(id => {
+    if (!id) return false;
+    if (id === 'player') return (heroHealth ?? 0) > 0;
+    return (members.get(id) ?? 0) > 0;
   });
-  return living || (heroHealth===undefined?true:heroHealth>0);
+  return living || (heroHealth === undefined ? true : heroHealth > 0);
 }

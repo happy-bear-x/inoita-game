@@ -31,7 +31,7 @@ type WorldHudOwner = SceneActivitySource & NameBannerHost & MoveStickOwner & Key
     };
   };
 };
-type HudContext = Pick<StoryContext, 'session'|'statusHud'|'world'|'menuPanels'|'controlSkin'|'controlLayout'|'keyBindings'|'inputRouter'|'storyInterface'>;
+type HudContext = Pick<StoryContext, 'session' | 'statusHud' | 'world' | 'menuPanels' | 'controlSkin' | 'controlLayout' | 'keyBindings' | 'inputRouter' | 'storyInterface'>;
 interface HudActions {
   attack(): void;
   skill(key: string): void;
@@ -55,7 +55,7 @@ export interface WorldHudState {
   hostile: boolean;
   targetStatus?: TargetStatus;
 }
-const NEUTRAL_AXIS = {x:0,y:0};
+const NEUTRAL_AXIS = { x: 0, y: 0 };
 const FPS_WINDOW_MS = 1000;
 const FPS_RESET_AFTER_IDLE_MS = 2000;
 
@@ -86,14 +86,14 @@ export class WorldHud {
     this.owner = owner; this.domUi = domUi; this.activity = new SceneActivity(owner);
   }
   get minimap(): StoryMinimap | undefined { return this.mapView; }
-  get axis(): {x:number;y:number} { return this.active() ? this.stick?.axis ?? NEUTRAL_AXIS : NEUTRAL_AXIS; }
+  get axis(): { x: number; y: number } { return this.active() ? this.stick?.axis ?? NEUTRAL_AXIS : NEUTRAL_AXIS; }
   get ready(): boolean { return !!this.controls; }
 
   mount(context: HudContext, map: WorldMap, sources: HudSources, actions: HudActions): void {
     if (this.destroyed || this.session) throw new Error('地图界面不能重复装配');
     const session = context.session;
     this.session = session; this.active = sources.active;
-    const run = <A extends unknown[]>(action: (...args:A)=>void) => (...args:A) => {
+    const run = <A extends unknown[]>(action: (...args: A) => void) => (...args: A) => {
       if (!this.destroyed && sources.active()) action(...args);
     };
     this.statusHud = new StatusHud(this.activity, context.statusHud, () => (sources.active() ? sources.player() : undefined) ?? session.player,
@@ -149,8 +149,8 @@ export class WorldHud {
   updateStatus(): void { if (!this.destroyed && this.session) this.statusHud?.update(this.session.combatTick); }
   resetInput(): void { this.controls?.resetInput(); this.stick?.reset(); }
   private createFpsReadout(): { dom?: DomLabel } {
-    const dom=this.domUi?.label('hud','dom-fps');
-    if(dom)dom.setStyle({fontSize:'22px',color:'#fff4dc',textShadow:'0 1px 2px rgba(0,0,0,.7)'});
+    const dom = this.domUi?.label('hud', 'dom-fps');
+    if (dom) dom.setStyle({ fontSize: '22px', color: '#fff4dc', textShadow: '0 1px 2px rgba(0,0,0,.7)' });
     return { dom };
   }
   private layoutFps(): void {

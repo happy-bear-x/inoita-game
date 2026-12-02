@@ -108,9 +108,9 @@ export async function backupLocalSaves<World>(ports: CloudSaveSyncPorts<World>):
  * 逐槽下载并写入，网络/鉴权/额度错误停止；已写入的槽位保留，玩家可重试补齐。
  */
 export async function restoreCloudSaves<World>(ports: CloudSaveSyncPorts<World> & {
-  validate(game:SaveGame<World>,signal:AbortSignal,slot:SaveSlotRef):Promise<void>;
+  validate(game: SaveGame<World>, signal: AbortSignal, slot: SaveSlotRef): Promise<void>;
 }): Promise<CloudSyncResult> {
-  const signal=ports.signal??new AbortController().signal;
+  const signal = ports.signal ?? new AbortController().signal;
   const listed = await ports.cloud.list(ports.signal);
   if (!listed.ok) return { ok: false, total: 0, completed: 0, failures: [], error: listed.error.message };
   const entries = listed.value;
@@ -154,15 +154,15 @@ export async function restoreCloudSaves<World>(ports: CloudSaveSyncPorts<World> 
     }
     try {
       signal.throwIfAborted();
-      const reading=readSaveRecord<World>(result.value);
-      if(reading.kind!=='ok')throw new Error(reading.reason);
-      await ports.validate(reading.game,signal,entry.slot);
+      const reading = readSaveRecord<World>(result.value);
+      if (reading.kind !== 'ok') throw new Error(reading.reason);
+      await ports.validate(reading.game, signal, entry.slot);
       signal.throwIfAborted();
       ports.saves.writeRaw(entry.slot, JSON.stringify(reading.game));
       await ports.saves.flush?.(entry.slot);
       completed += 1;
     } catch (error) {
-      if(signal.aborted)return {ok:false,total:entries.length,completed,failures,aborted:true};
+      if (signal.aborted) return { ok: false, total: entries.length, completed, failures, aborted: true };
       failures.push({ slot: entry.slot, reason: error instanceof Error ? error.message : '本机存档写入失败' });
       if (isQuotaError(error)) break;
     }

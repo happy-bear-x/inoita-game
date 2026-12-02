@@ -131,22 +131,22 @@ export function settleCombatRewards(input: CombatRewardInput): CombatRewardSettl
     input.party.forEach((member, slot) => {
       const eligibility = specialDropEligibility(drops, input.heroLevel, input.enemyLevel, chapterLevel);
       const guarantee = firstBossGuarantee(pityConfig, firstBoss);
-      const equipmentBonus = slot === 0 ? guarantee.equipmentBonus || (pityConfig ? pity.equipmentBonus('player',pityConfig) : 0) : 0;
+      const equipmentBonus = slot === 0 ? guarantee.equipmentBonus || (pityConfig ? pity.equipmentBonus('player', pityConfig) : 0) : 0;
       const uniqueBonus = slot === 0 && points && eligibility.withinWindow && eligibility.unique && pityConfig ? pity.uniqueBonus('player', pityConfig) : 0;
       const epicBonus = slot === 0 && points && eligibility.withinWindow && eligibility.epic && pityConfig ? pity.epicBonus('player', pityConfig) : 0;
       const uniqueGuarantee = slot === 0 && eligibility.unique && (firstBoss || !!(points && eligibility.withinWindow && pityConfig && pity.uniqueGuaranteed('player', pityConfig, points)));
       const epicGuarantee = slot === 0 && !!(points && eligibility.withinWindow && eligibility.epic && pityConfig && pity.epicGuaranteed('player', pityConfig, points));
       const rolled = rollEnemyLoot(drops, stats, enemy.id, member.level, chapterLevel, random,
         input.modifiers ?? {}, {
-          equipmentBonus, uniqueBonus, uniqueGuarantee, epicBonus, epicGuarantee,
-          minRarity: threat === 'boss' ? 2 : guarantee.minRarity, itemChance: input.itemChance, sourceLevel: input.enemyLevel, firstDefeat:slot===0&&firstBoss,
-        });
-      if(slot>0)rolled.rewards=rolled.rewards.filter(reward=>reward.kind!=='item'||!reward.roll);
+        equipmentBonus, uniqueBonus, uniqueGuarantee, epicBonus, epicGuarantee,
+        minRarity: threat === 'boss' ? 2 : guarantee.minRarity, itemChance: input.itemChance, sourceLevel: input.enemyLevel, firstDefeat: slot === 0 && firstBoss,
+      });
+      if (slot > 0) rolled.rewards = rolled.rewards.filter(reward => reward.kind !== 'item' || !reward.roll);
       const equipment = rolled.rewards.filter(reward => reward.kind === 'item' && !!reward.roll);
       const bestRarity = equipment.reduce((best, reward) =>
         Math.max(best, reward.kind === 'item' && reward.roll ? reward.roll.rarity : 0), 0);
       settlement.owners.push({ ownerId: member.id, slot, rewards: rolled.rewards });
-      if(slot===0)settlement.pityRecords.push({
+      if (slot === 0) settlement.pityRecords.push({
         ownerId: 'player', equipment: equipment.length > 0, bestRarity, eligibility, points,
       });
     });

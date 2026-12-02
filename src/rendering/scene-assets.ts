@@ -334,7 +334,7 @@ function registerTextureWrites(ledger: TextureLedger, scene: Phaser.Scene,
   let closeRound!: () => void;
   const round: TextureWriteRound = {
     scene,
-    writes: [], byKey: new Map(), finished: false, detach: () => {}, touch: () => {},
+    writes: [], byKey: new Map(), finished: false, detach: () => { }, touch: () => { },
     closed: new Promise<void>(resolve => { closeRound = resolve; }),
     close: () => closeRound(),
   };
@@ -374,7 +374,8 @@ function registerTextureWrites(ledger: TextureLedger, scene: Phaser.Scene,
     let resolve!: () => void;
     const done = new Promise<void>(value => { resolve = value; });
     const write: TextureWrite = {
-      key: asset.key, identity: downloadIdentity(asset), scene, round, settled: false, done, resolve };
+      key: asset.key, identity: downloadIdentity(asset), scene, round, settled: false, done, resolve
+    };
     ledger.writes.set(asset.key, write);
     const late = ledger.late.get(asset.key);
     if (late) { clearTimeout(late); ledger.late.delete(asset.key); }
@@ -517,7 +518,7 @@ async function writeFreeAssets(ledger: TextureLedger, scene: Phaser.Scene, neede
 }
 
 export async function loadSceneAssets(scene: Phaser.Scene, assets: PendingAsset[], options: SceneAssetOptions = {}): Promise<AssetLease> {
-  const { progress = () => {}, signal, lifetime = 'scene' } = options;
+  const { progress = () => { }, signal, lifetime = 'scene' } = options;
   const retain = lifetime === 'manual';
   signal?.throwIfAborted();
   const ledger = ledgerFor(scene);
@@ -529,7 +530,7 @@ export async function loadSceneAssets(scene: Phaser.Scene, assets: PendingAsset[
     byKey.set(asset.key, asset);
   }
   const unique = [...byKey.values()];
-  const keys = unique.map(asset=>asset.key);
+  const keys = unique.map(asset => asset.key);
   // 已齐全的纹理只需取得使用权；它们不会写纹理库，不必等其他地图的下载。
   if (unique.every(asset => assetGap(scene, asset) === undefined)) {
     const ownership = pool.acquire(keys);
@@ -550,10 +551,10 @@ export async function loadSceneAssets(scene: Phaser.Scene, assets: PendingAsset[
   if (!host) throw new Error('图片加载场景尚未登记');
   changeLoaders(scene, keys, 1);
   const ownership = pool.acquire(keys);
-  const lease = {release:()=>{scene.events.off('shutdown',lease.release);ownership.release();}};
+  const lease = { release: () => { scene.events.off('shutdown', lease.release); ownership.release(); } };
   const controller = new AbortController();
-  const shutdown = () => controller.abort(new DOMException('场景已关闭','AbortError'));
-  scene.events.once('shutdown',shutdown);
+  const shutdown = () => controller.abort(new DOMException('场景已关闭', 'AbortError'));
+  scene.events.once('shutdown', shutdown);
   host.events.once('destroy', shutdown);
   if (host !== scene) host.events.once('shutdown', shutdown);
   const cancel = () => controller.abort(signal?.reason);
@@ -582,15 +583,15 @@ export async function loadSceneAssets(scene: Phaser.Scene, assets: PendingAsset[
     controller.signal.throwIfAborted();
     // Phaser 的图片解码失败不发 loaderror；complete 也不保证纹理和帧已入库。
     verifyAssets(scene, unique);
-    scene.events.off('shutdown',shutdown);
-    if(!retain)scene.events.once('shutdown',lease.release);
+    scene.events.off('shutdown', shutdown);
+    if (!retain) scene.events.once('shutdown', lease.release);
     return lease;
-  }catch(error){
+  } catch (error) {
     // 取消只结束这边的等待：在途写入仍由登记负责结算和清理。
-    if(!controller.signal.aborted) globalThis.storyDiagnostics?.record('asset-load-error',
-      {error,files:unique.map(asset=>({key:asset.key,file:asset.file}))});
-    scene.events.off('shutdown',shutdown);lease.release();throw error;
-  }finally{
+    if (!controller.signal.aborted) globalThis.storyDiagnostics?.record('asset-load-error',
+      { error, files: unique.map(asset => ({ key: asset.key, file: asset.file })) });
+    scene.events.off('shutdown', shutdown); lease.release(); throw error;
+  } finally {
     signal?.removeEventListener('abort', cancel);
     host.events.off('destroy', shutdown);
     if (host !== scene) host.events.off('shutdown', shutdown);

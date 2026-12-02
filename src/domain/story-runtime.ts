@@ -67,7 +67,7 @@ export interface StoryNodeCommit {
 export interface StoryRuntimePort {
   prepare(node: StoryNode, context: StoryPlaybackContext): Promise<void>;
   capture(): unknown;
-  currentMap?():string|undefined;
+  currentMap?(): string | undefined;
   executionContext?(): { mapVisit: number; skipping: boolean };
   present(node: StoryNode, context: StoryPlaybackContext): Promise<{ choice?: string; stage?: StoryStageSnapshot }>;
   finish(context: StoryPlaybackContext): Promise<void>;
@@ -322,12 +322,12 @@ export class StoryRuntime {
       if (!this.nodes.has(StoryRuntime.nodeKey(run.cursor))) throw new Error(`剧情检查点节点不存在：${run.cursor.script}/${run.cursor.node}`);
       if (run.script && !this.graph.scripts[run.script]) throw new Error(`剧情检查点入口脚本不存在：${run.script}`);
       if (run.stack) {
-        if(run.stack.length>MAX_STORY_CALL_DEPTH)throw new Error('剧情调用层级超过限制');
-        for(const reference of run.stack)if(!this.nodes.has(StoryRuntime.nodeKey(reference)))throw new Error('剧情返回节点不存在');
+        if (run.stack.length > MAX_STORY_CALL_DEPTH) throw new Error('剧情调用层级超过限制');
+        for (const reference of run.stack) if (!this.nodes.has(StoryRuntime.nodeKey(reference))) throw new Error('剧情返回节点不存在');
       }
       if (run.eventId && !this.eventIds.has(run.eventId)) throw new Error(`剧情检查点事件不存在：${run.eventId}`);
       if (run.eventId && ['running', 'waiting'].includes(run.status)) {
-        if (activeEvents.has(run.eventId)) throw new Error('剧情检查点事件重复运行：'+run.eventId);
+        if (activeEvents.has(run.eventId)) throw new Error('剧情检查点事件重复运行：' + run.eventId);
         activeEvents.add(run.eventId);
       }
       if (run.occurrenceSequence !== undefined && (!Number.isSafeInteger(run.occurrenceSequence) || run.occurrenceSequence < 0)) throw new Error('剧情运行发生序号无效');
@@ -344,7 +344,7 @@ export class StoryRuntime {
         || !Number.isSafeInteger(pending.occurrence.sequence) || pending.occurrence.sequence < 0 || !Number.isSafeInteger(pending.nextEventIndex) || pending.nextEventIndex < 0
         || pending.nextEventIndex > (this.eventIndex.get(pending.occurrence.source)?.length ?? 0)) throw new Error('剧情待处理候选无效');
     }
-    if (new Set(result.pendingOccurrences.map(value=>this.occurrenceKey(value.occurrence))).size !== result.pendingOccurrences.length) throw new Error('剧情待处理发生标识重复');
+    if (new Set(result.pendingOccurrences.map(value => this.occurrenceKey(value.occurrence))).size !== result.pendingOccurrences.length) throw new Error('剧情待处理发生标识重复');
     for (const [event, occurrence] of result.handledOccurrences) if (!occurrence || !this.eventIds.has(event)) throw new Error('剧情触发记账引用不存在');
     if (result.encounterResults.length > ENCOUNTER_RESULT_HISTORY_LIMIT || result.encounterResults.some(id => !id)) throw new Error('剧情遭遇结果记账无效');
     if (new Set(result.occurrenceSequences.map(([key]) => key)).size !== result.occurrenceSequences.length
@@ -411,7 +411,7 @@ export class StoryRuntime {
   }
   private occurrenceKey(occurrence: StoryOccurrence): string { return JSON.stringify([occurrence.source, occurrence.id]); }
   dispatch(occurrence: StoryOccurrence): Promise<boolean> {
-    if (!occurrence.id || !Number.isSafeInteger(occurrence.sequence) || occurrence.sequence < 0) return Promise.reject(new Error('剧情触发必须有本次发生的标识和递增序号')); 
+    if (!occurrence.id || !Number.isSafeInteger(occurrence.sequence) || occurrence.sequence < 0) return Promise.reject(new Error('剧情触发必须有本次发生的标识和递增序号'));
     const key = this.occurrenceKey(occurrence);
     if (!this.state.pendingOccurrences.some(pending => this.occurrenceKey(pending.occurrence) === key))
       this.install({ ...this.state, pendingOccurrences: [...this.state.pendingOccurrences, { occurrence: clone(occurrence), nextEventIndex: 0 }] });
@@ -427,13 +427,15 @@ export class StoryRuntime {
       if (this.port.validOccurrence?.(occurrence) === false) break;
       const event = events[index];
       // 存储剩余候选；当前节点由 runs 独立恢复。
-      this.install({ ...this.state, pendingOccurrences: this.state.pendingOccurrences.map(pending =>
-        this.occurrenceKey(pending.occurrence) === key ? { ...pending, nextEventIndex: index + 1 } : pending) });
+      this.install({
+        ...this.state, pendingOccurrences: this.state.pendingOccurrences.map(pending =>
+          this.occurrenceKey(pending.occurrence) === key ? { ...pending, nextEventIndex: index + 1 } : pending)
+      });
       // 调试焦点只影响自动派发；显式 start/script 不经过这里。被过滤的事件也推进游标，
       // 之后解除过滤时同一发生不会回头补演。
       if (this.port.eventAllowed?.(event) === false) continue;
       // 地图实体上报已选定的近身事件；旧检查点里的靠近通知只带人物编号。
-      const expectedKey = event.source === 'near' && occurrence.entity !== undefined ? event.id : event.key ??(event.source==='near'?event.nearCharacterId??event.near:event.source==='region'?event.id:undefined);
+      const expectedKey = event.source === 'near' && occurrence.entity !== undefined ? event.id : event.key ?? (event.source === 'near' ? event.nearCharacterId ?? event.near : event.source === 'region' ? event.id : undefined);
       if ((expectedKey !== undefined && expectedKey !== occurrence.key) || (event.map !== undefined && event.map !== occurrence.map)
         || (event.entity !== undefined && event.entity !== occurrence.entity) || this.handled(event, occurrence)
         || (event.condition && !this.port.evaluate(event.condition))) continue;
@@ -479,8 +481,10 @@ export class StoryRuntime {
   private createRun(script: string, eventId: string | undefined, occurrence: string, source?: StoryOccurrence, entryNode?: string): StoryRun {
     let sequence = this.state.sequence, id: string;
     do { id = `story:${++sequence}`; } while (this.state.runs.some(run => run.id === id));
-    const run: StoryRun = { id, script, eventId, occurrence, occurrenceSource: source?.source, occurrenceSequence: source?.sequence,
-      cursor: { script, node: entryNode ?? this.graph.scripts[script].entry }, status: 'running' };
+    const run: StoryRun = {
+      id, script, eventId, occurrence, occurrenceSource: source?.source, occurrenceSequence: source?.sequence,
+      cursor: { script, node: entryNode ?? this.graph.scripts[script].entry }, status: 'running'
+    };
     this.install({ ...this.state, sequence, runs: [...this.state.runs, run] }); return run;
   }
   private publish(commit: StoryNodeCommit): void {
@@ -525,12 +529,12 @@ export class StoryRuntime {
       await this.port.finish(context); this.guard(epoch, signal);
       if (result.stage) validateStoryStageSnapshot(result.stage);
       const commands = clone(node.commands);
-      for(const command of commands)if(command.type==='world'&&(command.command.kind==='place'||command.command.kind==='remove-character'||command.command.kind==='enemy-location')&&command.command.mapFromStage){
-        const map=result.stage?.map??run.stage?.map??this.port.currentMap?.();
-        if(!map)throw new Error('剧情物件缺少当前地图');
-        if(command.command.kind==='place')command.command.entity.map=map;
-        else if(command.command.kind==='enemy-location'){if(command.command.location)command.command.location.map=map;}
-        else command.command.map=map;
+      for (const command of commands) if (command.type === 'world' && (command.command.kind === 'place' || command.command.kind === 'remove-character' || command.command.kind === 'enemy-location') && command.command.mapFromStage) {
+        const map = result.stage?.map ?? run.stage?.map ?? this.port.currentMap?.();
+        if (!map) throw new Error('剧情物件缺少当前地图');
+        if (command.command.kind === 'place') command.command.entity.map = map;
+        else if (command.command.kind === 'enemy-location') { if (command.command.location) command.command.location.map = map; }
+        else command.command.map = map;
         delete command.command.mapFromStage;
       }
       // 只替换这一条 run，其余运行和顶层字段保持引用；快照不再整份深拷贝。
@@ -556,7 +560,7 @@ export class StoryRuntime {
         }
         case 'waitEncounter': {
           const encounter = clone(node.exit.encounter);
-          if(encounter.mapFromStage){encounter.map=nextRun.stage?.map??this.port.currentMap?.()??encounter.map;delete encounter.mapFromStage;}
+          if (encounter.mapFromStage) { encounter.map = nextRun.stage?.map ?? this.port.currentMap?.() ?? encounter.map; delete encounter.mapFromStage; }
           encounter.definitionId ??= encounter.id;
           encounter.id = `${run.id}:${node.id}:${encounter.id}`; encounter.status = 'active';
           commands.push({ type: 'encounter', encounter });
@@ -643,9 +647,11 @@ export class StoryRuntime {
       if (!target) throw new Error(`剧情遭遇未配置结果：${outcome}`);
       const nextRun: StoryRun = { ...run, cursor: target, status: 'running' };
       delete nextRun.waiting;
-      const next: StoryRuntimeSnapshot = freezeSnapshot({ ...this.state,
+      const next: StoryRuntimeSnapshot = freezeSnapshot({
+        ...this.state,
         runs: this.state.runs.map(candidate => candidate.id === run.id ? nextRun : candidate),
-        encounterResults: [...this.state.encounterResults, resultId].slice(-ENCOUNTER_RESULT_HISTORY_LIMIT) });
+        encounterResults: [...this.state.encounterResults, resultId].slice(-ENCOUNTER_RESULT_HISTORY_LIMIT)
+      });
       const commands: StoryCommand[] = outcome === 'won' || outcome === 'lost' ? [{ type: 'world', command: { kind: 'encounter-result', id: encounter, result: outcome } }] : [];
       this.enterPlayback();
       this.publish({ commands, checkpoint: next, eventId: run.eventId, node: run.cursor, runId: run.id });

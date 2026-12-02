@@ -1,15 +1,15 @@
 interface ActionDispatchPort {
-  isStealthed():boolean;
-  work():void;
-  removeStealth():void;
-  afterStealthBreak?():void;
-  sound?():void;
+  isStealthed(): boolean;
+  work(): void;
+  removeStealth(): void;
+  afterStealthBreak?(): void;
+  sound?(): void;
 }
 
-export function runActionDispatch(breaksStealth:boolean,port:ActionDispatchPort):void {
-  const enteredStealthed=breaksStealth&&port.isStealthed();
+export function runActionDispatch(breaksStealth: boolean, port: ActionDispatchPort): void {
+  const enteredStealthed = breaksStealth && port.isStealthed();
   port.work();
-  if(enteredStealthed){
+  if (enteredStealthed) {
     port.removeStealth();
     port.afterStealthBreak?.();
   }

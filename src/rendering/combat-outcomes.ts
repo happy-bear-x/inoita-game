@@ -64,9 +64,9 @@ export class CombatOutcomes {
     this.effect('level-up-burst', character.container.x, character.container.y).setDepth(Number.MAX_SAFE_INTEGER);
   }
   recover(character: CharacterVisual): void {
-    const anchor=character.actor.effectAnchor;
-    if(!anchor)throw new Error(`人物缺少恢复特效锚点：${character.actor.id}`);
-    character.container.addAt(this.effect('energy-column',anchor.x,anchor.y),character.layers.length);
+    const anchor = character.actor.effectAnchor;
+    if (!anchor) throw new Error(`人物缺少恢复特效锚点：${character.actor.id}`);
+    character.container.addAt(this.effect('energy-column', anchor.x, anchor.y), character.layers.length);
   }
   setPaused(paused: boolean): void {
     if (paused === this.paused) return;

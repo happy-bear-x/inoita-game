@@ -29,27 +29,27 @@ export function blocksActor(first: NavigationActor, second: NavigationActor): bo
 }
 
 interface NavigationQuerySnapshot {
-  readonly bounds:GameRectangle;
-  readonly start:Point;
-  readonly terrain?:CollisionMap;
-  canStand(point:Point):boolean;
-  canStandXY?(x:number,y:number):boolean;
+  readonly bounds: GameRectangle;
+  readonly start: Point;
+  readonly terrain?: CollisionMap;
+  canStand(point: Point): boolean;
+  canStandXY?(x: number, y: number): boolean;
 }
 
-function terrainFreeAtXY(bounds:GameRectangle,terrain:CollisionMap|undefined,x:number,y:number):boolean {
-  const r=TERRAIN_RADIUS;
-  if(x-r<bounds.x-COLLISION_EPSILON||y-r<bounds.y-COLLISION_EPSILON||
-    x+r>bounds.x+bounds.width+COLLISION_EPSILON||y+r>bounds.y+bounds.height+COLLISION_EPSILON)return false;
-  return !terrain||canStandOnTerrain(terrain,x,y,r);
+function terrainFreeAtXY(bounds: GameRectangle, terrain: CollisionMap | undefined, x: number, y: number): boolean {
+  const r = TERRAIN_RADIUS;
+  if (x - r < bounds.x - COLLISION_EPSILON || y - r < bounds.y - COLLISION_EPSILON ||
+    x + r > bounds.x + bounds.width + COLLISION_EPSILON || y + r > bounds.y + bounds.height + COLLISION_EPSILON) return false;
+  return !terrain || canStandOnTerrain(terrain, x, y, r);
 }
-function terrainFreeAt(bounds:GameRectangle,terrain:CollisionMap|undefined,point:Point):boolean {
-  return terrainFreeAtXY(bounds,terrain,point.x,point.y);
+function terrainFreeAt(bounds: GameRectangle, terrain: CollisionMap | undefined, point: Point): boolean {
+  return terrainFreeAtXY(bounds, terrain, point.x, point.y);
 }
 
-function bodyFreeAt(bounds:GameRectangle,terrain:CollisionMap|undefined,rect:GameRectangle):boolean {
-  if(rect.x<bounds.x-COLLISION_EPSILON||rect.y<bounds.y-COLLISION_EPSILON||
-    rect.x+rect.width>bounds.x+bounds.width+COLLISION_EPSILON||rect.y+rect.height>bounds.y+bounds.height+COLLISION_EPSILON)return false;
-  return !terrain||canStandInRect(terrain,rect);
+function bodyFreeAt(bounds: GameRectangle, terrain: CollisionMap | undefined, rect: GameRectangle): boolean {
+  if (rect.x < bounds.x - COLLISION_EPSILON || rect.y < bounds.y - COLLISION_EPSILON ||
+    rect.x + rect.width > bounds.x + bounds.width + COLLISION_EPSILON || rect.y + rect.height > bounds.y + bounds.height + COLLISION_EPSILON) return false;
+  return !terrain || canStandInRect(terrain, rect);
 }
 
 export function collisionAt(shape: NavigationShape, point: Point): GameRectangle | undefined {
@@ -170,7 +170,7 @@ export class NavigationWorld {
   }
   prepareTerrainRouting(): void { this.terrainComponents ??= this.buildTerrainComponents(); }
   terrainFree(point: Point): boolean {
-    return terrainFreeAt(this.bounds,this.terrain,point);
+    return terrainFreeAt(this.bounds, this.terrain, point);
   }
   isWater(point: Point): boolean {
     const map = this.terrain;
@@ -180,22 +180,24 @@ export class NavigationWorld {
     if (column < 0 || row < 0 || column >= map.columns || row >= map.rows) return false;
     return this.water[row * map.columns + column] === 1;
   }
-  captureStandability(actor:NavigationActor,contentOnly=false):NavigationQuerySnapshot {
-    const bounds=Object.freeze({...this.bounds}),start=Object.freeze({...actor.position()});
-    const source=actor.shape().collision,collision=source?{...source}:undefined;
-    const terrain=this.terrain;
-    const occupied=new Map<number,GameRectangle[]>();
-    if(collision&&!actor.ghost?.())for(const other of contentOnly?this.contentActors:this.actors){
-      if(other===actor||!other.enabled()||other.ghost?.()||!blocksActor(actor,other)||contentOnly&&!other.content?.())continue;
-      const box=collisionAt(other.shape(),other.position());
-      if(box)addOccupancy(occupied,box);
+  captureStandability(actor: NavigationActor, contentOnly = false): NavigationQuerySnapshot {
+    const bounds = Object.freeze({ ...this.bounds }), start = Object.freeze({ ...actor.position() });
+    const source = actor.shape().collision, collision = source ? { ...source } : undefined;
+    const terrain = this.terrain;
+    const occupied = new Map<number, GameRectangle[]>();
+    if (collision && !actor.ghost?.()) for (const other of contentOnly ? this.contentActors : this.actors) {
+      if (other === actor || !other.enabled() || other.ghost?.() || !blocksActor(actor, other) || contentOnly && !other.content?.()) continue;
+      const box = collisionAt(other.shape(), other.position());
+      if (box) addOccupancy(occupied, box);
     }
-    const terrainFree=(point:Point)=>terrainFreeAt(bounds,terrain,point);
-    const canStandXY=(x:number,y:number)=>terrainFreeAtXY(bounds,terrain,x,y)
-      &&(!collision||!blockedInOccupancyXY(occupied,collision,x,y));
-    return {bounds,start,terrain,canStandXY,canStand(point){
-      return contentOnly?canStandXY(point.x,point.y):terrainFree(point)&&(!collision||!blockedInOccupancy(occupied,collision,point));
-    }};
+    const terrainFree = (point: Point) => terrainFreeAt(bounds, terrain, point);
+    const canStandXY = (x: number, y: number) => terrainFreeAtXY(bounds, terrain, x, y)
+      && (!collision || !blockedInOccupancyXY(occupied, collision, x, y));
+    return {
+      bounds, start, terrain, canStandXY, canStand(point) {
+        return contentOnly ? canStandXY(point.x, point.y) : terrainFree(point) && (!collision || !blockedInOccupancy(occupied, collision, point));
+      }
+    };
   }
   canPlace(shape: NavigationShape, point: Point, ignore?: NavigationActor, placements: readonly Placement[] = []): boolean {
     const box = collisionAt(shape, point);
@@ -292,8 +294,7 @@ export class NavigationWorld {
    * 顶掉，也不该让整组落位失败。不在 `placements` 里的现有角色一律让位；目标角色本身
    * 只有在列进 `displaceable`（主角这类权威性低于剧情角色的）时才让位。
    */
-  evictionsFor(placements: readonly Placement[], displaceable: ReadonlySet<NavigationActor> = new Set()):
-    { actor: NavigationActor; position: Point; enabled: boolean }[] {
+  evictionsFor(placements: readonly Placement[], displaceable: ReadonlySet<NavigationActor> = new Set()): { actor: NavigationActor; position: Point; enabled: boolean }[] {
     const settled = new Map<NavigationActor, { position: Point; enabled: boolean }>(
       placements.map(p => [p.actor, { position: p.position, enabled: p.enabled ?? p.actor.enabled() }]));
     const evicted: { actor: NavigationActor; position: Point; enabled: boolean }[] = [];
@@ -558,9 +559,11 @@ export class NavigationWorld {
   path(actor: NavigationActor, destination: Point): Point[] | null {
     if (!this.canStand(actor, destination)) return null;
     const free = (p: Point) => this.canStand(actor, p);
-    const path = findPath(actor.position(), { bounds: this.bounds, canStand: free, canStandXY: (x, y) => free({ x, y }),
+    const path = findPath(actor.position(), {
+      bounds: this.bounds, canStand: free, canStandXY: (x, y) => free({ x, y }),
       isGoal: p => Math.hypot(p.x - destination.x, p.y - destination.y) <= PATH_GRID_SIZE && canTraverse(p, destination, free),
-      heuristic: p => Math.max(0, Math.hypot(p.x - destination.x, p.y - destination.y) - PATH_GRID_SIZE) });
+      heuristic: p => Math.max(0, Math.hypot(p.x - destination.x, p.y - destination.y) - PATH_GRID_SIZE)
+    });
     if (path && (!path.length || Math.hypot(path.at(-1)!.x - destination.x, path.at(-1)!.y - destination.y) > .01)) path.push({ ...destination });
     return path;
   }

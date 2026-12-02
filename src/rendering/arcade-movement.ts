@@ -25,41 +25,41 @@ export function movementBodyClass(Base: typeof Phaser.Physics.Arcade.Body) {
     private collision: GameRectangle = { ...DEFAULT_FOOT_COLLISION };
     private intention?: { velocity: Point } | { destination: Point; speed: number } | { route: Pick<WalkRoute, 'next'>; speed: number };
     private stepStart?: Point;
-    private suspended=false;
-    private resumeImmovable=false;
+    private suspended = false;
+    private resumeImmovable = false;
     /** 注册意图：由移动层驱动的角色（true）还是内容摆放的实体（false）。 */
-    private movable=true;
-    noclip=false;
+    private movable = true;
+    noclip = false;
     /** 是否允许在脚点非法时按整盒落点自愈；主角、佣兵与友方召唤物开启。 */
-    private terrainRecovery=true;
-    get recoversTerrain():boolean{return this.terrainRecovery;}
+    private terrainRecovery = true;
+    get recoversTerrain(): boolean { return this.terrainRecovery; }
     /** 内容摆放的机关（火焰、路障、宝箱）：不会自己移动，卡住自愈可以作为落点判断的障碍。 */
-    get contentActor():boolean{return !this.movable;}
+    get contentActor(): boolean { return !this.movable; }
     /** 是否正在推进一个移动意图；静态角色拿到意图后也要临时参与插值采样。 */
-    get hasIntention():boolean{return this.intention!==undefined;}
+    get hasIntention(): boolean { return this.intention !== undefined; }
     /** 被物理分离挤进阻挡格后拉回来的次数与最近一次的前后位置；卡墙排查用。 */
-    private wallRecoveries=0;
+    private wallRecoveries = 0;
     private lastWallRecovery?: { from: Point; to: Point };
     /** 被火焰、路障这类内容机关压住后自愈的次数与最近一次的前后位置。 */
-    private contentRecoveries=0;
+    private contentRecoveries = 0;
     private lastContentRecovery?: { from: Point; to: Point };
     /** 找不到合法落点时别每帧全图扫描：隔 500ms 再试。 */
-    private wallRetryAt=0;
+    private wallRetryAt = 0;
     /** 队伍单位带着非法脚点起跑的次数：第一次非法写入的旁证。 */
-    private illegalStarts=0;
-    setPaused(paused:boolean):void {
-      if(this.suspended===paused)return;
-      this.suspended=paused;
-      if(paused){this.resumeImmovable=this.immovable;this.setImmovable(true);this.stop();}
+    private illegalStarts = 0;
+    setPaused(paused: boolean): void {
+      if (this.suspended === paused) return;
+      this.suspended = paused;
+      if (paused) { this.resumeImmovable = this.immovable; this.setImmovable(true); this.stop(); }
       else this.setImmovable(this.resumeImmovable);
     }
-    initialize(navigation: NavigationWorld, actor: NavigationActor, movable=true, terrainRecovery=movable): void {
+    initialize(navigation: NavigationWorld, actor: NavigationActor, movable = true, terrainRecovery = movable): void {
       this.navigation = navigation; this.actor = actor;
-      this.movable=movable; this.terrainRecovery=terrainRecovery;
+      this.movable = movable; this.terrainRecovery = terrainRecovery;
       this.setAllowGravity(false); this.pushable = false;
     }
     /** 重新注册时同步意图；`immovable` 会被剧情走位临时改写，不能当作这个用途。 */
-    setMovable(movable:boolean, terrainRecovery=movable):void{this.movable=movable;this.terrainRecovery=terrainRecovery;}
+    setMovable(movable: boolean, terrainRecovery = movable): void { this.movable = movable; this.terrainRecovery = terrainRecovery; }
     shape(shape: NavigationShape): void {
       const position = this.footPosition();
       this.collision = shape.collision ?? { ...DEFAULT_FOOT_COLLISION };
@@ -78,10 +78,10 @@ export function movementBodyClass(Base: typeof Phaser.Physics.Arcade.Body) {
     walk(route: Pick<WalkRoute, 'next'>, speed: number): void { this.intention = { route, speed }; }
     halt(): void { this.intention = undefined; this.stop(); }
     override update(delta: number): void {
-      if(this.suspended){this.stop();return;}
+      if (this.suspended) { this.stop(); return; }
       if (!this.navigation || !this.actor.enabled()) { this.stop(); super.update(delta); return; }
       // 内容摆放的机关、门和宝箱不会自己移动；没有移动意图时不必每步做地形约束。
-      if(!this.movable&&!this.intention){this.resetFlags();this.setVelocity(0,0);super.update(delta);return;}
+      if (!this.movable && !this.intention) { this.resetFlags(); this.setVelocity(0, 0); super.update(delta); return; }
       const start = this.footPosition(); this.stepStart = start;
       if (this.terrainRecovery && !this.navigation.terrainFree(start)) this.illegalStarts += 1;
       let dx = 0, dy = 0;
@@ -151,18 +151,22 @@ export function movementBodyClass(Base: typeof Phaser.Physics.Arcade.Body) {
       return this.navigation.nearestBody(this.actor.shape(), this.stepStart, this.actor);
     }
     /** 诊断：卡住时先看这里——是暂停、被固定、还是仍在推进某个意图。 */
-    describe(): { enabled: boolean; suspended: boolean; immovable: boolean; movable: boolean; terrainRecovery: boolean;
+    describe(): {
+      enabled: boolean; suspended: boolean; immovable: boolean; movable: boolean; terrainRecovery: boolean;
       velocity: Point; collision: GameRectangle; foot: Point; intention: 'velocity' | 'route' | 'destination' | null;
       wallRecoveries: number; contentRecoveries: number; illegalStarts: number;
-      lastWallRecovery?: { from: Point; to: Point }; lastContentRecovery?: { from: Point; to: Point } } {
+      lastWallRecovery?: { from: Point; to: Point }; lastContentRecovery?: { from: Point; to: Point }
+    } {
       const intention = this.intention ? ('velocity' in this.intention ? 'velocity' : 'route' in this.intention ? 'route' : 'destination') : null;
-      return { enabled: this.enable, suspended: this.suspended, immovable: this.immovable,
+      return {
+        enabled: this.enable, suspended: this.suspended, immovable: this.immovable,
         movable: this.movable, terrainRecovery: this.terrainRecovery,
         velocity: { x: this.velocity.x, y: this.velocity.y }, collision: { ...this.collision },
         foot: this.footPosition(), intention, wallRecoveries: this.wallRecoveries,
         contentRecoveries: this.contentRecoveries, illegalStarts: this.illegalStarts,
         ...(this.lastWallRecovery ? { lastWallRecovery: this.lastWallRecovery } : {}),
-        ...(this.lastContentRecovery ? { lastContentRecovery: this.lastContentRecovery } : {}) };
+        ...(this.lastContentRecovery ? { lastContentRecovery: this.lastContentRecovery } : {})
+      };
     }
   };
 }

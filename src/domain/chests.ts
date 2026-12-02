@@ -8,7 +8,7 @@ const RECT_DISTANCE_LIMIT = 6;
 export const BODY_ADJACENT_GAP = 8;
 export const SHOP_COUNTER_GAP = 32;
 
-export interface ChestVisitsState { map?:string; visit:number; opened:string[]; consumed:string[]; enemies:EnemySpawn[] }
+export interface ChestVisitsState { map?: string; visit: number; opened: string[]; consumed: string[]; enemies: EnemySpawn[] }
 
 export class ChestVisits {
   private map?: string;
@@ -18,18 +18,18 @@ export class ChestVisits {
   private readonly enemies: EnemySpawn[] = [];
   private revisionValue = 0;
   get revision(): number { return this.revisionValue; }
-  captureState():ChestVisitsState { return structuredClone({map:this.map,visit:this.visit,opened:[...this.opened],consumed:[...this.consumed],enemies:this.enemies}); }
-  restoreState(state:ChestVisitsState):void {
+  captureState(): ChestVisitsState { return structuredClone({ map: this.map, visit: this.visit, opened: [...this.opened], consumed: [...this.consumed], enemies: this.enemies }); }
+  restoreState(state: ChestVisitsState): void {
     this.revisionValue++;
-    const restored=structuredClone(state);this.map=restored.map;this.visit=restored.visit;
-    this.opened.clear();for(const id of restored.opened)this.opened.add(id);
-    this.consumed.clear();for(const id of restored.consumed)this.consumed.add(id);
-    this.enemies.splice(0,this.enemies.length,...restored.enemies);
+    const restored = structuredClone(state); this.map = restored.map; this.visit = restored.visit;
+    this.opened.clear(); for (const id of restored.opened) this.opened.add(id);
+    this.consumed.clear(); for (const id of restored.consumed) this.consumed.add(id);
+    this.enemies.splice(0, this.enemies.length, ...restored.enemies);
   }
-  removeSpawn(id:string):boolean {
-    const index=this.enemies.findIndex(enemy=>enemy.id===id);
-    if(index<0)return false;
-    this.enemies.splice(index,1);this.revisionValue++;return true;
+  removeSpawn(id: string): boolean {
+    const index = this.enemies.findIndex(enemy => enemy.id === id);
+    if (index < 0) return false;
+    this.enemies.splice(index, 1); this.revisionValue++; return true;
   }
   get mapId(): string | undefined { return this.map; }
   get spawns(): readonly EnemySpawn[] { return this.enemies; }
@@ -39,28 +39,28 @@ export class ChestVisits {
     this.map = map; this.visit++;
     this.enemies.length = 0;
   }
-  private persistentKey(map:string,entity:string):string { return `${map}:${entity}`; }
+  private persistentKey(map: string, entity: string): string { return `${map}:${entity}`; }
   isOpened(map: string, entity: string, oneTime = false): boolean {
     return (oneTime ? this.consumed : this.opened).has(this.persistentKey(map, entity));
   }
-  spawnEnemy(map: string, key: string, enemyId: string, position: {x:number;y:number}): void {
+  spawnEnemy(map: string, key: string, enemyId: string, position: { x: number; y: number }): void {
     this.revisionValue++;
-    const id=`spring:${this.visit}:${map}:${key}`;
+    const id = `spring:${this.visit}:${map}:${key}`;
     this.removeSpawn(id);
     this.enemies.push({ id, enemyId, x: position.x, y: position.y, respawn: false });
   }
-  spawnBreakableEnemies(map: string, key: string, enemyIds: readonly string[], position: {x:number;y:number}): string[] {
+  spawnBreakableEnemies(map: string, key: string, enemyIds: readonly string[], position: { x: number; y: number }): string[] {
     if (map !== this.map) return [];
     this.revisionValue++;
-    const ids=enemyIds.map((_,index)=>`breakable:${this.visit}:${map}:${key}:${index}`);
-    const removed:string[]=[];
-    for(const id of ids)if(this.removeSpawn(id))removed.push(id);
+    const ids = enemyIds.map((_, index) => `breakable:${this.visit}:${map}:${key}:${index}`);
+    const removed: string[] = [];
+    for (const id of ids) if (this.removeSpawn(id)) removed.push(id);
     enemyIds.forEach((enemyId, index) => this.enemies.push({
       id: ids[index]!, enemyId, x: position.x, y: position.y, respawn: false
     }));
     return removed;
   }
-  open(map: string, entity: string, position: {x:number;y:number}, roll: () => ChestOpenResult, oneTime = false): ChestOpenResult | undefined {
+  open(map: string, entity: string, position: { x: number; y: number }, roll: () => ChestOpenResult, oneTime = false): ChestOpenResult | undefined {
     if (map !== this.map) return;
     const key = this.persistentKey(map, entity);
     const records = oneTime ? this.consumed : this.opened;
@@ -70,7 +70,7 @@ export class ChestVisits {
     try {
       const result = roll();
       result.enemies.forEach((enemyId, index) => this.enemies.push({
-        id: `chest:${this.visit}:${map}:${entity}:${index}`, enemyId, x:position.x, y:position.y, respawn: false
+        id: `chest:${this.visit}:${map}:${entity}:${index}`, enemyId, x: position.x, y: position.y, respawn: false
       }));
       return result;
     } catch (error) {
@@ -92,13 +92,13 @@ export function rollPlacement(entity: EntityPlacement, random: () => number): En
 
 export const NEAR_OBJECT_DISTANCE = 24;
 
-export function nearInteractable(from: {x:number;y:number}, target: {x:number;y:number}): boolean {
+export function nearInteractable(from: { x: number; y: number }, target: { x: number; y: number }): boolean {
   return Math.abs(from.x - target.x) + Math.abs(from.y - target.y) <= NEAR_OBJECT_DISTANCE;
 }
 
 function bodyGap(
-  from: {x:number;y:number},
-  target: {x:number;y:number},
+  from: { x: number; y: number },
+  target: { x: number; y: number },
   collision: CollisionBox,
   flip = false
 ): number {
@@ -111,8 +111,8 @@ function bodyGap(
 }
 
 export function nearInteractive(
-  from: {x:number;y:number},
-  target: {x:number;y:number},
+  from: { x: number; y: number },
+  target: { x: number; y: number },
   collision?: CollisionBox,
   flip = false,
   bodyReach = BODY_ADJACENT_GAP
@@ -121,7 +121,7 @@ export function nearInteractive(
     || (!!collision && bodyGap(from, target, collision, flip) <= bodyReach);
 }
 
-export function canReachChest(from: {x:number;y:number}, chest: {x:number;y:number}): boolean {
+export function canReachChest(from: { x: number; y: number }, chest: { x: number; y: number }): boolean {
   const gapX = Math.max(0, Math.abs(from.x - chest.x) - FOOT_BOX_SIZE);
   const gapY = Math.max(0, Math.abs(from.y - chest.y) - FOOT_BOX_SIZE);
   return (gapX + gapY) / RECT_DISTANCE_UNIT <= RECT_DISTANCE_LIMIT;

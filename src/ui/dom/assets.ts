@@ -22,7 +22,7 @@ interface ImageEntry {
   users: number;
   controller: AbortController;
   ready: Promise<DomImageSource>;
-  sources:Map<string,DomImageSource>;
+  sources: Map<string, DomImageSource>;
 }
 
 const DOM_ASSET_TIMEOUT_MS = 15_000;
@@ -42,10 +42,10 @@ export class DomAssets {
   private readonly loader: DomImageLoader;
   constructor(loader: DomImageLoader = browserImageLoader) { this.loader = loader; }
   get size(): number { return this.entries.size; }
-  peek(file:string):DomImageSource|undefined{
-    const name=file.replace(/^\//,''),icon=UI_ICON_FRAMES[name],ui=UI_ATLAS_FRAMES[name];
-    if(ui&&!UI_ATLAS_PAGES[ui.page])throw missingUiAtlasPage(name,ui.page);
-    const key=(icon?UI_ICON_ATLAS_FILE:ui?UI_ATLAS_PAGES[ui.page]!.file:file).replace(/^\//,'');
+  peek(file: string): DomImageSource | undefined {
+    const name = file.replace(/^\//, ''), icon = UI_ICON_FRAMES[name], ui = UI_ATLAS_FRAMES[name];
+    if (ui && !UI_ATLAS_PAGES[ui.page]) throw missingUiAtlasPage(name, ui.page);
+    const key = (icon ? UI_ICON_ATLAS_FILE : ui ? UI_ATLAS_PAGES[ui.page]!.file : file).replace(/^\//, '');
     return this.entries.get(key)?.sources.get(name);
   }
 
@@ -67,7 +67,7 @@ export class DomAssets {
         url: versionedAsset(imageFile), width: loaded.width, height: loaded.height,
         frame: { x: 0, y: 0, width: loaded.width, height: loaded.height }, image: loaded.image
       }));
-      entry = { users: 0, controller, ready, sources:new Map() };
+      entry = { users: 0, controller, ready, sources: new Map() };
       this.entries.set(key, entry);
     }
     entry.users++;
@@ -95,7 +95,7 @@ export class DomAssets {
         result = { ...source, frame: { x: frameX, y: frameY, width: frameWidth, height: frameHeight } };
       }
       signal.throwIfAborted();
-      current.sources.set(name,result);
+      current.sources.set(name, result);
       return { source: result, release };
     } catch (error) { release(); throw error; }
   }
@@ -149,7 +149,7 @@ const browserImageLoader: DomImageLoader = {
       image.onload = null; image.onerror = null;
       // 解码完成后再交给调用方；只拿到宽高不够，下一次显示仍会重新解码。
       const decoded = typeof image.decode === 'function' ? image.decode() : Promise.resolve();
-      void decoded.catch(() => {}).then(() => {
+      void decoded.catch(() => { }).then(() => {
         if (signal.aborted) { image.removeAttribute('src'); reject(signal.reason); return; }
         cleanup();
         resolve({ width: image.naturalWidth, height: image.naturalHeight, image });

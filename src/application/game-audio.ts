@@ -53,8 +53,8 @@ export interface AudioCatalog {
   effects: Record<string, string>;
   menuMusic: string;
   maps: Record<string, { music: string | null; ambience: string | null }>;
-  enemies: Record<string, { attack: string | null; death: string | null; struck:string|null }>;
-  combat:{weapons:Record<string,{normal:{sound:string;weight:number}[];critical:string;miss:string|null;blocked:string}>;shieldBlock:string;periodicDamage:string};
+  enemies: Record<string, { attack: string | null; death: string | null; struck: string | null }>;
+  combat: { weapons: Record<string, { normal: { sound: string; weight: number }[]; critical: string; miss: string | null; blocked: string }>; shieldBlock: string; periodicDamage: string };
   skills: Record<string, string>;
   ui: Record<'open' | 'move' | 'select' | 'questStart' | 'questComplete' | 'heal' | 'loot' | 'itemMove' | 'chestOpen' | 'enchant' | 'craft', string>;
   unbound: string[];
@@ -205,8 +205,8 @@ export class GameAudio {
     this.setLoop('music', sound);
   }
 
-  stopStoryAudio():void {
-    this.restoreStoryAudio({music:null,ambience:null});
+  stopStoryAudio(): void {
+    this.restoreStoryAudio({ music: null, ambience: null });
     // removeAll 会销毁声音对象；stopAll 只停不销毁，被打断的一次性音效会一直留在管理器里。
     this.scene.sound.removeAll();
   }
@@ -258,20 +258,20 @@ export class GameAudio {
   }
 
   ui(name: keyof AudioCatalog['ui']): void { this.effect(this.catalog.ui[name]); }
-  playerHit(weaponKind:string,kind:PhysicalHit['kind'],targetEnemy?:string):void {
-    const entry=this.catalog.combat.weapons[weaponKind]??this.catalog.combat.weapons.unarmed;
-    if(kind==='miss'){this.effect(entry.miss);return;}
-    const struck=targetEnemy&&this.catalog.enemies[targetEnemy]?.struck;
-    if(struck){this.effect(struck);return;}
-    if(kind==='critical'){this.effect(entry.critical);return;}
-    if(kind!=='hit'){this.effect(entry.blocked);return;}
-    const total=entry.normal.reduce((sum,cue)=>sum+cue.weight,0);
-    let roll=crypto.getRandomValues(new Uint32Array(1))[0]/UINT32_RANGE*total;
-    for(const cue of entry.normal){roll-=cue.weight;if(roll<0){this.effect(cue.sound);break;}}
+  playerHit(weaponKind: string, kind: PhysicalHit['kind'], targetEnemy?: string): void {
+    const entry = this.catalog.combat.weapons[weaponKind] ?? this.catalog.combat.weapons.unarmed;
+    if (kind === 'miss') { this.effect(entry.miss); return; }
+    const struck = targetEnemy && this.catalog.enemies[targetEnemy]?.struck;
+    if (struck) { this.effect(struck); return; }
+    if (kind === 'critical') { this.effect(entry.critical); return; }
+    if (kind !== 'hit') { this.effect(entry.blocked); return; }
+    const total = entry.normal.reduce((sum, cue) => sum + cue.weight, 0);
+    let roll = crypto.getRandomValues(new Uint32Array(1))[0] / UINT32_RANGE * total;
+    for (const cue of entry.normal) { roll -= cue.weight; if (roll < 0) { this.effect(cue.sound); break; } }
   }
-  shieldBlock():void {this.effect(this.catalog.combat.shieldBlock);}
-  periodicDamage():void {this.effect(this.catalog.combat.periodicDamage);}
-  playerLevelUp():void {this.effect(LEVEL_UP_EFFECT);}
+  shieldBlock(): void { this.effect(this.catalog.combat.shieldBlock); }
+  periodicDamage(): void { this.effect(this.catalog.combat.periodicDamage); }
+  playerLevelUp(): void { this.effect(LEVEL_UP_EFFECT); }
   playerSkill(id: string): void { this.effect(this.catalog.skills[id]); }
   monsterAttack(id: string): void { this.effect(this.catalog.enemies[id]?.attack); }
   monsterDeath(id: string): void { this.effect(this.catalog.enemies[id]?.death); }

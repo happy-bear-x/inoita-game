@@ -2,7 +2,7 @@ import type { ActorDefinition, ClipName, CollisionBox, Facing } from './content.
 import type { BasicAttackBinding, BattleCatalog, ResolvedBasicAttack } from './battle.ts';
 
 export interface Point { x: number; y: number; }
-export type BasicAttackHand=NonNullable<ResolvedBasicAttack['strikes']>[number]['hand'];
+export type BasicAttackHand = NonNullable<ResolvedBasicAttack['strikes']>[number]['hand'];
 
 /** 上一击完成后，自动连打在这个逻辑帧窗口内再次发起就视为同一段连击。 */
 export const BASIC_COMBO_WINDOW_FRAMES = 2;
@@ -40,13 +40,13 @@ export function idlePoseFrame(index: number, sourceFrameCount: number, idleFrame
 
 /** 该逻辑帧上发生哪些普攻事件；表现层按动作的 swingOrder 排序。 */
 export function basicAttackEvents(attack: Pick<ResolvedBasicAttack, 'swingFrame' | 'strikeFrame' | 'strikes'>, index: number): { swing: boolean; strike: boolean } {
-  return { swing: attack.swingFrame === index, strike: basicAttackStrikesAtFrame(attack,index).length>0 };
+  return { swing: attack.swingFrame === index, strike: basicAttackStrikesAtFrame(attack, index).length > 0 };
 }
 
 /** 出手次序独立于动作周期；当前攻速可能使动作在下一次出手前完成。 */
-export function basicAttackStrikesAtFrame(attack:Pick<ResolvedBasicAttack,'strikeFrame'|'strikes'>,index:number):BasicAttackHand[] {
-  return attack.strikes?attack.strikes.filter(strike=>strike.frame===index).map(strike=>strike.hand):
-    attack.strikeFrame===index?['main-hand']:[];
+export function basicAttackStrikesAtFrame(attack: Pick<ResolvedBasicAttack, 'strikeFrame' | 'strikes'>, index: number): BasicAttackHand[] {
+  return attack.strikes ? attack.strikes.filter(strike => strike.frame === index).map(strike => strike.hand) :
+    attack.strikeFrame === index ? ['main-hand'] : [];
 }
 
 /**
@@ -54,7 +54,7 @@ export function basicAttackStrikesAtFrame(attack:Pick<ResolvedBasicAttack,'strik
  * 逻辑帧序列按每个方向的源动画帧数展开。控制器、表现层和资源收集共用这一份结果。
  * `cycleFrames` 可覆盖普通攻击周期；固定动画始终使用配置的完整素材帧数。
  */
-export function resolveBasicAttack(catalog: Pick<BattleCatalog,'basicAttacks'>, character: { actor: ActorDefinition; basicAttack: BasicAttackBinding | null }, cycleFrames?: number, step = 0): ResolvedBasicAttack {
+export function resolveBasicAttack(catalog: Pick<BattleCatalog, 'basicAttacks'>, character: { actor: ActorDefinition; basicAttack: BasicAttackBinding | null }, cycleFrames?: number, step = 0): ResolvedBasicAttack {
   if (!character.basicAttack) throw new Error(`角色没有普攻：${character.actor.id}`);
   const { profileId, clips } = character.basicAttack;
   const definition = catalog.basicAttacks[profileId];
@@ -63,7 +63,7 @@ export function resolveBasicAttack(catalog: Pick<BattleCatalog,'basicAttacks'>, 
   if (!Number.isInteger(step) || step < 0 || step > combo.length) throw new Error(`普攻连段超出范围：${profileId} step ${step}`);
   const stage = step === 0 ? undefined : combo[step - 1];
   const merged = stage ? { ...definition, ...stage } : definition;
-  const configured = merged.timing==='fixed-animation'?merged.cycleFrames:cycleFrames??merged.cycleFrames;
+  const configured = merged.timing === 'fixed-animation' ? merged.cycleFrames : cycleFrames ?? merged.cycleFrames;
   const effectiveCycleFrames = Math.max(configured, merged.strikeFrame + 1);
   const resolvedClips = {} as Record<Facing, ClipName>;
   const sequence = {} as Record<Facing, number[]>;
@@ -73,7 +73,7 @@ export function resolveBasicAttack(catalog: Pick<BattleCatalog,'basicAttacks'>, 
     const clip = character.actor.clips[name];
     if (!clip) throw new Error(`普攻动画缺失：${name}`);
     if (!Number.isInteger(clip.frames) || clip.frames <= 0) throw new Error(`普攻源动画帧数无效：${name}`);
-    if(merged.timing==='fixed-animation'&&clip.frames!==effectiveCycleFrames)
+    if (merged.timing === 'fixed-animation' && clip.frames !== effectiveCycleFrames)
       throw new Error(`固定普攻周期与素材帧数不匹配：${name}`);
     resolvedClips[facing] = name;
     sequence[facing] = attackSequence(clip.frames, effectiveCycleFrames);
@@ -102,15 +102,15 @@ export function targetScore(from: Point, to: Point, facing: Facing, radius: numb
 }
 
 export function attackDistance(a: Point, box: CollisionBox, b: Point, target: CollisionBox): number {
-  const dx = Math.max(0, Math.trunc(a.x)+box.x - Math.trunc(b.x)-target.x-target.width,
-    Math.trunc(b.x)+target.x - Math.trunc(a.x)-box.x-box.width);
-  const dy = Math.max(0, Math.trunc(a.y)+box.y - Math.trunc(b.y)-target.y-target.height,
-    Math.trunc(b.y)+target.y - Math.trunc(a.y)-box.y-box.height);
+  const dx = Math.max(0, Math.trunc(a.x) + box.x - Math.trunc(b.x) - target.x - target.width,
+    Math.trunc(b.x) + target.x - Math.trunc(a.x) - box.x - box.width);
+  const dy = Math.max(0, Math.trunc(a.y) + box.y - Math.trunc(b.y) - target.y - target.height,
+    Math.trunc(b.y) + target.y - Math.trunc(a.y) - box.y - box.height);
   return Math.floor(dx / PIXELS_PER_DISTANCE_UNIT) + Math.floor(dy / PIXELS_PER_DISTANCE_UNIT) + ATTACK_DISTANCE_BASE_UNITS;
 }
 
 export function faceTarget(from: Point, to: Point): Facing {
-  const x = to.x-from.x, y = to.y-from.y;
+  const x = to.x - from.x, y = to.y - from.y;
   return Math.abs(x) > Math.abs(y) ? x < 0 ? 'west' : 'east' : y < 0 ? 'north' : 'south';
 }
 
@@ -121,31 +121,31 @@ const SLOPE_PERCENT_BELOW_68_DEGREES = 151;
 const SLOPE_PERCENT_BELOW_90_DEGREES = 504;
 
 export function projectileHeading(from: Point, to: Point): number {
-  const x=to.x-from.x, y=to.y-from.y;
-  const slope=x ? Math.abs(Math.trunc(y*100/x)) : Infinity;
-  const angle=slope<SLOPE_PERCENT_BELOW_23_DEGREES?0:
-    slope<SLOPE_PERCENT_BELOW_45_DEGREES?23:
-    slope<SLOPE_PERCENT_BELOW_68_DEGREES?45:
-    slope<SLOPE_PERCENT_BELOW_90_DEGREES?68:90;
-  return x>=0 ? y>=0?angle:(360-angle)%360 : y>=0?180-angle:180+angle;
+  const x = to.x - from.x, y = to.y - from.y;
+  const slope = x ? Math.abs(Math.trunc(y * 100 / x)) : Infinity;
+  const angle = slope < SLOPE_PERCENT_BELOW_23_DEGREES ? 0 :
+    slope < SLOPE_PERCENT_BELOW_45_DEGREES ? 23 :
+      slope < SLOPE_PERCENT_BELOW_68_DEGREES ? 45 :
+        slope < SLOPE_PERCENT_BELOW_90_DEGREES ? 68 : 90;
+  return x >= 0 ? y >= 0 ? angle : (360 - angle) % 360 : y >= 0 ? 180 - angle : 180 + angle;
 }
 
 /** 原版投射物前进一步；目标可在每一步重新查询。 */
 export function projectileStep(start: Point, target: Point, step: number): { position: Point; arrived: boolean } {
   if (!Number.isFinite(step) || step <= 0) throw new Error('投射物步长必须大于零');
-  const x=Math.trunc(start.x),y=Math.trunc(start.y);
-  const end={x:Math.trunc(target.x),y:Math.trunc(target.y)};
-  if (targetDistance({x,y},end)<step) return {position:end,arrived:true};
-  const dx=end.x-x,dy=end.y-y;
-  let mx=0,my=0;
-  if (!dx) my=Math.sign(dy)*step;
-  else if (!dy) mx=Math.sign(dx)*step;
-  else if (Math.abs(dx)>Math.abs(dy)) {
-    mx=Math.trunc(dx*dx*step*Math.sign(dx)/(dx*dx+dy*dy));
-    my=dy+Math.trunc((-dx+mx)*Math.trunc(dy*100/dx)/100);
+  const x = Math.trunc(start.x), y = Math.trunc(start.y);
+  const end = { x: Math.trunc(target.x), y: Math.trunc(target.y) };
+  if (targetDistance({ x, y }, end) < step) return { position: end, arrived: true };
+  const dx = end.x - x, dy = end.y - y;
+  let mx = 0, my = 0;
+  if (!dx) my = Math.sign(dy) * step;
+  else if (!dy) mx = Math.sign(dx) * step;
+  else if (Math.abs(dx) > Math.abs(dy)) {
+    mx = Math.trunc(dx * dx * step * Math.sign(dx) / (dx * dx + dy * dy));
+    my = dy + Math.trunc((-dx + mx) * Math.trunc(dy * 100 / dx) / 100);
   } else {
-    my=Math.trunc(dy*dy*step*Math.sign(dy)/(dx*dx+dy*dy));
-    mx=dx+Math.trunc((-dy+my)*Math.trunc(dx*100/dy)/100);
+    my = Math.trunc(dy * dy * step * Math.sign(dy) / (dx * dx + dy * dy));
+    mx = dx + Math.trunc((-dy + my) * Math.trunc(dx * 100 / dy) / 100);
   }
-  return {position:{x:x+mx,y:y+my},arrived:false};
+  return { position: { x: x + mx, y: y + my }, arrived: false };
 }

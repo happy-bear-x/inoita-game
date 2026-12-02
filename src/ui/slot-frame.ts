@@ -20,10 +20,10 @@ export function slotFrameImage(app: Pick<StoryUIContext, 'menuPanels' | 'charact
 /** 小锁独立于品质边框，复用节点以支持背包局部更新。 */
 export function updateEquipmentLock(v: UiSurface, parent: UiNode, locked: boolean): void {
   let mark = parent.getData('equipment-lock') as UiNode | undefined;
-  if(!mark&&locked){
-    mark=v.rect(52,1,21,24,0x17120a,1,parent);parent.setData('equipment-lock',mark);
-    v.rect(6,3,10,10,0xe2cb9e,1,mark);v.rect(8,5,6,7,0x17120a,1,mark);
-    v.rect(4,11,14,11,0xe2cb9e,1,mark);v.rect(10,14,2,5,0x17120a,1,mark);
+  if (!mark && locked) {
+    mark = v.rect(52, 1, 21, 24, 0x17120a, 1, parent); parent.setData('equipment-lock', mark);
+    v.rect(6, 3, 10, 10, 0xe2cb9e, 1, mark); v.rect(8, 5, 6, 7, 0x17120a, 1, mark);
+    v.rect(4, 11, 14, 11, 0xe2cb9e, 1, mark); v.rect(10, 14, 2, 5, 0x17120a, 1, mark);
   }
   mark?.setVisible(locked);
 }

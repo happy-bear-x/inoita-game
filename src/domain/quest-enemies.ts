@@ -13,44 +13,44 @@ import type { QuestEnemyProvider, QuestEnemySnapshot } from './world-enemies.ts'
  * 进度变化都会推进版本，下一次读取自动重算。
  */
 export class QuestEnemyWatch implements QuestEnemyProvider {
-  private readonly session:Pick<Session,'questBook'|'campaign'>;
-  private readonly definitions:ReadonlyMap<string,CampaignQuest>;
-  private readonly itemSources:ReadonlyMap<string,ReadonlySet<string>>;
-  private revision=-1;
-  private ids:ReadonlySet<string>=new Set();
+  private readonly session: Pick<Session, 'questBook' | 'campaign'>;
+  private readonly definitions: ReadonlyMap<string, CampaignQuest>;
+  private readonly itemSources: ReadonlyMap<string, ReadonlySet<string>>;
+  private revision = -1;
+  private ids: ReadonlySet<string> = new Set();
 
-  constructor(session:Pick<Session,'questBook'|'campaign'>,questItems:DropCatalog['questItems']){
-    this.session=session;
-    this.definitions=new Map(session.campaign.quests.map(quest=>[quest.id,quest]));
-    const sources=new Map<string,Set<string>>();
-    for(const [enemyId,rules] of Object.entries(questItems)){
-      for(const rule of rules){
-        const enemies=sources.get(rule.item)??new Set<string>();
-        enemies.add(enemyId);sources.set(rule.item,enemies);
+  constructor(session: Pick<Session, 'questBook' | 'campaign'>, questItems: DropCatalog['questItems']) {
+    this.session = session;
+    this.definitions = new Map(session.campaign.quests.map(quest => [quest.id, quest]));
+    const sources = new Map<string, Set<string>>();
+    for (const [enemyId, rules] of Object.entries(questItems)) {
+      for (const rule of rules) {
+        const enemies = sources.get(rule.item) ?? new Set<string>();
+        enemies.add(enemyId); sources.set(rule.item, enemies);
       }
     }
-    this.itemSources=sources;
+    this.itemSources = sources;
   }
 
-  snapshot():QuestEnemySnapshot{
-    const book=this.session.questBook;
-    if(book.version===this.revision)return {revision:this.revision,ids:this.ids};
+  snapshot(): QuestEnemySnapshot {
+    const book = this.session.questBook;
+    if (book.version === this.revision) return { revision: this.revision, ids: this.ids };
 
-    const ids=new Set<string>();
-    for(const id of book.runningQuestIds){
-      if(book.status(id)!=='active')continue;
-      const quest=this.definitions.get(id);
-      if(!quest)continue;
-      for(const goal of quest.goals){
-        if(goal.kind==='defeat')ids.add(goal.target);
-        else if(goal.kind==='item')
-          for(const enemyId of this.itemSources.get(goal.target)??[])ids.add(enemyId);
+    const ids = new Set<string>();
+    for (const id of book.runningQuestIds) {
+      if (book.status(id) !== 'active') continue;
+      const quest = this.definitions.get(id);
+      if (!quest) continue;
+      for (const goal of quest.goals) {
+        if (goal.kind === 'defeat') ids.add(goal.target);
+        else if (goal.kind === 'item')
+          for (const enemyId of this.itemSources.get(goal.target) ?? []) ids.add(enemyId);
       }
-      for(const change of quest.targetChanges??[])ids.add(change.enemyId);
+      for (const change of quest.targetChanges ?? []) ids.add(change.enemyId);
     }
 
-    this.revision=book.version;
-    this.ids=ids;
-    return {revision:this.revision,ids:this.ids};
+    this.revision = book.version;
+    this.ids = ids;
+    return { revision: this.revision, ids: this.ids };
   }
 }

@@ -6,10 +6,10 @@ import { blendModeOf } from './blend-modes.ts';
 import { currentAnimationFrame, rememberEffectAnimation } from './effect-animations.ts';
 import { hasStaleAnimationFrames } from './phaser-internals.ts';
 import { EFFECT_DEPTH_OFFSET } from './depths.ts';
-import {retainLoadedSceneAssets} from './scene-assets.ts';
-import type {AssetLease} from '../application/assets.ts';
+import { retainLoadedSceneAssets } from './scene-assets.ts';
+import type { AssetLease } from '../application/assets.ts';
 
-const effectLeases=new WeakMap<Phaser.GameObjects.Container,AssetLease>();
+const effectLeases = new WeakMap<Phaser.GameObjects.Container, AssetLease>();
 
 /** 共用特效渲染器：普攻和技能统一从这里建特效、播放并释放；`backdrop` 层暂按近似混合模式绘制。 */
 export { effectAssets } from './combat-asset-descriptors.ts';
@@ -59,15 +59,15 @@ export function setEffectClip(scene: Phaser.Scene, effect: Phaser.GameObjects.Co
 }
 
 function leaseEffect(scene: Phaser.Scene, effect: Phaser.GameObjects.Container, clip: EffectClip): void {
-  if(!scene.textures)return;
+  if (!scene.textures) return;
   // 页纹理缺失不能静默跳过：缺页的层不会播放，留下的画面就不再是这个特效。
   const keys = clip.layers.flatMap(layer => effectLayerPages(layer, clip).pages);
   const missing = keys.find(key => !scene.textures.exists(key));
   if (missing) throw new Error(`特效图集页纹理未加载：${missing}`);
-  const lease=retainLoadedSceneAssets(scene,keys);
-  const old=effectLeases.get(effect);
-  effectLeases.set(effect,lease);
-  if(!old)effect.once('destroy',()=>{effectLeases.get(effect)?.release();effectLeases.delete(effect);});
+  const lease = retainLoadedSceneAssets(scene, keys);
+  const old = effectLeases.get(effect);
+  effectLeases.set(effect, lease);
+  if (!old) effect.once('destroy', () => { effectLeases.get(effect)?.release(); effectLeases.delete(effect); });
   old?.release();
 }
 

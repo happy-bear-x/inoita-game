@@ -1,4 +1,4 @@
-import {buffEffectNames} from './buff-effects.ts';
+import { buffEffectNames } from './buff-effects.ts';
 import type { SkillAction, SkillEvent } from './battle.ts';
 import type { ClipName, Facing } from './content.ts';
 
@@ -9,8 +9,10 @@ export function skillClipName(skillId: string, facing: Facing): ClipName {
 
 /** 四个朝向的技能动画名，供只拿到技能编号的调用方使用。 */
 export function skillClips(skillId: string): Record<Facing, ClipName> {
-  return { north: skillClipName(skillId, 'north'), south: skillClipName(skillId, 'south'),
-    east: skillClipName(skillId, 'east'), west: skillClipName(skillId, 'west') };
+  return {
+    north: skillClipName(skillId, 'north'), south: skillClipName(skillId, 'south'),
+    east: skillClipName(skillId, 'east'), west: skillClipName(skillId, 'west')
+  };
 }
 
 /** 选敌方式里对敌的那几种；其余是自己、队友或治疗目标。 */
@@ -33,26 +35,26 @@ export function skillEffectNames(action: SkillAction): string[] {
   for (const event of action.events) {
     if (event.kind === 'units') {
       for (const cue of event.cues) for (const visual of cue.effects) names.add(visual.effect);
-      for (const visual of event.dispatch?.casterEffects??[]) names.add(visual.effect);
+      for (const visual of event.dispatch?.casterEffects ?? []) names.add(visual.effect);
     }
-    else if (event.kind === 'screen'||event.kind==='capture-targets'||event.kind==='feedback') continue;
+    else if (event.kind === 'screen' || event.kind === 'capture-targets' || event.kind === 'feedback') continue;
     else if (event.kind === 'summon') {
       names.add(event.effect);
-      for(const visual of event.dispatch?.casterEffects??[])names.add(visual.effect);
+      for (const visual of event.dispatch?.casterEffects ?? []) names.add(visual.effect);
     }
-    else if (event.kind === 'spawn'||event.kind==='captured-effect') names.add(event.effect);
+    else if (event.kind === 'spawn' || event.kind === 'captured-effect') names.add(event.effect);
     else if ('effects' in event) for (const visual of event.effects) names.add(visual.effect);
     else names.add(event.effect.effect);
   }
-  for(const visual of action.transition?.missEffects??[])names.add(visual.effect);
-  for(const unit of action.combatUnits??[]){
-    for(const visual of unit.effect==='summon'?unit.appearanceEffects??[]:[])names.add(visual.effect);
-    if(unit.effect==='buff')for(const rank of unit.ranks){
-      for(const name of buffEffectNames(rank.effect))names.add(name);
+  for (const visual of action.transition?.missEffects ?? []) names.add(visual.effect);
+  for (const unit of action.combatUnits ?? []) {
+    for (const visual of unit.effect === 'summon' ? unit.appearanceEffects ?? [] : []) names.add(visual.effect);
+    if (unit.effect === 'buff') for (const rank of unit.ranks) {
+      for (const name of buffEffectNames(rank.effect)) names.add(name);
       // 增益本身还能携带反应：物理命中后回蓝的直接特效就挂在这里，不属于 buff 外观。
-      for(const reaction of rank.effect.reactions??[]){
-        if(reaction.kind==='mana-on-physical-success')names.add(reaction.effect);
-        else if('buff' in reaction)for(const name of buffEffectNames(reaction.buff.effect))names.add(name);
+      for (const reaction of rank.effect.reactions ?? []) {
+        if (reaction.kind === 'mana-on-physical-success') names.add(reaction.effect);
+        else if ('buff' in reaction) for (const name of buffEffectNames(reaction.buff.effect)) names.add(name);
       }
     }
   }
@@ -83,9 +85,9 @@ export function skillSoundNames(action: SkillAction): string[] {
 }
 
 /** 召唤只收集外观资源，不递归加载召唤物自身的战斗能力。 */
-export function skillSummonNames(action:SkillAction):string[]{
-  if(action.summonNames!==undefined)return action.summonNames;
-  return [...new Set(action.events.flatMap(event=>event.kind==='summon'?event.creatures.map(creature=>creature.enemyId):[]))];
+export function skillSummonNames(action: SkillAction): string[] {
+  if (action.summonNames !== undefined) return action.summonNames;
+  return [...new Set(action.events.flatMap(event => event.kind === 'summon' ? event.creatures.map(creature => creature.enemyId) : []))];
 }
 
 /**
@@ -95,7 +97,7 @@ export function skillSummonNames(action:SkillAction):string[]{
  * 纯自身强化的技能（例如黑暗契约）可以在没有敌人时施放。
  */
 export function needsTarget(action: SkillAction): boolean {
-  if(action.requiresTarget!==undefined)return action.requiresTarget;
+  if (action.requiresTarget !== undefined) return action.requiresTarget;
   return actionCues(action).some(cue => ENEMY_TARGETS.includes(cue.target) && cue.targetRangePx > 0);
 }
 
@@ -110,7 +112,7 @@ export function skillEvents(action: SkillAction, frame: number): SkillEvent[] {
     const event = action.events[index];
     return event ? [event] : [];
   });
-  return action.events.filter(event => event.kind==='spawn' ? frame>=event.frame&&frame<event.until : event.frame===frame);
+  return action.events.filter(event => event.kind === 'spawn' ? frame >= event.frame && frame < event.until : event.frame === frame);
 }
 
 /** 把原版发射后的帧号归零展开为连续序列；最后一次归零后完整播放收尾。 */

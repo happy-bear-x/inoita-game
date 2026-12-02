@@ -5,7 +5,7 @@ import type { AssetLease } from '../application/assets.ts';
 import type { ActorDefinition, ClipName, WorldMap } from '../domain/content.ts';
 import type { SceneActorState } from '../domain/scene-snapshot.ts';
 import { validateStoryStageSnapshot, type StoryCurtain, type StoryStageSnapshot } from '../domain/story-performance.ts';
-import { assertScenePlan,planScene } from '../domain/scene-plan.ts';
+import { assertScenePlan, planScene } from '../domain/scene-plan.ts';
 import { NavigationWorld } from '../domain/navigation-world.ts';
 import { MovementWorld } from '../rendering/movement-world.ts';
 import { learnedSkillIds } from '../domain/skill-configuration.ts';
@@ -117,8 +117,8 @@ export class StoryStageScene extends Phaser.Scene {
   /** 新地图加载完成前保留上一幅画面；迟到的加载只释放自己的租约。 */
   async showStage(stage: StoryStageSnapshot, signal: AbortSignal, playerAppearance?: ActorDefinition): Promise<void> {
     signal.throwIfAborted(); validateStoryStageSnapshot(stage);
-    const plan=planScene(stage.scene,stage.bindings);assertScenePlan(plan);
-    const actors=plan.actors.map(entry=>entry.actor);
+    const plan = planScene(stage.scene, stage.bindings); assertScenePlan(plan);
+    const actors = plan.actors.map(entry => entry.actor);
     const revision = ++this.revision;
     const reference = this.app.world.maps.find(map => map.id === stage.map);
     if (!reference) throw new Error('这片区域的资源尚未准备好');
@@ -243,8 +243,8 @@ export class StoryStageScene extends Phaser.Scene {
   /** 动作中新增对象只补对象，不重建地图、镜头或正在播放的动作。 */
   ensureActors(stage: StoryStageSnapshot): void {
     if (!this.movement || this.map?.id !== stage.map) throw new Error('演出对象与当前舞台地图不一致');
-    const plan=planScene(stage.scene,stage.bindings);assertScenePlan(plan);
-    const actors=plan.actors.map(entry=>entry.actor);
+    const plan = planScene(stage.scene, stage.bindings); assertScenePlan(plan);
+    const actors = plan.actors.map(entry => entry.actor);
     const bound = new Set(stage.bindings.map(([, id]) => id));
     const created = new Map<string, CharacterVisual>();
     try {

@@ -1,8 +1,8 @@
 import type { SceneActorState, SceneSnapshot } from './scene-snapshot.ts';
 import type { PerformanceAction, StoryCastMember, StoryStage, StoryStageSnapshot } from './story-performance.ts';
-import {faceTarget} from './basic-attack.ts';
-import {assertUniqueActorInstances} from './actor-census.ts';
-import {placementAuthority} from './actor-authority.ts';
+import { faceTarget } from './basic-attack.ts';
+import { assertUniqueActorInstances } from './actor-census.ts';
+import { placementAuthority } from './actor-authority.ts';
 
 /** 原版用 2048/2048 表示演员还没放进地图；读取时它等价于 `unpositioned`。 */
 const UNPOSITIONED_COORDINATE = 2048;
@@ -18,7 +18,7 @@ export function findSceneActor(scene: SceneSnapshot, member: StoryCastMember): S
   if (member.worldEntityId) return scene.actors.find(actor => !actor.removed && actor.worldEntityId === member.worldEntityId);
   let matches = scene.actors.filter(actor => !actor.removed && (member.memberId ? actor.memberId === member.memberId
     : member.characterId ? actor.characterId === member.characterId
-    : member.enemyId ? actor.enemyId === member.enemyId : actor.actor === member.actor));
+      : member.enemyId ? actor.enemyId === member.enemyId : actor.actor === member.actor));
   // 剧情伙伴也可能以世界实体的身份留在图上，而没有队伍成员的 memberId。
   // 队员身份找不到时再按人物编号认同一个人，避免另建一份占位演员再跟它抢同一个世界实例。
   if (!matches.length && member.memberId && member.characterId)
@@ -33,7 +33,7 @@ export function findSceneActor(scene: SceneSnapshot, member: StoryCastMember): S
   const hasDeclarationPosition = !member.unpositioned && Number.isFinite(member.x) && Number.isFinite(member.y)
     && !(member.x === UNPOSITIONED_COORDINATE && member.y === UNPOSITIONED_COORDINATE);
   if (hasDeclarationPosition) {
-    const ranked = candidates.map(actor => ({actor, distance: Math.hypot(actor.x - member.x, actor.y - member.y)}))
+    const ranked = candidates.map(actor => ({ actor, distance: Math.hypot(actor.x - member.x, actor.y - member.y) }))
       .sort((left, right) => left.distance - right.distance);
     if (ranked[1].distance - ranked[0].distance > 1e-6) return ranked[0].actor;
   }
@@ -58,7 +58,7 @@ export function hideUnboundStageActors(snapshot: StoryStageSnapshot): StoryStage
   const bound = new Set(snapshot.bindings.map(([, id]) => id));
   // 演出舞台只显示主角和本幕 cast 点名的演员。召唤物一律不出现；队伍成员没被点名时
   // 留在正式世界，不进画面。剧情伙伴只要参与这一幕，就会由 cast 进入 bindings。
-  for (const actor of snapshot.scene.actors){
+  for (const actor of snapshot.scene.actors) {
     const partyMember = (!!actor.memberId && actor.memberId !== 'player') || actor.id.startsWith('member:');
     const combatant = !!(actor.enemyKey || actor.enemyId);
     if (!actor.summonedBy && !partyMember && !combatant) continue;
@@ -107,10 +107,12 @@ function newId(scene: SceneSnapshot, alias: string): string {
 }
 
 function actorFrom(member: StoryCastMember, id: string): SceneActorState {
-  return { id, actor: member.actor, characterId: member.characterId, worldEntityId: member.worldEntityId,
+  return {
+    id, actor: member.actor, characterId: member.characterId, worldEntityId: member.worldEntityId,
     authority: member.worldEntityId ? undefined : 'story',
     memberId: member.memberId, enemyId: member.enemyId, x: member.x, y: member.y, facing: member.facing,
-    visible: member.visible, unpositioned: member.unpositioned };
+    visible: member.visible, unpositioned: member.unpositioned
+  };
 }
 
 /**
@@ -157,10 +159,12 @@ export function syncStoryScene(snapshot: StoryStageSnapshot): StoryStageSnapshot
     // 才补回声明的 characterId，供 storyCommitCommands 收尾时移除同图地图副本。
     // memberId 必须来自实际绑定，不能由声明补齐。
     const boundPartyMember = actor.id === `member:${member.memberId}`;
-    return { ...member, actor: actor.actor, worldEntityId: actor.worldEntityId,
+    return {
+      ...member, actor: actor.actor, worldEntityId: actor.worldEntityId,
       characterId: actor.characterId ?? (boundPartyMember ? member.characterId : undefined),
       memberId: actor.memberId, enemyId: actor.enemyId, x: actor.x, y: actor.y, facing: actor.facing,
-      visible: actor.visible, unpositioned: actor.unpositioned };
+      visible: actor.visible, unpositioned: actor.unpositioned
+    };
   });
   assertUniqueActorInstances(snapshot.scene.actors, '剧情舞台');
   return snapshot;
@@ -174,14 +178,14 @@ export function resolveStoryScene(declaration: StoryStage, source: SceneSnapshot
   if (!declaration.retainPlayerPosition) {
     player.x = declaration.x; player.y = declaration.y; player.facing = declaration.facing;
     delete player.storyPoseHold;
-    player.clip=`idle-${player.facing}`;player.animationProgress=0;player.animationPlaying=true;
+    player.clip = `idle-${player.facing}`; player.animationProgress = 0; player.animationPlaying = true;
   }
   player.visible = declaration.playerVisible;
   delete player.alpha;
   const bindings: [string, string][] = [['player', player.id]];
   for (const member of declaration.cast) {
-    const referencesWorld=member.binding==='world'||member.inheritPosition||member.worldEntityId||member.characterId||member.memberId||member.enemyId;
-    let actor = referencesWorld?findSceneActor(scene, member):undefined;
+    const referencesWorld = member.binding === 'world' || member.inheritPosition || member.worldEntityId || member.characterId || member.memberId || member.enemyId;
+    let actor = referencesWorld ? findSceneActor(scene, member) : undefined;
     if (!actor) {
       actor = actorFrom(member, newId(scene, member.id));
       if (member.binding === 'world' || member.inheritPosition) {
@@ -189,8 +193,10 @@ export function resolveStoryScene(declaration: StoryStage, source: SceneSnapshot
       }
       scene.actors.push(actor);
     } else if (member.binding !== 'world' && !member.inheritPosition) {
-      Object.assign(actor, { x: member.x, y: member.y, facing: member.facing, visible: member.visible,
-        unpositioned: member.unpositioned,clip:`idle-${member.facing}`,animationProgress:0,animationPlaying:true });
+      Object.assign(actor, {
+        x: member.x, y: member.y, facing: member.facing, visible: member.visible,
+        unpositioned: member.unpositioned, clip: `idle-${member.facing}`, animationProgress: 0, animationPlaying: true
+      });
       delete actor.alpha;
     }
     if (actor.memberId && actor.memberId !== 'player') {
@@ -264,29 +270,33 @@ export function applyStorySceneAction(previous: StoryStageSnapshot, action: Perf
       let actor = state.scene.actors.find(actor => actor.worldEntityId === entity.id)
         ?? (action.mode !== 'create' && member ? findSceneActor(state.scene, member) : undefined);
       if (!actor) {
-        actor = { id: `entity:${entity.id}`, actor: entity.actor!, worldEntityId: entity.id,
-          characterId: entity.characterId, x: entity.x!, y: entity.y!, facing: entity.facing ?? 'south', visible: true };
+        actor = {
+          id: `entity:${entity.id}`, actor: entity.actor!, worldEntityId: entity.id,
+          characterId: entity.characterId, x: entity.x!, y: entity.y!, facing: entity.facing ?? 'south', visible: true
+        };
         if (state.scene.actors.some(other => other.id === actor!.id)) actor.id = newId(state.scene, entity.id);
         state.scene.actors.push(actor);
       }
-      const appearanceChanged=actor.actor!==entity.actor;
-      Object.assign(actor, { actor: entity.actor!, worldEntityId:entity.id, characterId: entity.characterId, x: entity.x!, y: entity.y!,
-        facing: entity.facing ?? actor.facing, visible: entity.visible !== false, unpositioned: false, removed:false });
+      const appearanceChanged = actor.actor !== entity.actor;
+      Object.assign(actor, {
+        actor: entity.actor!, worldEntityId: entity.id, characterId: entity.characterId, x: entity.x!, y: entity.y!,
+        facing: entity.facing ?? actor.facing, visible: entity.visible !== false, unpositioned: false, removed: false
+      });
       delete actor.alpha;
-      delete actor.storyPoseHold;actor.clip=`idle-${actor.facing}`;actor.animationProgress=0;actor.animationPlaying=true;
-      if(appearanceChanged)delete actor.appearance;
+      delete actor.storyPoseHold; actor.clip = `idle-${actor.facing}`; actor.animationProgress = 0; actor.animationPlaying = true;
+      if (appearanceChanged) delete actor.appearance;
       controlIndependently(actor);
       if (action.target) bind(state, action.target, actor);
     } else if (command.kind === 'remove-character') {
       if ((command.mapFromStage ? state.map : command.map) !== state.map) return state;
       const matches = state.scene.actors.filter(actor => actor.characterId === command.characterId && !actor.unpositioned && !actor.removed);
       for (const actor of command.all ? matches : matches.slice(0, 1)) {
-        controlIndependently(actor);actor.visible = false;actor.removed=true;
+        controlIndependently(actor); actor.visible = false; actor.removed = true;
       }
     } else {
       for (const actor of state.scene.actors) if (actor.worldEntityId === command.id) {
         controlIndependently(actor);
-        actor.visible = command.kind === 'show';actor.removed=command.kind==='remove';
+        actor.visible = command.kind === 'show'; actor.removed = command.kind === 'remove';
         if (command.kind === 'show') delete actor.alpha;
       }
     }
@@ -298,18 +308,18 @@ export function applyStorySceneAction(previous: StoryStageSnapshot, action: Perf
   if (action.type === 'appear') {
     if (action.mode === 'create' && action.target !== 'player') {
       const member = state.cast.find(member => member.id === action.target)!;
-      actor = action.worldEntityId?state.scene.actors.find(actor=>actor.worldEntityId===action.worldEntityId):undefined;
-      if(!actor){
+      actor = action.worldEntityId ? state.scene.actors.find(actor => actor.worldEntityId === action.worldEntityId) : undefined;
+      if (!actor) {
         actor = actorFrom(member, newId(state.scene, action.target));
         delete actor.worldEntityId; delete actor.memberId; delete actor.enemyKey;
         state.scene.actors.push(actor);
       }
       bind(state, action.target, actor);
     }
-    if(action.worldEntityId)actor.worldEntityId=action.worldEntityId;
-    Object.assign(actor, { x: action.x, y: action.y, facing: action.facing, visible: true, unpositioned: false, removed:false });
+    if (action.worldEntityId) actor.worldEntityId = action.worldEntityId;
+    Object.assign(actor, { x: action.x, y: action.y, facing: action.facing, visible: true, unpositioned: false, removed: false });
     delete actor.alpha;
-    delete actor.storyPoseHold;actor.clip=`idle-${actor.facing}`;actor.animationProgress=0;actor.animationPlaying=true;
+    delete actor.storyPoseHold; actor.clip = `idle-${actor.facing}`; actor.animationProgress = 0; actor.animationPlaying = true;
     controlIndependently(actor);
     // 正式出场：撤销开场的临时隐藏，之后的位置和显隐照常写回正式世界。
     delete actor.stageHidden;
@@ -326,18 +336,18 @@ export function applyStorySceneAction(previous: StoryStageSnapshot, action: Perf
   else if (action.type === 'face' && !actor.removed) {
     actor.facing = action.facing;
     if (actor.storyPoseHold !== undefined && actor.clip) actor.clip = actor.clip.replace(/-(north|south|east|west)$/, `-${actor.facing}`) as typeof actor.clip;
-    else { actor.clip=`idle-${actor.facing}`;actor.animationProgress=0;actor.animationPlaying=true; }
+    else { actor.clip = `idle-${actor.facing}`; actor.animationProgress = 0; actor.animationPlaying = true; }
   }
   else if (action.type === 'pose' && !actor.unpositioned && !actor.removed) {
     actor.storyPoseHold = action.hold && action.pose !== 'idle' ? true : undefined;
-    actor.clip=`${action.hold?action.pose:'idle'}-${actor.facing}`;
-    actor.animationProgress=action.hold?1:0;
-    actor.animationPlaying=!action.hold;
+    actor.clip = `${action.hold ? action.pose : 'idle'}-${actor.facing}`;
+    actor.animationProgress = action.hold ? 1 : 0;
+    actor.animationPlaying = !action.hold;
   }
   else if (action.type === 'walk' && !actor.unpositioned && !actor.removed) {
-    if(actor.x!==action.x||actor.y!==action.y)actor.facing=faceTarget(actor,action);
+    if (actor.x !== action.x || actor.y !== action.y) actor.facing = faceTarget(actor, action);
     actor.x = action.x; actor.y = action.y;
-    delete actor.storyPoseHold;actor.clip=`idle-${actor.facing}`;actor.animationProgress=0;actor.animationPlaying=true;
+    delete actor.storyPoseHold; actor.clip = `idle-${actor.facing}`; actor.animationProgress = 0; actor.animationPlaying = true;
   }
   return syncStoryScene(state);
 }

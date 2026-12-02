@@ -2,7 +2,7 @@ import type { RenderScale } from '../application/display-settings.ts';
 
 export interface ControlViewport {
   width: number; height: number;
-  insets: {left: number; right: number; top: number; bottom: number};
+  insets: { left: number; right: number; top: number; bottom: number };
 }
 
 function element(id: string): HTMLElement {
@@ -46,8 +46,10 @@ export interface CanvasGameViewport {
 export function screenRectToCanvas(scene: CanvasSceneViewport, rect: { x: number; y: number; width: number; height: number }): { x: number; y: number; width: number; height: number } {
   const frame = frameRect(), canvas = scene.game.canvas.getBoundingClientRect();
   const scaleX = scene.scale.width / Math.max(1, canvas.width), scaleY = scene.scale.height / Math.max(1, canvas.height);
-  return { x: (frame.left + rect.x - canvas.left) * scaleX, y: (frame.top + rect.y - canvas.top) * scaleY,
-    width: rect.width * scaleX, height: rect.height * scaleY };
+  return {
+    x: (frame.left + rect.x - canvas.left) * scaleX, y: (frame.top + rect.y - canvas.top) * scaleY,
+    width: rect.width * scaleX, height: rect.height * scaleY
+  };
 }
 
 let safeAreaRevision = 0;
@@ -58,8 +60,10 @@ export function readSafeArea(): { left: number; right: number; top: number; bott
   const cached = safeAreaCache;
   if (cached?.revision === safeAreaRevision) return cached.value;
   const safe = getComputedStyle(element('safe-area'));
-  const value = { left: parseFloat(safe.paddingLeft) || 0, right: parseFloat(safe.paddingRight) || 0,
-    top: parseFloat(safe.paddingTop) || 0, bottom: parseFloat(safe.paddingBottom) || 0 };
+  const value = {
+    left: parseFloat(safe.paddingLeft) || 0, right: parseFloat(safe.paddingRight) || 0,
+    top: parseFloat(safe.paddingTop) || 0, bottom: parseFloat(safe.paddingBottom) || 0
+  };
   // 安卓横屏时画面已经以可视区顶边为起点；顶部按画面边缘排布，左右仍避开挖孔与手势区。
   const android = typeof globalThis.InotiaNative !== 'undefined'
     || (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent));
@@ -111,9 +115,9 @@ const WORLD_ZOOM_SCALE = 3;
  * 画面精度提高后画布像素多于 CSS 像素，比例大于 1；镜头倍率相应放大，视野仍按画框 CSS 尺寸展开。
  */
 export function worldZoom(scene: CanvasSceneViewport): number {
-  const bounds=scene.game.canvas.getBoundingClientRect();
-  const fit=Math.min(bounds.width/GAME_WIDTH,bounds.height/GAME_HEIGHT);
-  return WORLD_ZOOM_SCALE*fit*scene.scale.width/Math.max(1,bounds.width);
+  const bounds = scene.game.canvas.getBoundingClientRect();
+  const fit = Math.min(bounds.width / GAME_WIDTH, bounds.height / GAME_HEIGHT);
+  return WORLD_ZOOM_SCALE * fit * scene.scale.width / Math.max(1, bounds.width);
 }
 
 /** 所有屏幕控件共用画框的 CSS 宽高和安全区。 */

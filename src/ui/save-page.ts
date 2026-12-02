@@ -5,14 +5,14 @@ import {
 import type { Session } from '../domain/session.ts';
 import type { WorldIndex } from '../domain/content.ts';
 import type { StoryUIContext } from '../application/ports.ts';
-import {captureSessionSave} from '../application/saved-game.ts';
+import { captureSessionSave } from '../application/saved-game.ts';
 import type { SaveWorldReason, StoryWorldViewSnapshot } from '../application/world-snapshot.ts';
 import { SAVE_BOARD, SAVE_BOARD_LAYOUT, SaveBoardList, drawSaveBoardRow, newestFirstSlots, saveBoardOrigin, saveRowTitle, type SaveBoardRow, type SaveBoardTextSink, type SaveBoardTextSpec } from './panels/save-board.ts';
 import { drawNativeMessage, type NativeMessageBand } from './panels/native-message.ts';
 import { MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from './panels/modal-placement.ts';
 import { GOLD, UiSurface, type ScrollArea } from './widgets.ts';
 import type { MenuTextWriter } from './dom/menu-text.ts';
-import {SaveSlotRename} from './save-slot-rename.ts';
+import { SaveSlotRename } from './save-slot-rename.ts';
 
 /** 存档结果与「不能存取」的提示文本，原版取文本表 35331／35332／35342 条。 */
 const SAVE_DONE = '保存成功', SAVE_FAILED = '保存失败', SAVE_UNAVAILABLE = '在当前的地图中无法进行存档。';
@@ -21,15 +21,15 @@ const SAVE_UNAVAILABLE_LOADING = '地图正在载入，请稍后再存档。';
 const SAVE_UNAVAILABLE_NO_SURVIVORS = '队伍已经全员阵亡，无法存档。';
 const saveUnavailableNotice = (reason: SaveWorldReason): string =>
   reason === 'pressure' ? SAVE_UNAVAILABLE_PRESSURE
-  : reason === 'loading' ? SAVE_UNAVAILABLE_LOADING
-  : reason === 'no-survivors' ? SAVE_UNAVAILABLE_NO_SURVIVORS : SAVE_UNAVAILABLE;
+    : reason === 'loading' ? SAVE_UNAVAILABLE_LOADING
+      : reason === 'no-survivors' ? SAVE_UNAVAILABLE_NO_SURVIVORS : SAVE_UNAVAILABLE;
 
 /**
  * 存档/读档页宿主要提供的能力。控制器只负责这一页的状态和操作，
  * 整页重绘、忙碌标记、弹层定位和滚动区位置仍由菜单统一管理。
  */
 export interface SavePageHost {
-  readonly app: Pick<StoryUIContext,'saves'|'saveSlot'|'menuPanels'|'storyClasses'|'captureSaveThumbnail'|'captureSaveWorld'|'promptText'|'resumeSlot'>;
+  readonly app: Pick<StoryUIContext, 'saves' | 'saveSlot' | 'menuPanels' | 'storyClasses' | 'captureSaveThumbnail' | 'captureSaveWorld' | 'promptText' | 'resumeSlot'>;
   session(): Session | undefined;
   world(): WorldIndex | undefined;
   /** 当前剧情界面的素材表，和菜单页共用同一份存档槽图。 */
@@ -38,14 +38,14 @@ export interface SavePageHost {
   uiScale?(): number;
   render(): void;
   updateConfirmation(): void;
-  updateSaveTitle?(key:string,title:string):void;
-  updateSaveRows?(specs:readonly SaveBoardTextSpec[]):void;
+  updateSaveTitle?(key: string, title: string): void;
+  updateSaveRows?(specs: readonly SaveBoardTextSpec[]): void;
   sync(): void;
   busy(): boolean;
   setItemNotice(message: string): void;
-  updateNotice?():void;
+  updateNotice?(): void;
   /** 手动存档成功写入后的交接；剧情跳转用它判断“已先存档”。 */
-  afterManualSave?(ref:number):void;
+  afterManualSave?(ref: number): void;
   modal(): UiSurface;
   /** 弹层文字的 DOM 出口；确认框正文与按钮文字都从这里登记。 */
   modalWriter(): MenuTextWriter;
@@ -61,17 +61,17 @@ export interface SavePageHost {
 export class SavePage {
   /** 一次只处理一个保存请求：截图要等下一帧，期间重复点击不能写两次。 */
   private saving = false;
-  private loadRequest?:AbortController;
-  get isBusy():boolean{return this.saving||!!this.loadRequest;}
-  get isLoading():boolean{return !!this.loadRequest;}
+  private loadRequest?: AbortController;
+  get isBusy(): boolean { return this.saving || !!this.loadRequest; }
+  get isLoading(): boolean { return !!this.loadRequest; }
   /** 保存请求代次；关页、切页或新请求让迟到的截图结果失效。 */
   private saveSerial = 0;
   private saveConfirm?: SaveSlotRef;
   private loadConfirm?: SaveSlotRef;
   private deleteConfirm?: SaveSlotRef;
-  private board?:SaveBoardList;
+  private board?: SaveBoardList;
   private messageBand?: NativeMessageBand;
-  private readonly slotRename=new SaveSlotRename();
+  private readonly slotRename = new SaveSlotRename();
   private readonly host: SavePageHost;
 
   constructor(host: SavePageHost) { this.host = host; }
@@ -108,9 +108,9 @@ export class SavePage {
     drawSaveBoardRow(view, assets, origin, SAVE_BOARD_LAYOUT.autoTop, this.saveRow(AUTO_SAVE_SLOT, loading), undefined, sink);
     // 十个手动槽放进滚动区；按写入时间倒序，最新的排最前，空槽排在后面。
     const scroll = this.host.scroll('slots', origin.x, SAVE_BOARD_LAYOUT.listTop, SAVE_BOARD.panelWidth, SAVE_BOARD_LAYOUT.listHeight, view);
-    this.board=new SaveBoardList(view,scroll,assets,slot=>this.saveRow(slot,loading));
-    const specs=this.board.render(newestFirstSlots(slot=>app.saves.peek(slot)));
-    if(sink)for(const spec of specs)sink.add(spec);
+    this.board = new SaveBoardList(view, scroll, assets, slot => this.saveRow(slot, loading));
+    const specs = this.board.render(newestFirstSlots(slot => app.saves.peek(slot)));
+    if (sink) for (const spec of specs) sink.add(spec);
     this.host.finishScroll('slots', scroll, (MANUAL_SAVE_SLOT_COUNT - 1) * SAVE_BOARD.rowStep + SAVE_BOARD.frameHeight);
   }
 
@@ -163,7 +163,7 @@ export class SavePage {
 
   /** 切换页面或关闭菜单时清掉确认框和改名输入，并让在途保存结果失效。 */
   cancelPending(): void {
-    this.loadRequest?.abort();this.loadRequest=undefined;
+    this.loadRequest?.abort(); this.loadRequest = undefined;
     this.saveSerial++;
     this.saving = false;
     this.board = undefined;
@@ -174,7 +174,7 @@ export class SavePage {
   }
 
   /** 页面挂起时只收起系统输入框，保留当前页码。 */
-  closeInput():void { this.slotRename.cancel(); }
+  closeInput(): void { this.slotRename.cancel(); }
 
   destroy(): void {
     this.cancelPending();
@@ -214,7 +214,7 @@ export class SavePage {
     finally {
       if (stillCurrent()) {
         this.loadRequest = undefined;
-        if(this.host.updateNotice)this.host.updateNotice();else this.host.render();
+        if (this.host.updateNotice) this.host.updateNotice(); else this.host.render();
         this.host.sync();
       } else if (this.loadRequest === request) this.loadRequest = undefined;
     }
@@ -229,11 +229,11 @@ export class SavePage {
 
   private saveToSlot(ref: SaveSlotRef): void {
     if (ref === AUTO_SAVE_SLOT || this.saving) return;
-    const captured = captureSessionSave(this.host.session(),this.host.world(),this.host.app);
-    if (!captured.ok) { this.host.setItemNotice(saveUnavailableNotice(captured.reason));if(this.host.updateNotice)this.host.updateNotice();else this.host.render();return; }
+    const captured = captureSessionSave(this.host.session(), this.host.world(), this.host.app);
+    if (!captured.ok) { this.host.setItemNotice(saveUnavailableNotice(captured.reason)); if (this.host.updateNotice) this.host.updateNotice(); else this.host.render(); return; }
     // 没有截图能力时保持同步写档；有截图能力时等下一帧截完再写，失败仍写无图存档。
     if (!this.host.app.captureSaveThumbnail) { this.writeSlot(ref, captured.record); return; }
-    this.saving = true;this.host.updateConfirmation();
+    this.saving = true; this.host.updateConfirmation();
     const serial = ++this.saveSerial;
     const screenshot = this.host.app.captureSaveThumbnail();
     void screenshot.then(url => {
@@ -359,19 +359,19 @@ export class SavePage {
   }
 
   /** 改名：手机系统键盘输入，只收中文、英文、数字；确认后只改摘要里的名字。 */
-  private renameSlot(ref:SaveSlotRef):void {
-    const session=this.host.session();
-    this.slotRename.start(ref,this.host.app,{
-      current:()=>this.host.session()===session,scale:()=>this.host.uiScale?.()??1,
-      opened:()=>this.host.sync(),
-      finished:(slot,submitted,failed)=>{
-        if(submitted||failed){
-          if(failed)this.host.setItemNotice(SAVE_FAILED);
-          const title=saveRowTitle(slot,this.host.app.saves.peek(slot));
-          if(this.board&&this.host.updateSaveTitle){
-            this.board.updateTitle(slot,title);this.host.updateSaveTitle(`save-slot-${slot}-title`,title);
-            if(failed)this.host.updateNotice?.();
-          }else this.host.render();
+  private renameSlot(ref: SaveSlotRef): void {
+    const session = this.host.session();
+    this.slotRename.start(ref, this.host.app, {
+      current: () => this.host.session() === session, scale: () => this.host.uiScale?.() ?? 1,
+      opened: () => this.host.sync(),
+      finished: (slot, submitted, failed) => {
+        if (submitted || failed) {
+          if (failed) this.host.setItemNotice(SAVE_FAILED);
+          const title = saveRowTitle(slot, this.host.app.saves.peek(slot));
+          if (this.board && this.host.updateSaveTitle) {
+            this.board.updateTitle(slot, title); this.host.updateSaveTitle(`save-slot-${slot}-title`, title);
+            if (failed) this.host.updateNotice?.();
+          } else this.host.render();
         }
         this.host.sync();
       },

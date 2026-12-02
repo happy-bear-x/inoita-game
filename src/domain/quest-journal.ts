@@ -40,18 +40,18 @@ export function questJournal(campaign: Campaign, states: ReadonlyMap<string, Rea
 export function questJournalText(group: QuestJournalGroup, actorName: (id: string) => string): string {
   return group.entries.map(({ quest, state }) => {
     if (state.status === 'completed') return `&C$G[完成]&N${quest.description}&C`;
-    if(quest.completion==='talk') {
-      const targets=quest.descriptionTargets?.map(target=>target.label??actorName(target.target));
-      const delivery=quest.delivery??quest.giver;
-      const description=targets?.length?targets.join('、'):delivery?actorName(delivery):undefined;
-      return `${quest.description}${state.status==='ready'?'$S':'$R'}&N${description?`与${description}进行对话`:quest.guidance.active}$B`;
+    if (quest.completion === 'talk') {
+      const targets = quest.descriptionTargets?.map(target => target.label ?? actorName(target.target));
+      const delivery = quest.delivery ?? quest.giver;
+      const description = targets?.length ? targets.join('、') : delivery ? actorName(delivery) : undefined;
+      return `${quest.description}${state.status === 'ready' ? '$S' : '$R'}&N${description ? `与${description}进行对话` : quest.guidance.active}$B`;
     }
-    if(!quest.goals.length)return `${quest.description}${state.status==='ready'?'$S':'$R'}&N${quest.guidance.active}$B`;
-    const progress=quest.goals.map(goal=>{
-      const count=Math.min(state.goals[goal.id]??0,goal.quantity),complete=count>=goal.quantity;
-      const label=goal.label??quest.guidance.counterLabel??(goal.kind==='talk'?actorName(goal.target):goal.target);
-      return `${complete?'$S':'$R'}&N${label}: ${count}/${goal.quantity}$B`;
+    if (!quest.goals.length) return `${quest.description}${state.status === 'ready' ? '$S' : '$R'}&N${quest.guidance.active}$B`;
+    const progress = quest.goals.map(goal => {
+      const count = Math.min(state.goals[goal.id] ?? 0, goal.quantity), complete = count >= goal.quantity;
+      const label = goal.label ?? quest.guidance.counterLabel ?? (goal.kind === 'talk' ? actorName(goal.target) : goal.target);
+      return `${complete ? '$S' : '$R'}&N${label}: ${count}/${goal.quantity}$B`;
     }).join('');
-    return quest.description+progress;
+    return quest.description + progress;
   }).join('&N$G-----------------------------------------$B&N');
 }

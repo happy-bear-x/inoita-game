@@ -20,25 +20,25 @@ export class FormalUiScene extends Phaser.Scene implements GameUiView {
     super(SCENE_KEYS.formalUi);
     this.app = app;
   }
-  create():void{
-    if(!this.uiAssetsBound){this.uiAssetsBound=true;this.events.once(Phaser.Scenes.Events.DESTROY,()=>this.uiAssets.releaseResident());}
-    const view=new FormalUiView(this,this.app,this.uiAssets);this.view=view;
-    this.app.ui.view=this;this.app.uiAssets=this.uiAssets;
-    const resize=()=>view.resize(),cancel=()=>this.app.ui.resetInput();
-    this.scale.on('resize',resize);
-    window.addEventListener('keydown',this.bridgeKey);
-    const unregister=this.app.inputRouter.register('modal',event=>view.key(event),{
-      active:()=>this.app.ui.mode==='game',
+  create(): void {
+    if (!this.uiAssetsBound) { this.uiAssetsBound = true; this.events.once(Phaser.Scenes.Events.DESTROY, () => this.uiAssets.releaseResident()); }
+    const view = new FormalUiView(this, this.app, this.uiAssets); this.view = view;
+    this.app.ui.view = this; this.app.uiAssets = this.uiAssets;
+    const resize = () => view.resize(), cancel = () => this.app.ui.resetInput();
+    this.scale.on('resize', resize);
+    window.addEventListener('keydown', this.bridgeKey);
+    const unregister = this.app.inputRouter.register('modal', event => view.key(event), {
+      active: () => this.app.ui.mode === 'game',
       // 阵亡面板让位给读档页时 `defeatState` 隐藏，此时不能继续独占键盘，否则读档页收不到任何按键。
-      exclusive:()=>this.app.ui.suspended||this.app.ui.worldRebuildCover||!!this.app.ui.defeatState
-        ||!!this.app.ui.quest||!!this.app.ui.loadingState||!!this.app.ui.choices
+      exclusive: () => this.app.ui.suspended || this.app.ui.worldRebuildCover || !!this.app.ui.defeatState
+        || !!this.app.ui.quest || !!this.app.ui.loadingState || !!this.app.ui.choices
     });
-    this.game.canvas.addEventListener('pointercancel',cancel);
-    this.events.once('shutdown',()=>{
-      this.scale.off('resize',resize);unregister();window.removeEventListener('keydown',this.bridgeKey);
-      this.game.canvas.removeEventListener('pointercancel',cancel);view.destroy();
-      if(this.view===view)this.view=undefined;
-      if(this.app.ui.view===this)this.app.ui.view=undefined;
+    this.game.canvas.addEventListener('pointercancel', cancel);
+    this.events.once('shutdown', () => {
+      this.scale.off('resize', resize); unregister(); window.removeEventListener('keydown', this.bridgeKey);
+      this.game.canvas.removeEventListener('pointercancel', cancel); view.destroy();
+      if (this.view === view) this.view = undefined;
+      if (this.app.ui.view === this) this.app.ui.view = undefined;
     });
     view.create();
     this.app.storyUI.attach(
@@ -51,11 +51,11 @@ export class FormalUiScene extends Phaser.Scene implements GameUiView {
       ),
     );
   }
-  resetInput():void{this.view?.resetInput();}
-  sync(ui:GameUI):void{this.view?.sync(ui);}
-  renderText(ui:GameUI):void{this.view?.renderText(ui);}
-  paginate(ui:GameUI,text:string):DialoguePage[]{return this.view?.paginate(ui,text)??[];}
-  portrait(file:string,signal?:AbortSignal):Promise<void>{return this.view?.portrait(file,signal)??Promise.resolve();}
-  preloadPortraits(files:string[],signal:AbortSignal,progress:(value:number)=>void):Promise<void>{return this.view?.preloadPortraits(files,signal,progress)??this.uiAssets.preloadFiles(files,signal,progress);}
-  override update(_time:number,delta:number):void{this.app.ui.tick(delta);this.view?.update();}
+  resetInput(): void { this.view?.resetInput(); }
+  sync(ui: GameUI): void { this.view?.sync(ui); }
+  renderText(ui: GameUI): void { this.view?.renderText(ui); }
+  paginate(ui: GameUI, text: string): DialoguePage[] { return this.view?.paginate(ui, text) ?? []; }
+  portrait(file: string, signal?: AbortSignal): Promise<void> { return this.view?.portrait(file, signal) ?? Promise.resolve(); }
+  preloadPortraits(files: string[], signal: AbortSignal, progress: (value: number) => void): Promise<void> { return this.view?.preloadPortraits(files, signal, progress) ?? this.uiAssets.preloadFiles(files, signal, progress); }
+  override update(_time: number, delta: number): void { this.app.ui.tick(delta); this.view?.update(); }
 }

@@ -30,19 +30,21 @@ export interface WeightedItem { weight: number; item?: string | null; tiers?: { 
 type RandomCategory = 'generic' | 'equipment' | 'consumable' | 'upgrade' | 'crafting' | 'misc';
 export interface ShopCatalog {
   shops: Record<string, ShopDefinition>; lampShop: string;
-  categories: Record<string, {name: string; group: 'weapons' | 'armor'}>;
+  categories: Record<string, { name: string; group: 'weapons' | 'armor' }>;
   assets: Record<string, string>; mapShopLevels: Record<string, number>;
-  profiles: Record<string, {pools: Record<string, WeightedItem[]>; chances: Record<RandomCategory, number>; uniqueChanceByLevel: number[]}>;
-  equipment: Record<string, {defaultGrade: number; randomGrade: boolean; dropLevel: number;
+  profiles: Record<string, { pools: Record<string, WeightedItem[]>; chances: Record<RandomCategory, number>; uniqueChanceByLevel: number[] }>;
+  equipment: Record<string, {
+    defaultGrade: number; randomGrade: boolean; dropLevel: number;
     randomGroup: 'weapon' | 'armor' | 'accessory' | 'none'; randomListed: boolean; uniqueListed: boolean;
-    variants: {attack: number; defense: number; gradeName: string; optionCount: number; socketLimit: number}[]; concealedPrices: number[]}>;
-  grades: {name: string; armorName?: string; rarity: number; weight: number}[];
-  rarityWeights: {ordinary: number[]; rare: number[]};
+    variants: { attack: number; defense: number; gradeName: string; optionCount: number; socketLimit: number }[]; concealedPrices: number[]
+  }>;
+  grades: { name: string; armorName?: string; rarity: number; weight: number }[];
+  rarityWeights: { ordinary: number[]; rare: number[] };
 }
-export interface EquipmentCleanupSettings { maximumLevel:number; rarities:readonly number[] }
-export interface EquipmentSaleQuote { entries:{entry:ItemInstance;price:number}[];total:number }
+export interface EquipmentCleanupSettings { maximumLevel: number; rarities: readonly number[] }
+export interface EquipmentSaleQuote { entries: { entry: ItemInstance; price: number }[]; total: number }
 interface ShopOffer { id: string; instance: ItemInstance; limited: boolean; concealed: boolean; sold: boolean }
-export interface ShopVisitsState { mapId?:string; stock:[string,ShopOffer[]][]; serial:number }
+export interface ShopVisitsState { mapId?: string; stock: [string, ShopOffer[]][]; serial: number }
 const whole = (value: number) => Math.max(0, Math.trunc(value));
 /** 原版货架最多 48 格，界面只显示前 16 格；售出的格子留在原位。 */
 const SHELF_CAPACITY = 48;
@@ -78,9 +80,9 @@ export class ShopVisits {
   mapId?: string;
   private stock = new Map<string, ShopOffer[]>();
   private serial = 0;
-  captureState():ShopVisitsState { return structuredClone({mapId:this.mapId,stock:[...this.stock],serial:this.serial}); }
-  restoreState(state:ShopVisitsState):void {
-    const restored=structuredClone(state);this.mapId=restored.mapId;this.stock=new Map(restored.stock);this.serial=restored.serial;
+  captureState(): ShopVisitsState { return structuredClone({ mapId: this.mapId, stock: [...this.stock], serial: this.serial }); }
+  restoreState(state: ShopVisitsState): void {
+    const restored = structuredClone(state); this.mapId = restored.mapId; this.stock = new Map(restored.stock); this.serial = restored.serial;
   }
   enterMap(map: string): void { if (map !== this.mapId) { this.stock.clear(); this.mapId = map; } }
   identity(): string { return `merchandise-${++this.serial}`; }
@@ -162,7 +164,7 @@ export class Storefront {
   private createOffer(item: string, limited: boolean, grade?: number, concealed = false, withSockets = true): ShopOffer {
     if (this.blocked.has(item)) throw new Error(`不可正常获取的物品不进入商店：${item}`);
     const id = this.session.shops.identity();
-    const instance: ItemInstance = {id, item, quantity: 1, enhancement: 0, gems: []};
+    const instance: ItemInstance = { id, item, quantity: 1, enhancement: 0, gems: [] };
     const template = this.catalog.equipment[item];
     if (template) {
       const selectedGrade = grade ?? (limited && template.randomGrade ? this.grade('ordinary') : template.defaultGrade);
@@ -170,15 +172,17 @@ export class Storefront {
         // 选中的品级要写进 definition 本身：商店模板的变体只带 `gradeName`，不带 `defaultGrade`，
         // 而 `rollEquipmentNumbers` 是按 `defaultGrade` 写实例品级的。不写的话它会用主模板的原生
         // 品级，然后这里再覆盖一次——品级因此有两个写入点，改一处不影响另一处，也没有报错。
-        definition = {...this.stats.equipment[item], ...variant, defaultGrade: selectedGrade, optionCount: limited ? variant.optionCount : 0};
-      instance.numbers = {...rollEquipmentNumbers(definition, (min, max) => this.roll(min, max), limited && withSockets),
-        baseAttack: variant.attack, baseDefense: variant.defense};
+        definition = { ...this.stats.equipment[item], ...variant, defaultGrade: selectedGrade, optionCount: limited ? variant.optionCount : 0 };
+      instance.numbers = {
+        ...rollEquipmentNumbers(definition, (min, max) => this.roll(min, max), limited && withSockets),
+        baseAttack: variant.attack, baseDefense: variant.defense
+      };
     } else {
       // Gems and other instance-specific goods use the same initializer as ground items.
       const prepared = this.session.bag.prepareDrop(item);
       if (prepared.numbers) instance.numbers = prepared.numbers;
     }
-    return {id, instance, limited, concealed, sold: false};
+    return { id, instance, limited, concealed, sold: false };
   }
   private equipmentOffer(minimum: number, maximum: number, grade?: number, concealed = false): ShopOffer | undefined {
     const draw = this.roll(0, PERCENT_SCALE - 1), group = draw < RANDOM_WEAPON_PERCENT ? 'weapon' : draw < RANDOM_ARMOR_PERCENT ? 'armor' : 'accessory';
@@ -204,7 +208,7 @@ export class Storefront {
     const grade = this.grade('rare');
     return grade === 10 ? this.uniqueOffer(maximum, true) : this.equipmentOffer(minimum, maximum, grade, true);
   }
-  private randomOffer(rule: Extract<StockRule, {kind: 'random-stock'}>): ShopOffer | undefined {
+  private randomOffer(rule: Extract<StockRule, { kind: 'random-stock' }>): ShopOffer | undefined {
     const profile = this.catalog.profiles[rule.profile];
     const level = rule.profile === 'lamp' ? this.session.player?.level ?? 1 : this.catalog.mapShopLevels[this.session.shops.mapId!] ?? 0;
     const minimum = Math.max(1, level - rule.levelRadius), maximum = level + rule.levelRadius;
@@ -228,10 +232,10 @@ export class Storefront {
   }
   buyPrice(id: string): number {
     const offer = this.offer(id);
-    const price=offer.concealed?this.catalog.equipment[offer.instance.item].concealedPrices[Math.min(MAX_ITEM_LEVEL_INDEX, this.session.player?.level ?? 1)]:
+    const price = offer.concealed ? this.catalog.equipment[offer.instance.item].concealedPrices[Math.min(MAX_ITEM_LEVEL_INDEX, this.session.player?.level ?? 1)] :
       whole(itemValue(this.items, this.stats, offer.instance.item, offer.instance) * this.shop.priceRatePercent / 100);
-    const discount=this.session.party?.groupModifiers()['buy-discount']??0;
-    return price-whole(price*discount/1000);
+    const discount = this.session.party?.groupModifiers()['buy-discount'] ?? 0;
+    return price - whole(price * discount / 1000);
   }
 
   /** 当前金币和库存共同决定一次最多能买几件。 */
@@ -244,8 +248,8 @@ export class Storefront {
   sellPrice(entry: ItemInstance): number {
     const item = this.items.items[entry.item];
     if (!item || item.category === 'quest' || item.sellable === false) return 0;
-    const price=saleValue(itemValue(this.items, this.stats, entry.item, entry));
-    return price+whole(price*(this.session.party?.groupModifiers()['sell-price']??0)/1000);
+    const price = saleValue(itemValue(this.items, this.stats, entry.item, entry));
+    return price + whole(price * (this.session.party?.groupModifiers()['sell-price'] ?? 0) / 1000);
   }
   buy(id: string, quantity: number): number {
     const offer = this.offer(id), item = this.items.items[offer.instance.item];
@@ -254,40 +258,40 @@ export class Storefront {
     const total = this.buyPrice(id) * quantity;
     if (!Number.isSafeInteger(total) || total < 1) throw new Error('商品价格无效');
     if (this.session.money < total) throw new Error('金币不足');
-    this.session.atomic(()=>{
+    this.session.atomic(() => {
       for (let i = 0; i < quantity; i++) this.session.bag.receiveDrop(offer.instance);
       this.session.spendMoney(total);
       // 卖出标记放在最后：前面任何一步失败都不该把商品留在已售状态。
       if (offer.limited) offer.sold = true;
-    },['bag','coins']);
+    }, ['bag', 'coins']);
     return total;
   }
-  previewCleanup(settings:EquipmentCleanupSettings):EquipmentSaleQuote {
-    const entries=this.session.bag.entries.filter(entry=>{
-      const item=this.session.bag.catalog.items[entry.item];
-      const grade=entry.numbers?.grade??this.characterStats.equipment[entry.item]?.defaultGrade??2;
-      const rarity=this.catalog.grades[grade]?.rarity;
-      return item.equipment&&!entry.locked&&entry.enhancement===0&&!entry.gems.length&&!entry.numbers?.chaos
-        &&item.level<=settings.maximumLevel&&rarity!==undefined&&settings.rarities.includes(rarity)&&this.sellPrice(entry)>0;
-    }).map(entry=>({entry:structuredClone(entry),price:this.sellPrice(entry)}));
-    return {entries,total:entries.reduce((sum,{entry,price})=>sum+entry.quantity*price,0)};
+  previewCleanup(settings: EquipmentCleanupSettings): EquipmentSaleQuote {
+    const entries = this.session.bag.entries.filter(entry => {
+      const item = this.session.bag.catalog.items[entry.item];
+      const grade = entry.numbers?.grade ?? this.characterStats.equipment[entry.item]?.defaultGrade ?? 2;
+      const rarity = this.catalog.grades[grade]?.rarity;
+      return item.equipment && !entry.locked && entry.enhancement === 0 && !entry.gems.length && !entry.numbers?.chaos
+        && item.level <= settings.maximumLevel && rarity !== undefined && settings.rarities.includes(rarity) && this.sellPrice(entry) > 0;
+    }).map(entry => ({ entry: structuredClone(entry), price: this.sellPrice(entry) }));
+    return { entries, total: entries.reduce((sum, { entry, price }) => sum + entry.quantity * price, 0) };
   }
-  sellCleanup(quote:EquipmentSaleQuote,settings:EquipmentCleanupSettings):number {
-    const current=this.previewCleanup(settings);
-    if(JSON.stringify(current)!==JSON.stringify(quote))throw new Error('装备或价格已变化，请重新检查清单');
-    return this.sellMany(quote.entries.map(({entry})=>({id:entry.id,quantity:entry.quantity})));
+  sellCleanup(quote: EquipmentSaleQuote, settings: EquipmentCleanupSettings): number {
+    const current = this.previewCleanup(settings);
+    if (JSON.stringify(current) !== JSON.stringify(quote)) throw new Error('装备或价格已变化，请重新检查清单');
+    return this.sellMany(quote.entries.map(({ entry }) => ({ id: entry.id, quantity: entry.quantity })));
   }
   sell(entryId: string, quantity: number): number {
     const entry = this.session.bag.get(entryId);
     if (!entry || !this.session.bag.entries.some(item => item.id === entryId)) throw new Error('请先卸下装备，或重新选择物品');
-    if(entry.locked)throw new Error('装备已锁定，不能出售');
+    if (entry.locked) throw new Error('装备已锁定，不能出售');
     if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > entry.quantity) throw new Error('出售数量无效');
     const total = this.sellPrice(entry) * quantity;
     if (!Number.isSafeInteger(total) || total < 1 || this.session.money + total > Number.MAX_SAFE_INTEGER) throw new Error('此物品无法出售');
-    this.session.atomic(()=>{
+    this.session.atomic(() => {
       this.session.bag.take(entryId, quantity, false);
       this.session.gainMoney(total);
-    },['bag','coins']);
+    }, ['bag', 'coins']);
     return total;
   }
   /** 批量出售：先整批校验，再一次性扣物品、只通知一次；任意一件无效则整批不落地。 */
@@ -300,17 +304,17 @@ export class Storefront {
       ids.add(id);
       const entry = this.session.bag.get(id);
       if (!entry || !this.session.bag.entries.some(item => item.id === id)) throw new Error('请先卸下装备，或重新选择物品');
-      if(entry.locked)throw new Error('装备已锁定，不能出售');
+      if (entry.locked) throw new Error('装备已锁定，不能出售');
       if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > entry.quantity) throw new Error('出售数量无效');
       const price = this.sellPrice(entry) * quantity;
       if (!Number.isSafeInteger(price) || price < 1) throw new Error('此物品无法出售');
       total += price;
       if (!Number.isSafeInteger(total) || this.session.money + total > Number.MAX_SAFE_INTEGER) throw new Error('此物品无法出售');
     }
-    this.session.atomic(()=>{
+    this.session.atomic(() => {
       for (const { id, quantity } of entries) this.session.bag.take(id, quantity, false);
       this.session.gainMoney(total);
-    },['bag','coins']);
+    }, ['bag', 'coins']);
     return total;
   }
 }

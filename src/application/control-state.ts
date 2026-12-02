@@ -9,5 +9,5 @@ export class ControlState {
   get locked(): boolean { return this.locks.size > 0; }
   /** 当前按住操作锁的流程，按加入顺序。诊断卡住时先看这里。 */
   get lockOwners(): readonly string[] { return [...this.locks]; }
-  lock(owner: string, active: boolean): void { if(active)this.locks.add(owner);else this.locks.delete(owner); }
+  lock(owner: string, active: boolean): void { if (active) this.locks.add(owner); else this.locks.delete(owner); }
 }

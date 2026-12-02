@@ -13,7 +13,7 @@ const CORRECTION_HISTORY_LIMIT = 8;
 /** 落位互相压住时最多修正 4 轮；仍不成立就记录现场并保留当前位置。 */
 const SETTLE_ATTEMPTS = 4;
 interface Registration {
-  visual: CharacterVisual; body: MovementBody; actor: Placement['actor']; ghost:{value:boolean};
+  visual: CharacterVisual; body: MovementBody; actor: Placement['actor']; ghost: { value: boolean };
   positionInto(out: Point): Point; unregister(): void; destroy(): void;
 }
 
@@ -24,7 +24,7 @@ export class MovementWorld {
   private readonly group: Phaser.GameObjects.Group;
   private readonly collider: Phaser.Physics.Arcade.Collider;
   private readonly registrations = new Map<CharacterVisual, Registration>();
-  private readonly bodyRegistrations = new WeakMap<object,Registration>();
+  private readonly bodyRegistrations = new WeakMap<object, Registration>();
   /** 只包含会自己移动的登记；静态内容在注册和落位时写一次深度，不参与每帧遍历。 */
   private readonly movableRegistrations = new Set<Registration>();
   /** 静态角色拿到移动意图时的临时成员；停步后移除，恢复为静态。 */
@@ -45,14 +45,14 @@ export class MovementWorld {
     this.group = scene.add.group();
     this.collider = scene.physics.add.collider(this.group, this.group, undefined, (a, b) => {
       const first = 'body' in a ? a.body : a, second = 'body' in b ? b.body : b;
-      const firstActor=first?this.bodyRegistrations.get(first)?.actor:undefined;
-      const secondActor=second?this.bodyRegistrations.get(second)?.actor:undefined;
-      if(!firstActor||!secondActor)return false;
+      const firstActor = first ? this.bodyRegistrations.get(first)?.actor : undefined;
+      const secondActor = second ? this.bodyRegistrations.get(second)?.actor : undefined;
+      if (!firstActor || !secondActor) return false;
       // 演出角色按脚本走位，不参与单位碰撞；地形仍由移动层约束。
-      if(firstActor.ghost?.()||secondActor.ghost?.())return false;
+      if (firstActor.ghost?.() || secondActor.ghost?.()) return false;
       // 同队单位之间不碰撞：伙伴和友方召唤物不会把玩家堵住。
-      return firstActor.enabled()&&!!firstActor.shape().collision&&secondActor.enabled()&&!!secondActor.shape().collision
-        &&blocksActor(firstActor,secondActor);
+      return firstActor.enabled() && !!firstActor.shape().collision && secondActor.enabled() && !!secondActor.shape().collision
+        && blocksActor(firstActor, secondActor);
     });
     scene.physics.world.on('worldstep', this.settleStep, this);
     scene.events.on(Phaser.Scenes.Events.PRE_UPDATE, this.beginFrame, this);
@@ -88,10 +88,10 @@ export class MovementWorld {
     }
     const body = new Body(this.scene.physics.world, visual.container);
     visual.container.body = body;
-    const ghost={value:false};
+    const ghost = { value: false };
     // 通行查询每个物理步要问很多次形状；碰撞盒和翻转没变就交回同一个对象，不再每次新建两层对象。
     // 外观替换会换掉 `visual.actor`，字段也一起比较，原地改值同样能察觉。
-    let shapeSource:GameRectangle|undefined, shapeFlip:boolean|undefined, shapeKey:readonly number[]|undefined, shapeValue:NavigationShape|undefined;
+    let shapeSource: GameRectangle | undefined, shapeFlip: boolean | undefined, shapeKey: readonly number[] | undefined, shapeValue: NavigationShape | undefined;
     const currentShape = (): NavigationShape => {
       const source = visual.actor.collision, flip = visual.entity.flip;
       if (shapeValue && source === shapeSource && flip === shapeFlip
@@ -120,8 +120,8 @@ export class MovementWorld {
     const unregister = this.navigation.register(actor);
     const destroy = () => this.remove(visual);
     const positionInto = (out: Point) => body.footPositionInto(out);
-    const registration={visual,body,actor,ghost,positionInto,unregister,destroy};
-    this.registrations.set(visual,registration);this.bodyRegistrations.set(body,registration);
+    const registration = { visual, body, actor, ghost, positionInto, unregister, destroy };
+    this.registrations.set(visual, registration); this.bodyRegistrations.set(body, registration);
     if (movable) {
       this.movableRegistrations.add(registration);
       this.startSampling(registration);
@@ -153,7 +153,7 @@ export class MovementWorld {
     const registration = this.registrations.get(visual);
     if (registration) registration.ghost.value = ghost;
   }
-  setPaused(visual:CharacterVisual,paused:boolean):void {this.body(visual).setPaused(paused);}
+  setPaused(visual: CharacterVisual, paused: boolean): void { this.body(visual).setPaused(paused); }
   stop(visual: CharacterVisual): void {
     const registration = this.registrations.get(visual);
     if (!registration) return;
@@ -315,7 +315,7 @@ export class MovementWorld {
     this.movableRegistrations.delete(r);
     this.temporaryRegistrations.delete(r);
     this.interpolation.remove(visual.container);
-    this.registrations.delete(visual);this.bodyRegistrations.delete(r.body); r.unregister(); visual.container.off('destroy', r.destroy);
+    this.registrations.delete(visual); this.bodyRegistrations.delete(r.body); r.unregister(); visual.container.off('destroy', r.destroy);
     if (this.group.scene) this.group.remove(visual.container);
     r.body.halt(); r.body.destroy(); visual.container.body = null;
   }

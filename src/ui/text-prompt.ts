@@ -2,12 +2,12 @@ import { skinPrompt, placePrompt } from './dom/prompt-shell.ts';
 import { SAVE_NAME_MAX_LENGTH, sanitizeSaveName } from '../domain/save-game.ts';
 
 interface TextPromptOptions {
-  title:string;
-  initial:string;
+  title: string;
+  initial: string;
   /** 当前菜单画布的屏幕倍率；确认/取消据此和同屏菜单按钮同尺寸。 */
-  scale?:()=>number;
-  onConfirm(value:string):void;
-  onCancel():void;
+  scale?: () => number;
+  onConfirm(value: string): void;
+  onCancel(): void;
 }
 
 /**
@@ -17,67 +17,67 @@ interface TextPromptOptions {
  * 文本框敲不出中文。这里只负责存档改名；修改密码用独立的三项表单。
  */
 export class TextPrompt {
-  private root?:HTMLDivElement;
-  private form?:HTMLFormElement;
-  private input?:HTMLInputElement;
-  private options?:TextPromptOptions;
-  private readonly cancelOnHide=()=>{ if(this.options)this.cancel(); };
+  private root?: HTMLDivElement;
+  private form?: HTMLFormElement;
+  private input?: HTMLInputElement;
+  private options?: TextPromptOptions;
+  private readonly cancelOnHide = () => { if (this.options) this.cancel(); };
   /**
    * 手机键盘弹出时 `visualViewport` 会缩小：把卡片放在可视区中心，
    * 输入框才不会被键盘盖住。没有 `visualViewport` 时退回窗口尺寸。
    */
-  private releaseSkin?:()=>void;
-  private readonly place=()=>placePrompt(this.form);
+  private releaseSkin?: () => void;
+  private readonly place = () => placePrompt(this.form);
 
-  get active():boolean { return !!this.root; }
+  get active(): boolean { return !!this.root; }
 
-  show(options:TextPromptOptions):void {
+  show(options: TextPromptOptions): void {
     this.close();
-    if(typeof document==='undefined')return;
-    this.options=options;
-    const root=document.createElement('div');
-    root.className='text-prompt';
-    const form=document.createElement('form');
-    form.autocomplete='off';
-    const title=document.createElement('p');
-    title.textContent=options.title;
-    const input=document.createElement('input');
-    input.type='text';
-    input.inputMode='text';
-    input.enterKeyHint='done';
-    input.maxLength=SAVE_NAME_MAX_LENGTH;
-    input.setAttribute('autocomplete','off');
-    input.autocapitalize='off';
-    input.spellcheck=false;
-    input.value=sanitizeSaveName(options.initial);
-    const actions=document.createElement('div');
-    actions.className='text-prompt-actions';
-    const confirm=document.createElement('button');
-    confirm.type='submit';
-    confirm.textContent='确定';
-    const cancel=document.createElement('button');
-    cancel.type='button';
-    cancel.textContent='取消';
-    actions.append(confirm,cancel);
-    form.append(title,input,actions);
-    this.releaseSkin=skinPrompt(form,title,actions,options.scale);
+    if (typeof document === 'undefined') return;
+    this.options = options;
+    const root = document.createElement('div');
+    root.className = 'text-prompt';
+    const form = document.createElement('form');
+    form.autocomplete = 'off';
+    const title = document.createElement('p');
+    title.textContent = options.title;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.inputMode = 'text';
+    input.enterKeyHint = 'done';
+    input.maxLength = SAVE_NAME_MAX_LENGTH;
+    input.setAttribute('autocomplete', 'off');
+    input.autocapitalize = 'off';
+    input.spellcheck = false;
+    input.value = sanitizeSaveName(options.initial);
+    const actions = document.createElement('div');
+    actions.className = 'text-prompt-actions';
+    const confirm = document.createElement('button');
+    confirm.type = 'submit';
+    confirm.textContent = '确定';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.textContent = '取消';
+    actions.append(confirm, cancel);
+    form.append(title, input, actions);
+    this.releaseSkin = skinPrompt(form, title, actions, options.scale);
     root.append(form);
     document.body.append(root);
-    this.root=root;this.form=form;this.input=input;
-    input.addEventListener('input',()=>{
-      const filtered=sanitizeSaveName(input.value);
-      if(filtered!==input.value)input.value=filtered;
+    this.root = root; this.form = form; this.input = input;
+    input.addEventListener('input', () => {
+      const filtered = sanitizeSaveName(input.value);
+      if (filtered !== input.value) input.value = filtered;
     });
-    input.addEventListener('keydown',event=>{
-      if(event.key==='Escape'){event.preventDefault();this.cancel();}
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.preventDefault(); this.cancel(); }
     });
-    form.addEventListener('submit',event=>{event.preventDefault();this.confirm();});
-    cancel.addEventListener('click',()=>this.cancel());
-    if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){
-      window.addEventListener('pagehide',this.cancelOnHide,{once:true});
-      window.addEventListener('resize',this.place);
-      window.visualViewport?.addEventListener('resize',this.place);
-      window.visualViewport?.addEventListener('scroll',this.place);
+    form.addEventListener('submit', event => { event.preventDefault(); this.confirm(); });
+    cancel.addEventListener('click', () => this.cancel());
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', this.cancelOnHide, { once: true });
+      window.addEventListener('resize', this.place);
+      window.visualViewport?.addEventListener('resize', this.place);
+      window.visualViewport?.addEventListener('scroll', this.place);
     }
     this.place();
     input.focus();
@@ -85,31 +85,31 @@ export class TextPrompt {
   }
 
   /** 摘掉输入框，不回调；场景关闭或页面切走时用。 */
-  close():void {
-    if(typeof window!=='undefined'&&typeof window.removeEventListener==='function'){
-      window.removeEventListener('pagehide',this.cancelOnHide);
-      window.removeEventListener('resize',this.place);
-      window.visualViewport?.removeEventListener('resize',this.place);
-      window.visualViewport?.removeEventListener('scroll',this.place);
+  close(): void {
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('pagehide', this.cancelOnHide);
+      window.removeEventListener('resize', this.place);
+      window.visualViewport?.removeEventListener('resize', this.place);
+      window.visualViewport?.removeEventListener('scroll', this.place);
     }
-    const input=this.input;
-    if(input){try{input.blur();}catch{ /* ignore blur failure on closing input */ }}
-    this.releaseSkin?.();this.releaseSkin=undefined;
+    const input = this.input;
+    if (input) { try { input.blur(); } catch { /* ignore blur failure on closing input */ } }
+    this.releaseSkin?.(); this.releaseSkin = undefined;
     this.root?.remove();
-    this.root=undefined;this.form=undefined;this.input=undefined;this.options=undefined;
+    this.root = undefined; this.form = undefined; this.input = undefined; this.options = undefined;
   }
 
-  private confirm():void {
-    const options=this.options;
-    if(!options)return;
-    this.options=undefined;
+  private confirm(): void {
+    const options = this.options;
+    if (!options) return;
+    this.options = undefined;
     options.onConfirm(sanitizeSaveName(this.input?.value ?? ''));
     this.close();
   }
 
-  private cancel():void {
-    const options=this.options;
-    this.options=undefined;
+  private cancel(): void {
+    const options = this.options;
+    this.options = undefined;
     this.close();
     options?.onCancel();
   }

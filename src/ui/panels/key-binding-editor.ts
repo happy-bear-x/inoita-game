@@ -37,7 +37,7 @@ export class KeyBindingEditor {
   private readonly dom?: Pick<DomUi, 'label'>;
   private readonly domLabels = new Map<string, DomLabel>();
   private domSpecs: DomTextSpec[] = [];
-  private bindingButtons=new Map<KeyBindingAction,UiNode>();
+  private bindingButtons = new Map<KeyBindingAction, UiNode>();
   private active = false;
   private capture?: KeyBindingAction;
   private notice = '';
@@ -111,7 +111,7 @@ export class KeyBindingEditor {
   private render(): void {
     const v = this.canvas;
     v.clear();
-    this.domSpecs = [];this.bindingButtons.clear();
+    this.domSpecs = []; this.bindingButtons.clear();
     // 桌面键位页是独立整页，铺深色底板；透明底会让文字和按钮跟游戏画面混在一起。
     v.frame(this.assets, 0, 0, 960, 640);
     this.pushText('title', '键位设置', 480, 24, 34, GOLD, .5, 0);
@@ -133,14 +133,14 @@ export class KeyBindingEditor {
     this.applyDom();
   }
 
-  private refreshBindings():void {
-    for(const [action,button] of this.bindingButtons){
-      const capturing=this.capture===action,text=capturing?'按下按键…':formatBinding(this.preferences.get(action));
-      button.setData('label',`${KEY_ACTION_LABELS[action]}：${text}`);
-      (button.getData('setSelected') as (value:boolean)=>void)(capturing);
-      const spec=this.domSpecs.find(value=>value.key===`binding-${action}`);if(spec)spec.text=text;
+  private refreshBindings(): void {
+    for (const [action, button] of this.bindingButtons) {
+      const capturing = this.capture === action, text = capturing ? '按下按键…' : formatBinding(this.preferences.get(action));
+      button.setData('label', `${KEY_ACTION_LABELS[action]}：${text}`);
+      (button.getData('setSelected') as (value: boolean) => void)(capturing);
+      const spec = this.domSpecs.find(value => value.key === `binding-${action}`); if (spec) spec.text = text;
     }
-    const notice=this.domSpecs.find(value=>value.key==='notice');if(notice)notice.text=this.notice;
+    const notice = this.domSpecs.find(value => value.key === 'notice'); if (notice) notice.text = this.notice;
     this.applyDom();
   }
 
@@ -150,9 +150,9 @@ export class KeyBindingEditor {
       const capturing = this.capture === action;
       const text = capturing ? '按下按键…' : formatBinding(this.preferences.get(action));
       this.pushText(`action-${action}`, KEY_ACTION_LABELS[action], left, top + 8, 20);
-      const button=this.canvas.button('', left + 260, top, BUTTON_WIDTH, BUTTON_HEIGHT, () => this.beginCapture(action), {
+      const button = this.canvas.button('', left + 260, top, BUTTON_WIDTH, BUTTON_HEIGHT, () => this.beginCapture(action), {
         fontSize: ACTION_BUTTON_FONT, selected: capturing
-      }).setData('label', `${KEY_ACTION_LABELS[action]}：${text}`);this.bindingButtons.set(action,button);
+      }).setData('label', `${KEY_ACTION_LABELS[action]}：${text}`); this.bindingButtons.set(action, button);
       this.pushText(`binding-${action}`, text, left + 260 + BUTTON_WIDTH / 2, top + BUTTON_HEIGHT / 2,
         ACTION_BUTTON_FONT, GOLD, .5, .5, BUTTON_WIDTH - 12, 'center');
     });
@@ -180,8 +180,10 @@ export class KeyBindingEditor {
       const point = matrix.transformPoint(spec.x, spec.y);
       const scale = matrix.scaleX;
       label.setText(spec.text).setAnchor(spec.anchorX, spec.anchorY).setPosition(point.x, point.y)
-        .setStyle({ fontSize: `${Math.max(1, spec.size * scale)}px`, color: spec.color,
-          lineHeight: `${(spec.size + 5) * scale}px`, textAlign: spec.align });
+        .setStyle({
+          fontSize: `${Math.max(1, spec.size * scale)}px`, color: spec.color,
+          lineHeight: `${(spec.size + 5) * scale}px`, textAlign: spec.align
+        });
       if (spec.width !== undefined) {
         label.setStyle({ width: `${spec.width * scale}px`, whiteSpace: 'pre-wrap', overflowWrap: 'break-word' });
       } else {

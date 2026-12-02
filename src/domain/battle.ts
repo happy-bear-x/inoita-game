@@ -42,20 +42,20 @@ export interface BasicAttackTargeting {
 }
 
 export interface BasicAttackDefinition {
-  damage:NumericCombatUnit & {effect:'physical'|'magic'};
-  dispatch?:ActionDispatchDefinition;
-  hitEffectStyle?:HitEffectStyle;
-  manaGemDrop?:'skill'|'weapon';
-  timing?:'fixed-animation';
-  targeting?:BasicAttackTargeting;
+  damage: NumericCombatUnit & { effect: 'physical' | 'magic' };
+  dispatch?: ActionDispatchDefinition;
+  hitEffectStyle?: HitEffectStyle;
+  manaGemDrop?: 'skill' | 'weapon';
+  timing?: 'fixed-animation';
+  targeting?: BasicAttackTargeting;
   frameDurationMs: number;
   cycleFrames: number;
   approachDistanceUnits: number;
   searchRadiusPx: number;
   strikeFrame: number;
-  strikes?:{frame:number;hand:'main-hand'|'offhand'}[];
+  strikes?: { frame: number; hand: 'main-hand' | 'offhand' }[];
   swingFrame: number | null;
-  swingOrder?:'after-strike';
+  swingOrder?: 'after-strike';
   projectilePlacement?: 'world' | 'above-characters';
   swingPlacement?: 'world' | 'above-characters';
   impactPlacement?: 'world' | 'attached';
@@ -82,12 +82,12 @@ export interface ResolvedBasicAttack extends BasicAttackDefinition {
   readonly sequence: Record<Facing, number[]>;
 }
 
-export interface BasicAttackWait {kind:'animation-unavailable';durationFrames:number}
-export type BasicAttackSelection=ResolvedBasicAttack|BasicAttackWait;
+export interface BasicAttackWait { kind: 'animation-unavailable'; durationFrames: number }
+export type BasicAttackSelection = ResolvedBasicAttack | BasicAttackWait;
 export interface AttackEffectDefinition {
-  clips:Record<string,EffectClip>;
-  attachmentPoint?:'feet'|'effect-anchor';
-  attachedLifetime?:'action'|'character';
+  clips: Record<string, EffectClip>;
+  attachmentPoint?: 'feet' | 'effect-anchor';
+  attachedLifetime?: 'action' | 'character';
 }
 
 type SkillTargetMode = 'current' | 'self' | 'area' | 'target-area' | 'ally-heal' | 'ally' | 'party' | 'party-ally' | 'enemy' | 'none';
@@ -111,26 +111,26 @@ export interface SkillEffectCue {
   effects: SkillVisualEffect[];
 }
 export interface ActionDispatchDefinition {
-  breaksStealth:boolean;
-  casterEffects?:SkillVisualEffect[];
-  shake?:boolean;
-  vibrationMs?:number;
-  sound?:string;
+  breaksStealth: boolean;
+  casterEffects?: SkillVisualEffect[];
+  shake?: boolean;
+  vibrationMs?: number;
+  sound?: string;
 }
 export interface SkillFeedbackEvent {
-  kind:'feedback';
-  frame:number;
-  shake?:boolean;
-  vibrationMs?:number;
-  sound?:string;
+  kind: 'feedback';
+  frame: number;
+  shake?: boolean;
+  vibrationMs?: number;
+  sound?: string;
 }
 export type SkillEvent =
   | SkillFeedbackEvent
   | { kind: 'capture-targets'; frame: number; target: SkillTargetMode; targetRangePx: number; limit: number }
   | { kind: 'captured-effect'; frame: number; effect: string; placement: EffectPlacement }
-  | { kind: 'summon'; frame: number; creatures: { enemyId: string }[]; placement: SummonPlacement; effect: string; dispatch?:ActionDispatchDefinition }
+  | { kind: 'summon'; frame: number; creatures: { enemyId: string }[]; placement: SummonPlacement; effect: string; dispatch?: ActionDispatchDefinition }
   | { kind: 'cast'; frame: number; effect: SkillVisualEffect }
-  | { kind: 'units'; frame: number; cues: SkillEffectCue[]; dispatch?:ActionDispatchDefinition }
+  | { kind: 'units'; frame: number; cues: SkillEffectCue[]; dispatch?: ActionDispatchDefinition }
   | { kind: 'caster'; frame: number; effects: SkillVisualEffect[] }
   | { kind: 'swing'; frame: number; effects: SkillVisualEffect[] }
   | { kind: 'impact'; frame: number; target: SkillTargetMode; effect: SkillVisualEffect }
@@ -172,44 +172,50 @@ export interface SkillAfterimages {
 }
 
 export interface SummonOwnerDerivation {
-  attack:{attribute:'physicalAttack'|'magicAttack';perLevel:number;flat:number};
-  health:{perLevel:number;flat:number};
-  physicalResistanceBonus:number;
-  magicResistance:number;
+  attack: { attribute: 'physicalAttack' | 'magicAttack'; perLevel: number; flat: number };
+  health: { perLevel: number; flat: number };
+  physicalResistanceBonus: number;
+  magicResistance: number;
 }
 
 export type NumericCombatUnit = {
-  effect:'physical'|'magic'|'heal'|'drain'|'self-damage';
-  source:'physicalAttack'|'magicAttack'|'maxHealth'|'bestNormalDamage'|'none';
-  attributeWeights:PrimaryAttributes;
-  ranks:{fixedAddition:number;operation:CombatOperation}[];
-  ownerValues?:boolean;
-  alsoAppliesLearnedBuff?:LearnedReactionSkillId;
+  effect: 'physical' | 'magic' | 'heal' | 'drain' | 'self-damage';
+  source: 'physicalAttack' | 'magicAttack' | 'maxHealth' | 'bestNormalDamage' | 'none';
+  attributeWeights: PrimaryAttributes;
+  ranks: { fixedAddition: number; operation: CombatOperation }[];
+  ownerValues?: boolean;
+  alsoAppliesLearnedBuff?: LearnedReactionSkillId;
 };
 export type CombatUnit =
   | NumericCombatUnit
-  | {effect:'state';state:BattleStateKey;ranks:{chanceThreshold:number;durationMs:number;stateDurationProfile?:StateDurationProfile}[]}
-  | {effect:'buff';buff:BattleBuffKey;ranks:{strength:number;chanceThreshold:number;effect:BattleBuffEffect}[]}
-  | {effect:'summon';creature:string;
-      ranks:{durationMs:number;simulationFrames?:{lastActiveFrame:number};attackRatePerThousand?:number;
-             healthRatePerThousand?:number;tauntChanceThreshold?:number}[];
-      ownerDerived?:SummonOwnerDerivation;
-      lifetimeFromOwner?:{attribute:BattleStatKey;perPoint:number;base:number};
-      appearanceEffects?:SkillVisualEffect[]}
-  | {effect:'set-attribute';attribute:BattleStatKey;ranks:CombatOperation[]}
-  | {effect:'clear-attribute';attribute:BattleStatKey}
-  | {effect:'action'|'taunt'|'visual'};
+  | { effect: 'state'; state: BattleStateKey; ranks: { chanceThreshold: number; durationMs: number; stateDurationProfile?: StateDurationProfile }[] }
+  | { effect: 'buff'; buff: BattleBuffKey; ranks: { strength: number; chanceThreshold: number; effect: BattleBuffEffect }[] }
+  | {
+    effect: 'summon'; creature: string;
+    ranks: {
+      durationMs: number; simulationFrames?: { lastActiveFrame: number }; attackRatePerThousand?: number;
+      healthRatePerThousand?: number; tauntChanceThreshold?: number
+    }[];
+    ownerDerived?: SummonOwnerDerivation;
+    lifetimeFromOwner?: { attribute: BattleStatKey; perPoint: number; base: number };
+    appearanceEffects?: SkillVisualEffect[]
+  }
+  | { effect: 'set-attribute'; attribute: BattleStatKey; ranks: CombatOperation[] }
+  | { effect: 'clear-attribute'; attribute: BattleStatKey }
+  | { effect: 'action' | 'taunt' | 'visual' };
 
 export interface SkillAction {
-  requiredOffhand?:'shield';
-  hitEffectStyle?:HitEffectStyle;
-  manaGemDrop?:'skill'|'weapon';
-  combatUnits?:CombatUnit[];
-  usesSkillDamageBuff?:boolean;
-  repeat?: { restartAfterFrame: number; countByLevel: number[]; requiresLivingTarget?: boolean;
-    endsWithoutTarget?: boolean; facesTargetOnRelease?: boolean };
+  requiredOffhand?: 'shield';
+  hitEffectStyle?: HitEffectStyle;
+  manaGemDrop?: 'skill' | 'weapon';
+  combatUnits?: CombatUnit[];
+  usesSkillDamageBuff?: boolean;
+  repeat?: {
+    restartAfterFrame: number; countByLevel: number[]; requiresLivingTarget?: boolean;
+    endsWithoutTarget?: boolean; facesTargetOnRelease?: boolean
+  };
   charge?: SkillCharge;
-  requiresActiveSummon?:boolean;
+  requiresActiveSummon?: boolean;
   rearTeleport?: { frame: number };
   afterimages?: SkillAfterimages;
   requiresTarget?: boolean;
@@ -263,8 +269,10 @@ interface SkillGrowthDefinition {
   action: SkillAction | null;
   followUpAction?: SkillAction;
   reactionsByRank?: SkillReaction[][];
-  passiveUnits?: {attribute:BattleStatKey;
-    condition:'always'|'weapon-two-handed'|'weapon-short-or-long-sword'|'weapon-mace'|'weapon-spear'|'stealthed';ranks:CombatOperation[]}[];
+  passiveUnits?: {
+    attribute: BattleStatKey;
+    condition: 'always' | 'weapon-two-handed' | 'weapon-short-or-long-sword' | 'weapon-mace' | 'weapon-spear' | 'stealthed'; ranks: CombatOperation[]
+  }[];
 }
 
 export interface SkillDefinition extends SkillGrowthDefinition {
@@ -278,18 +286,18 @@ export interface SkillDefinition extends SkillGrowthDefinition {
   companion?: SkillGrowthDefinition;
 }
 
-export function skillForGrowth(skill:SkillDefinition,growth:SkillGrowthProfile):SkillDefinition {
-  if(growth==='hero')return skill;
-  if(!skill.companion)throw new Error(`技能缺少伙伴成长配置：${skill.id}`);
-  return {...skill,followUpAction:undefined,passiveUnits:undefined,reactionsByRank:undefined,...skill.companion};
+export function skillForGrowth(skill: SkillDefinition, growth: SkillGrowthProfile): SkillDefinition {
+  if (growth === 'hero') return skill;
+  if (!skill.companion) throw new Error(`技能缺少伙伴成长配置：${skill.id}`);
+  return { ...skill, followUpAction: undefined, passiveUnits: undefined, reactionsByRank: undefined, ...skill.companion };
 }
 
-export function skillForMember(catalog:BattleCatalog,memberId:string,skillId:string):SkillDefinition|undefined {
-  const skill=catalog.skills[skillId];
-  return skill?skillForGrowth(skill,memberSkillGrowth(memberId)):undefined;
+export function skillForMember(catalog: BattleCatalog, memberId: string, skillId: string): SkillDefinition | undefined {
+  const skill = catalog.skills[skillId];
+  return skill ? skillForGrowth(skill, memberSkillGrowth(memberId)) : undefined;
 }
-export function skillManaCost(skill:SkillDefinition|undefined,level:number|undefined):number|undefined {
-  return level===undefined?undefined:skill?.ranks.find(rank=>rank.level===level)?.manaCost;
+export function skillManaCost(skill: SkillDefinition | undefined, level: number | undefined): number | undefined {
+  return level === undefined ? undefined : skill?.ranks.find(rank => rank.level === level)?.manaCost;
 }
 export interface BattleClass {
   id: string;
@@ -302,8 +310,8 @@ export interface BattleClass {
   basicAttack: BasicAttackBinding;
 }
 export interface BattleCatalog {
-  statusAttackBuffs?:Partial<Record<BattleBuffKey,BattleBuffEffect>>;
-  feedback:CombatFeedbackDefinition;
+  statusAttackBuffs?: Partial<Record<BattleBuffKey, BattleBuffEffect>>;
+  feedback: CombatFeedbackDefinition;
   classes: BattleClass[];
   skills: Record<string, SkillDefinition>;
   basicAttacks: Record<string, BasicAttackDefinition>;
@@ -312,7 +320,7 @@ export interface BattleCatalog {
 }
 export interface EnemyBehavior {
   aggression: 'active' | 'passive' | 'none';
-  engagement?:'map-wide';
+  engagement?: 'map-wide';
   awarenessRangeUnits: number;
   moveSpeedPxPerSecond: number;
   canMove: boolean;
@@ -320,15 +328,15 @@ export interface EnemyBehavior {
   wander?: { idleDurationMs: number };
 }
 export interface EnemyDefinition {
-  stateRules?:StateApplicationRules;
-  acceptsBuffs?:boolean;
-  waterImmune?:boolean;
+  stateRules?: StateApplicationRules;
+  acceptsBuffs?: boolean;
+  waterImmune?: boolean;
   defeatPresentation?: 'vanish';
-  level:number|null;
-  maxHealth:number;
-  attributes:EnemyAttributes;
+  level: number | null;
+  maxHealth: number;
+  attributes: EnemyAttributes;
   skills?: EnemySkill[];
-  commandAction?:EnemyPlayableSkill;
+  commandAction?: EnemyPlayableSkill;
   behavior: EnemyBehavior;
   basicAttack: BasicAttackBinding | null;
   displayOnlyReason?: string;
@@ -343,7 +351,7 @@ export type EnemyReleaseCondition = 'hp-below-30' | 'hp-below-70' | 'hp-below-50
 
 export interface EnemyPlayableSkill {
   previewNote?: string;
-  level?:number;manaCost?:number;frequency?:number;
+  level?: number; manaCost?: number; frequency?: number;
   releaseCondition?: EnemyReleaseCondition;
   once?: boolean;
   id: string;
@@ -357,9 +365,11 @@ export function enemySkills(enemy: Pick<EnemyDefinition, 'skills'>): EnemyPlayab
 }
 export const LOGIC_FRAME_MS = 60;
 
-export interface PlacedEnemy { key: string; enemyId: string; x: number; y: number; health?:number; mana?:number; level?:number; elite?:boolean;
-  overrideMaxHealth?:number;
-  summonedBy?:string;
-  summonedStats?:{maxHealth:number;physicalAttack?:number;magicAttack?:number;physicalResistanceBonus:number;magicResistance:number};
-  summonTauntChance?:number;
-  summonedBySkill?:string }
+export interface PlacedEnemy {
+  key: string; enemyId: string; x: number; y: number; health?: number; mana?: number; level?: number; elite?: boolean;
+  overrideMaxHealth?: number;
+  summonedBy?: string;
+  summonedStats?: { maxHealth: number; physicalAttack?: number; magicAttack?: number; physicalResistanceBonus: number; magicResistance: number };
+  summonTauntChance?: number;
+  summonedBySkill?: string
+}
