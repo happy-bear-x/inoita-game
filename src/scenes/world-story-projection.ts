@@ -137,7 +137,7 @@ export class WorldStoryProjectionSync {
     const host = this.host;
     const session = host.app.session;
     const controlledMember = host.combat?.controlledMember;
-    const skills = controlledMember?.skills ?? session.skills;
+    const skills = controlledMember && 'skills' in controlledMember ? controlledMember.skills : session.skills;
     const mana = (controlledMember?.player ?? session.hero?.player ?? session.player)?.mana ?? 0;
     return [
       host.combat?.controlledId ?? 'player',
