@@ -200,7 +200,7 @@ export function createWorldCollaborators(
     loadStoryEntryAssets: async (assets, signal) => {
       const loader = scene.scene.get(SCENE_KEYS.formalUi);
       const missing = missingSceneAssets(loader, assets).length;
-      const lease = await loadSceneAssets(loader, assets, { lifetime: 'manual', signal });
+      const lease = await loadSceneAssets(loader, assets, { lifetime: 'manual', background: true, signal });
       return { missing, lease };
     },
   });

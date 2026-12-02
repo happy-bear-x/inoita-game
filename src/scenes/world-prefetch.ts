@@ -21,7 +21,7 @@ export interface WorldPrefetchHost {
   readonly now: number;
   readonly worldView: { contains(x: number, y: number): boolean } | undefined;
   exitAvailable(exit: MapExit): boolean;
-  loadAssets(assets: PendingAsset[], options: { progress?: (value: number) => void; lifetime?: 'scene' | 'manual'; signal?: AbortSignal }): Promise<AssetLease>;
+  loadAssets(assets: PendingAsset[], options: { progress?: (value: number) => void; lifetime?: 'scene' | 'manual'; background?: boolean; signal?: AbortSignal }): Promise<AssetLease>;
   loadStoryEntryAssets(assets: PendingAsset[], signal: AbortSignal): Promise<{ missing: number; lease: AssetLease }>;
 }
 
@@ -170,7 +170,7 @@ export class WorldPrefetcher {
           const lease = await this.host.loadAssets([
             { kind: 'image', key: loaded.id + '-ground', file: loaded.ground },
             { kind: 'image', key: loaded.id + '-canopy', file: loaded.canopy },
-          ], { lifetime: 'manual', signal });
+          ], { lifetime: 'manual', background: true, signal });
           if (signal.aborted || this.prefetchTarget !== target) lease.release();
           else app.retainMapPrefetch(lease);
         } catch {

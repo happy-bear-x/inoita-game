@@ -43,6 +43,67 @@ test('successful runtime framebuffer remains alive until normal disposal',()=>{
   wrapper.destroy();assert.equal(f.textures.size,0);assert.deepEqual(f.deleted,[f.framebuffer]);
 });
 
+test('runtime ImageFile awaits img.decode() before revoking blob URL or completing process',async()=>{
+  const imgStart=bundle.indexOf('var ImageFile = new Class({');
+  const imgEnd=bundle.indexOf("FileTypesManager.register('image', function",imgStart);
+  assert.ok(imgStart>=0&&imgEnd>imgStart);
+  const events:string[]=[];
+  let resolveDecode!:()=>void,rejectDecode!:(reason?:unknown)=>void;
+  let decodeMode:'pending'|'reject'|'missing'='pending';
+  class FakeImage{
+    crossOrigin?:string;
+    onload?:()=>void;
+    onerror?:()=>void;
+    decode?:()=>Promise<void>;
+    constructor(){
+      if(decodeMode!=='missing'){
+        this.decode=()=>new Promise<void>((resolve,reject)=>{
+          events.push('decode-start');
+          if(decodeMode==='reject'){reject(new Error('EncodingError'));return;}
+          resolveDecode=resolve;rejectDecode=reject;
+        });
+      }
+    }
+  }
+  function FakeFile(this:Record<string,unknown>){this.xhrLoader={response:'blob-data'};}
+  Object.assign(FakeFile,{
+    createObjectURL:(img:FakeImage)=>{events.push('create-url');img.onload?.();},
+    revokeObjectURL:()=>{events.push('revoke-url');},
+  });
+  const PatchedImageFile=runInNewContext(bundle.slice(imgStart,imgEnd)+';ImageFile',{
+    Class:require('../node_modules/phaser/src/utils/Class.js'),
+    File:FakeFile,
+    CONST:{FILE_PROCESSING:12},
+    IsPlainObject:()=>false,
+    GetFastValue:()=>undefined,
+    Image:FakeImage,
+  }) as {prototype:{onProcess:(this:Record<string,unknown>)=>void}};
+
+  // 1. 正常异步 decode：onload 时不提前释放 blob URL，等后台解码完成后再 revoke + onProcessComplete。
+  const file1:Record<string,unknown>={crossOrigin:'anonymous',xhrLoader:{response:'blob'},onProcessComplete:()=>events.push('complete')};
+  PatchedImageFile.prototype.onProcess.call(file1);
+  assert.deepEqual(events,['create-url','decode-start'],'decode 完成前不能提前调 onProcessComplete 或 revokeObjectURL');
+  resolveDecode();
+  await Promise.resolve();
+  assert.deepEqual(events,['create-url','decode-start','revoke-url','complete']);
+
+  // 2. decode 拒绝时依然释放 blob URL 并交由后续纹理校验处理，不泄漏也不挂死队列。
+  events.length=0;decodeMode='reject';
+  const file2:Record<string,unknown>={xhrLoader:{response:'blob'},onProcessComplete:()=>events.push('complete')};
+  PatchedImageFile.prototype.onProcess.call(file2);
+  await Promise.resolve();
+  assert.deepEqual(events,['create-url','decode-start','revoke-url','complete']);
+
+  // 3. 解码途中文件已被销毁（data 置空）时仍释放 blob URL，但不再触发已销毁文件的 onProcessComplete。
+  events.length=0;decodeMode='pending';
+  const file3:Record<string,unknown>={xhrLoader:{response:'blob'},onProcessComplete:()=>events.push('complete')};
+  PatchedImageFile.prototype.onProcess.call(file3);
+  file3.data=null;
+  rejectDecode(new Error('aborted'));
+  await Promise.resolve();
+  assert.deepEqual(events,['create-url','decode-start','revoke-url']);
+});
+
 test('runtime patches are idempotent',()=>{
   execFileSync(process.execPath,['tools/patch-phaser.ts']);
   assert.equal(readFileSync('node_modules/phaser/dist/phaser.esm.js','utf8'),bundle);

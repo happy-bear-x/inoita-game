@@ -157,5 +157,58 @@ if (!source.includes('清理尚未登记到 renderer 的失败 framebuffer')) {
         }`);
 }
 
+if (!source.includes('P-003：图片上传 WebGL 前先走浏览器后台异步解码')) {
+  replaceOnce('图片后台异步解码',
+    `        this.data.onload = function ()
+        {
+            File.revokeObjectURL(_this.data);
+
+            _this.onProcessComplete();
+        };
+
+        this.data.onerror = function ()
+        {
+            File.revokeObjectURL(_this.data);
+
+            _this.onProcessError();
+        };
+
+        File.createObjectURL(this.data, this.xhrLoader.response, 'image/png');`,
+    `        this.data.onload = function ()
+        {
+            // P-003：图片上传 WebGL 前先走浏览器后台异步解码，防 iOS WebKit 在 gl.texImage2D 主线程硬解压卡帧。
+            var img = _this.data;
+            var done = function ()
+            {
+                if (img)
+                {
+                    File.revokeObjectURL(img);
+                }
+                if (_this.data === img)
+                {
+                    _this.onProcessComplete();
+                }
+            };
+
+            if (img && typeof img.decode === 'function')
+            {
+                img.decode().then(done, done);
+            }
+            else
+            {
+                done();
+            }
+        };
+
+        this.data.onerror = function ()
+        {
+            File.revokeObjectURL(_this.data);
+
+            _this.onProcessError();
+        };
+
+        File.createObjectURL(this.data, this.xhrLoader.response, 'image/png');`);
+}
+
 fs.writeFileSync(target, source);
-console.log('Phaser 4.2.1 动态缓冲与绘图缓冲失败清理补丁已就绪');
+console.log('Phaser 4.2.1 动态缓冲、绘图缓冲失败清理与图片后台异步解码补丁已就绪');

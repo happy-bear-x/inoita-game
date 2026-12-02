@@ -30,6 +30,8 @@ export interface SceneAssetOptions {
   progress?: (value: number) => void;
   signal?: AbortSignal;
   lifetime?: 'scene' | 'manual';
+  /** 后台静默预载：前台可见时逐张写入并在相邻两张间让出一帧，避免同帧批量上传贴图卡帧，且允许前台进图插队。 */
+  background?: boolean;
 }
 
 export type PendingAsset =
@@ -272,6 +274,31 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
     signal.addEventListener('abort', abort, { once: true });
     promise.then(value => { signal.removeEventListener('abort', abort); resolve(value); },
       error => { signal.removeEventListener('abort', abort); reject(error); });
+  });
+}
+
+function yieldBackgroundFrame(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  if (pageHidden()) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    let frameId: number | undefined;
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+    const abort = () => {
+      if (frameId !== undefined && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frameId);
+      if (timerId !== undefined) clearTimeout(timerId);
+      reject(signal.reason);
+    };
+    const finish = () => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    };
+    signal.addEventListener('abort', abort, { once: true });
+    if (typeof requestAnimationFrame === 'function') {
+      frameId = requestAnimationFrame(() => finish());
+    } else {
+      timerId = setTimeout(finish, 0);
+      unrefTimer(timerId);
+    }
   });
 }
 
@@ -518,7 +545,7 @@ async function writeFreeAssets(ledger: TextureLedger, scene: Phaser.Scene, neede
 }
 
 export async function loadSceneAssets(scene: Phaser.Scene, assets: PendingAsset[], options: SceneAssetOptions = {}): Promise<AssetLease> {
-  const { progress = () => { }, signal, lifetime = 'scene' } = options;
+  const { progress = () => { }, signal, lifetime = 'scene', background = false } = options;
   const retain = lifetime === 'manual';
   signal?.throwIfAborted();
   const ledger = ledgerFor(scene);
@@ -567,16 +594,40 @@ export async function loadSceneAssets(scene: Phaser.Scene, assets: PendingAsset[
     progress(value);
   };
   try {
-    for (let pass = 0; ; pass++) {
-      const blocked = await inTextureQueue(scene, controller.signal, async () => {
-        controller.signal.throwIfAborted();
-        const needed = unique.filter(asset => assetGap(scene, asset) !== undefined);
-        if (!needed.length) return [];
-        return writeFreeAssets(ledger, host, needed, report, controller.signal);
-      });
-      if (!blocked.length) break;
-      if (pass >= 2) throw new Error(`贴图 ${blocked[0]} 仍在写入中`);
-      await waitForTextureWrites(ledger, blocked, controller.signal, report);
+    if (background) {
+      let completed = unique.filter(asset => assetGap(scene, asset) === undefined).length;
+      for (let index = 0; index < unique.length; index++) {
+        const target = unique[index]!;
+        if (assetGap(scene, target) === undefined) continue;
+        const reportSlice = (value: number) => report((completed + value) / unique.length);
+        for (let pass = 0; ; pass++) {
+          const blocked = await inTextureQueue(scene, controller.signal, async () => {
+            controller.signal.throwIfAborted();
+            if (assetGap(scene, target) === undefined) return [];
+            return writeFreeAssets(ledger, host, [target], reportSlice, controller.signal);
+          });
+          if (!blocked.length) break;
+          if (pass >= 2) throw new Error(`贴图 ${blocked[0]} 仍在写入中`);
+          await waitForTextureWrites(ledger, blocked, controller.signal, reportSlice);
+        }
+        completed += 1;
+        report(completed / unique.length);
+        if (unique.slice(index + 1).some(asset => assetGap(scene, asset) !== undefined)) {
+          await yieldBackgroundFrame(controller.signal);
+        }
+      }
+    } else {
+      for (let pass = 0; ; pass++) {
+        const blocked = await inTextureQueue(scene, controller.signal, async () => {
+          controller.signal.throwIfAborted();
+          const needed = unique.filter(asset => assetGap(scene, asset) !== undefined);
+          if (!needed.length) return [];
+          return writeFreeAssets(ledger, host, needed, report, controller.signal);
+        });
+        if (!blocked.length) break;
+        if (pass >= 2) throw new Error(`贴图 ${blocked[0]} 仍在写入中`);
+        await waitForTextureWrites(ledger, blocked, controller.signal, report);
+      }
     }
     controller.signal.throwIfAborted();
     report(1);

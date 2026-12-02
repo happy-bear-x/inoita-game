@@ -667,3 +667,77 @@ test('a genuine foreground stall resets a stuck loader so the next load can star
   assert.equal(run.frames.has(asset.key), true);
   lease.release();
 });
+
+test('background asset loading uploads one asset per animation frame and yields texture queue between frames', async t => {
+  const prevDoc = globalThis.document;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+  const rafQueue = new Map<number, FrameRequestCallback>();
+  let nextFrameId = 1;
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} },
+  });
+  Object.defineProperty(globalThis, 'requestAnimationFrame', {
+    configurable: true,
+    value: (cb: FrameRequestCallback) => {
+      const id = nextFrameId++;
+      rafQueue.set(id, cb);
+      return id;
+    },
+  });
+  Object.defineProperty(globalThis, 'cancelAnimationFrame', {
+    configurable: true,
+    value: (id: number) => { rafQueue.delete(id); },
+  });
+  t.after(() => {
+    if (prevDoc === undefined) Reflect.deleteProperty(globalThis, 'document');
+    else Object.defineProperty(globalThis, 'document', { configurable: true, value: prevDoc });
+    if (prevRaf === undefined) Reflect.deleteProperty(globalThis, 'requestAnimationFrame');
+    else Object.defineProperty(globalThis, 'requestAnimationFrame', { configurable: true, value: prevRaf });
+    if (prevCancelRaf === undefined) Reflect.deleteProperty(globalThis, 'cancelAnimationFrame');
+    else Object.defineProperty(globalThis, 'cancelAnimationFrame', { configurable: true, value: prevCancelRaf });
+  });
+
+  const run = setup();
+  const batch: PendingAsset[] = [
+    { kind: 'image', key: 'bg-1', file: 'assets/bg-1.png' },
+    { kind: 'image', key: 'bg-2', file: 'assets/bg-2.png' },
+    { kind: 'image', key: 'bg-3', file: 'assets/bg-3.png' },
+  ];
+  const bgPromise = loadSceneAssets(run.scene, batch, { lifetime: 'manual', background: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(run.frames.has('bg-1'), true, '第一帧只提交第一张后台贴图');
+  assert.equal(run.frames.has('bg-2'), false, '第二张贴图等待下一帧再上传');
+  assert.equal(rafQueue.size, 1);
+
+  // 在两张后台贴图之间的让帧空隙，前台紧急进图请求可以立即插队完成，不被后续后台贴图堵住。
+  const urgent: PendingAsset = { kind: 'image', key: 'fg-urgent', file: 'assets/fg-urgent.png' };
+  const fgLease = await loadSceneAssets(run.scene, [urgent], { lifetime: 'manual' });
+  assert.equal(run.frames.has('fg-urgent'), true, '前台请求在让帧间隙立即插队完成');
+
+  for (let step = 0; step < 2; step++) {
+    const callbacks = [...rafQueue.values()];
+    rafQueue.clear();
+    for (const cb of callbacks) cb(step * 16);
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  const bgLease = await bgPromise;
+  assert.equal(run.frames.has('bg-2'), true);
+  assert.equal(run.frames.has('bg-3'), true);
+  fgLease.release();
+  bgLease.release();
+
+  // 让帧等待期间若取消请求，立即清理 rAF 回调并释放已获取的租约。
+  const controller = new AbortController();
+  const cancelBatch: PendingAsset[] = [
+    { kind: 'image', key: 'cancel-1', file: 'assets/c1.png' },
+    { kind: 'image', key: 'cancel-2', file: 'assets/c2.png' },
+  ];
+  const cancelled = loadSceneAssets(run.scene, cancelBatch, { lifetime: 'manual', background: true, signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(rafQueue.size, 1);
+  controller.abort(new DOMException('cancelled', 'AbortError'));
+  await assert.rejects(cancelled, { name: 'AbortError' });
+  assert.equal(rafQueue.size, 0, '取消后立即摘除挂起的 rAF 回调');
+});
