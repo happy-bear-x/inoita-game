@@ -635,9 +635,15 @@ export class TitleMenuController {
     this.slotRequest?.abort();
     this.cloudController.cancelRequest();
     this.closeDialogs();
-    this.slotRequest = new AbortController();
+    const request = new AbortController();
+    this.slotRequest = request;
     this.page = 'slots';
     this.render();
+    void this.app.saves.refresh?.().then(changed => {
+      if (!changed || this.disposed || this.page !== 'slots' || this.slotRequest !== request) return;
+      if (!this.scene.sys.isActive() || this.confirmAction !== undefined || this.slotRename.active || this.changelog.openFlag) return;
+      this.render();
+    }, () => undefined);
   }
 
   private resume(slot: SaveSlotRef): void {

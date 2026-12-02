@@ -214,6 +214,7 @@ function boot(): void {
     : worldScene()?.captureSaveWorld() ?? { ok: false, reason: 'not-ready' };
   // 只读 Phaser 画布，存档页和其他 DOM 界面不在快照里。
   app.captureSaveThumbnail = () => saveThumbnails.capture(app.game);
+  app.latestSaveThumbnail = () => saveThumbnails.latest;
   app.autoSave = () => autoSave.request();
   app.captureControlPreview = () => worldScene()?.getControlLayoutPreview() ?? [];
   app.prefetchStory = () => afterFirstPaint(() => {
@@ -324,7 +325,11 @@ function boot(): void {
 
     const suspension = installPageSuspensionLifecycle({
       isAlreadySuspended: () => app.suspended,
-      flushForBackground: () => autoSave.flushForBackground(),
+      flushForBackground: () => {
+        app.storyUI.flushPendingSave();
+        autoSave.flushForBackground();
+      },
+      onResumeFromBackground: () => { void app.saves.refresh?.(); },
       setUiSuspended: suspended => ui.suspend(suspended),
       hasLockOwner: owner => ui.lockOwners.includes(owner),
       currentScene: () => pauseCoordinator.port(currentScene()),

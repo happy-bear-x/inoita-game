@@ -143,6 +143,7 @@ export class StoryApp {
   isDebugMode: () => boolean = () => this.gmMode.on;
   captureSaveWorld?: () => SaveWorldResult;
   captureSaveThumbnail?: () => Promise<string | undefined>;
+  latestSaveThumbnail?: () => string | undefined;
   captureControlPreview?: () => readonly ShortcutSlot[];
   autoSave?: () => void;
   rescuePlayer?: () => { ok: boolean; reason?: string; moved?: boolean };

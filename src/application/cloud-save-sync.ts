@@ -64,6 +64,8 @@ function localRefs(): SaveSlotRef[] {
  * 网络/鉴权/锁定错误停止整批，单槽格式或大小错误记录后继续。
  */
 export async function backupLocalSaves<World>(ports: CloudSaveSyncPorts<World>): Promise<CloudSyncResult> {
+  await ports.saves.refresh?.();
+  if (ports.signal?.aborted) return { ok: false, total: 0, completed: 0, failures: [], aborted: true };
   const local: { slot: SaveSlotRef; raw: string }[] = [];
   const failures: CloudSyncFailure[] = [];
   let total = 0;

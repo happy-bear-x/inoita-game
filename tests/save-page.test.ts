@@ -24,12 +24,17 @@ hook.deregister();
 function fixture() {
   let renders = 0, confirmations = 0, syncs = 0, notice = '';
   const written: string[] = [];
+  const writtenRecords: { slot: number; record: { summary: { screenshot?: string } } }[] = [];
   const savedRefs: number[] = [];
   const audioCalls: string[] = [];
+  const instantMessages: string[] = [];
   const app = {
     saves: {
       peek: () => ({ kind: 'empty' as const }),
-      write: (slot: number) => written.push(`write:${slot}`),
+      write: (slot: number, record: { summary: { screenshot?: string } }) => {
+        written.push(`write:${slot}`);
+        writtenRecords.push({ slot, record });
+      },
       erase: (slot: number) => written.push(`erase:${slot}`),
       rename: (slot: number, name: string) => written.push(`rename:${slot}:${name}`)
     },
@@ -55,6 +60,7 @@ function fixture() {
     sync: () => { syncs += 1; },
     busy: () => false,
     setItemNotice: message => { notice = message; },
+    showInstant: message => { instantMessages.push(message); },
     afterManualSave: ref => { savedRefs.push(ref); },
     modal: () => { throw new Error('测试不画弹层'); },
     modalWriter: () => ({ add: () => {} }),
@@ -62,7 +68,7 @@ function fixture() {
     scroll: () => { throw new Error('测试不画滚动区'); },
     finishScroll: () => {}
   };
-  return { page: new SavePage(host), session, world, app, written, savedRefs, audioCalls,
+  return { page: new SavePage(host), session, world, app, written, writtenRecords, savedRefs, audioCalls, instantMessages,
     renders: () => renders, confirmations:()=>confirmations, syncs: () => syncs, notice: () => notice };
 }
 
@@ -194,4 +200,114 @@ test('存档页独立取消读档，旧结果不会覆盖新请求',async()=>{
   assert.equal(f.notice(),'');assert.equal(f.page.isBusy,true);
   requests[1].resolve();await second;assert.equal(f.page.isBusy,false);
   f.page.destroy();f.page.destroy();
+});
+
+test('等待截图期间关闭页面会立即用最近缩略图落盘，且迟到的截图不会重复写入', async () => {
+  const f = fixture();
+  const internals = f.page as unknown as SavePageInternals;
+  let resolveThumb!: (value: string | undefined) => void;
+  f.app.captureSaveThumbnail = () => new Promise(resolve => { resolveThumb = resolve; });
+  f.app.latestSaveThumbnail = () => 'data:image/jpeg;base64,fallback';
+  const diagEvents: { type: string; details?: Record<string, unknown> }[] = [];
+  const prevDiag = globalThis.storyDiagnostics;
+  globalThis.storyDiagnostics = {
+    record(type: string, details?: Record<string, unknown>) { diagEvents.push({ type, details }); },
+  } as typeof globalThis.storyDiagnostics;
+  try {
+    internals.saveToSlot(2);
+    assert.equal(f.page.isSaving, true);
+    assert.equal(f.page.isBusy, true);
+    assert.deepEqual(f.written, []);
+
+    // 模拟关菜单/切页：已确认的手动存档不能丢，立即用最近缩略图落盘。
+    f.page.cancelPending();
+    assert.deepEqual(f.written, ['write:2']);
+    assert.equal(f.writtenRecords[0]?.record.summary.screenshot, 'data:image/jpeg;base64,fallback');
+    assert.equal(f.app.saveSlot, 2);
+    assert.deepEqual(f.savedRefs, [2]);
+    assert.deepEqual(f.instantMessages, ['保存成功']);
+    assert.equal(f.page.isSaving, false);
+    assert.equal(diagEvents.some(e => e.type === 'save' && e.details?.mode === 'manual' && e.details?.detached === true), true);
+
+    // 迟到的截图返回后不再二次写档。
+    resolveThumb('data:image/jpeg;base64,late');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(f.written, ['write:2']);
+  } finally {
+    globalThis.storyDiagnostics = prevDiag;
+  }
+});
+
+test('切后台 flushPendingSave 立即提交待写手动存档，且菜单打开时落盘完成仍走页内提示', async () => {
+  const f = fixture();
+  const internals = f.page as unknown as SavePageInternals;
+  let resolveThumb!: (value: string | undefined) => void;
+  let resolveFlush!: () => void;
+  f.app.captureSaveThumbnail = () => new Promise(resolve => { resolveThumb = resolve; });
+  f.app.latestSaveThumbnail = () => 'data:image/jpeg;base64,cached';
+  (f.app.saves as unknown as { flush: () => Promise<void> }).flush = () => new Promise<void>(resolve => { resolveFlush = resolve; });
+
+  internals.saveToSlot(1);
+  assert.equal(f.page.isSaving, true);
+  assert.deepEqual(f.written, []);
+
+  // 页面仍在打开状态时切后台冲刷：同步进入 writes + flush。
+  f.page.flushPendingSave();
+  assert.deepEqual(f.written, ['write:1']);
+  assert.equal(f.writtenRecords[0]?.record.summary.screenshot, 'data:image/jpeg;base64,cached');
+  assert.equal(f.page.isSaving, true, '等待 IndexedDB flush 期间仍处于保存态');
+
+  resolveThumb('data:image/jpeg;base64,late');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(f.written, ['write:1'], '迟到截图不重复写入');
+
+  resolveFlush();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(f.page.isSaving, false);
+  assert.equal(f.notice(), '保存成功');
+  assert.deepEqual(f.instantMessages, [], '菜单仍打开时走页内提示，不重复弹浮动提示');
+  assert.equal(f.app.saveSlot, 1);
+  assert.deepEqual(f.savedRefs, [1]);
+});
+
+test('菜单关闭后落盘成功与失败均通过 showInstant 如实反馈并记录诊断', async () => {
+  const f = fixture();
+  const internals = f.page as unknown as SavePageInternals;
+  let resolveFlush!: () => void;
+  let rejectFlush!: (reason: unknown) => void;
+  let nextMode: 'ok' | 'fail' = 'ok';
+  (f.app.saves as unknown as { flush: () => Promise<void> }).flush = () => new Promise<void>((resolve, reject) => {
+    if (nextMode === 'ok') resolveFlush = resolve;
+    else rejectFlush = reject;
+  });
+
+  const diagEvents: { type: string; details?: Record<string, unknown> }[] = [];
+  const prevDiag = globalThis.storyDiagnostics;
+  globalThis.storyDiagnostics = {
+    record(type: string, details?: Record<string, unknown>) { diagEvents.push({ type, details }); },
+  } as typeof globalThis.storyDiagnostics;
+  try {
+    // 1. 落盘中关菜单，随后 flush 成功：更新 saveSlot、触发检查点交接并弹 showInstant('保存成功')。
+    nextMode = 'ok';
+    internals.saveToSlot(4);
+    f.page.cancelPending();
+    resolveFlush();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(f.app.saveSlot, 4);
+    assert.deepEqual(f.savedRefs, [4]);
+    assert.deepEqual(f.instantMessages, ['保存成功']);
+
+    // 2. 落盘中关菜单，随后 flush 失败：绝不静默，弹 showInstant('保存失败') 并记录 save-error。
+    nextMode = 'fail';
+    internals.saveToSlot(5);
+    f.page.cancelPending();
+    rejectFlush(new Error('IndexedDB lost'));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(f.app.saveSlot, 4, '失败不覆盖旧槽位');
+    assert.deepEqual(f.savedRefs, [4], '失败不触发 afterManualSave');
+    assert.deepEqual(f.instantMessages, ['保存成功', '保存失败']);
+    assert.equal(diagEvents.some(e => e.type === 'save-error' && e.details?.mode === 'manual' && e.details?.phase === 'flush'), true);
+  } finally {
+    globalThis.storyDiagnostics = prevDiag;
+  }
 });

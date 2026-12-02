@@ -189,6 +189,8 @@ export interface StoryUIContext {
   captureSaveWorld?: () => SaveWorldResult;
   /** 保存时截当前游戏画面作为存档缩略图；失败或环境不支持时返回 undefined。 */
   captureSaveThumbnail?: () => Promise<string | undefined>;
+  /** 最近一次成功捕获的本局缩略图；切后台或提前关页兜底落盘时复用。 */
+  latestSaveThumbnail?: () => string | undefined;
   changeEquipment?: (entry: string | undefined, slot: EquipmentSlot, signal?: AbortSignal, memberId?: string) => Promise<void>;
   equipmentAppearance?: (memberId: string) => ActorDefinition | undefined;
   /** 菜单预览专用外观；世界角色正在用的整套外观另由 `equipmentAppearance` 提供。 */

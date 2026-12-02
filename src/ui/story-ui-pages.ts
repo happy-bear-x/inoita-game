@@ -117,6 +117,7 @@ export function attachPersistentPages(h: StoryUiPagesHost): void {
     busy: () => h.busy,
     setItemNotice: message => { overlays.itemNotice = message; },
     updateNotice: () => overlays.updateItemNotice(),
+    showInstant: message => h.app.ui.showInstant(message),
     afterManualSave: () => {
       h.app.checkpointAfterManualSave?.();
       h.completePendingStoryJump();

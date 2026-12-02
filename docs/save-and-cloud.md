@@ -1,23 +1,27 @@
 ---
 type: subsystem
 title: 本地存档、检查点与云存档服务
-updated: 2026-11-30
+updated: 2026-12-02
 sources:
   - src/domain/save-game.ts
   - src/domain/session-checkpoint.ts
   - src/domain/cloud-save.ts
   - src/session-lifecycle.ts
+  - src/session-handover.ts
   - src/application/save-storage.ts
+  - src/application/browser-lifecycle.ts
   - src/application/saved-game.ts
   - src/application/saved-game-loader.ts
   - src/application/auto-save.ts
   - src/application/session-auto-save.ts
   - src/application/cloud-save.ts
   - src/application/cloud-save-sync.ts
+  - src/ui/save-page.ts
   - tools/cloud-save-store.ts
   - tools/cloud-save-service.ts
   - tests/save-game.test.ts
   - tests/saved-game.test.ts
+  - tests/save-page.test.ts
   - tests/checkpoint.test.ts
   - tests/checkpoint-rewrite.test.ts
   - tests/save-storage-idb.test.ts
@@ -48,7 +52,8 @@ related:
 
 - **11 个槽位与 `IndexedDbSaveStorage`（`src/application/save-storage.ts`）**：
   - 10 个手动槽为 `inotia4.story.v1.slot0..9`（可读、可覆盖、可删除、可改名），唯一自动槽为 `inotia4.story.v1.auto`（固定在**读档列表与游戏内手动存档页首行**；手动存档页仅作只读展示，不可覆盖、删除或改名）。
-  - 存储采用**内存同步镜像 + IndexedDB 异步事务落盘**（浏览器禁用或 4 秒超时无法打开 IndexedDB 时自动降级读写 **`localStorage`**；若 `localStorage` 也不可用，写入/删除直接抛 `'当前环境不支持本地存档'`）。标题页启动时并行等待 `saves.ready()` 完成预热及旧版 `localStorage` 存档一次性搬迁清理（补丁 S-002）；手动保存、删除、改名与云端恢复均等待 `saves.flush()` 落盘确认后才更新成功状态。
+  - 存储采用**内存同步镜像 + IndexedDB 异步事务落盘**（建库打开超时 **8 秒**，超时或禁用 IndexedDB 时自动降级读写 **`localStorage`**；若 `localStorage` 也不可用，写入/删除直接抛 `'当前环境不支持本地存档'`）。读写事务均设 **10 秒超时**防挂起死锁；遭遇后台挂起引起的连接断开（`InvalidStateError`、`UnknownError`、`AbortError`、`TransactionInactiveError` 或事务超时，排除磁盘配额/数据错误）时自动关闭旧句柄并重连重试 1 次（记录 `save-storage-reconnect`）。标题页启动时并行等待 `saves.ready()` 完成预热及旧版 `localStorage` 存档一次性搬迁清理（补丁 S-002）；运行期通过同源 `BroadcastChannel`（`inotia4-saves-sync:<dbName>`）及前台恢复、打开存/读档页、读档前与云备份前的 `saves.refresh()` 拉齐跨标签页镜像（跳过仍在途的本地写入键，防止旧快照覆盖新写）。
+  - **手动存档确认即承诺（`src/ui/save-page.ts`、`src/application/browser-lifecycle.ts`）**：手动保存、删除、改名与云端恢复均等待 `saves.flush()` 落盘确认后才更新成功状态。手动存档在玩家点击空槽或确认覆盖后即登记待提交记录：等待下一帧缩略图及落盘期间屏蔽 `Esc` 关菜单；若期间触发关页、切页、切后台或 `pagehide` 退出，优先以 `latestSaveThumbnail` 兜底立即进入落盘队列（先于自动存档冲刷），菜单关闭后的落盘结果经 `GameUI.showInstant` 如实反馈并同步刷新当前槽位与安全检查点，全程写入 `save`（`mode: 'manual'`）/ `save-error` 诊断日志。
 - **内存安全检查点 vs 自动存档合并去抖**：
   - **检查点（`session-checkpoint.ts`、`saved-game.ts`、`session-lifecycle.ts`）**：
     - 仅存于当次运行内存，附带 `CheckpointSummary`（地图名与记录时刻，供阵亡面板与确认弹窗展示），与持久存档共用 v3 快照格式并统一走 `WorldScene.captureCheckpoint()` 守卫入口；捕获前先调 `settleForSave()` 冲刷待结算死亡单。

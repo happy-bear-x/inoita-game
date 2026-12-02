@@ -280,6 +280,8 @@ export async function resumeSavedSlot(
     await savedGameLoader.load(slot, {
       isCurrent,
       prepare: async (selectedSlot, request) => {
+        await app.saves.refresh?.();
+        request.throwIfAborted();
         const reading = app.saves.inspect(selectedSlot);
         if (reading.kind !== 'ok') {
           throw new Error(reading.kind === 'empty' ? '没有可以载入的存档。' : '游戏存档出错。无法正常进行游戏。');

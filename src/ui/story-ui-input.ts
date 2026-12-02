@@ -92,7 +92,7 @@ export function syncMenuVisibility(h: StoryUiInputHost): void {
   const active = h.app.ui.mode === 'game' && h.app.ui.ready && !!h.session;
   if (!active && pages.pressureDebug) h.closePressureDebug(false);
   pages.pressureDebug?.setVisible(!h.app.ui.suspended);
-  if (!active && h.open && !((h.busy || pages.savePage?.isLoading) && h.app.ui.mode === 'game' && h.session)) {
+  if (!active && h.open && !((h.busy || pages.savePage?.isBusy) && h.app.ui.mode === 'game' && h.session)) {
     pages.statusPage?.discardAllocation();
     h.close();
   }
@@ -233,6 +233,7 @@ export function handleStoryMenuKey(h: StoryUiInputHost, event: KeyboardEvent): b
 
 function handleStoryMenuEscape(h: StoryUiInputHost): void {
   const { pages } = h;
+  if (pages.savePage?.isSaving) return;
   if (h.menuBusy) { h.close(); return; }
   if (h.page === 'forge') {
     if (pages.forge?.confirming) pages.forge.cancelConfirmation(); else h.closeForge();

@@ -609,9 +609,11 @@ test('browser-lifecycle handles missing DOM constructors and cancels background/
     pacing.dispose();
 
     let scenePaused = false;
+    let resumeFromBgCount = 0;
     const suspension = installPageSuspensionLifecycle({
       isAlreadySuspended: () => suspendedState,
       flushForBackground: () => { flushCount += 1; },
+      onResumeFromBackground: () => { resumeFromBgCount += 1; },
       setUiSuspended: val => { suspendedState = val; },
       hasLockOwner: owner => lockOwners.includes(owner),
       currentScene: () => ({
@@ -633,15 +635,21 @@ test('browser-lifecycle handles missing DOM constructors and cancels background/
     assert.equal(flushCount, 1);
     assert.deepEqual(sceneEvents, ['pause']);
 
-    // 已暂停场景再次收到隐藏/缩放事件不再重复调用 pause。
+    // 已暂停场景再次收到隐藏/缩放事件不再重复调用 pause 或 flushForBackground。
     fakeWin.emit('resize');
     fakeWin.emit('pagehide');
+    assert.equal(flushCount, 1);
     assert.deepEqual(sceneEvents, ['pause']);
 
     lockOwners = ['pressure-debug'];
     hidden = false;
     fakeDoc.emit('visibilitychange');
+    assert.equal(resumeFromBgCount, 1, '后台恢复前台应触发 onResumeFromBackground 刷新存档');
     assert.deepEqual(sceneEvents, ['pause']); // pressure-debug prevents resume
+
+    // 未挂起时直接收到 pagehide（关闭标签页/跳转）必须先补冲刷待写存档。
+    fakeWin.emit('pagehide');
+    assert.equal(flushCount, 2, 'pagehide 未挂起时应触发 flushForBackground');
 
     fakeWin.emit('orientationchange');
     suspension.dispose();

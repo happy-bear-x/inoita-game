@@ -82,3 +82,10 @@
   - `StoryUI` 引入 `story-ui-registry.ts`（`StoryUiPageRegistry` + `StoryUiSurfaces`）并将弹层/提示/滚动状态收入 `StoryUiOverlayController`，同时合并 3 处 `measureCanvas` 测宽与 3 处 `pushDescriptionText` 重复实现；
   - `StoryApp` 改为 `catalogs`/`shell`/`activeSession` 分阶段托管容器（清零 18 处 `!:`），`gm-session-bridge.ts` 迁回根装配层使 `application/ -> debug/` 运行时依赖归零，新建 `src/rendering/phaser-internals.ts` 适配器清零渲染层 16 处 `as unknown as` 强转与 3 处重复失效帧检查。
 - **高复杂度热点拆解与工具链规范统一**：`skill-reactions.ts`、`drops.ts`、`combat-snapshot.ts`、`enemy-ai.ts` 与 `story-presenter.ts`（拆出 `story-presenter-actions.ts`）完成组合校验器与策略分发重构；6 个离线 CLI 脚本（`build`/`validate-content`/`patch-phaser`/`diagnostics-report`/`build-apk`/`verify-apk`）迁为严格 `.ts`；新增 `.editorconfig` 并经 AST 同构校验统一格式化 165 个紧凑/混合格式模块，同步刷新所有受影响 Wiki 概念页与 `AGENTS.md`。
+
+---
+
+## [2026-12-02] update | 修复手动存档静默丢档、IndexedDB 后台断连与多标签页镜像过期
+
+- **手动存档确认即承诺与后台保底冲刷**：`SavePage` 拆离 `uiSerial` 与 `pendingSave` 提交状态并新增 `isSaving`、`flushPendingSave()` 与 `save` / `save-error` 诊断埋点，等待下一帧缩略图与落盘期间屏蔽 `Esc` 关菜单并保护可见性，关页/切页/切后台/`pagehide` 时以 `latestSaveThumbnail` 兜底立即转入写盘队列（菜单已关则走 `GameUI.showInstant` 反馈并继续更新 `saveSlot` 与检查点）。
+- **IndexedDB 断连自愈与跨标签页同步**：`IndexedDbSaveStorage` 放宽建库超时至 8 秒、新增 10 秒事务超时与可恢复断连错误（`UnknownError`/`AbortError`/`InvalidStateError`/`TransactionInactiveError`/`TimeoutError`）自动重连重试，并新增 `SaveStorage.refresh()` / `SaveSlots.refresh()` + `BroadcastChannel` 跨标签页同步，接入前台恢复、开存/读档页、读档与云备份前刷新；同步更新 [save-and-cloud.md](save-and-cloud.md)。

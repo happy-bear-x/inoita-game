@@ -196,6 +196,7 @@ interface MenuInternals {
   shortcutEditor?: { readonly active:boolean };
   shortcutScreen: UiSurface;
   shopPanel?: { store: Storefront; bagScroll?: ScrollArea };
+  savePage?: { isSaving: boolean; isBusy: boolean; flushPendingSave(): void };
   confirmOperation(): void;
 }
 function fixture(classId = 'dark-knight') {
@@ -3979,4 +3980,27 @@ test('releasing a session disposes pending allocation without prompting',t=>{
  assert.equal(f.menu.menuOpen,false);assert.equal(f.hero.panel.attributes.strength,before);
  assert.equal(f.internals.surface.root.visible,false);
  f.menu.releaseSession(f.session);assert.equal(f.menu.menuOpen,false);
+});
+
+test('pressing Escape while a manual save is waiting for screenshot or flush does not cancel or close the menu',async t=>{
+  const f=fixture();t.after(f.cleanup);
+  let resolveThumb!: (value: string | undefined) => void;
+  f.app.captureSaveThumbnail=()=>new Promise(resolve=>{resolveThumb=resolve;});
+  f.app.latestSaveThumbnail=()=>'data:image/jpeg;base64,cached';
+  f.menu.show('save');
+  f.scene.click(f.scene.button('存档槽 1'));
+  assert.equal(f.menu.menuOpen,true);
+  assert.equal(f.internals.savePage?.isSaving,true);
+
+  // 保存等待截图期间按 Escape：菜单不关闭，也不丢弃待落盘手动存档。
+  f.scene.key('Escape');
+  assert.equal(f.menu.menuOpen,true,'保存中按 Escape 不关闭菜单');
+  assert.equal(f.internals.savePage?.isSaving,true);
+
+  resolveThumb('data:image/jpeg;base64,shot');
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(f.internals.savePage?.isSaving,false);
+  assert.equal(f.app.saves.peek(0).kind,'ok');
+  const peeked=f.app.saves.peek(0);
+  if(peeked.kind==='ok')assert.equal(peeked.summary.screenshot,'data:image/jpeg;base64,shot');
 });

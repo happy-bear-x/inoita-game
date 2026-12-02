@@ -29,7 +29,18 @@ const saveUnavailableNotice = (reason: SaveWorldReason): string =>
  * 整页重绘、忙碌标记、弹层定位和滚动区位置仍由菜单统一管理。
  */
 export interface SavePageHost {
-  readonly app: Pick<StoryUIContext, 'saves' | 'saveSlot' | 'menuPanels' | 'storyClasses' | 'captureSaveThumbnail' | 'captureSaveWorld' | 'promptText' | 'resumeSlot'>;
+  readonly app: Pick<
+    StoryUIContext,
+    | 'saves'
+    | 'saveSlot'
+    | 'menuPanels'
+    | 'storyClasses'
+    | 'captureSaveThumbnail'
+    | 'latestSaveThumbnail'
+    | 'captureSaveWorld'
+    | 'promptText'
+    | 'resumeSlot'
+  >;
   session(): Session | undefined;
   world(): WorldIndex | undefined;
   /** 当前剧情界面的素材表，和菜单页共用同一份存档槽图。 */
@@ -44,6 +55,8 @@ export interface SavePageHost {
   busy(): boolean;
   setItemNotice(message: string): void;
   updateNotice?(): void;
+  /** 菜单已关闭时用于展示手动存档落盘结果（成功/失败）的非阻塞即时提示。 */
+  showInstant?(message: string): void;
   /** 手动存档成功写入后的交接；剧情跳转用它判断“已先存档”。 */
   afterManualSave?(ref: number): void;
   modal(): UiSurface;
@@ -54,18 +67,30 @@ export interface SavePageHost {
   finishScroll(name: string, scroll: ScrollArea, height: number): void;
 }
 
+interface PendingManualSave {
+  readonly ref: number;
+  readonly record: SaveGame<StoryWorldViewSnapshot>;
+  readonly session: Session | undefined;
+  readonly startedAt: number;
+  readonly fallbackScreenshot?: string;
+  committed: boolean;
+}
+
 /**
  * 存档槽页：自动槽固定一行，十个手动槽按写入时间倒序。
  * 页面自己的确认框、改名输入和读档请求都在这里；菜单只负责路由和整页重绘。
  */
 export class SavePage {
-  /** 一次只处理一个保存请求：截图要等下一帧，期间重复点击不能写两次。 */
+  /** 一次只处理一个保存请求：截图和落盘期间重复点击不能写两次。 */
   private saving = false;
+  /** 已确认但仍在等下一帧截图的手动存档；关页或切后台时立即回退最近缩略图落盘。 */
+  private pendingSave?: PendingManualSave;
   private loadRequest?: AbortController;
-  get isBusy(): boolean { return this.saving || !!this.loadRequest; }
+  get isSaving(): boolean { return this.saving || !!this.pendingSave; }
+  get isBusy(): boolean { return this.isSaving || !!this.loadRequest; }
   get isLoading(): boolean { return !!this.loadRequest; }
-  /** 保存请求代次；关页、切页或新请求让迟到的截图结果失效。 */
-  private saveSerial = 0;
+  /** 界面挂载代次；关页或切页后旧回调不改当前界面，但绝不丢弃已确认的保存。 */
+  private uiSerial = 0;
   private saveConfirm?: SaveSlotRef;
   private loadConfirm?: SaveSlotRef;
   private deleteConfirm?: SaveSlotRef;
@@ -161,23 +186,55 @@ export class SavePage {
     return false;
   }
 
-  /** 切换页面或关闭菜单时清掉确认框和改名输入，并让在途保存结果失效。 */
-  cancelPending(): void {
+  /** 切后台或关页前把仍在等截图的已确认手动存档立即回退最近缩略图落盘。 */
+  flushPendingSave(): void {
+    const pending = this.pendingSave;
+    if (!pending || pending.committed) return;
+    if (this.host.session() !== pending.session) {
+      pending.committed = true;
+      this.pendingSave = undefined;
+      this.saving = false;
+      globalThis.storyDiagnostics?.record('save-cancelled', {
+        mode: 'manual',
+        slot: pending.ref,
+        reason: 'session-changed',
+      }, false);
+      return;
+    }
+    this.commitPendingSave(pending, false);
+  }
+
+  /** 切换页面或关闭菜单时清掉确认框和改名输入；已确认但仍在等截图的保存立即转入落盘，不再静默丢弃。 */
+  cancelPending(options?: { discardPending?: boolean }): void {
     this.loadRequest?.abort(); this.loadRequest = undefined;
-    this.saveSerial++;
-    this.saving = false;
+    this.uiSerial++;
     this.board = undefined;
     this.saveConfirm = undefined;
     this.loadConfirm = undefined;
     this.deleteConfirm = undefined;
     this.slotRename.cancel();
+    const pending = this.pendingSave;
+    if (pending && !pending.committed) {
+      if (!options?.discardPending && this.host.session() === pending.session) {
+        this.commitPendingSave(pending, true);
+      } else {
+        pending.committed = true;
+        this.pendingSave = undefined;
+        globalThis.storyDiagnostics?.record('save-cancelled', {
+          mode: 'manual',
+          slot: pending.ref,
+          reason: options?.discardPending ? 'destroy' : 'session-changed',
+        }, false);
+      }
+    }
+    this.saving = false;
   }
 
   /** 页面挂起时只收起系统输入框，保留当前页码。 */
   closeInput(): void { this.slotRename.cancel(); }
 
   destroy(): void {
-    this.cancelPending();
+    this.cancelPending({ discardPending: true });
   }
 
   /** 一行存档的读数、动作与行内控件；自动槽在存档页没有动作。 */
@@ -222,87 +279,152 @@ export class SavePage {
 
   /** 点一个手动槽：空槽直接存，已有存档先问一次再覆盖（原版对不可逆操作用是／否确认）。 */
   private requestSave(ref: SaveSlotRef): void {
-    if (ref === AUTO_SAVE_SLOT || this.saving) return;
+    if (ref === AUTO_SAVE_SLOT || this.isSaving) return;
     if (this.host.app.saves.peek(ref).kind === 'empty') { void this.saveToSlot(ref); return; }
     this.saveConfirm = ref; this.host.updateConfirmation();
   }
 
   private saveToSlot(ref: SaveSlotRef): void {
-    if (ref === AUTO_SAVE_SLOT || this.saving) return;
+    if (ref === AUTO_SAVE_SLOT || this.isSaving) return;
     const captured = captureSessionSave(this.host.session(), this.host.world(), this.host.app);
-    if (!captured.ok) { this.host.setItemNotice(saveUnavailableNotice(captured.reason)); if (this.host.updateNotice) this.host.updateNotice(); else this.host.render(); return; }
-    // 没有截图能力时保持同步写档；有截图能力时等下一帧截完再写，失败仍写无图存档。
-    if (!this.host.app.captureSaveThumbnail) { this.writeSlot(ref, captured.record); return; }
-    this.saving = true; this.host.updateConfirmation();
-    const serial = ++this.saveSerial;
+    if (!captured.ok) {
+      this.host.setItemNotice(saveUnavailableNotice(captured.reason));
+      if (this.host.updateNotice) this.host.updateNotice(); else this.host.render();
+      return;
+    }
+    const pending: PendingManualSave = {
+      ref,
+      record: captured.record,
+      session: this.host.session(),
+      startedAt: performance.now(),
+      fallbackScreenshot: this.host.app.latestSaveThumbnail?.(),
+      committed: false,
+    };
+    // 没有截图能力时保持同步写档；有截图能力时等下一帧截完再写，失败或提前离页时自动回退最近缩略图并照常落盘。
+    if (!this.host.app.captureSaveThumbnail) {
+      this.commitPendingSave(pending, false);
+      return;
+    }
+    this.pendingSave = pending;
+    this.saving = true;
+    this.host.updateConfirmation();
     const screenshot = this.host.app.captureSaveThumbnail();
-    void screenshot.then(url => {
-      if (url) captured.record.summary.screenshot = url;
-    }).catch(() => undefined).finally(() => {
-      // 关页、切页或发起了新的保存时，迟到的截图结果不能再写旧槽。
-      if (serial !== this.saveSerial) return;
-      this.saving = false;
-      this.writeSlot(ref, captured.record);
+    void screenshot.then(
+      url => { if (url) pending.record.summary.screenshot = url; },
+      () => undefined,
+    ).finally(() => {
+      if (pending.committed) return;
+      const detached = this.pendingSave !== pending;
+      this.commitPendingSave(pending, detached);
     });
   }
 
-  private writeSlot(ref: number, record: SaveGame<StoryWorldViewSnapshot>): void {
-    const session = this.host.session();
-    const finishWrite = (saved: boolean) => {
-      if (saved) {
-        if (this.host.session() === session) this.host.app.saveSlot = ref;
-        this.host.setItemNotice(SAVE_DONE);
-      } else {
-        this.host.setItemNotice(SAVE_FAILED);
-      }
-      if (this.board && this.host.updateSaveRows && this.host.updateNotice) {
-        this.host.updateSaveRows(this.board.update(ref, newestFirstSlots(slot => this.host.app.saves.peek(slot))));
-        this.host.updateNotice();
-      } else {
-        this.host.render();
-      }
-      // 只有真正落盘才算“跳转前已存档”；写失败时调用方保留待办，让玩家换槽重试。
-      if (saved && this.host.session() === session) this.host.afterManualSave?.(ref);
-    };
+  private commitPendingSave(pending: PendingManualSave, detached: boolean): void {
+    if (pending.committed) return;
+    pending.committed = true;
+    if (this.pendingSave === pending) this.pendingSave = undefined;
+    if (!pending.record.summary.screenshot && pending.fallbackScreenshot) {
+      pending.record.summary.screenshot = pending.fallbackScreenshot;
+    }
+    this.writeSlot(pending, detached);
+  }
+
+  private writeSlot(pending: PendingManualSave, detached: boolean): void {
+    const { ref, record } = pending;
     try {
       this.host.app.saves.write(ref, record);
     } catch (error) {
       console.warn('存档写入失败', error);
-      finishWrite(false);
+      if (!detached) this.saving = false;
+      this.handleWriteFailure(pending, detached, 'write', error);
       return;
     }
     const flushing = this.host.app.saves.flush?.(ref);
     if (!flushing) {
-      finishWrite(true);
+      if (!detached) this.saving = false;
+      this.handleWriteComplete(pending, detached);
       return;
     }
-    this.saving = true;
-    this.host.updateConfirmation();
-    const serial = ++this.saveSerial;
+    const serial = detached ? -1 : this.uiSerial;
+    if (!detached) {
+      this.saving = true;
+      this.host.updateConfirmation();
+    }
     void flushing.then(
       () => {
-        if (serial !== this.saveSerial) {
-          if (this.host.session() === session) this.host.app.saveSlot = ref;
-          return;
-        }
-        this.saving = false;
-        finishWrite(true);
+        const isDetached = detached || serial !== this.uiSerial;
+        if (!isDetached) this.saving = false;
+        this.handleWriteComplete(pending, isDetached);
       },
       error => {
         console.warn('存档写入失败', error);
-        if (serial !== this.saveSerial) {
-          if (!this.saving && this.board && this.host.session() === session) finishWrite(false);
-          return;
-        }
-        this.saving = false;
-        finishWrite(false);
+        const isDetached = detached || serial !== this.uiSerial;
+        if (!isDetached) this.saving = false;
+        this.handleWriteFailure(pending, isDetached, 'flush', error);
       },
     );
   }
 
+  private handleWriteComplete(pending: PendingManualSave, detached: boolean): void {
+    const { ref, record, session, startedAt } = pending;
+    const sameSession = this.host.session() === session;
+    if (sameSession) this.host.app.saveSlot = ref;
+    globalThis.storyDiagnostics?.record('save', {
+      mode: 'manual',
+      slot: ref,
+      map: record.summary.mapId,
+      elapsedMs: Math.round((performance.now() - startedAt) * 10) / 10,
+      detached,
+      hasScreenshot: !!record.summary.screenshot,
+    }, false);
+    if (detached) {
+      this.host.showInstant?.(SAVE_DONE);
+    } else {
+      this.renderWriteNotice(ref, SAVE_DONE);
+    }
+    // 只有真正落盘才算“跳转前已存档”；写失败时调用方保留待办，让玩家换槽重试。
+    if (sameSession) this.host.afterManualSave?.(ref);
+  }
+
+  private handleWriteFailure(
+    pending: PendingManualSave,
+    detached: boolean,
+    phase: 'write' | 'flush',
+    error: unknown,
+  ): void {
+    const { ref, record, session } = pending;
+    globalThis.storyDiagnostics?.record('save-error', {
+      mode: 'manual',
+      slot: ref,
+      map: record.summary.mapId,
+      phase,
+      detached,
+      reason: error instanceof Error ? error.message : String(error),
+    });
+    if (detached) {
+      if (!this.isSaving && this.board && this.host.session() === session) {
+        this.renderWriteNotice(ref, SAVE_FAILED);
+      } else {
+        this.host.showInstant?.(SAVE_FAILED);
+      }
+      return;
+    }
+    this.renderWriteNotice(ref, SAVE_FAILED);
+  }
+
+  private renderWriteNotice(ref: number, message: string): void {
+    this.host.setItemNotice(message);
+    if (this.board && this.host.updateSaveRows && this.host.updateNotice) {
+      this.host.updateSaveRows(this.board.update(ref, newestFirstSlots(slot => this.host.app.saves.peek(slot))));
+      this.host.updateNotice();
+    } else {
+      this.host.render();
+    }
+  }
+
   /** 删除手动存档；删掉的正是当前槽时清空 `saveSlot`。 */
   private requestDelete(ref: SaveSlotRef): void {
-    if (this.saving || ref === AUTO_SAVE_SLOT) return;
+    if (this.isSaving || ref === AUTO_SAVE_SLOT) return;
     if (this.host.app.saves.peek(ref).kind === 'empty') return;
     this.deleteConfirm = ref; this.host.updateConfirmation();
   }
@@ -338,18 +460,19 @@ export class SavePage {
     this.deleteConfirm = undefined;
     this.saving = true;
     this.host.updateConfirmation();
-    const serial = ++this.saveSerial;
+    const serial = this.uiSerial;
     void flushing.then(
       () => {
         if (this.host.session() === session && this.host.app.saveSlot === ref) this.host.app.saveSlot = undefined;
-        if (serial !== this.saveSerial) return;
+        if (serial !== this.uiSerial) return;
         this.saving = false;
         finishDelete(true);
       },
       error => {
         console.warn('删除存档失败', error);
-        if (serial !== this.saveSerial) {
-          if (!this.saving && this.board && this.host.session() === session) finishDelete(false);
+        if (serial !== this.uiSerial) {
+          if (!this.isSaving && this.board && this.host.session() === session) finishDelete(false);
+          else this.host.showInstant?.(SAVE_FAILED);
           return;
         }
         this.saving = false;

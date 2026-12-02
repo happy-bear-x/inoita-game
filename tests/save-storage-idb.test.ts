@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { IndexedDbSaveStorage } from '../src/application/save-storage.ts';
+import { IndexedDbSaveStorage, type SaveSyncChannel } from '../src/application/save-storage.ts';
 import type { StoryUIContext } from '../src/application/ports.ts';
 import type { BattleCatalog } from '../src/domain/battle.ts';
 import type { Campaign } from '../src/domain/campaign.ts';
@@ -605,4 +605,256 @@ test('captureSaveWorld 剥离主角、伙伴、怪物和地图实体的可重建
     '持久存档世界快照体积显著小于带完整外观的运行时检查点',
   );
   worldCombat.combat.destroy();
+});
+
+test('IndexedDbSaveStorage 遭遇后台 UnknownError 断连与事务挂起超时时自动重连自愈且不锁死队列', async () => {
+  const session = createSession();
+  const makeRecord = (name: string) => captureSaveGame(
+    session,
+    { location: { map: 'border-gateway-67e044a2' } },
+    { ...saveSummary(session, { id: 'border-gateway-67e044a2', name: '边境关口' }, { name: '黑魔导', portrait: 'kiyan.png' }), name },
+  );
+
+  const baseIdb = createFakeIndexedDb();
+  let mode: 'normal' | 'sync-unknown' | 'async-unknown' | 'hang-twice' | 'quota' = 'normal';
+  let hangRemaining = 0;
+  let openCount = 0;
+  let closedCount = 0;
+  let abortedTxCount = 0;
+
+  const flakyFactory = {
+    open(dbName: string, version?: number) {
+      openCount += 1;
+      const req = baseIdb.factory.open(dbName, version);
+      const wrapReq: Record<string, unknown> = {
+        result: undefined,
+        error: null,
+        onupgradeneeded: null,
+        onsuccess: null,
+        onerror: null,
+        onblocked: null,
+      };
+      req.onupgradeneeded = () => {
+        wrapReq.result = req.result;
+        (wrapReq.onupgradeneeded as (() => void) | null)?.();
+      };
+      req.onerror = () => {
+        wrapReq.error = req.error;
+        (wrapReq.onerror as (() => void) | null)?.();
+      };
+      req.onsuccess = () => {
+        const rawDb = req.result as unknown as {
+          close(): void;
+          transaction(storeName: string, txMode: string): Record<string, unknown>;
+          objectStoreNames: IDBObjectStore['indexNames'];
+          createObjectStore(name: string): unknown;
+          onversionchange?: (() => void) | null;
+          onclose?: (() => void) | null;
+        };
+        const rawClose = rawDb.close.bind(rawDb);
+        const rawTx = rawDb.transaction.bind(rawDb);
+        rawDb.close = () => {
+          closedCount += 1;
+          rawClose();
+        };
+        rawDb.transaction = (storeName: string, txMode: string) => {
+          if (txMode === 'readwrite' && mode === 'sync-unknown') {
+            mode = 'normal';
+            const err = new Error('Connection to Indexed Database server lost');
+            err.name = 'UnknownError';
+            throw err;
+          }
+          if (txMode === 'readwrite' && mode === 'async-unknown') {
+            mode = 'normal';
+            const tx: Record<string, unknown> = {
+              error: null,
+              oncomplete: null,
+              onerror: null,
+              onabort: null,
+              abort() { abortedTxCount += 1; },
+              objectStore() {
+                return { put() { return {}; }, delete() { return {}; } };
+              },
+            };
+            queueMicrotask(() => {
+              const err = new Error('Connection to Indexed Database server lost');
+              err.name = 'UnknownError';
+              tx.error = err;
+              (tx.onabort as (() => void) | null)?.();
+            });
+            return tx;
+          }
+          if (txMode === 'readwrite' && mode === 'hang-twice' && hangRemaining > 0) {
+            hangRemaining -= 1;
+            const tx: Record<string, unknown> = {
+              error: null,
+              oncomplete: null,
+              onerror: null,
+              onabort: null,
+              abort() { abortedTxCount += 1; },
+              objectStore() {
+                return { put() { return {}; }, delete() { return {}; } };
+              },
+            };
+            return tx;
+          }
+          if (txMode === 'readwrite' && mode === 'quota') {
+            const tx: Record<string, unknown> = {
+              error: null,
+              oncomplete: null,
+              onerror: null,
+              onabort: null,
+              abort() {},
+              objectStore() {
+                return { put() { return {}; }, delete() { return {}; } };
+              },
+            };
+            queueMicrotask(() => {
+              const err = new Error('Disk full');
+              err.name = 'QuotaExceededError';
+              tx.error = err;
+              (tx.onabort as (() => void) | null)?.();
+            });
+            return tx;
+          }
+          return rawTx(storeName, txMode);
+        };
+        wrapReq.result = rawDb;
+        (wrapReq.onsuccess as (() => void) | null)?.();
+      };
+      return wrapReq;
+    },
+  } as unknown as IDBFactory;
+
+  const reconnectEvents: Record<string, unknown>[] = [];
+  const prevDiag = globalThis.storyDiagnostics;
+  globalThis.storyDiagnostics = {
+    record(type: string, details?: Record<string, unknown>) {
+      if (type === 'save-storage-reconnect' && details) reconnectEvents.push(details);
+    },
+  } as typeof globalThis.storyDiagnostics;
+
+  try {
+    const storage = new IndexedDbSaveStorage({
+      indexedDB: flakyFactory,
+      transactionTimeoutMs: 25,
+    });
+    const slots = new SaveSlots(storage);
+    await slots.ready();
+    assert.equal(openCount, 1);
+
+    // 1. 同步 UnknownError 断连：自动关闭旧连接、重开数据库并重试成功。
+    mode = 'sync-unknown';
+    slots.write(0, makeRecord('同步断连恢复'));
+    await slots.flush(0);
+    assert.equal(openCount, 2);
+    assert.equal(closedCount, 1);
+    assert.ok(baseIdb.storeEntries().get('inotia4.story.v1.slot0')?.includes('同步断连恢复'));
+
+    // 2. 异步 tx.onabort UnknownError 断连（WebKit 后台回收典型报错）：同样自动重连重试成功。
+    mode = 'async-unknown';
+    slots.write(1, makeRecord('异步断连恢复'));
+    await slots.flush(1);
+    assert.equal(openCount, 3);
+    assert.equal(closedCount, 2);
+    assert.ok(baseIdb.storeEntries().get('inotia4.story.v1.slot1')?.includes('异步断连恢复'));
+
+    // 3. 配额满错误不做无效重连，直接失败并回滚内存镜像。
+    const opensBeforeQuota = openCount;
+    mode = 'quota';
+    slots.write(2, makeRecord('超配额档'));
+    await assert.rejects(async () => { await slots.flush(2); }, /Disk full/);
+    assert.equal(openCount, opensBeforeQuota, 'QuotaExceededError 不应触发重连');
+    assert.equal(slots.peek(2).kind, 'empty');
+
+    // 4. 事务永久挂死（首次+重试均超时）：按超时释放写队列，后续写入恢复正常，绝不死锁。
+    mode = 'hang-twice';
+    hangRemaining = 2;
+    slots.write(3, makeRecord('挂死超时档'));
+    await assert.rejects(async () => { await slots.flush(3); }, /事务超时/);
+    assert.ok(abortedTxCount >= 2, '超时应主动中止挂起事务');
+    assert.equal(slots.peek(3).kind, 'empty', '超时失败后回滚为空槽');
+
+    mode = 'normal';
+    slots.write(4, makeRecord('队列恢复档'));
+    await slots.flush(4);
+    assert.ok(baseIdb.storeEntries().get('inotia4.story.v1.slot4')?.includes('队列恢复档'));
+    assert.ok(reconnectEvents.length >= 3);
+    storage.close();
+  } finally {
+    globalThis.storyDiagnostics = prevDiag;
+  }
+});
+
+test('IndexedDbSaveStorage 跨标签页 BroadcastChannel 实时同步且不覆盖本地在途写入', async () => {
+  const session = createSession();
+  const makeRecord = (name: string) => captureSaveGame(
+    session,
+    { location: { map: 'border-gateway-67e044a2' } },
+    { ...saveSummary(session, { id: 'border-gateway-67e044a2', name: '边境关口' }, { name: '黑魔导', portrait: 'kiyan.png' }), name },
+  );
+
+  // 构造共享同源广播通道中心，模拟两个浏览器标签页。
+  const channelsByName = new Map<string, Set<{ emit(message: unknown): void }>>();
+  const createChannel = (name: string): SaveSyncChannel => {
+    let group = channelsByName.get(name);
+    if (!group) {
+      group = new Set();
+      channelsByName.set(name, group);
+    }
+    let listener: ((data: unknown) => void) | undefined;
+    const peerEntry = {
+      emit(message: unknown) { listener?.(message); },
+    };
+    group.add(peerEntry);
+    return {
+      subscribe(next) { listener = next; },
+      postMessage(message: unknown) {
+        for (const peer of [...group!]) {
+          if (peer === peerEntry) continue;
+          queueMicrotask(() => { peer.emit(message); });
+        }
+      },
+      close() {
+        listener = undefined;
+        group!.delete(peerEntry);
+      },
+    };
+  };
+
+  const sharedIdb = createFakeIndexedDb();
+  const storageA = new IndexedDbSaveStorage({ indexedDB: sharedIdb.factory, createBroadcastChannel: createChannel });
+  const storageB = new IndexedDbSaveStorage({ indexedDB: sharedIdb.factory, createBroadcastChannel: createChannel });
+  const slotsA = new SaveSlots(storageA);
+  const slotsB = new SaveSlots(storageB);
+  await Promise.all([slotsA.ready(), slotsB.ready()]);
+
+  // Tab B 写入新档，Tab A 通过 BroadcastChannel 自动拉齐，不再停留在旧镜像。
+  slotsB.write(3, makeRecord('标签B新进度'));
+  await slotsB.flush(3);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  const syncedA = slotsA.peek(3);
+  assert.equal(syncedA.kind, 'ok');
+  if (syncedA.kind === 'ok') assert.equal(syncedA.summary.name, '标签B新进度');
+
+  // Tab B 删槽后，Tab A 显式 refresh 同步删除并清空摘要缓存。
+  slotsB.erase(3);
+  await slotsB.flush(3);
+  await slotsA.refresh();
+  assert.equal(slotsA.peek(3).kind, 'empty');
+
+  // Tab A 对槽 4 发起在途写操作期间同时触发 refresh，不能把在途新档反向覆盖成旧值。
+  slotsB.write(4, makeRecord('旧底稿'));
+  await slotsB.flush(4);
+  await slotsA.refresh();
+  slotsA.write(4, makeRecord('标签A在途新档'));
+  const refreshDuringWrite = slotsA.refresh();
+  await Promise.all([slotsA.flush(4), refreshDuringWrite]);
+  const afterRace = slotsA.peek(4);
+  assert.equal(afterRace.kind, 'ok');
+  if (afterRace.kind === 'ok') assert.equal(afterRace.summary.name, '标签A在途新档');
+
+  storageA.close();
+  storageB.close();
+  assert.equal(channelsByName.get('inotia4-saves-sync:inotia4-saves')?.size, 0, 'close() 应释放广播通道');
 });

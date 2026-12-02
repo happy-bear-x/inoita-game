@@ -335,6 +335,7 @@ export function createScenePauseCoordinator(): ScenePauseCoordinator {
 export interface PageSuspensionHost {
   isAlreadySuspended(): boolean;
   flushForBackground(): void;
+  onResumeFromBackground?: () => void;
   setUiSuspended(suspended: boolean): void;
   hasLockOwner(owner: string): boolean;
   currentScene(): SuspendableScenePort | undefined;
@@ -373,9 +374,11 @@ export function installPageSuspensionLifecycle(host: PageSuspensionHost): {
   const sync = (): void => {
     // WebKit 可能在保留的 MediaQueryList 之前就更新了视口尺寸。
     const suspended = document.hidden || window.innerHeight > window.innerWidth;
-    // 进入后台或竖屏前先同步落一次自动存档，避免进程被系统回收时丢掉最近的进度。
-    if (suspended && !host.isAlreadySuspended()) host.flushForBackground();
+    const wasSuspended = host.isAlreadySuspended();
+    // 进入后台或竖屏前先同步冲刷待写手动/自动存档，避免进程被系统回收时丢掉最近的进度。
+    if (suspended && !wasSuspended) host.flushForBackground();
     setSuspended(suspended);
+    if (wasSuspended && !suspended) host.onResumeFromBackground?.();
   };
 
   let orientationFrame = 0;
@@ -385,7 +388,10 @@ export function installPageSuspensionLifecycle(host: PageSuspensionHost): {
     orientationFrame = requestAnimationFrame(sync);
   };
   const onBlur = (): void => host.resetInput();
-  const onPageHide = (): void => setSuspended(true);
+  const onPageHide = (): void => {
+    if (!host.isAlreadySuspended()) host.flushForBackground();
+    setSuspended(true);
+  };
   const onPointerUnlock = (): void => host.unlockSound();
 
   document.addEventListener('visibilitychange', sync);

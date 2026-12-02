@@ -4,7 +4,27 @@ const SAVE_DB_NAME = 'inotia4-saves';
 const SAVE_DB_VERSION = 1;
 const SAVE_STORE_NAME = 'slots';
 const DEFAULT_SAVE_PREFIX = 'inotia4.story.v1';
-const DEFAULT_OPEN_TIMEOUT_MS = 4_000;
+const DEFAULT_OPEN_TIMEOUT_MS = 8_000;
+const DEFAULT_TX_TIMEOUT_MS = 10_000;
+const CROSS_TAB_CHANNEL_PREFIX = 'inotia4-saves-sync:';
+
+const NON_RECOVERABLE_DB_ERRORS = new Set([
+  'QuotaExceededError',
+  'NS_ERROR_DOM_QUOTA_REACHED',
+  'DataError',
+  'ConstraintError',
+  'ReadOnlyError',
+  'DataCloneError',
+  'NotFoundError',
+]);
+
+const RECOVERABLE_DB_ERRORS = new Set([
+  'InvalidStateError',
+  'UnknownError',
+  'AbortError',
+  'TransactionInactiveError',
+  'TimeoutError',
+]);
 
 interface LegacyStorageLike {
   readonly length: number;
@@ -14,12 +34,63 @@ interface LegacyStorageLike {
   removeItem(key: string): void;
 }
 
+export interface SaveSyncChannel {
+  subscribe(listener: (data: unknown) => void): void;
+  postMessage(message: unknown): void;
+  close(): void;
+}
+
 export interface IndexedDbSaveStorageOptions {
   indexedDB?: IDBFactory;
   legacyStorage?: LegacyStorageLike;
   prefix?: string;
   dbName?: string;
   openTimeoutMs?: number;
+  transactionTimeoutMs?: number;
+  createBroadcastChannel?: (name: string) => SaveSyncChannel | undefined;
+}
+
+function defaultBroadcastChannel(name: string): SaveSyncChannel | undefined {
+  if (typeof BroadcastChannel === 'undefined') return undefined;
+  try {
+    const channel = new BroadcastChannel(name);
+    (channel as unknown as { unref?: () => void }).unref?.();
+    return {
+      subscribe(listener) {
+        channel.onmessage = event => { listener(event.data); };
+      },
+      postMessage(message) {
+        channel.postMessage(message);
+      },
+      close() {
+        channel.onmessage = null;
+        channel.close();
+      },
+    };
+  } catch {
+    // 忽略受限浏览器环境不支持或禁止跨标签页通道。
+    return undefined;
+  }
+}
+
+function createTransactionTimeoutError(): Error {
+  const error = new Error('本地存档数据库事务超时');
+  error.name = 'TimeoutError';
+  return error;
+}
+
+function isRecoverableDbError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const name = 'name' in error && typeof error.name === 'string' ? error.name : '';
+  if (NON_RECOVERABLE_DB_ERRORS.has(name)) return false;
+  if (RECOVERABLE_DB_ERRORS.has(name)) return true;
+  const message = 'message' in error && typeof error.message === 'string' ? error.message : '';
+  return /database\s+connection\s+is\s+closing|connection\s+to\s+indexed\s+database\s+server\s+lost/i.test(message);
+}
+
+function formatDbError(error: unknown): string {
+  if (error instanceof Error) return error.name ? `${error.name}: ${error.message}` : error.message;
+  return String(error);
 }
 
 function readSavedAt(raw: string): number {
@@ -39,11 +110,31 @@ function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
-function transactionDone(tx: IDBTransaction): Promise<void> {
+function transactionDone(tx: IDBTransaction, timeoutMs = DEFAULT_TX_TIMEOUT_MS): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error('IndexedDB 事务失败'));
-    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB 事务中止'));
+    let settled = false;
+    const timer = timeoutMs > 0
+      ? setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          try {
+            tx.abort();
+          } catch {
+            // 忽略事务已结束或连接断开时的中止异常。
+          }
+          reject(createTransactionTimeoutError());
+        }, timeoutMs)
+      : undefined;
+    (timer as { unref?: () => void } | undefined)?.unref?.();
+    const finish = (outcome: () => void) => {
+      if (timer !== undefined) clearTimeout(timer);
+      if (settled) return;
+      settled = true;
+      outcome();
+    };
+    tx.oncomplete = () => finish(() => resolve());
+    tx.onerror = () => finish(() => reject(tx.error ?? new Error('IndexedDB 事务失败')));
+    tx.onabort = () => finish(() => reject(tx.error ?? new Error('IndexedDB 事务中止')));
   });
 }
 
@@ -78,6 +169,9 @@ export class IndexedDbSaveStorage implements SaveStorage {
   private readonly prefix: string;
   private readonly dbName: string;
   private readonly openTimeoutMs: number;
+  private readonly transactionTimeoutMs: number;
+  private readonly createChannel: (name: string) => SaveSyncChannel | undefined;
+  private readonly instanceId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   private readonly memory = new Map<string, string>();
   private readonly committed = new Map<string, string>();
   private readonly dirtyBeforeReady = new Set<string>();
@@ -86,9 +180,13 @@ export class IndexedDbSaveStorage implements SaveStorage {
   private readonly inFlightByKey = new Map<string, Promise<void>>();
   private tail: Promise<void> = Promise.resolve();
   private readyPromise?: Promise<void>;
+  private refreshInFlight?: Promise<boolean>;
+  private refreshQueued = false;
+  private syncChannel?: SaveSyncChannel;
   private db?: IDBDatabase;
   private initialized = false;
   private fallbackToLegacy = false;
+  private closed = false;
 
   constructor(options: IndexedDbSaveStorageOptions = {}) {
     this.idbFactory = options.indexedDB;
@@ -96,6 +194,9 @@ export class IndexedDbSaveStorage implements SaveStorage {
     this.prefix = options.prefix ?? DEFAULT_SAVE_PREFIX;
     this.dbName = options.dbName ?? SAVE_DB_NAME;
     this.openTimeoutMs = options.openTimeoutMs ?? DEFAULT_OPEN_TIMEOUT_MS;
+    this.transactionTimeoutMs = options.transactionTimeoutMs ?? DEFAULT_TX_TIMEOUT_MS;
+    this.createChannel = options.createBroadcastChannel
+      ?? (typeof window !== 'undefined' ? defaultBroadcastChannel : () => undefined);
     for (const [key, value] of collectLegacyEntries(this.legacy, this.prefix)) {
       this.memory.set(key, value);
       this.committed.set(key, value);
@@ -104,6 +205,18 @@ export class IndexedDbSaveStorage implements SaveStorage {
 
   ready(): Promise<void> {
     return (this.readyPromise ??= this.initialize());
+  }
+
+  refresh(): Promise<boolean> {
+    if (this.refreshInFlight) {
+      this.refreshQueued = true;
+      return this.refreshInFlight;
+    }
+    const task = this.refreshInternal().finally(() => {
+      if (this.refreshInFlight === task) this.refreshInFlight = undefined;
+    });
+    this.refreshInFlight = task;
+    return task;
   }
 
   flush(key?: string): Promise<void> | undefined {
@@ -152,8 +265,9 @@ export class IndexedDbSaveStorage implements SaveStorage {
   }
 
   close(): void {
-    this.db?.close();
-    this.db = undefined;
+    this.closed = true;
+    this.closeSyncChannel();
+    this.resetDatabase(this.db);
   }
 
   private scheduleWrite(key: string, value: string | null): void {
@@ -187,6 +301,7 @@ export class IndexedDbSaveStorage implements SaveStorage {
       if (value === null) this.committed.delete(key);
       else this.committed.set(key, value);
       syncMemoryIfLatest();
+      this.notifyCrossTab(key);
     };
     const op = this.tail.then(task, task).catch(error => {
       if (this.latestOp.get(key) === token) {
@@ -222,11 +337,18 @@ export class IndexedDbSaveStorage implements SaveStorage {
       this.initialized = true;
       this.dirtyBeforeReady.clear();
       globalThis.storyDiagnostics?.record('save-storage-fallback', {
-        reason: error instanceof Error ? error.message : String(error),
+        reason: formatDbError(error),
       });
       return;
     }
+    if (this.closed) {
+      this.resetDatabase(db);
+      this.initialized = true;
+      this.dirtyBeforeReady.clear();
+      return;
+    }
     this.db = db;
+    this.setupCrossTabSync();
     const legacyEntries = collectLegacyEntries(this.legacy, this.prefix);
     try {
       for (const [key, value] of existing) {
@@ -247,13 +369,14 @@ export class IndexedDbSaveStorage implements SaveStorage {
           const tx = db.transaction(SAVE_STORE_NAME, 'readwrite');
           const store = tx.objectStore(SAVE_STORE_NAME);
           for (const [key, value] of migrations) store.put(value, key);
-          await transactionDone(tx);
+          await transactionDone(tx, this.transactionTimeoutMs);
           for (const [key, value] of migrations) {
             this.committed.set(key, value);
             if (!this.dirtyBeforeReady.has(key) && !this.latestOp.has(key)) {
               this.memory.set(key, value);
             }
           }
+          this.notifyCrossTab('*');
         } catch (error) {
           for (const [key, legacyRaw] of migrations) {
             this.committed.set(key, legacyRaw);
@@ -262,7 +385,7 @@ export class IndexedDbSaveStorage implements SaveStorage {
             }
           }
           globalThis.storyDiagnostics?.record('save-storage-migration-failed', {
-            reason: error instanceof Error ? error.message : String(error),
+            reason: formatDbError(error),
           });
           return;
         }
@@ -288,6 +411,102 @@ export class IndexedDbSaveStorage implements SaveStorage {
     }
   }
 
+  private async refreshInternal(): Promise<boolean> {
+    let changed = false;
+    do {
+      this.refreshQueued = false;
+      if (await this.refreshOnce()) changed = true;
+    } while (this.refreshQueued && !this.closed);
+    return changed;
+  }
+
+  private async refreshOnce(): Promise<boolean> {
+    await this.ready();
+    if (this.closed) return false;
+    if (this.fallbackToLegacy) return this.refreshFromLegacy();
+    const opSnapshot = new Map(this.latestOp);
+    let entries: Map<string, string>;
+    try {
+      entries = await this.readAllWithReconnect();
+    } catch (error) {
+      globalThis.storyDiagnostics?.record('save-storage-refresh-failed', {
+        reason: formatDbError(error),
+      });
+      return false;
+    }
+    return this.applyRefreshedEntries(entries, opSnapshot);
+  }
+
+  private refreshFromLegacy(): boolean {
+    if (!this.legacy) return false;
+    const entries = collectLegacyEntries(this.legacy, this.prefix);
+    return this.applyRefreshedEntries(entries, new Map(this.latestOp));
+  }
+
+  private applyRefreshedEntries(entries: Map<string, string>, opSnapshot: Map<string, symbol>): boolean {
+    let changed = false;
+    const isProtected = (key: string): boolean =>
+      this.inFlightByKey.has(key) || this.latestOp.get(key) !== opSnapshot.get(key);
+    for (const [key, value] of entries) {
+      if (isProtected(key)) continue;
+      if (this.committed.get(key) !== value || this.memory.get(key) !== value) {
+        this.committed.set(key, value);
+        this.memory.set(key, value);
+        changed = true;
+      }
+    }
+    const existingKeys = new Set([...this.committed.keys(), ...this.memory.keys()]);
+    for (const key of existingKeys) {
+      if (entries.has(key) || isProtected(key)) continue;
+      this.committed.delete(key);
+      this.memory.delete(key);
+      changed = true;
+    }
+    return changed;
+  }
+
+  private setupCrossTabSync(): void {
+    if (this.closed || this.syncChannel) return;
+    const channel = this.createChannel(`${CROSS_TAB_CHANNEL_PREFIX}${this.dbName}`);
+    if (!channel) return;
+    channel.subscribe(data => {
+      const payload = data as { sourceId?: unknown } | null | undefined;
+      if (!payload || payload.sourceId === this.instanceId || this.closed) return;
+      void this.refresh();
+    });
+    this.syncChannel = channel;
+  }
+
+  private notifyCrossTab(key: string): void {
+    if (!this.syncChannel || this.closed) return;
+    try {
+      this.syncChannel.postMessage({ sourceId: this.instanceId, key });
+    } catch {
+      // 忽略跨标签页通道已关闭或受限环境下的发送失败。
+    }
+  }
+
+  private closeSyncChannel(): void {
+    const channel = this.syncChannel;
+    this.syncChannel = undefined;
+    if (!channel) return;
+    try {
+      channel.close();
+    } catch {
+      // 忽略通道关闭时的环境异常。
+    }
+  }
+
+  private resetDatabase(db: IDBDatabase | undefined): void {
+    if (!db) return;
+    if (this.db === db) this.db = undefined;
+    try {
+      db.close();
+    } catch {
+      // 忽略失效连接关闭时的异常。
+    }
+  }
+
   private async ensureDatabase(): Promise<IDBDatabase> {
     if (this.db) return this.db;
     if (!this.idbFactory) throw new Error('本地存档数据库尚未就绪');
@@ -296,21 +515,45 @@ export class IndexedDbSaveStorage implements SaveStorage {
     return db;
   }
 
-  private async writeToDb(key: string, value: string | null): Promise<void> {
-    let db = await this.ensureDatabase();
-    let tx: IDBTransaction;
-    try {
-      tx = db.transaction(SAVE_STORE_NAME, 'readwrite');
-    } catch (error) {
-      if ((error as { name?: string })?.name !== 'InvalidStateError') throw error;
-      if (this.db === db) this.db = undefined;
-      db = await this.ensureDatabase();
-      tx = db.transaction(SAVE_STORE_NAME, 'readwrite');
-    }
+  private async executeWriteOnce(db: IDBDatabase, key: string, value: string | null): Promise<void> {
+    const tx = db.transaction(SAVE_STORE_NAME, 'readwrite');
     const store = tx.objectStore(SAVE_STORE_NAME);
     if (value === null) store.delete(key);
     else store.put(value, key);
-    await transactionDone(tx);
+    await transactionDone(tx, this.transactionTimeoutMs);
+  }
+
+  private async writeToDb(key: string, value: string | null): Promise<void> {
+    let db = await this.ensureDatabase();
+    try {
+      await this.executeWriteOnce(db, key, value);
+    } catch (error) {
+      if (!isRecoverableDbError(error)) throw error;
+      this.resetDatabase(db);
+      globalThis.storyDiagnostics?.record('save-storage-reconnect', {
+        op: 'write',
+        key,
+        reason: formatDbError(error),
+      });
+      db = await this.ensureDatabase();
+      await this.executeWriteOnce(db, key, value);
+    }
+  }
+
+  private async readAllWithReconnect(): Promise<Map<string, string>> {
+    let db = await this.ensureDatabase();
+    try {
+      return await this.readAllFromDb(db);
+    } catch (error) {
+      if (!isRecoverableDbError(error)) throw error;
+      this.resetDatabase(db);
+      globalThis.storyDiagnostics?.record('save-storage-reconnect', {
+        op: 'read',
+        reason: formatDbError(error),
+      });
+      db = await this.ensureDatabase();
+      return await this.readAllFromDb(db);
+    }
   }
 
   private openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
@@ -369,7 +612,7 @@ export class IndexedDbSaveStorage implements SaveStorage {
   private async readAllFromDb(db: IDBDatabase): Promise<Map<string, string>> {
     const tx = db.transaction(SAVE_STORE_NAME, 'readonly');
     const store = tx.objectStore(SAVE_STORE_NAME);
-    const done = transactionDone(tx);
+    const done = transactionDone(tx, this.transactionTimeoutMs);
     const [keys, values] = await Promise.all([
       requestToPromise(store.getAllKeys()),
       requestToPromise(store.getAll()),
@@ -396,7 +639,12 @@ export function createBrowserSaveStorage(prefix = DEFAULT_SAVE_PREFIX): SaveStor
     legacy = undefined;
   }
   if (!idb && !legacy) return undefined;
-  const storage = new IndexedDbSaveStorage({ indexedDB: idb, legacyStorage: legacy, prefix });
+  const storage = new IndexedDbSaveStorage({
+    indexedDB: idb,
+    legacyStorage: legacy,
+    prefix,
+    createBroadcastChannel: defaultBroadcastChannel,
+  });
   void storage.ready();
   return storage;
 }

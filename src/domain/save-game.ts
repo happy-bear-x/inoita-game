@@ -76,6 +76,7 @@ export interface SaveStorage {
   removeItem(key: string): void;
   ready?(): Promise<void>;
   flush?(key?: string): Promise<void> | void;
+  refresh?(): Promise<boolean>;
 }
 
 export const SAVE_NAME_MAX_LENGTH = 12;
@@ -120,6 +121,12 @@ export class SaveSlots<World = unknown> {
   }
   ready(): Promise<void> {
     return this.storage.ready?.() ?? Promise.resolve();
+  }
+  async refresh(): Promise<boolean> {
+    if (!this.storage.refresh) return false;
+    const changed = await this.storage.refresh();
+    if (changed) this.summaryCache.clear();
+    return changed;
   }
   flush(ref?: SaveSlotRef): Promise<void> | undefined {
     const targetKey = ref === undefined ? undefined : this.key(ref);

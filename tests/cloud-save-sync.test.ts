@@ -168,3 +168,19 @@ test('an aborted signal stops the batch before the first write',async()=>{
   assert.equal(result.aborted,true);
   assert.equal(cloud.uploads.length,0);
 });
+
+test('backup refreshes local storage before scanning slots so stale tabs upload latest saves',async()=>{
+  const s=storage({'inotia4.story.v1.slot0':save(SAVE_FORMAT,'stale')});
+  let refreshed=0;
+  s.refresh=async()=>{
+    refreshed+=1;
+    s.entries.set('inotia4.story.v1.slot0',save(SAVE_FORMAT,'fresh'));
+    return true;
+  };
+  const slots=new SaveSlots(s),cloud=cloudStub();
+  const result=await backupLocalSaves({cloud:cloud.port,saves:slots,confirm:async()=>true});
+  assert.equal(refreshed,1);
+  assert.equal(result.ok,true);
+  assert.equal(cloud.uploads.length,1);
+  assert.equal((cloud.uploads[0]?.game as {summary:{name?:string}}).summary.name,'fresh');
+});

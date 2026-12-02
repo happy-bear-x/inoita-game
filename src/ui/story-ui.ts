@@ -255,6 +255,8 @@ export class StoryUI {
 
   sync(): void { syncMenuVisibility(this.hostBridge); }
 
+  flushPendingSave(): void { this.pages.savePage?.flushPendingSave(); }
+
   openDefeatLoad(): boolean {
     if (!this.session || !this.app.ui.ready || this.app.ui.mode !== 'game' || this.app.ui.suspended) return false;
     this.loadReturnToDefeat = true;
@@ -290,6 +292,15 @@ export class StoryUI {
     if (reopening || previousPage !== page) globalThis.storyDiagnostics?.record('menu-page', { page, open: true }, false);
     if (reuseBag) { this.sync(); return; }
     this.render();
+    if (page === 'save' || page === 'load') {
+      const refreshSession = this.session;
+      void this.app.saves.refresh?.().then(changed => {
+        if (!changed || !this.open || this.session !== refreshSession) return;
+        if (this.page !== 'save' && this.page !== 'load') return;
+        if (this.menuBusy || this.pages.savePage?.blocksPage || this.overlays.itemNotice) return;
+        this.render();
+      }, () => undefined);
+    }
   }
 
   prewarmBag(): void {
