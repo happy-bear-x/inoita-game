@@ -513,6 +513,7 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
   }
 
   get canCombatControl(): boolean { return this.canControl; }
+  get inCombat(): boolean { return this.combat?.inCombat ?? false; }
   combatAttribute(id: string, attribute: BattleStatKey, base: number, passives: readonly PassiveModifier[]): number {
     return this.combat?.effectiveAttribute(id, attribute, base, passives) ?? base;
   }

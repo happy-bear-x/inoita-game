@@ -144,6 +144,94 @@ test('SessionAutoSaveController discards stale async screenshot writes and allow
   controller.stop();
 });
 
+test('SessionAutoSaveController forbids auto-save during combat (including mid-screenshot and background flush) without affecting SessionCheckpoint', async () => {
+  const { headlessContent } = await import('./helpers/story-playthrough.ts');
+  const { campaign, world, items, battle, stats, storyClasses, companions } = headlessContent;
+  const session = newStorySession(campaign, world.actors[campaign.start.actor], storyClasses.classes[0]!,
+    items, stats, battle, companions);
+
+  const writes: Array<SaveGame<StoryWorldViewSnapshot>> = [];
+  let inCombat = true;
+  let captureCalls = 0;
+  let resolveScreenshot: ((value: string | undefined) => void) | undefined;
+  let onCaptureStarted: (() => void) | undefined;
+  let nowValue = 1000;
+
+  const checkpoint = new SessionCheckpoint<StoryWorldViewSnapshot>();
+  const worldSnapshot: StoryWorldViewSnapshot = {
+    location: { map: campaign.start.map, x: 12, y: 24, facing: 'south' },
+    generatedEntities: [],
+  };
+  const menuPanels = parseMenuPanels(readContent('menu-panels'));
+  const app = {
+    mode: 'game' as const,
+    suspended: false,
+    locked: false,
+    pressureMode: false,
+    storyJumpActive: false,
+    session,
+    world,
+    storyClasses,
+    menuPanels,
+    saves: {
+      write(_slot: 'auto' | number, game: SaveGame<StoryWorldViewSnapshot>) {
+        writes.push(game);
+      },
+    },
+    captureSaveWorld: () => {
+      captureCalls += 1;
+      return { ok: true as const, map: { id: campaign.start.map, name: '城镇' }, world: worldSnapshot };
+    },
+  };
+
+  const controller = new SessionAutoSaveController({
+    app,
+    inCombat: () => inCombat,
+    thumbnails: {
+      latest: () => 'data:image/jpeg;base64,PREV',
+      capture: () => new Promise(resolve => {
+        resolveScreenshot = resolve;
+        onCaptureStarted?.();
+      }),
+      reset: () => {},
+    },
+    now: () => nowValue,
+  });
+
+  controller.start(session);
+  // 战斗中：自动存档（常规 flush 与切后台 flushForBackground）全部禁止，连快照也不抓；但检查点记录照常独立工作。
+  controller.current!.flush();
+  controller.flushForBackground();
+  assert.equal(writes.length, 0);
+  assert.equal(captureCalls, 0);
+  assert.equal(checkpoint.capture(session, { mapId: campaign.start.map, mapName: '城镇', savedAt: 1000 }, worldSnapshot), true);
+  assert.equal(checkpoint.available, true);
+
+  // 脱战时发起异步截图，若等待截图那几毫秒内突然开战，落盘也被拦住并重新排进待写队列。
+  inCombat = false;
+  nowValue = 5000;
+  const started = new Promise<void>(resolve => { onCaptureStarted = resolve; });
+  controller.current!.flush();
+  await started;
+  inCombat = true;
+  resolveScreenshot!('data:image/jpeg;base64,MID_FIGHT');
+  await Promise.resolve();
+  assert.equal(writes.length, 0, '截图返回时已进战斗，不得把存档写入自动槽');
+
+  // 脱战后正常落盘。
+  inCombat = false;
+  nowValue = 9000;
+  const postFightStarted = new Promise<void>(resolve => { onCaptureStarted = resolve; });
+  controller.current!.flush();
+  await postFightStarted;
+  resolveScreenshot!('data:image/jpeg;base64,POST_FIGHT');
+  await Promise.resolve();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0]!.summary.screenshot, 'data:image/jpeg;base64,POST_FIGHT');
+
+  controller.stop();
+});
+
 test('StoryContentBootstrap isolates shared content loading from entry aborts and cleans up common leases', async () => {
   const { headlessContent } = await import('./helpers/story-playthrough.ts');
   let worldFetchSignal: AbortSignal | undefined;

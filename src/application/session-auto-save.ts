@@ -32,6 +32,7 @@ export interface SessionAutoSaveApp {
 export interface SessionAutoSaveHost {
   readonly app: SessionAutoSaveApp;
   readonly thumbnails: AutoSaveThumbnailPort;
+  readonly inCombat?: () => boolean;
   readonly now?: () => number;
 }
 
@@ -89,10 +90,11 @@ export class SessionAutoSaveController {
       }
     };
 
+    const isDeferred = (): boolean => app.locked || !!app.director?.busy || !!this.host.inCombat?.();
     const saver = new AutoSaver<StoryWorldViewSnapshot>({
       enabled: () => app.mode === 'game' && !app.suspended && !!app.session && !app.pressureMode && !app.storyJumpActive,
-      // 演出与菜单锁着时不抢写：等解锁后再写，免得存到一半的状态。
-      locked: () => app.locked || !!app.director?.busy,
+      // 演出、菜单锁定与交战期间禁止写自动存档：等脱战且解锁后再写，不影响内存检查点。
+      locked: isDeferred,
       capture: () => {
         if (!app.storyClasses || !app.menuPanels) return undefined;
         const captured = captureSessionSave(session, app.world, {
@@ -103,7 +105,7 @@ export class SessionAutoSaveController {
         return captured.ok ? captured.record : undefined;
       },
       write: game => {
-        if (generation === this.generation && app.session === session && app.mode === 'game') {
+        if (generation === this.generation && app.session === session && app.mode === 'game' && !isDeferred()) {
           writeSlot('sync', game);
         }
       },
@@ -113,6 +115,11 @@ export class SessionAutoSaveController {
         const screenshot = await thumbnails.capture();
         // 等截图期间回标题、读档或换了会话时，不能把旧快照写进新的自动槽。
         if (!isLatest() || generation !== this.generation || app.session !== session || app.mode !== 'game' || app.storyJumpActive) {
+          return;
+        }
+        // 异步截图等待期间若刚开战或进入演出/菜单锁定，取消本次落盘并推迟到脱战后重抓。
+        if (isDeferred()) {
+          saver.request();
           return;
         }
         if (screenshot) game.summary.screenshot = screenshot;

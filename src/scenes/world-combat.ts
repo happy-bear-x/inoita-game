@@ -253,6 +253,29 @@ export class WorldCombat {
         (!enemy.controller || enemy.controller.actionState() === 'idle' || enemy.controller.actionState() === 'wandering'));
   }
 
+  /** 是否处于真实交战期（仇恨在身、动作/弹道/死亡结算未完或敌我追击出手中）；仅用于推迟自动存档，不影响检查点。 */
+  get inCombat(): boolean {
+    if (this.closed) return false;
+    if (
+      this.threat.active ||
+      !this.runtime.idle ||
+      this.defeatCoordinator.defeated ||
+      this.defeatCoordinator.deathTweens.size > 0 ||
+      this.pendingDefeats.size > 0 ||
+      this.enemyManager.summonAwareness?.inCombat((this.app.session.combatTick ?? 0) * LOGIC_FRAME_MS)
+    ) {
+      return true;
+    }
+    for (const controller of this.partyCoordinator.partyControllers.values()) {
+      if (controller.actionState() !== 'idle') return true;
+    }
+    for (const enemy of this.enemyManager.arena) {
+      const state = enemy.controller?.actionState();
+      if (state && state !== 'idle' && state !== 'wandering') return true;
+    }
+    return false;
+  }
+
   get isHealthyForPeriodicCheckpoint(): boolean {
     if (!this.canCheckpoint || this.threat.active) return false;
     const controlled = this.memberOf(this.controlledId);

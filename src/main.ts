@@ -120,6 +120,7 @@ const diagnostics = new RuntimeDiagnosticsController({
 
 const autoSave = new SessionAutoSaveController({
   app,
+  inCombat: () => worldScene()?.inCombat ?? false,
   thumbnails: {
     latest: () => saveThumbnails.latest,
     capture: () => saveThumbnails.capture(app.game),

@@ -15,56 +15,113 @@ test('存档缩略图等比缩进最大尺寸，不放大也不变形', () => {
   assert.deepEqual(thumbnailSize(Number.NaN, 100), { width: 0, height: 0 });
 });
 
-test('换局后只接收本局的截图，后台保存只读取本局最近的画面', async t => {
-  class Frame {
-    width = 32;
-    height = 24;
-    url: string;
-    constructor(url: string) { this.url = url; }
+test('换局后摘除未执行的 postrender 监听并丢弃在途异步编码结果，后台保存只读取本局最近画面', async t => {
+  const listeners = new Set<() => void>();
+  let createdCanvases = 0;
+  let drawnSize: { width: number; height: number } | undefined;
+  let pendingBlobCallback: ((blob: Blob | null) => void) | undefined;
+  let useAsyncBlob = false;
+  let currentUrl = 'data:image/jpeg;base64,AQ==';
+
+  class FakeFileReader {
+    result: string | null = null;
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    readAsDataURL(blob: Blob & { dataUrl?: string }): void {
+      queueMicrotask(() => {
+        this.result = blob.dataUrl ?? currentUrl;
+        this.onload?.();
+      });
+    }
   }
-  let drawn: Frame | undefined;
-  const document = { createElement: () => ({
-    getContext: () => ({ drawImage: (frame: Frame) => { drawn = frame; } }),
-    toDataURL: () => drawn!.url,
-  }) };
-  for (const [key, value] of Object.entries({ HTMLImageElement: Frame, document })) {
+
+  const document = {
+    createElement: () => {
+      createdCanvases += 1;
+      const scratch = {
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          drawImage: (_source: unknown, _x: number, _y: number, width: number, height: number) => {
+            drawnSize = { width, height };
+          },
+        }),
+        toDataURL: () => currentUrl,
+        toBlob: (callback: (blob: Blob | null) => void) => {
+          if (useAsyncBlob) {
+            pendingBlobCallback = callback;
+            return;
+          }
+          callback(Object.assign(new Blob(['jpg'], { type: 'image/jpeg' }), { dataUrl: currentUrl }));
+        },
+      };
+      return scratch;
+    },
+  };
+
+  for (const [key, value] of Object.entries({ document, FileReader: FakeFileReader })) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, key);
     Object.defineProperty(globalThis, key, { configurable: true, value });
     t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : Reflect.deleteProperty(globalThis, key));
   }
-  const frames: ((image: Frame) => void)[] = [];
+
   const renderer = {
-    snapshotState: { callback: null as ((image: Frame) => void) | null },
-    snapshot(callback: (image: Frame) => void) { renderer.snapshotState.callback = callback; frames.push(callback); },
+    once(event: string, listener: () => void) {
+      assert.equal(event, 'postrender');
+      listeners.add(listener);
+    },
+    off(event: string, listener: () => void) {
+      assert.equal(event, 'postrender');
+      listeners.delete(listener);
+    },
   };
-  const game = { renderer } as unknown as Phaser.Game;
+  const emitPostRender = (): void => {
+    for (const listener of [...listeners]) {
+      listeners.delete(listener);
+      listener();
+    }
+  };
+  const game = { renderer, canvas: { width: 1704, height: 786 } } as unknown as Phaser.Game;
   const photos = new SaveThumbnails();
-  const old = new Frame('data:image/jpeg;base64,AQ==');
-  const current = new Frame('data:image/jpeg;base64,Ag==');
 
   const first = photos.capture(game);
-  assert.equal(renderer.snapshotState.callback, frames[0], '截图请求挂在渲染器的一次性回调上');
-  frames[0](old);
-  assert.equal(await first, old.url);
-  assert.equal(renderer.snapshotState.callback, null, '完成的快照清掉渲染器回调');
-  const previous = photos.capture(game);
-  assert.equal(renderer.snapshotState.callback, frames[1]);
+  assert.equal(listeners.size, 1, '截图请求只挂一次 postrender 监听，不走整屏 snapshot');
+  emitPostRender();
+  assert.equal(await first, 'data:image/jpeg;base64,AQ==');
+  assert.deepEqual(drawnSize, { width: 360, height: 166 }, '直接硬件缩放到缩略图尺寸');
+  assert.equal(listeners.size, 0);
+
+  const abortedBeforeRender = photos.capture(game);
+  assert.equal(listeners.size, 1);
   photos.reset();
-  assert.equal(renderer.snapshotState.callback, null, '换局时清掉渲染器里还没执行的快照回调');
-  const next = photos.capture(game);
-  assert.equal(renderer.snapshotState.callback, frames[2], '新的一局重新挂自己的回调');
-  assert.equal(await previous, undefined);
-  assert.equal(photos.capture(game), next);
-  assert.equal(frames.length, 3);
-  frames[1](old);
+  assert.equal(listeners.size, 0, '换局时立即摘除未执行的 postrender 监听');
+  assert.equal(await abortedBeforeRender, undefined);
   assert.equal(photos.latest, undefined);
-  assert.equal(photos.capture(game), next);
-  frames[2](current);
-  assert.equal(await next, current.url);
-  assert.equal(photos.latest, current.url);
+
+  // 在途 toBlob 后台编码期间发生换局 reset：迟到的旧局编码结果必须丢弃。
+  useAsyncBlob = true;
+  currentUrl = 'data:image/jpeg;base64,OLD==';
+  const abortedMidEncode = photos.capture(game);
+  emitPostRender();
+  assert.equal(typeof pendingBlobCallback, 'function');
+  const staleBlobCallback = pendingBlobCallback!;
+  pendingBlobCallback = undefined;
+  photos.reset();
+
+  useAsyncBlob = false;
+  currentUrl = 'data:image/jpeg;base64,Ag==';
+  const next = photos.capture(game);
+  assert.equal(photos.capture(game), next, '同一局并发请求复用正在等待的截图');
+  staleBlobCallback(Object.assign(new Blob(['old'], { type: 'image/jpeg' }), { dataUrl: 'data:image/jpeg;base64,OLD==' }));
+  assert.equal(photos.latest, undefined, '旧局迟到的 toBlob 回调不得污染新局');
+  emitPostRender();
+  assert.equal(await abortedMidEncode, undefined);
+  assert.equal(await next, 'data:image/jpeg;base64,Ag==');
+  assert.equal(photos.latest, 'data:image/jpeg;base64,Ag==');
+  assert.equal(createdCanvases, 1, '全程复用同一个离屏缩放画布，不重复创建 DOM 节点');
 
   const delayed = photos.capture(game, 0);
   assert.equal(await delayed, undefined);
-  frames[3](old);
-  assert.equal(photos.latest, current.url);
+  assert.equal(listeners.size, 0, '超时取消后同步摘除 postrender 监听');
+  assert.equal(photos.latest, 'data:image/jpeg;base64,Ag==');
 });

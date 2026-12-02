@@ -46,7 +46,7 @@ related:
 - **有效存档前提与体积裁剪**：
   - 仅在队伍至少有一人存活时允许写存档与检查点；读档遇到全灭存档、已删除任务/事件引用或散装剧情专属装备时直接拒绝。
   - **持久快照剥离可重建外观**：仅运行中的剧情舞台快照保留演员 `appearance` 引用（`StoryRuntimeSnapshot` v2）；写盘存档（`captureSaveWorld`）与内存检查点（`captureCheckpoint`）统一采用 `capturePersistentState()` + `captureStoryWorld(false)`（`StoryRuntimeSnapshot` v3），剥离主角、伙伴、怪物和地图实体的可重建外观，读档或回检查点重建场景时由衣柜与 `world.actors` 重新解析。
-  - `summary` 在保存时即展开职业名、地图名、等级、立绘路径、`savedAt`、手动槽名（仅保留中英文与数字，覆盖保存沿用原槽名）以及可选游戏画面缩略图（Phaser 画布 JPEG data URL，同局共享 `game-thumbnail.ts`，DOM 菜单不入镜），标题页无需加载世界目录即可渲染槽位列表。
+  - `summary` 在保存时即展开职业名、地图名、等级、立绘路径、`savedAt`、手动槽名（仅保留中英文与数字，覆盖保存沿用原槽名）以及可选游戏画面缩略图（Phaser 画布 `postrender` 硬件缩放后 `toBlob` 异步编码 JPEG data URL，同局共享 `game-thumbnail.ts`，DOM 菜单不入镜），标题页无需加载世界目录即可渲染槽位列表。
 
 ## 2. 本机 `IndexedDB` 镜像存储、检查点与自动存档
 
@@ -59,7 +59,7 @@ related:
     - 仅存于当次运行内存，附带 `CheckpointSummary`（地图名与记录时刻，供阵亡面板与确认弹窗展示），与持久存档共用 v3 快照格式并统一走 `WorldScene.captureCheckpoint()` 守卫入口；捕获前先调 `settleForSave()` 冲刷待结算死亡单。
     - **安全门控与记录时机**：严禁在压测模式、调试跳转事务（`storyJumpActive`）、场景或战斗结构未就绪（`canCaptureCheckpointSnapshot`）、演出舞台/运行中剧情、本图挂起等待遭遇（`hasWaitingEncounterOnMap`）、全队阵亡或交战活跃期覆盖检查点（其中手动存档页持 `story-menu` 锁时仍允许 `manual-save` 刷新，而帧循环里的补抓与定时巡检额外要求 `canControl`）。常规新图落地立即先抓安全入口点（待触发 `map-entry` 剧情的地图除外，保留进图前检查点防软锁）；剧情播完或神官/旅店/非演出任务推进解完锁后、拔出远古武器后、手动存档成功后均尝试刷新；探索期间每隔 60 秒且脱战安全健康（无仇恨、主控血量 ≥ 50%、存活全员无有害持续伤害或硬控）且关键进度有变化时自动前推检查点。
     - **原子重建恢复**：全队阵亡选择「返回检查点」走 `session-lifecycle.ts` 的 `restoreCheckpoint` + `prepareCheckpointGame`，与读档共用「隔离候选会话校验与预加载目标地图 → 停止旧舞台/世界场景 → 洁净重建 `WorldScene`」流水线；成功切换时保留当前检查点、`saveSlot` 与同职业常驻战斗/地图资源缓存，通过 `mergePreservedCheckpointProgress` 保留已拔出的远古武器且不触发 `autoSave`，中途失败或取消不污染原局。
-  - **自动存档（`auto-save.ts`、`session-auto-save.ts`）**：在进新图、剧情事件播完（世界投影后）、任务接取/完成及每 5 分钟定时触发，在 **1.2 秒窗口内合并去抖**（两次写入至少间隔 2 秒），并通过子系统版本号复用未变部分的深拷贝（`captureStateWith(..., true)`）。演出、菜单锁定、调试跳转事务期间或进图加载页未收起时推迟写入；**常规走 `writeAsync` 等一帧截图，页面切后台触发 `flushForBackground` 时跳过去抖与截图等待，沿用本局最近截图同步写盘**，并用写入代次守卫防止早先挂起的异步截图反向覆盖新进度。
+  - **自动存档（`auto-save.ts`、`session-auto-save.ts`）**：在进新图、剧情事件播完（世界投影后）、任务接取/完成及每 5 分钟定时触发，在 **1.2 秒窗口内合并去抖**（两次写入至少间隔 2 秒），并通过子系统版本号复用未变部分的深拷贝（`captureStateWith(..., true)`）。**战斗交战期（`WorldScene.inCombat`：仇恨在身、动作/弹道/死亡结算未完或敌我追击出手中）**、演出、菜单锁定、调试跳转事务期间或进图加载页未收起时禁止写入（常规自动存档与在途异步截图推迟至脱战解锁后重抓，切后台 `flushForBackground` 在交战期同样不抢写；内存安全检查点不受此自动存档门控影响）；**常规脱战态走 `writeAsync` 等一帧异步缩略图编码，脱战态页面切后台触发 `flushForBackground` 时跳过去抖与截图等待，沿用本局最近截图同步写盘**，并用写入代次守卫防止早先挂起的异步截图反向覆盖新进度。
 
 ## 3. 旁路云存档协议、鉴权与安全边界（`/__cloud`）
 

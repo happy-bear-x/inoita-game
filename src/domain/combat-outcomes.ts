@@ -15,6 +15,7 @@ export class PendingEnemyDefeats {
     fail?: (error: unknown, render: boolean, phase: 'settle' | 'present') => void;
   }>();
   private readonly completing = new Set<string>();
+  get size(): number { return this.pending.size; }
   has(key: string): boolean { return this.pending.has(key); }
   keys(): readonly string[] { return [...this.pending.keys()]; }
   add(key: string, settle: (render: boolean) => void, present?: (render: boolean) => void,
