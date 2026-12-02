@@ -17,13 +17,14 @@ const phaserDir = path.join(root, 'node_modules', 'phaser');
 const target = path.join(phaserDir, 'dist', 'phaser.esm.js');
 const EXPECTED_VERSION = '4.2.1';
 
-const fail = message => {
+const fail = (message: string): never => {
   console.error(`Phaser 运行时补丁失败：${message}`);
   process.exit(1);
 };
 
 if (!fs.existsSync(target)) fail(`找不到 ${target}，请先安装依赖`);
-const version = JSON.parse(fs.readFileSync(path.join(phaserDir, 'package.json'), 'utf8')).version;
+const pkg = JSON.parse(fs.readFileSync(path.join(phaserDir, 'package.json'), 'utf8')) as { version?: string };
+const version = pkg.version ?? '未知';
 if (version !== EXPECTED_VERSION) {
   fail(`补丁按 ${EXPECTED_VERSION} 编写，当前安装的是 ${version}；升级 Phaser 后请先核对 PR #7420`);
 }
@@ -33,12 +34,12 @@ if (source.includes('_gpuByteLength')) {
   console.log('Phaser 4.2.1 动态缓冲补丁已在位');
 }
 
-const replaceOnce = (label, needle, replacement) => {
+const replaceOnce = (label: string, needle: string, replacement: string): void => {
   // Phaser 的 dist 混用 LF/CRLF；两种换行都试一次，按原文件的写法替换。
   for (const [from, to] of [
     [needle, replacement],
     [needle.replace(/\n/g, '\r\n'), replacement.replace(/\n/g, '\r\n')],
-  ]) {
+  ] as const) {
     const first = source.indexOf(from);
     if (first < 0) continue;
     if (source.indexOf(from, first + from.length) >= 0) fail(`${label}的补丁锚点不唯一`);
@@ -49,28 +50,28 @@ const replaceOnce = (label, needle, replacement) => {
 };
 
 if (!source.includes('_gpuByteLength')) {
-replaceOnce('缓冲区字段',
-  `        this.bufferUsage = bufferUsage;
+  replaceOnce('缓冲区字段',
+    `        this.bufferUsage = bufferUsage;
 
         this.createViews();`,
-  `        this.bufferUsage = bufferUsage;
+    `        this.bufferUsage = bufferUsage;
 
         // Phaser PR #7420：记录 GPU 实际分配的字节数。
         this._gpuByteLength = 0;
 
         this.createViews();`);
 
-replaceOnce('创建资源',
-  `        this.bind();
+  replaceOnce('创建资源',
+    `        this.bind();
         gl.bufferData(bufferType, this.dataBuffer, this.bufferUsage);
         this.bind(true);`,
-  `        this.bind();
+    `        this.bind();
         gl.bufferData(bufferType, this.dataBuffer, this.bufferUsage);
         this._gpuByteLength = this.dataBuffer.byteLength;
         this.bind(true);`);
 
-replaceOnce('更新分支',
-  `        if (bytes === undefined)
+  replaceOnce('更新分支',
+    `        if (bytes === undefined)
         {
             gl.bufferSubData(
                 this.bufferType,
@@ -86,7 +87,7 @@ replaceOnce('更新分支',
                 this.viewU8.subarray(offset, offset + bytes)
             );
         }`,
-  `        // Phaser PR #7420：动态缓冲区从偏移 0 上传时重新分配存储，
+    `        // Phaser PR #7420：动态缓冲区从偏移 0 上传时重新分配存储，
         // 避免驱动复制或等待仍被前面 draw call 使用的旧缓冲。
         if (bytes !== undefined && offset === 0 && this.bufferUsage !== gl.STATIC_DRAW)
         {
@@ -115,21 +116,20 @@ replaceOnce('更新分支',
             );
         }`);
 
-replaceOnce('扩容',
-  `        this.bind();
+  replaceOnce('扩容',
+    `        this.bind();
         gl.bufferData(this.bufferType, this.dataBuffer, this.bufferUsage);
     },
 
     /**
      * Creates the views into the dataBuffer.`,
-  `        this.bind();
+    `        this.bind();
         gl.bufferData(this.bufferType, this.dataBuffer, this.bufferUsage);
         this._gpuByteLength = bytes;
     },
 
     /**
      * Creates the views into the dataBuffer.`);
-
 }
 
 if (!source.includes('清理尚未登记到 renderer 的失败 framebuffer')) {

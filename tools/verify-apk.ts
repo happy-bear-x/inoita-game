@@ -2,7 +2,7 @@
 /**
  * 静态验收离线 APK：签名、包信息、权限、清单属性、资产完整性与入口一致性。
  *
- * 用法：node tools/verify-apk.mjs [apk 路径]
+ * 用法：node tools/verify-apk.ts [apk 路径]
  * 不传路径时取 apk-out/ 里最新的 APK。
  */
 import { spawnSync } from 'node:child_process';
@@ -12,6 +12,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseManifest, parsePointer, sha256Hex, verifyBytes, verifyManifestFiles } from './update-manifest.ts';
 import { readUpdatePublicKey } from './update-key.ts';
+
+interface RunOptions {
+  env?: NodeJS.ProcessEnv;
+  allowFailure?: boolean;
+}
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -23,7 +28,7 @@ const apk = process.argv[2]
   ? path.resolve(process.argv[2])
   : newestApk();
 
-const problems = [];
+const problems: string[] = [];
 /** zipalign 检查：普通条目 4 字节对齐，原生库按 16 KB 页对齐。 */
 const ZIP_ALIGNMENT_BYTES = 4;
 const PAGE_ALIGNMENT_KB = 16;
@@ -33,12 +38,12 @@ const ANDROID_ADJUST_RESIZE = 0x10;
 /** apksigner/aapt2/unzip 的输出上限。 */
 const MAX_COMMAND_OUTPUT_BYTES = 128 * 1024 * 1024;
 
-function check(name, ok, detail = '') {
+function check(name: string, ok: boolean, detail = ''): void {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
   if (!ok) problems.push(name);
 }
 
-function newestApk() {
+function newestApk(): string {
   if (!fs.existsSync(outDir)) return '';
   const files = fs.readdirSync(outDir).filter(name => name.endsWith('.apk'))
     .map(name => path.join(outDir, name))
@@ -46,7 +51,7 @@ function newestApk() {
   return files[0] || '';
 }
 
-function run(command, args, options = {}) {
+function run(command: string, args: string[], options: RunOptions = {}): { status: number | null; stdout: string; stderr: string } {
   const result = spawnSync(command, args, {
     cwd: root, encoding: 'utf8', maxBuffer: MAX_COMMAND_OUTPUT_BYTES,
     env: { ...process.env, ...options.env },
@@ -59,7 +64,7 @@ function run(command, args, options = {}) {
   return { status: result.status, stdout: result.stdout || '', stderr: result.stderr || '' };
 }
 
-function walk(directory, base = directory, files = []) {
+function walk(directory: string, base = directory, files: string[] = []): string[] {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const full = path.join(directory, entry.name);
     if (entry.isDirectory()) walk(full, base, files);
@@ -142,8 +147,8 @@ try {
     run('unzip', ['-o', '-q', apk, '-d', updateTemp]);
     const updateAssets = path.join(updateTemp, 'assets', 'update');
     const publicKey = readUpdatePublicKey();
-    const pointerBuilds = [];
-    const seenBuilds = new Set();
+    const pointerBuilds: string[] = [];
+    const seenBuilds = new Set<string>();
     for (const name of ['latest.json', 'latest-staging.json']) {
       const pointerPath = path.join(updateAssets, name);
       const pointerSigPath = `${pointerPath}.sig`;
@@ -166,13 +171,13 @@ try {
       check(`清单 ${pointer.buildId} SHA-256 与指针一致`, sha256Hex(manifestBytes) === pointer.manifestSha256);
       check(`清单 ${pointer.buildId} 签名有效`, verifyBytes(manifestBytes, fs.readFileSync(manifestSigPath, 'utf8'), publicKey));
       const manifest = parseManifest(JSON.parse(manifestBytes.toString('utf8')));
-      check(`清单 buildId 与指针一致`, manifest.buildId === pointer.buildId);
+      check('清单 buildId 与指针一致', manifest.buildId === pointer.buildId);
 
       try {
         const result = await verifyManifestFiles(path.join(updateTemp, 'assets'), manifest);
         check(`清单 ${pointer.buildId} 的文件哈希与大小`, true, `${result.checked} 个文件`);
       } catch (error) {
-        check(`清单 ${pointer.buildId} 的文件哈希与大小`, false, error.message);
+        check(`清单 ${pointer.buildId} 的文件哈希与大小`, false, error instanceof Error ? error.message : String(error));
       }
 
       const distManifest = path.join(dist, pointer.manifest);
@@ -185,7 +190,7 @@ try {
           || !fs.readFileSync(inApk).equals(fs.readFileSync(onDisk));
       });
       check(`清单 ${pointer.buildId} 的文件与 dist 逐字节一致`, mismatched.length === 0,
-        mismatched.length ? `${mismatched.length} 个不同（如 ${mismatched[0].p}）` : `${manifest.files.length} 个文件`);
+        mismatched.length ? `${mismatched.length} 个不同（如 ${mismatched[0]!.p}）` : `${manifest.files.length} 个文件`);
     }
     check('两个更新指针指向同一份清单', pointerBuilds.length > 0 && pointerBuilds.every(id => id === pointerBuilds[0]));
   } finally {
@@ -198,7 +203,7 @@ try {
   // 引擎资源带 `名字+com.cefrium+` 后缀，避免和系统 WebView 撞名。
   const engineAssets = ['icudtl.dat', 'resources.pak', 'chrome_100_percent.pak',
     'chrome_200_percent.pak', 'stored-locales/', 'cefrium/'];
-  const isEngineAsset = name => name.endsWith('+com.cefrium+') || engineAssets.some(prefix =>
+  const isEngineAsset = (name: string): boolean => name.endsWith('+com.cefrium+') || engineAssets.some(prefix =>
     prefix.endsWith('/') ? name.startsWith(prefix) : name === prefix);
   const extra = apkAssets.filter(name => !distSet.has(name) && !isEngineAsset(name));
   check('游戏资产与 dist 完全一致', missing.length === 0 && extra.length === 0,
@@ -224,6 +229,6 @@ try {
   }
   console.log('[verify] 全部检查通过');
 } catch (error) {
-  console.error(`[verify] ${error.message}`);
+  console.error(`[verify] ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
 }

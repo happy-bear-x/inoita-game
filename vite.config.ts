@@ -13,10 +13,8 @@ import { computeVersions, versionHtmlAssets } from './tools/build-version.ts';
  * 这个插件把同一套校验接到开发服务上：启动跑一次，内容变动再跑，失败时
  * 终端打印错误并让浏览器弹出 Vite 的报错浮层。
  *
- * `validate-content.mjs` 是无类型的 `.mjs`，`strict` 下静态 import 会报
- * 「找不到声明文件」。这里用变量形式的动态 import 绕开解析再断言类型——
- * 不要为此把 `tools/` 加进 tsconfig 的 include，那需要打开 `types:["node"]`，
- * 会让 `src/` 下的浏览器代码也看见 Node 全局量。
+ * 开发服务动态按需导入 `tools/validate-content.ts` 以复用构建期完整校验，
+ * 同时保持主 `tsconfig.json` 不引入 `tools/` 与 Node 全局类型。
  */
 function contentGuard(): Plugin {
   return {
@@ -30,7 +28,7 @@ function contentGuard(): Plugin {
         if (running) return;
         running = true;
         try {
-          const guardModule = pathToFileURL(path.join(projectRoot, 'tools', 'validate-content.mjs')).href;
+          const guardModule = pathToFileURL(path.join(projectRoot, 'tools', 'validate-content.ts')).href;
           const { validateContent } = await import(/* @vite-ignore */ guardModule) as { validateContent: (root: string) => unknown };
           validateContent(path.join(projectRoot, 'public'));
           server.config.logger.info('内容校验通过');

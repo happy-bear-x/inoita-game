@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 
 const require=createRequire(import.meta.url);
-execFileSync(process.execPath,['tools/patch-phaser.mjs']);
+execFileSync(process.execPath,['tools/patch-phaser.ts']);
 const bundle=readFileSync('node_modules/phaser/dist/phaser.esm.js','utf8');
 const start=bundle.indexOf('var WebGLFramebufferWrapper = new Class({');
 const end=bundle.indexOf('module.exports = WebGLFramebufferWrapper;',start);
@@ -44,6 +44,6 @@ test('successful runtime framebuffer remains alive until normal disposal',()=>{
 });
 
 test('runtime patches are idempotent',()=>{
-  execFileSync(process.execPath,['tools/patch-phaser.mjs']);
+  execFileSync(process.execPath,['tools/patch-phaser.ts']);
   assert.equal(readFileSync('node_modules/phaser/dist/phaser.esm.js','utf8'),bundle);
 });

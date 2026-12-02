@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const run = promisify(execFile);
-const script = fileURLToPath(new URL('../tools/diagnostics-report.mjs', import.meta.url));
+const script = fileURLToPath(new URL('../tools/diagnostics-report.ts', import.meta.url));
 
 test('records without a web session remain visible to diag:list and diag:session', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'inotia-report-'));

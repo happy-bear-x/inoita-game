@@ -3,21 +3,28 @@
  * 把 story-game/dist 打进一个离线 APK。
  *
  * 用法：
- *   node tools/build-apk.mjs              先构建网页产物，再打包
- *   node tools/build-apk.mjs --skip-web   复用现有 dist/，只重新打包 Android 壳
- *   node tools/build-apk.mjs --channel staging   打自测包，读取 latest-staging.json
+ *   node tools/build-apk.ts              先构建网页产物，再打包
+ *   node tools/build-apk.ts --skip-web   复用现有 dist/，只重新打包 Android 壳
+ *   node tools/build-apk.ts --channel staging   打自测包，读取 latest-staging.json
  *
  * 工具链装在用户目录（默认 ~/.local/android-sdk），首次运行会自动下载
  * cmdline-tools、平台和 build-tools；签名 keystore 只生成一次，
  * 保存在仓库外，重新打包用同一把钥匙，覆盖安装不会丢存档。
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureUpdateKey } from './update-key.ts';
+
+interface RunOptions {
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  capture?: boolean;
+  allowFailure?: boolean;
+}
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const androidDir = path.join(root, 'android');
@@ -50,12 +57,12 @@ const KEYSTORE_PASSWORD_BYTES = 18;
 const SDK_LICENSE_PROMPT_ANSWERS = 64;
 
 /** 官方只放平台定制包，没有通用包：darwin 还分 arm64 和 x86_64。 */
-function cmdlineToolsPlatform() {
+function cmdlineToolsPlatform(): string {
   if (process.platform === 'darwin') return process.arch === 'arm64' ? 'mac_arm64' : 'mac_x86_64';
   return 'linux';
 }
 
-function run(command, args, options = {}) {
+function run(command: string, args: string[], options: RunOptions = {}): SpawnSyncReturns<string> {
   const result = spawnSync(command, args, {
     cwd: options.cwd ?? root,
     env: { ...process.env, ...options.env },
@@ -71,13 +78,13 @@ function run(command, args, options = {}) {
   return result;
 }
 
-function output(command, args, options = {}) {
+function output(command: string, args: string[], options: RunOptions = {}): string {
   return (run(command, args, { ...options, capture: true }).stdout || '').trim();
 }
 
-function resolveJavaHome() {
+function resolveJavaHome(): string {
   // Cefrium 0.21.0 需要 JDK 25；优先用仓库外的本机安装，其次才看 JAVA_HOME。
-  const candidates = [path.join(home, '.local', 'jdk-25'), process.env.JAVA_HOME].filter(Boolean);
+  const candidates = [path.join(home, '.local', 'jdk-25'), process.env.JAVA_HOME].filter((v): v is string => !!v);
   for (const candidate of candidates) {
     if (fs.existsSync(path.join(candidate, 'bin/java'))) return candidate;
   }
@@ -86,25 +93,25 @@ function resolveJavaHome() {
   throw new Error('找不到 JDK 25，请设置 JAVA_HOME 或安装到 ~/.local/jdk-25');
 }
 
-function assertJava25(javaHome) {
-  const result = spawnSync(path.join(javaHome, 'bin', 'java'), ['-version'], { encoding: 'utf8' });
+function assertJava25(homeDir: string): void {
+  const result = spawnSync(path.join(homeDir, 'bin', 'java'), ['-version'], { encoding: 'utf8' });
   const major = Number(/version "(\d+)/.exec(`${result.stdout || ''}${result.stderr || ''}`)?.[1] || 0);
   if (major < 25) {
-    throw new Error(`Cefrium 需要 JDK 25 或更高，当前 ${javaHome} 是 JDK ${major || '未知'}`);
+    throw new Error(`Cefrium 需要 JDK 25 或更高，当前 ${homeDir} 是 JDK ${major || '未知'}`);
   }
 }
 
-function has(file) {
+function has(file: string): boolean {
   return fs.existsSync(file);
 }
 
-function sdkReady() {
+function sdkReady(): boolean {
   return has(path.join(sdk, 'platforms', PLATFORM, 'android.jar'))
     && has(path.join(sdk, 'build-tools', BUILD_TOOLS, 'aapt2'))
     && has(path.join(sdk, 'cmdline-tools', 'latest', 'bin', 'sdkmanager'));
 }
 
-function installSdk() {
+function installSdk(): void {
   const sdkmanager = path.join(sdk, 'cmdline-tools', 'latest', 'bin', 'sdkmanager');
   if (!has(sdkmanager)) {
     console.log(`[apk] 安装 cmdline-tools 到 ${sdk}`);
@@ -132,7 +139,7 @@ function installSdk() {
   });
 }
 
-function ensureGradleWrapper() {
+function ensureGradleWrapper(): string {
   const gradlew = path.join(androidDir, 'gradlew');
   if (has(gradlew)) {
     fs.chmodSync(gradlew, 0o755);
@@ -155,7 +162,7 @@ function ensureGradleWrapper() {
   return gradlew;
 }
 
-function ensureKeystore() {
+function ensureKeystore(): string {
   const propertiesFile = path.join(androidDir, 'keystore.properties');
   if (has(propertiesFile)) return propertiesFile;
 
@@ -190,33 +197,34 @@ function ensureKeystore() {
   return propertiesFile;
 }
 
-function versionName() {
+function versionName(): string {
   const gradle = fs.readFileSync(path.join(androidDir, 'app', 'build.gradle'), 'utf8');
   const match = gradle.match(/versionName\s+'([^']+)'/);
-  return match ? match[1] : '1.0.0';
+  return match ? match[1]! : '1.0.0';
 }
 
-function versionCode() {
+function versionCode(): string {
   const gradle = fs.readFileSync(path.join(androidDir, 'app', 'build.gradle'), 'utf8');
   return gradle.match(/versionCode\s+(\d+)/)?.[1] ?? 'unknown';
 }
 
-function channelFromArgs() {
+function channelFromArgs(): 'stable' | 'staging' {
   let channel = 'stable';
   for (let index = 0; index < process.argv.length; index += 1) {
-    const value = process.argv[index];
+    const value = process.argv[index] ?? '';
     if (value === '--channel') channel = process.argv[++index] ?? '';
     else if (value.startsWith('--channel=')) channel = value.slice('--channel='.length);
   }
-  if (channel !== 'stable' && channel !== 'staging')
+  if (channel !== 'stable' && channel !== 'staging') {
     throw new Error(`--channel 只能是 stable 或 staging，收到：${channel || '(空)'}`);
+  }
   return channel;
 }
 
 /** APK 的 assets/update 直接来自 dist/update；缺签名就直接失败，别打出无法热更的包。 */
-function checkUpdateArtifacts() {
+function checkUpdateArtifacts(): string {
   const updateDir = path.join(root, 'dist', 'update');
-  const requireFile = name => {
+  const requireFile = (name: string): string => {
     const file = path.join(updateDir, name);
     if (!has(file)) throw new Error(`dist/update/${name} 不存在；先运行 npm run update:key 和 npm run build`);
     return file;
@@ -225,17 +233,18 @@ function checkUpdateArtifacts() {
     requireFile(pointer);
     requireFile(`${pointer}.sig`);
   }
-  const latest = JSON.parse(fs.readFileSync(requireFile('latest.json'), 'utf8'));
-  if (typeof latest.buildId !== 'string' || !BUILD_ID_PATTERN.test(latest.buildId))
+  const latest = JSON.parse(fs.readFileSync(requireFile('latest.json'), 'utf8')) as { buildId?: unknown };
+  if (typeof latest.buildId !== 'string' || !BUILD_ID_PATTERN.test(latest.buildId)) {
     throw new Error('dist/update/latest.json 的 buildId 无效');
+  }
   requireFile(`${latest.buildId}.json`);
   requireFile(`${latest.buildId}.json.sig`);
-  const staging = JSON.parse(fs.readFileSync(requireFile('latest-staging.json'), 'utf8'));
+  const staging = JSON.parse(fs.readFileSync(requireFile('latest-staging.json'), 'utf8')) as { buildId?: unknown };
   if (staging.buildId !== latest.buildId) throw new Error('latest 与 latest-staging 没有指向同一份清单');
   return latest.buildId;
 }
 
-function gitSummary() {
+function gitSummary(): string {
   const head = run('git', ['rev-parse', '--short', 'HEAD'], { allowFailure: true, capture: true }).stdout?.trim() || 'unknown';
   const dirty = run('git', ['status', '--porcelain'], { allowFailure: true, capture: true }).stdout?.trim();
   return dirty ? `${head}（工作区有未提交改动）` : head;
@@ -285,6 +294,7 @@ try {
   console.log(`  源码: ${gitSummary()}`);
   console.log(`  安装: adb install -r "${target}"`);
 } catch (error) {
-  console.error(`[apk] 失败: ${error.message}`);
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`[apk] 失败: ${message}`);
   process.exit(1);
 }
