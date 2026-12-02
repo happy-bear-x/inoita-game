@@ -20,8 +20,10 @@ const DEFAULT_DEPLOY_URL = 'https://catgo.online';
 const BUILD_PROBE_ATTEMPTS = 5;
 const BUILD_PROBE_RETRY_DELAY_MS = 300;
 const BUILD_PROBE_TIMEOUT_MS = 1200;
-/** 首页与入口 bundle 的验收请求超时。 */
+/** 首页与图标等小请求的验收超时。 */
 const VERIFY_REQUEST_TIMEOUT_MS = 2000;
+/** 入口 bundle 约 3.3 MB，冷连接或慢链路下 2 秒会误报超时；给它更宽但仍有上限的预算。 */
+const VERIFY_BUNDLE_TIMEOUT_MS = 8000;
 /** 拉取更新指针和清单的超时。 */
 const UPDATE_FETCH_TIMEOUT_MS = 4000;
 
@@ -80,7 +82,7 @@ async function verifyServed(base: string, meta: BuildMeta): Promise<void> {
   const html = await page.text();
   const bundle = /bundles\/[^"']+\.js/.exec(html)?.[0];
   if (!bundle) throw new Error('首页没有引用 bundles/*.js');
-  const script = await fetch(`${base}/${bundle}`, { signal: AbortSignal.timeout(VERIFY_REQUEST_TIMEOUT_MS) });
+  const script = await fetch(`${base}/${bundle}`, { signal: AbortSignal.timeout(VERIFY_BUNDLE_TIMEOUT_MS) });
   if (!script.ok) throw new Error(`入口 bundle 返回 HTTP ${script.status}`);
   const asset = await fetch(`${base}/assets/ui/app-icon.png?v=${encodeURIComponent(meta.assetVersion)}`,
     { method: 'HEAD', signal: AbortSignal.timeout(VERIFY_REQUEST_TIMEOUT_MS) });
