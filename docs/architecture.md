@@ -5,9 +5,11 @@ updated: 2026-12-02
 sources:
   - tsconfig.json
   - tsconfig.tools.json
+  - .editorconfig
   - tools/lint-code.ts
   - src/main.ts
   - src/app.ts
+  - src/gm-session-bridge.ts
   - src/session-lifecycle.ts
   - src/session-handover.ts
   - src/pressure-lifecycle.ts
@@ -22,9 +24,12 @@ sources:
   - src/domain/domain-diagnostics.ts
   - src/domain/session-enemies.ts
   - src/domain/session-quests.ts
+  - src/domain/session-state-snapshot.ts
   - src/domain/session-state-validation.ts
   - src/domain/session-story-commands.ts
   - src/domain/session-settlement.ts
+  - src/domain/session-transactions.ts
+  - src/rendering/phaser-internals.ts
   - tests/code-lint.test.ts
   - tests/domain-dag-and-session-collaborators.test.ts
   - tests/session-lifecycle.test.ts
@@ -42,27 +47,27 @@ related:
 
 ## 1. 模块依赖方向与零环路约束
 
-整个 `src/` 目录（包含动态内联 `import('...')` 和副作用导入）严格保持 **0 个强连通循环（0 SCC 有向无环图）**，由 `tests/domain-dag-and-session-collaborators.test.ts` 静态门禁强制守护；同时由 `npm run lint:code`（`tools/lint-code.ts` 与 `tests/code-lint.test.ts`）对 `src/` 与 `tools/` 执行 AST 检查（禁止显式 `any`、裸空 `catch {}`、陈腐 `work/` 引用、非可擦除 TS 语法及单文件/单函数行数越界），并由 `npm run typecheck:tools`（`tsconfig.tools.json`）独立校对 `tools/` 脚本类型：
+整个 `src/` 目录（基于单一 AST 导入图，覆盖静态 `import`/`export`、`import type` 与动态 `import('...')`）严格保持 **0 个强连通循环（0 SCC 有向无环图）**，由 `tests/domain-dag-and-session-collaborators.test.ts` 静态门禁强制守护；同时由 `npm run lint:code`（`tools/lint-code.ts` 与 `tests/code-lint.test.ts`，已接入 `deploy` 与 `release:story`）对 `src/` 与 `tools/` 执行 AST 检查（禁止显式 `any`、裸空 `catch {}`、`@ts-ignore`/`@ts-expect-error`/`@ts-nocheck`、内联 `import(...)` 类型、绕过 `device-storage.ts` 直访 `localStorage`/`sessionStorage`、陈腐 `work/` 引用、非可擦除 TS 语法、单文件 `> 900` 行、单函数 `> 200` 行及高圈复杂度回退——文件与函数行数棘轮均已清零），并由 `npm run typecheck:tools`（`tsconfig.tools.json`）独立校对 `tools/` 脚本类型：
 
 ```text
 domain/        纯 TypeScript 规则层：零 Phaser 依赖，不反向引入任何上层目录（诊断经 domain-diagnostics.ts 端口注入）
   ▲
   ├── debug/       GM 动作与因果历史推导：纯逻辑，不引入 Phaser/UI，仅从 application/endpoints.ts 取地址
-  ├── application/ 端口契约、内容加载/校验、IndexedDB 存档、云同步与浏览器适配（仅 game-audio/game-timing 引 Phaser；device-storage 统一读本机存储；ui-common-assets 提供共享 UI 图集键）
-  ├── rendering/   Phaser 世界、角色、衣柜合成与战斗表现（仅 pickup-messages.ts 允许依赖 ui/item-name-color.ts 与 ui/dom/dom-ui.ts）
+  ├── application/ 端口契约、内容加载/校验、IndexedDB 存档、云同步与浏览器适配（仅 game-audio/game-timing 引 Phaser；零运行时 debug/ 依赖；device-storage 统一读写本机存储；ui-common-assets 提供共享 UI 图集键）
+  ├── rendering/   Phaser 世界、角色、衣柜合成与战斗表现（phaser-internals.ts 统一收口 Phaser 4 未导出字段适配；仅 pickup-messages.ts 允许依赖 ui/item-name-color.ts 与 ui/dom/dom-ui.ts）
   ├── ui/          布局计算、页面控制器与 4 个子层（dom/、panels/、hud/ 严禁引 Phaser；仅 phaser/ 放 3 个画布适配）
   └── scenes/      Phaser 场景生命周期与零 Phaser 世界协作者（world-* / world-combat-* 协调器 + interaction-index.ts；不写业务规则，经 application/ports.ts 取能力）
         ▲
-        └── app.ts + session-lifecycle.ts（+ session-handover.ts / pressure-lifecycle.ts）+ main.ts
+        └── app.ts + gm-session-bridge.ts + session-lifecycle.ts（+ session-handover.ts / pressure-lifecycle.ts）+ main.ts
 ```
 
 在 `domain/` 内部同样禁止环路：被 `session.ts`、`battle.ts`、`bag.ts`、`character-stats.ts`、`party-ai.ts` 或 `scene-snapshot.ts` 依赖的下层模块不得反向引入它们，跨模块通信一律抽取最小 `*Port` / `*Host` 结构化接口（如 `party-port.ts`、`domain-diagnostics.ts`）或下沉至零导入叶子与底层共享类型模块（如零导入的 `content.ts`、`battle-semantics.ts`、`navigation.ts`，以及底层共享 `effect-colors.ts`、`item-stats.ts`、`battle-buff-types.ts`）。
 
 ## 2. 启动装配与会话生命周期
 
-- **`main.ts`（瘦装配根）**：首条导入引入 `browser-compat.ts`，绑定 `domainDiagnostics` 接收器，创建 `Phaser.Game`、注册场景，并组装纯 TS 应用协调器（`createSessionLifecycle`、`StoryContentBootstrap`、`SessionAutoSaveController`、`RuntimeDiagnosticsController`、`browser-lifecycle`；`attachGmSessionBridge` 在安装会话时按需挂载）及按需注入的 `OutfitPool` / `StoryPresenter`。
-- **`StoryApp`（`src/app.ts`，5 段运行上下文）**：保存内容目录、当前会话、剧情导演、场景端口与界面引用。成员按阶段就绪（例如 `session` / `director` 在开局或读档后才存在，`audio` 由常驻音频场景挂载，`useRecoveryItem` 在会话安装期绑定并动态委托当前世界场景）。离局或回标题时经 `clearSessionBindings()` 显式清空运行期绑定，不使用字符串反射删属性。
-- **`session-lifecycle.ts`、`session-handover.ts` & `pressure-lifecycle.ts`（零 Phaser 会话协调群）**：统一承接新局、职业选择、挑战压测启停/换职业、本机与云端候选读档交接、死亡回检查点重建、以及回标题收尾（共享契约见 `session-lifecycle-types.ts`）：
+- **`main.ts`（瘦装配根）**：首条导入引入 `browser-compat.ts`，创建 `Phaser.Game`、注册场景，并组装纯 TS 应用协调器（`createSessionLifecycle`、`StoryContentBootstrap`、`SessionAutoSaveController`、`RuntimeDiagnosticsController` 并在其中接入 `domainDiagnostics` 接收器、`browser-lifecycle`；`src/gm-session-bridge.ts` 的 `attachGmSessionBridge` 在安装会话时按需挂载）及按需注入的 `OutfitPool` / `StoryPresenter`。
+- **`StoryApp`（`src/app.ts`，分阶段运行上下文）**：内部按装配阶段划分为 `catalogs`（内容目录）、`shell`（UI 壳体）与 `activeSession`（`session` / `director`）三组显式托管容器，彻底消除 `!:` 确定赋值断言与属性强转；下层仍通过不变的属性读写与 `application/ports.ts` 获取能力。离局或回标题时经 `clearSessionBindings()` 显式清空运行期绑定。
+- **`session-lifecycle.ts`、`session-handover.ts`、`pressure-lifecycle.ts` & `gm-session-bridge.ts`（零运行时 Phaser 会话协调群）**：统一承接新局、职业选择、挑战压测启停/换职业、本机与云端候选读档交接、死亡回检查点重建、GM 桥接以及回标题收尾（共享契约见 `session-lifecycle-types.ts`）：
   - **读档与回检查点先准备后替换**：先在隔离候选会话上完成格式/内容校验、静止战斗状态恢复（`prepareCombatRestore`）与目标地图预读；全部通过并等待旧场景 `shutdown` 完成后才安装新会话，中途取消或报错保留原局。
   - **回标题与代次隔离**：先停自动保存、取消在途请求并关闭舞台与世界场景，再由 `StoryApp.releaseSession(expected)` 按捕获的会话身份清理导演、检查点、地图历史（`clearMapHistory` / `clearSessionCaches`）和资源池，防止迟到的旧局回调误清已启动的新局。
 - **`ControlState`（`application/control-state.ts`）**：管理运行模式与按持有者叠加的操作锁；每个持有者关闭时只释放自己的锁。
@@ -73,10 +78,12 @@ domain/        纯 TypeScript 规则层：零 Phaser 依赖，不反向引入任
 
 | 协作者模块 | 核心职责 |
 |---|---|
+| `session-transactions.ts`（`SessionTransactionCoordinator`） | 备忘录与工作单元事务协调：管理 `atomic` 嵌套懒快照栈、剧情表演回滚基线与统一 `SessionCorePort` |
+| `session-state-snapshot.ts`（`SessionStateSnapshotter`） | 负责 `SessionState` 按版本懒缓存捕获（`capture`）、读档预校验候选准备与恢复写回 |
 | `session-enemies.ts`（`SessionEnemyStore`） | 敌人血蓝、复活截止时间、捕捉状态，分离存档用的 `enemyRevision` 与触发刷怪重算的 `enemySpawnRevision` |
 | `session-quests.ts`（`SessionQuestCoordinator`） | 任务投影缓存、条件增量刷新索引、奖励收据与待交付 NPC 临时缺席释放（推进 `visitorReleaseRevision`） |
 | `session-state-validation.ts` | 读档与检查点恢复时的跨子系统不变量校验（锁定装备与 `storyEquipment` 集合相等、成员穿戴归属、任务引用及联合 `bag.ts` 拦截散装专属装备等；队伍存活检查在 `saved-game.ts` 与 `session-checkpoint.ts`） |
-| `session-story-commands.ts` | 剧情命令触碰的子系统静态映射矩阵，以及入离队/切控、血蓝与剧情穿脱销毁（`party-join`/`leave`/`control`、`health`/`mana`、`equip`/`unequip-destroy`）执行（人物显隐与摆放归 `story-world.ts`） |
+| `session-story-commands.ts` | 剧情命令触碰的子系统静态映射矩阵、整批命令两阶段执行，以及入离队/切控、血蓝与剧情穿脱销毁（`party-join`/`leave`/`control`、`health`/`mana`、`equip`/`unequip-destroy`）执行（人物显隐与摆放归 `story-world.ts`） |
 | `session-settlement.ts` | 敌人击杀奖励结算、宝箱开启原子提交与越界落位修正 |
 
 ### 通知合并 vs 原子回滚

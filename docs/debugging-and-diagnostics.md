@@ -18,7 +18,7 @@ sources:
   - src/application/runtime-diagnostics.ts
   - public/diagnostics.js
   - tools/diagnostic-collector.mjs
-  - tools/diagnostics-report.mjs
+  - tools/diagnostics-report.ts
   - tests/gm-actions.test.ts
   - tests/gm-quest-jump.test.ts
   - tests/gm-quest-panel.test.ts

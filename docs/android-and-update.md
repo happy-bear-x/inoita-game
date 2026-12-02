@@ -1,15 +1,15 @@
 ---
 type: operations
 title: Android Cefrium 宿主壳与增量热更新
-updated: 2026-11-30
+updated: 2026-12-02
 sources:
   - android/build.gradle
   - android/app/build.gradle
   - android/update-public-key.txt
   - src/application/live-update.ts
   - src/application/native-frame-rate.ts
-  - tools/build-apk.mjs
-  - tools/verify-apk.mjs
+  - tools/build-apk.ts
+  - tools/verify-apk.ts
   - tools/update-manifest.ts
   - tools/update-key.ts
   - tools/verify-update.ts
@@ -27,7 +27,7 @@ Android 安装包（`android/`）采用 `com.cefrium:cefrium-sdk`（基线 `0.21
 
 ## 1. 固定打包工具链与原生启动约束
 
-- **工具链锁定**：JDK **25**（`tools/build-apk.mjs` 优先读取 `~/.local/jdk-25`，低于 25 直接报错退出）、Gradle **9.7.1**、AGP **9.4.0**、compileSdk **37**、targetSdk **34**、build-tools **37.0.0**、minSdk **29**，仅构建 `arm64-v8a`（开启 `useLegacyPackaging` 与 `extractNativeLibs="true"` 解压 Cefrium 原生库，满足 16 KB 页对齐）。签名配置 `android/keystore.properties` 与热更私钥 `~/.config/inoita/update-signing.pem` 保存在仓库外。
+- **工具链锁定**：JDK **25**（`tools/build-apk.ts` 优先读取 `~/.local/jdk-25`，低于 25 直接报错退出）、Gradle **9.7.1**、AGP **9.4.0**、compileSdk **37**、targetSdk **34**、build-tools **37.0.0**、minSdk **29**，仅构建 `arm64-v8a`（开启 `useLegacyPackaging` 与 `extractNativeLibs="true"` 解压 Cefrium 原生库，满足 16 KB 页对齐）。签名配置 `android/keystore.properties` 与热更私钥 `~/.config/inoita/update-signing.pem` 保存在仓库外。
 - **进程级初始化顺序（`InotiaApplication.java`）**：`Cefrium.setGpuProcessEnabled(true)`、`setLibraryPrefetchEnabled(false)`、`setComponentUpdatesEnabled(false)` 必须在 `attachBaseContext` 内且早于 `Cefrium.setupProcess` 设置（放到 `onCreate` 时 `CefriumInitProvider` 已读完开关）。
 - **固定同源身份（`https://inoita.invalid`）**：
   - `AssetContentServer` 在 `CefriumProfile.getDefault()` 上跟随进程注册一次（Activity 重建复用，不注销；`serve()` 多线程并发只读不可变版本快照），直接回答 `https://inoita.invalid`，不开本地端口。

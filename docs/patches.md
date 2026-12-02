@@ -1,10 +1,10 @@
 ---
 type: governance
 title: 长期补丁管理、Phaser 4.2.1 引擎坑与 Bug Done 清单
-updated: 2026-11-30
+updated: 2026-12-02
 sources:
-  - tools/patch-phaser.mjs
-  - tools/validate-content.mjs
+  - tools/patch-phaser.ts
+  - tools/validate-content.ts
   - src/domain/save-game.ts
   - src/domain/session.ts
   - src/application/save-storage.ts
@@ -35,7 +35,7 @@ related:
 
 | 类型 | 典型例子 | 必须做到 | 退役结束条件 |
 |---|---|---|---|
-| **运行时 / 上游补丁** | `tools/patch-phaser.mjs`、引擎 API 绕过 | 锁定上游包版本、记录上游 PR 或源码位置、幂等应用或严格核验、专项单测、登记本表 | 上游发版包含修复并完成引擎升级后 |
+| **运行时 / 上游补丁** | `tools/patch-phaser.ts`、引擎 API 绕过 | 锁定上游包版本、记录上游 PR 或源码位置、幂等应用或严格核验、专项单测、登记本表 | 上游发版包含修复并完成引擎升级后 |
 | **存档修补** | 已上线当前格式的已知坏状态 | 只检测并修当前格式的已知坏状态；最小动作、幂等、写单条 `save-repaired-*` 诊断、复现 fixture；不扩成迁移链 | 兼容窗口结束且线上不再出现该诊断后 |
 | **内容 / 数据待核项** | 剧情走位坐标、掉落表偏差 | 直接修正 `public/content/`，跑 `validate:content` 与剧情回归；禁止用运行时代码兜底掩盖内容错误 | 根因内容核对修正后 |
 | **普通 Bug** | 日常功能与交互修复 | 一问题一提交；先复现/写失败用例；修根因；清死代码与临时日志 | 修复提交合入即结束（不进本表） |
@@ -44,7 +44,7 @@ related:
 
 | ID | 类型 | 作用范围 | 落地位置 | 根因 / 上游参考 | 应用与自动化验证 | 退役条件 | 状态 | 最近复核 |
 |---|---|---|---|---|---|---|---|---|
-| **P-001** | 运行时/上游 | Phaser 4.2.1 动态缓冲区重分配 + 帧缓冲构造失败显存清理 | `tools/patch-phaser.mjs` | 安卓战斗掉帧采用上游 [Phaser PR #7420](https://github.com/phaserjs/phaser/pull/7420)（偏移 0 上传改 `bufferData` 弃旧缓冲，局部更新仍走 `bufferSubData`）；同脚本补 `WebGLFramebufferWrapper` 抛错前释放颜色纹理与缓冲 | `postinstall` / `predev` / `prebuild` 自动幂等执行；`tests/phaser-framebuffer.test.ts`；升级 Phaser 时先核对锚点 | 升级至已合入修复的 Phaser 版本后 | active | 2026-11-30 |
+| **P-001** | 运行时/上游 | Phaser 4.2.1 动态缓冲区重分配 + 帧缓冲构造失败显存清理 | `tools/patch-phaser.ts` | 安卓战斗掉帧采用上游 [Phaser PR #7420](https://github.com/phaserjs/phaser/pull/7420)（偏移 0 上传改 `bufferData` 弃旧缓冲，局部更新仍走 `bufferSubData`）；同脚本补 `WebGLFramebufferWrapper` 抛错前释放颜色纹理与缓冲 | `postinstall` / `predev` / `prebuild` 自动幂等执行；`tests/phaser-framebuffer.test.ts`；升级 Phaser 时先核对锚点 | 升级至已合入修复的 Phaser 版本后 | active | 2026-12-02 |
 | **P-002** | 运行时/绕过 | Phaser 4.2.1 `WebGLRenderer.addBlendMode` 返回值 off-by-one 绕过 | `src/rendering/weather-textures.ts` | `WebGLRenderer.addBlendMode` 压入新混合模式后返回 `index - 1`，直接采用返回值会误命中前一个混合模式 | `resolveColorDodgeBlendMode` 取 `blendModes.length - 1` 并严格核验 `func` 与 `equation`（缓存命中时复核）；`tests/weather.test.ts` | 升级至修复 `addBlendMode` 返回值的 Phaser 版本后简化回退分支 | active | 2026-11-30 |
 | **C-001** | 内容/数据 | `event-145` / `event-341` / `event-342` 固定走位落点待核 | `public/content/campaign.json` | 目标格受阻时演出已按实际地图就近可站点落位，但剧本原始预期站位仍待人工核对 | `npm run validate:content`、`tests/movement-world.test.ts` 及剧情测试 | 三处剧本坐标核对修正后 | active | 2026-11-17 |
 | **S-001** | 存档修补 | 读档结清已被后续战斗剧情接管的残留 `waiting` 遭遇 | `src/domain/save-game.ts`、`src/domain/session.ts` | 旧版 `waitEncounter` 在 `health-below-30:` / `defeat:` 或击杀切图后未结清，导致 `hasWaitingStoryRun` 常真 | `restoreSaveGame` 幂等调 `repairSupersededWaitingEncounters` 并记 `save-repaired-waiting-encounters`；`tests/waiting-encounter-settlement.test.ts` | 兼容窗口结束、线上不再出现该诊断后删除读档修补入口（保留运行时实时结清） | active | 2026-11-28 |
@@ -56,7 +56,7 @@ related:
 
 | 现象 / 陷阱 | 规避方式 | 权威源码锚点 |
 |---|---|---|
-| 图集帧名缺失时不抛错，**静默退回该页第一帧**显示成错图 | 内容构建与校验逐帧核对图集帧存在性，禁止跳过校验自拼帧名 | `tools/validate-content.mjs` |
+| 图集帧名缺失时不抛错，**静默退回该页第一帧**显示成错图 | 内容构建与校验逐帧核对图集帧存在性，禁止跳过校验自拼帧名 | `tools/validate-content.ts` |
 | 60 Hz 屏设置 `fps.limit = 60` 踩入步进临界区，帧率掉至 ~34 FPS | 当 `refreshHz - chosen <= 2 Hz` 时 60 档传 `90`、30 档交由 vsync（`0`） | `src/application/game-timing.ts` |
 | 移动端弹出系统软键盘触发窗口 `blur` 误停声音；iOS 上 Phaser 默认 `VISIBLE` 监听会异步拒绝 | 关闭 WebAudio `sound.pauseOnBlur`、聚焦输入框时拦截 `onblur`，统一由 `visibilitychange` + 带 `catch` 的 `resetAudioContext` 恢复 | `src/application/browser-lifecycle.ts`、`src/application/game-audio.ts` |
 | Phaser 在 `window` 捕获画布外 `mousedown`/`touchstart`，点击 DOM HUD 间隙会穿透到背后地图 | `#ui-hud` 与技能轮盘透明挡板拦截冒泡，禁止裸放无拦截控件区 | `src/ui/dom/dom-ui.ts` |

@@ -1,7 +1,7 @@
 ---
 type: subsystem
 title: 音频管理、五类无损 WebP 图集与内容构建管线
-updated: 2026-11-30
+updated: 2026-12-02
 sources:
   - public/content/audio.json
   - src/application/game-audio.ts
@@ -11,7 +11,7 @@ sources:
   - src/application/entry-plan.ts
   - src/domain/story-preparation.ts
   - src/scenes/audio-scene.ts
-  - tools/build.mjs
+  - tools/build.ts
   - tools/content-build.ts
   - tools/content-manifest.ts
   - tools/asset-keep.ts
@@ -65,7 +65,7 @@ related:
 - `shops.equipment` 独立拆至 `shops-equipment.json` 并剥离重复品质变体；
 - `wardrobe.poses` 按动作 ID 拆成 `content/wardrobe/poses/*.json`（另写 `pose-index.json` 供开发/GM 完整校验），运行时 `Wardrobe.prepare()` 仅拉取当前武器与职业实际用到的十几个动作文件。
 
-**生产启动免重算哈希**：`tools/build.mjs` 在 `content/` 目录外写出 `dist/content-manifest.json` 生产哨兵（记录 `contentVersion` 与 `campaign.json` / `battle.json` 必需顶层键）。生产环境注入 `__STORY_TRUST_CONTENT__`，`ContentLoader` 启动时只核对哨兵清单版本与顶层键（不匹配则明确报错提示刷新/更新），跳过 30+ MB 内容的全量解析校验；开发服务、Node 单测与 `?gm` 仍走完整三层校验，`npm run test:content-build` 负责对编译后产物做真实战斗与剧情烟雾验收。
+**生产启动免重算哈希**：`tools/build.ts` 在 `content/` 目录外写出 `dist/content-manifest.json` 生产哨兵（记录 `contentVersion` 与 `campaign.json` / `battle.json` 必需顶层键）。生产环境注入 `__STORY_TRUST_CONTENT__`，`ContentLoader` 启动时只核对哨兵清单版本与顶层键（不匹配则明确报错提示刷新/更新），跳过 30+ MB 内容的全量解析校验；开发服务、Node 单测与 `?gm` 仍走完整三层校验，`npm run test:content-build` 负责对编译后产物做真实战斗与剧情烟雾验收。
 
 ## 4. 标题预载与进图素材边界（`entry-plan.ts`）
 

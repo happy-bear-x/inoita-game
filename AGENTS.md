@@ -64,10 +64,10 @@ npm test -- tests/combat.test.ts
 该命令先做一次类型检查，再用 `node:test` 运行指定文件；不带文件参数时输出用法并退出。自动化测试平铺在 `tests/*.test.ts`（写法见 [tests/AGENTS.md](tests/AGENTS.md)）。
 
 - TypeScript 改动需要类型检查；没有相关用例时运行 `npm run typecheck`（`tools/` 脚本改完运行 `npm run typecheck:tools`）。
-- 源码或工具结构调整后运行 `npm run lint:code`（检查显式 `any`、空 `catch`、行数上限与可擦除语法）。
+- 源码或工具结构调整后运行 `npm run lint:code`（检查显式 `any`、空 `catch`、`@ts-*` 抑制、内联 `import(...)` 类型、直访 WebStorage、行数与圈复杂度上限及可擦除语法）。
 - 内容、校验器或素材引用有变化时运行 `npm run validate:content`。
 - 素材引用或图集映射变化时运行 `npm run audit:assets`（只检查保留集，不移动文件）。
-- 内容构建链路（`tools/content-build.ts`、`tools/content-manifest.ts`、`tools/build.mjs`）变化时运行 `npm run test:content-build`。
+- 内容构建链路（`tools/content-build.ts`、`tools/content-manifest.ts`、`tools/build.ts`）变化时运行 `npm run test:content-build`。
 - 文档、`AGENTS.md` 或被引用源码路径变化时运行 `npm run lint:wiki`（`npm run deploy` 与 `npm run release:story` 自动串行拦截）。
 - 相关检查通过后继续完成任务；只有新改动、新失败或尚未解决的疑点才扩大测试。全量单测 `npm run test:all` 仅在用户明确要求时运行；独立安装验收用 `npm run test:standalone`。
 
@@ -97,7 +97,7 @@ tsconfig.tools.json    tools/ 独立 TypeScript 检查配置 (npm run typecheck:
 docs/                  LLM Wiki 编译型工程知识库（总入口见 docs/index.md，日志见 docs/log.md）
 src/                   游戏源码（分层护栏见 src/AGENTS.md）
   app.ts / main.ts     运行上下文与瘦装配根
-  session-lifecycle.ts 纯 TS 会话、读档交接（session-handover）与压测切换（pressure-lifecycle）协调群
+  session-lifecycle.ts 纯 TS 会话、读档交接（session-handover）、压测（pressure-lifecycle）与 GM 桥接（gm-session-bridge）协调群
   application/         端口契约、内容加载/校验、存档与浏览器适配（AGENTS.md）
   domain/              会话、剧情、任务、通行、战斗与物品纯规则（AGENTS.md）
   scenes/              Phaser 场景生命周期与零 Phaser 世界协作者（AGENTS.md）
@@ -122,7 +122,7 @@ android/               自带 Chromium 156 的 Cefrium Android 壳（AGENTS.md�
 npm test -- tests/combat.test.ts   # 类型检查 + 指定用例
 npm run typecheck                  # 只做类型检查
 npm run typecheck:tools            # 校验 tools/ TypeScript CLI 与工具脚本
-npm run lint:code                  # AST 静态门禁（any/空 catch/work 引用/可擦除语法/文件与函数行数）
+npm run lint:code                  # AST 静态门禁（any/空 catch/@ts 抑制/内联 import 类型/直访存储/行数与圈复杂度）
 npm run lint:wiki                  # 校验 Wiki frontmatter、路径/命令锚点、互链、体量上限与软链
 npm run validate:content           # 内容、校验器或素材引用变化时
 npm run audit:assets               # 只检查素材保留集，不裁剪
@@ -131,14 +131,14 @@ npm run test:content-build         # 真实内容编译后跑最小战斗与剧�
 npm run report:assets              # 素材源重复与生产构建口径报告
 npm run audit:story                # 剧情角色台账与舞台演出内容审计
 npm run audit:story:full           # 剧情审计 + 487 任务全闭环 E2E 回归
-npm run release:story              # 剧情发版门禁：Wiki 巡检 + 内容校验 + 全闭环审计 + 存档测试 + 构建
+npm run release:story              # 剧情发版门禁：工具类型 + 代码/Wiki 巡检 + 内容校验 + 全闭环审计 + 存档测试 + 构建
 npm run diag:list                  # 查看最近的手机端/客户端诊断会话
 npm run diag:session -- <会话 id>   # 查看单个诊断会话完整时间线
 npm run test:all                   # 用户明确要求全量单元测试时
 npm run test:standalone            # 独立安装、类型检查与构建验收
 npm run build                      # 校验、编译替换 dist/，并将未引用素材移入 asset-archive/
 npm run build -- --no-prune        # 保留全部素材，仅执行引用检查
-npm run deploy                     # 类型检查 + Wiki 巡检 + 构建 + 核对线上 HTTPS 入口与热更清单签名
+npm run deploy                     # 类型检查 + 代码/Wiki 巡检 + 构建 + 核对线上 HTTPS 入口与热更清单签名
 npm run serve                      # 前台启动本地打包静态服务（默认 4004）
 npm run dev                        # 启动开发服务器 http://localhost:4003/
 npm run apk                        # 打包 Android 安装包（Cefrium/Chromium 156，需 JDK 25）

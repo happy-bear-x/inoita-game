@@ -6,7 +6,7 @@
 
 - **视口与几何布局**：`viewport.ts`（`#game-frame` 适配、安全区与 `screenRectToCanvas`）、`portrait-fit.ts`、`*-layout.ts`（背包/商店/技能书/选项/摇杆/任务弹窗/云存档/更新日志与文本断行）。
 - **文本排版与原生输入**：`text-style.ts`、`dialogue-text.ts`、`*-lines.ts`、`item-name-color.ts`、`*-prompt.ts`、`cloud-credentials-input.ts`。
-- **路由、签名与页面控制器**：`game-ui.ts`、`story-ui.ts`、`story-ui-{pages,overlays,input,signature}.ts`（显式页面签名与路由器拆分）、`title-menu-controller.ts`、`title-cloud-controller.ts`、`title-changelog-view.ts`、`*-page.ts`（选职/背包/状态/技能/存档/设置/系统/调试）、`formal-*.ts`、`world-hud.ts`、`shortcut-*.ts`、`instant-message.ts`、`quest-progress.ts`。
+- **路由、签名与页面控制器**：`game-ui.ts`、`story-ui.ts`、`story-ui-{pages,overlays,input,registry,signature}.ts`（页面注册表、绘制表面容器、弹层状态与显式签名拆分）、`title-menu-controller.ts`、`title-cloud-controller.ts`、`title-changelog-view.ts`、`*-page.ts`（选职/背包/状态/技能/存档/设置/系统/调试）、`formal-*.ts`、`world-hud.ts`、`shortcut-*.ts`、`instant-message.ts`、`quest-progress.ts`。
 - **子目录**：`dom/`（DOM 基元与资产池）、`panels/`（菜单与弹层面板）、`hud/`（世界 HUD 接线）、`phaser/`（画布背景/待机预览/截图）。
 
 ## 红线与不变量

@@ -7,11 +7,11 @@
 - **端口、路由与进图计划**：`ports.ts`（跨层能力接口）、`scene-keys.ts`、`ui-events.ts`、`ui-common-assets.ts`、`input-router.ts`（5 级全局键盘作用域）、`entry-plan.ts`、`entry-loading.ts`、`menu-images.ts`。
 - **启动与内容校验**：`content-bootstrap.ts`、`content-loader.ts`（含生产哨兵核验）、`content-validation.ts`（门面汇总 `validation-primitives.ts`、`battle-*-validation.ts`、`item-catalog-validation.ts`、`ui-skin-validation.ts`、`world-campaign-validation.ts`）、`content-relations.ts`、`story-*-validation.ts`、`content-hash.ts`、`story-asset-preparation.ts`、`asset-version.ts`。
 - **存档、云同步与服务地址**：`device-storage.ts`（本机存储安全读写）、`save-storage.ts`（`IndexedDbSaveStorage` 内存镜像与旧档搬迁）、`saved-game*.ts`、`auto-save.ts`、`session-auto-save.ts`、`world-snapshot.ts`、`cloud-save*.ts`、`endpoints.ts`、`live-update.ts`。
-- **浏览器、音频、设置与诊断**：`game-audio.ts`、`game-timing.ts`、`frame-pacing.ts`、`native-frame-rate.ts`、`browser-lifecycle.ts`、`display-settings.ts`、`control-*.ts`、`key-bindings.ts`、`page-interaction-guard.ts`、`game-diagnostics.ts`、`runtime-diagnostics.ts`、`gm-session-bridge.ts`。
+- **浏览器、音频、设置与诊断**：`game-audio.ts`、`game-timing.ts`、`frame-pacing.ts`、`native-frame-rate.ts`、`browser-lifecycle.ts`、`display-settings.ts`、`control-*.ts`、`key-bindings.ts`、`page-interaction-guard.ts`、`game-diagnostics.ts`、`runtime-diagnostics.ts`（注入 `domainDiagnostics`）。
 
 ## 红线与不变量
 
-- **Phaser 隔离与端口先行**：仅 `game-audio.ts` 与 `game-timing.ts` 允许引入 `phaser`；新增跨层能力先在 `ports.ts` 定义接口并由 `src/app.ts` 注入。
+- **Phaser 隔离与端口先行**：仅 `game-audio.ts` 与 `game-timing.ts` 允许引入 `phaser`；目录内严禁运行时引入 `debug/`；新增跨层能力先在 `ports.ts` 定义接口并由 `src/app.ts` 注入；本机 WebStorage 读写统一经 `device-storage.ts`（仅 `save-storage.ts` 保留旧档迁移例外）。
 - **单一校验与生产哨兵**：新增内容字段先在 `content-validation.ts` 定口径；生产环境凭 `content-manifest.json` 核验版本与顶层键（不匹配直接提示刷新，不静默降级、不重算整包哈希），开发/测试/`?gm` 走完整三层校验。
 - **服务地址与旁路隔离**：云存档和诊断地址只能取自 `endpoints.ts`（禁硬编码域名）；云存档构造不联网、错误全部结果化，热更新无原生桥时静默跳过，均不得抛错阻断菜单或主循环。
 - **自动存档与键盘保护**：常规自动存档走 `writeAsync` 等截图，切后台 `flushForBackground` 同步落盘并用序号防旧截图倒灌；键盘只桥接一次进 `input-router.ts`（`text-input > modal > menu > dialogue > world`），`page-interaction-guard.ts` 拦截缩放/长按时必须放行原生输入框。

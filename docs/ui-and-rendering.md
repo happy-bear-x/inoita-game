@@ -4,6 +4,7 @@ title: DOM/Phaser 双层界面、衣柜合成与渲染生命周期
 updated: 2026-12-02
 sources:
   - src/ui/story-ui.ts
+  - src/ui/story-ui-registry.ts
   - src/ui/story-ui-signature.ts
   - src/ui/story-ui-pages.ts
   - src/ui/story-ui-overlays.ts
@@ -24,6 +25,8 @@ sources:
   - src/ui/dom/surface.ts
   - src/ui/dom/menu-text.ts
   - src/application/input-router.ts
+  - src/rendering/phaser-internals.ts
+  - src/rendering/story-presenter-actions.ts
   - src/rendering/scene-assets.ts
   - src/rendering/texture-lifecycle.ts
   - src/rendering/wardrobe.ts
@@ -49,7 +52,7 @@ related:
 
 ## 1. 屏幕坐标系、安全区与键盘路由
 
-- **四子层模块级无环切分（`src/ui/`）**：顶层放纯几何布局（`*-layout.ts`）、断行、页面控制器（`BagPage`、`StatusPage`、`SavePage` 等，标题页由 `title-menu-controller.ts` 联合 `title-cloud-controller.ts` 与 `title-changelog-view.ts` 拆解）与 `StoryUI` 路由（路由/弹层/输入分别拆至 `story-ui-pages.ts`、`story-ui-overlays.ts`、`story-ui-input.ts`）；通用按钮与边框图集常量统一收拢在 `src/application/ui-common-assets.ts`；`ui/dom/` 提供基础组件与图片引用计数（仅引用 `ui/` 顶层纯视口/字样/几何模块，不反向依赖页面控制器或 `panels/`、`hud/`）；`ui/panels/` 承载纯 DOM 菜单与弹层（如商店弹窗 `shop-trade-modal.ts` 与 GM 任务页 `gm-panel-quests.ts`）；`ui/hud/` 连接世界屏幕控件（`SceneActivity` 随场景暂停/休眠同步显隐）；**仅 `ui/phaser/` 下的 3 个模块（职业背景 `class-selection-view.ts`、菜单动态角色预览 `live-character-preview.ts`、共享画布截图 `game-thumbnail.ts`）允许依赖 Phaser 画布与渲染器实例（其中仅 `class-selection-view.ts` 含值导入 `import Phaser`，其余两文件为 `import type`）**。特调光色盘由 `src/domain/effect-colors.ts` 提供。
+- **四子层模块级无环切分（`src/ui/`）**：顶层放纯几何布局（`*-layout.ts`）、断行、页面控制器（`BagPage`、`StatusPage`、`SavePage` 等，标题页由 `title-menu-controller.ts` 联合 `title-cloud-controller.ts` 与 `title-changelog-view.ts` 拆解）与 `StoryUI` 协调门面（页面与面板实例归 `StoryUiPageRegistry`、挂载表面归 `StoryUiSurfaces`（均位于 `story-ui-registry.ts`），弹层/提示/滚动登记归 `StoryUiOverlayController`（`story-ui-overlays.ts`），渲染路由与输入分别位于 `story-ui-pages.ts`、`story-ui-input.ts`）；文本测宽统一走 `ui/dom/node.ts` 的 `measureUiTextMetrics`，多色说明写入统一走 `ui/panels/description-text.ts` 的 `appendDescriptionTextSpecs`；通用按钮与边框图集常量统一收拢在 `src/application/ui-common-assets.ts`；`ui/dom/` 提供基础组件与图片引用计数（仅引用 `ui/` 顶层纯视口/字样/几何模块，不反向依赖页面控制器或 `panels/`、`hud/`）；`ui/panels/` 承载纯 DOM 菜单与弹层（如商店弹窗 `shop-trade-modal.ts` 与 GM 任务页 `gm-panel-quests.ts`）；`ui/hud/` 连接世界屏幕控件（`SceneActivity` 随场景暂停/休眠同步显隐）；**仅 `ui/phaser/` 下的 3 个模块（职业背景 `class-selection-view.ts`、菜单动态角色预览 `live-character-preview.ts`、共享画布截图 `game-thumbnail.ts`）允许依赖 Phaser 画布与渲染器实例（其中仅 `class-selection-view.ts` 含值导入 `import Phaser`，其余两文件为 `import type`）**。特调光色盘由 `src/domain/effect-colors.ts` 提供；Phaser 4 未导出内部字段与失效动画帧检测统一收口于 `src/rendering/phaser-internals.ts`。
 - **统一 `#game-frame` CSS 坐标与安全区（`ui/viewport.ts`）**：
   - Android 壳采用 edge-to-edge 铺满整屏；`readSafeArea()` 仅用于 HUD、侧边按钮、小地图与文字避让（安卓横屏顶部贴顶边，左右与底部留安全边），不改变游戏画布尺寸。
   - `UiSurface` 按 `#game-frame` 可用空间将设计尺寸缩放一次；画布采样精度（1× / 2× / 3×，不超过设备像素比）只缩放 Phaser 内部渲染分辨率，1×–3× 下 DOM 界面布局与热区完全一致。菜单里的 Phaser 待机角色经 `screenRectToCanvas` 换算到画布，世界头顶拾取字经 `DomUi.worldToScreen` 投影到屏幕。

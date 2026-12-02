@@ -56,7 +56,7 @@ related:
 
 # 战斗内核、敌人生命周期与队伍 AI
 
-战斗规则全部位于 `src/domain/`，场景层的 `WorldCombat`（`src/scenes/world-combat.ts`）协同 `world-combat-host.ts`、`world-combat-party.ts`、`world-combat-enemies.ts`、`world-combat-actions.ts`、`world-combat-defeat.ts`、`world-combat-settlement-wiring.ts`、`world-combat-snapshot.ts` 与 `world-combat-diagnostics.ts` 把领域引擎、AI、物理、资源加载器（`CombatSkillAssetManager`）和状态视觉（`CombatStatusVisuals`）组装到每 60ms 推进一次的逻辑帧上。
+战斗规则全部位于 `src/domain/`，场景层的 `WorldCombat`（`src/scenes/world-combat.ts`）作为精简协调门面，通过 `WorldCombatHost` 暴露 `enemies`（`world-combat-enemies.ts` 独占敌人/召唤物/流场/压测状态）、`party`（`world-combat-party.ts` 独占伙伴/同步状态机/跟随禁区缓存）、`defeats`（`world-combat-defeat.ts` 独占阵亡与死亡补间）与 `actions`（`world-combat-actions.ts`）四个窄状态拥有者端口，协同 `world-combat-host.ts`、`world-combat-settlement-wiring.ts`、`world-combat-snapshot.ts`、`world-combat-diagnostics.ts`、`CombatSkillAssetManager` 和 `CombatStatusVisuals` 将领域引擎接入每 60ms 推进一次的逻辑帧（非受控单位避让剧情触发区的纯几何导航判定已下沉至 `src/domain/party-placement.ts`）。
 
 ## 1. 动作控制、技能几何范围与结算管线
 

@@ -70,3 +70,15 @@
   - **规则与场景协作者**：`CombatSettlementEngine` 拆出 `combat-hit-settlement.ts`、`combat-skill-settlement.ts` 与 `combat-settlement-types.ts`；`StoryDirector` 拆出 `story-event-watcher.ts`、`story-presentation-driver.ts` 与 `story-npc-interactions.ts`；`WorldCombat` 拆分为 `world-combat-{actions,defeat,diagnostics,enemies,host,party,settlement-wiring,snapshot,types}.ts`；`WorldScene` 拆出 `world-entry.ts`、`world-interactions.ts`、`world-checkpoint.ts`、`world-story-projection.ts` 与 `world-collaborators.ts`。
   - **表现、界面与调试层**：`story-presenter.ts` 抽离宿主契约至 `story-presenter-types.ts`；`story-ui.ts` 拆出 `story-ui-{pages,overlays,input}.ts`；`title-menu-controller.ts` 拆出 `title-cloud-controller.ts` 与 `title-changelog-view.ts`；`shop-panel.ts` 拆出 `shop-trade-modal.ts`；`gm-panel.ts` 拆出 `gm-panel-quests.ts`；`quest-jump-derivation.ts` 拆出 `quest-jump-index.ts`、`quest-jump-replay.ts` 与 `quest-jump-visibility.ts`；`gm-actions.ts` 与 `quest-book.ts`、`pressure-debug-panel.ts` 完成指令分组拆分，并统一清理全仓冗余与历史反编译注释。
 - **文档与护栏同步**：更新 [architecture.md](architecture.md)、[combat-and-ai.md](combat-and-ai.md)、[story-and-quests.md](story-and-quests.md)、[ui-and-rendering.md](ui-and-rendering.md)、[debugging-and-diagnostics.md](debugging-and-diagnostics.md)、[index.md](index.md) 及对应 `AGENTS.md`（同步移除 `src/rendering/AGENTS.md` 中的已迁出模块）。
+
+---
+
+## [2026-12-02] refactor | 设计模式驱动的全仓架构优化、门禁升级与工具链类型化
+
+- **门禁与发版守卫强化**：`tests/domain-dag-and-session-collaborators.test.ts` 升级为单一 AST 导入图 Tarjan SCC 检测并收口全部根协调器与跨层边；`tools/lint-code.ts` 新增 `no-ts-suppression`、`no-direct-web-storage`、`no-inline-import-type` 与 `max-cyclomatic-complexity`（默认上限 65 + 6 项遗留棘轮），彻底清零 `FILE_LINE_RATCHET` 并将 `lint:code` 与 `typecheck:tools` 接入 `deploy` 与 `release:story`。
+- **真正的状态所有权下沉（Mediator / DIP / Composite / Memento）**：
+  - `Session` 拆出 `session-transactions.ts`（备忘录 + 工作单元事务协调）与 `session-state-snapshot.ts`（版本化快照捕获与恢复），本体降至 874 行；
+  - `WorldCombat` 剥离约 38 个共享代理字段，状态按领域真正归属 `enemies`/`party`/`defeats`/`actions` 四窄端口及 `snapshot`，纯剧情禁区几何判定下沉至 `domain/party-placement.ts`；
+  - `StoryUI` 引入 `story-ui-registry.ts`（`StoryUiPageRegistry` + `StoryUiSurfaces`）并将弹层/提示/滚动状态收入 `StoryUiOverlayController`，同时合并 3 处 `measureCanvas` 测宽与 3 处 `pushDescriptionText` 重复实现；
+  - `StoryApp` 改为 `catalogs`/`shell`/`activeSession` 分阶段托管容器（清零 18 处 `!:`），`gm-session-bridge.ts` 迁回根装配层使 `application/ -> debug/` 运行时依赖归零，新建 `src/rendering/phaser-internals.ts` 适配器清零渲染层 16 处 `as unknown as` 强转与 3 处重复失效帧检查。
+- **高复杂度热点拆解与工具链规范统一**：`skill-reactions.ts`、`drops.ts`、`combat-snapshot.ts`、`enemy-ai.ts` 与 `story-presenter.ts`（拆出 `story-presenter-actions.ts`）完成组合校验器与策略分发重构；6 个离线 CLI 脚本（`build`/`validate-content`/`patch-phaser`/`diagnostics-report`/`build-apk`/`verify-apk`）迁为严格 `.ts`；新增 `.editorconfig` 并经 AST 同构校验统一格式化 165 个紧凑/混合格式模块，同步刷新所有受影响 Wiki 概念页与 `AGENTS.md`。
