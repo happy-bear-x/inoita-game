@@ -113,6 +113,6 @@ export interface SessionRuntimeContext {
   stopStoryStage(): void;
   stopCurrentWork(): void;
   installSession(session: Session, options?: string | SessionInstallOptions): void;
-  returnToMenu(): void;
+  returnToMenu(options?: { force?: boolean }): void;
   applyScenePaused(scene: LifecycleWorldScene, paused: boolean): void;
 }

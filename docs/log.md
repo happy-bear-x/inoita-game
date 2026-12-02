@@ -88,4 +88,4 @@
 ## [2026-12-02] update | 修复手动存档静默丢档、IndexedDB 后台断连与多标签页镜像过期
 
 - **手动存档确认即承诺与后台保底冲刷**：`SavePage` 拆离 `uiSerial` 与 `pendingSave` 提交状态并新增 `isSaving`、`flushPendingSave()` 与 `save` / `save-error` 诊断埋点，等待下一帧缩略图与落盘期间屏蔽 `Esc` 关菜单并保护可见性，关页/切页/切后台/`pagehide` 时以 `latestSaveThumbnail` 兜底立即转入写盘队列（菜单已关则走 `GameUI.showInstant` 反馈并继续更新 `saveSlot` 与检查点）。
-- **IndexedDB 断连自愈与跨标签页同步**：`IndexedDbSaveStorage` 放宽建库超时至 8 秒、新增 10 秒事务超时与可恢复断连错误（`UnknownError`/`AbortError`/`InvalidStateError`/`TransactionInactiveError`/`TimeoutError`）自动重连重试，并新增 `SaveStorage.refresh()` / `SaveSlots.refresh()` + `BroadcastChannel` 跨标签页同步，接入前台恢复、开存/读档页、读档与云备份前刷新；同步更新 [save-and-cloud.md](save-and-cloud.md)。
+- **IndexedDB 断连自愈与跨标签页同步**：`IndexedDbSaveStorage` 放宽建库超时至 8 秒、新增 10 秒事务超时与可恢复断连错误（`UnknownError`/`AbortError`/`InvalidStateError`/`TransactionInactiveError`/`TimeoutError`）自动重连重试，并新增 `SaveStorage.refresh()` / `SaveSlots.refresh()` / `subscribe()` + `BroadcastChannel` 跨标签页同步（保留搬迁失败的旧 `localStorage` 存档并在外部变化时自动重绘已打开的存/读档页），接入前台恢复、开存/读档页、读档与云备份/恢复前刷新；同步修复标题页删除弹窗暂停锁死、检查点致命错误页强制退回主菜单、标题页读档刷新与开新档竞态、后台跳过自动存档误清去抖定时及改名落盘中切后台丢失回调，更新 [save-and-cloud.md](save-and-cloud.md)。

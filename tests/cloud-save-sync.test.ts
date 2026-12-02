@@ -184,3 +184,25 @@ test('backup refreshes local storage before scanning slots so stale tabs upload 
   assert.equal(cloud.uploads.length,1);
   assert.equal((cloud.uploads[0]?.game as {summary:{name?:string}}).summary.name,'fresh');
 });
+
+test('restore refreshes local storage before checking conflicts so saves from another tab trigger overwrite prompt',async()=>{
+  const s=storage();
+  let refreshed=0;
+  s.refresh=async()=>{
+    refreshed+=1;
+    s.entries.set('inotia4.story.v1.slot0',save(SAVE_FORMAT,'other-tab'));
+    return true;
+  };
+  const slots=new SaveSlots(s),cloud=cloudStub({entries:[entry(0)]});
+  let asked=0;
+  const result=await restoreCloudSaves({
+    cloud:cloud.port,
+    saves:slots,
+    confirm:async()=>{asked+=1;return false;},
+    validate:async()=>{},
+  });
+  assert.equal(refreshed,1);
+  assert.equal(asked,1,'刷新发现其他标签页写入的本地存档后必须弹覆盖确认');
+  assert.equal(result.cancelled,true);
+  assert.equal(cloud.downloads.length,0);
+});

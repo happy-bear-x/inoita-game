@@ -282,6 +282,7 @@ export async function resumeSavedSlot(
       prepare: async (selectedSlot, request) => {
         await app.saves.refresh?.();
         request.throwIfAborted();
+        if (!isCurrent()) throw new DOMException('读档入口已关闭', 'AbortError');
         const reading = app.saves.inspect(selectedSlot);
         if (reading.kind !== 'ok') {
           throw new Error(reading.kind === 'empty' ? '没有可以载入的存档。' : '游戏存档出错。无法正常进行游戏。');
@@ -429,7 +430,7 @@ export async function restoreSavedCheckpoint(
       // 阵亡面板在停旧场景时已销毁；此时拉起可回主菜单的错误页避免黑屏卡死。
       if (stopping && app.mode === 'game') {
         const message = error instanceof Error ? error.message : '返回检查点失败，请返回主菜单重试。';
-        app.ui.error(message, () => { void ctx.returnToMenu(); }, '返回主菜单');
+        app.ui.error(message, () => { void ctx.returnToMenu({ force: true }); }, '返回主菜单');
       }
     }
     throw error;

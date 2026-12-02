@@ -18,6 +18,7 @@ import {
   parseWardrobe,
 } from '../src/application/content-validation.ts';
 import { attachGmSessionBridge, detachGmSessionBridge } from '../src/gm-session-bridge.ts';
+import { AutoSaver } from '../src/application/auto-save.ts';
 import { RuntimeDiagnosticsController } from '../src/application/runtime-diagnostics.ts';
 import { SessionAutoSaveController } from '../src/application/session-auto-save.ts';
 import type { StoryWorldViewSnapshot } from '../src/application/world-snapshot.ts';
@@ -753,4 +754,44 @@ test('createScenePauseCoordinator deduplicates same-frame and already-paused cal
   for (const event of ['pause', 'resume', 'shutdown', 'sleep', 'wake', 'destroy']) {
     assert.equal(listeners.get(event)?.size ?? 0, 0, `销毁后应清掉 ${event} 监听`);
   }
+});
+
+test('AutoSaver.flushForBackground preserves queued debounce/retry timers when skipped by lock or unready world', async t => {
+  let locked = true;
+  let readyGame: SaveGame<{ id: string }> | undefined = {
+    format: 1,
+    summary: { classId: 'x', className: 'x', portrait: 'x', level: 1, mapId: 'm', mapName: 'm' },
+    session: {} as never,
+    world: { id: 'auto' },
+  };
+  const writes: string[] = [];
+  const saver = new AutoSaver<{ id: string }>({
+    enabled: () => true,
+    locked: () => locked,
+    capture: () => readyGame,
+    write: game => { writes.push(game.world.id); },
+  }, { debounceMs: 10, retryMs: 10, minGapMs: 0 });
+  t.after(() => saver.stop());
+
+  // 1. 锁定期间触发后台冲刷：跳过本次写盘，但保留已排队的去抖/重试定时，解锁后自动补写。
+  saver.request();
+  saver.flushForBackground();
+  assert.deepEqual(writes, []);
+  locked = false;
+  await new Promise(resolve => setTimeout(resolve, 35));
+  assert.deepEqual(writes, ['auto'], '解锁后应补写先前排队的自动存档');
+
+  // 2. 地图未就绪期间触发后台冲刷：同样保留已排队定时，就绪后自动补写。
+  readyGame = undefined;
+  saver.request();
+  saver.flushForBackground();
+  assert.equal(writes.length, 1);
+  readyGame = {
+    format: 1,
+    summary: { classId: 'x', className: 'x', portrait: 'x', level: 1, mapId: 'm', mapName: 'm' },
+    session: {} as never,
+    world: { id: 'auto-2' },
+  };
+  await new Promise(resolve => setTimeout(resolve, 35));
+  assert.deepEqual(writes, ['auto', 'auto-2'], '世界就绪后应补写先前排队的自动存档');
 });

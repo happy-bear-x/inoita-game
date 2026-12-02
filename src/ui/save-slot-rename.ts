@@ -8,13 +8,19 @@ interface RenameHost {
 
 /** 标题页和游戏内各持有一个改名请求，关页后原请求的结果即失效。 */
 export class SaveSlotRename {
-  private request?: { slot: number };
+  private request?: { slot: number; flushing?: boolean };
   private readonly prompt = new TextPrompt();
   get active(): boolean { return !!this.request; }
 
   cancel(): void {
     this.request = undefined;
     this.prompt.close();
+  }
+
+  /** 页面挂起时只收起尚未提交的系统输入卡；已提交等待落盘的改名保留回调以免丢标题更新或失败提示。 */
+  closePrompt(): void {
+    if (this.request?.flushing) return;
+    this.cancel();
   }
 
   start(slot: SaveSlotRef, host: RenameHost, view: {
@@ -24,7 +30,8 @@ export class SaveSlotRename {
     const reading = host.saves.peek(slot);
     if (reading.kind !== 'ok') return;
     this.cancel();
-    const request = { slot }, initial = reading.summary.name ?? '';
+    const request: { slot: number; flushing?: boolean } = { slot };
+    const initial = reading.summary.name ?? '';
     this.request = request;
     const finish = (value?: string) => {
       if (this.request !== request) return;
@@ -36,6 +43,7 @@ export class SaveSlotRename {
           host.saves.rename(slot, value);
           const flushing = host.saves.flush?.(slot);
           if (flushing) {
+            request.flushing = true;
             void flushing.then(
               () => {
                 if (this.request !== request) return;

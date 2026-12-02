@@ -66,6 +66,7 @@ export class TitleMenuController {
   private readonly request = new AbortController();
   private disposed = false;
   private releaseFullscreen?: () => void;
+  private releaseSaves?: () => void;
   readonly app: MenuContext;
   private unregisterInput?: () => void;
   private surface?: UiSurface;
@@ -156,6 +157,12 @@ export class TitleMenuController {
     this.resizeViewport = JSON.stringify(controlViewport());
     this.releaseFullscreen?.();
     this.releaseFullscreen = onFullscreenChange(() => this.syncFullscreenSetting());
+    this.releaseSaves?.();
+    this.releaseSaves = this.app.saves.subscribe?.(() => {
+      if (this.disposed || this.page !== 'slots' || !this.scene.sys.isActive()) return;
+      if (this.confirmAction !== undefined || this.slotRename.active || this.changelog.openFlag) return;
+      this.render();
+    });
     return Promise.all([
       this.titleAssets.preloadResident(titleMenuImages, controller.signal, () => {}),
       this.app.saves.ready?.() ?? Promise.resolve(),
@@ -211,6 +218,8 @@ export class TitleMenuController {
     this.disposed = true;
     this.releaseFullscreen?.();
     this.releaseFullscreen = undefined;
+    this.releaseSaves?.();
+    this.releaseSaves = undefined;
     this.slotRename.cancel();
     this.cloudController.dispose();
     this.slotBoard = undefined;
@@ -535,24 +544,30 @@ export class TitleMenuController {
   private requestDelete(ref: SaveSlotRef): void {
     if (ref === AUTO_SAVE_SLOT || this.app.saves.peek(ref).kind === 'empty') return;
     let deleting = false;
-    this.confirmAction = {
+    const action: ConfirmRequest = {
       message: '删除后无法恢复，确定删除这个存档？',
-      accept: () => { if (deleting) return; deleting = true; this.deleteSlot(ref); },
+      accept: () => { if (deleting) return; deleting = true; this.deleteSlot(ref, action); },
       cancel: () => { if (deleting) return; this.settleConfirm(false); },
     };
+    this.confirmAction = action;
     this.showConfirmation();
   }
 
-  private deleteSlot(ref: SaveSlotRef): void {
+  private deleteSlot(ref: SaveSlotRef, action?: ConfirmRequest): void {
     const finishDelete = (deleted: boolean) => {
-      if (this.disposed || !this.scene.sys.isActive()) return;
+      if (this.disposed) return;
+      const matchesConfirm = !action || this.confirmAction === action;
+      if (!this.scene.sys.isActive()) {
+        if (matchesConfirm) this.settleConfirm(deleted, false);
+        return;
+      }
       if (deleted && this.page === 'slots' && this.slotBoard && typeof ref === 'number') {
         const specs = this.slotBoard.update(ref, newestFirstSlots(slot => this.app.saves.peek(slot)));
         this.domSpecs = this.domSpecs.filter(spec => !spec.key.startsWith('save-slot-')).concat(specs.map(spec => this.saveBoardSpec(spec)));
-        this.settleConfirm(true);
+        if (matchesConfirm) this.settleConfirm(true);
         return;
       }
-      this.settleConfirm(deleted, false);
+      if (matchesConfirm) this.settleConfirm(deleted, false);
       if (this.page === 'slots') this.render();
     };
     try { this.app.saves.erase(ref); }
@@ -639,8 +654,9 @@ export class TitleMenuController {
     this.slotRequest = request;
     this.page = 'slots';
     this.render();
+    const subscribed = !!this.releaseSaves;
     void this.app.saves.refresh?.().then(changed => {
-      if (!changed || this.disposed || this.page !== 'slots' || this.slotRequest !== request) return;
+      if (subscribed || !changed || this.disposed || this.page !== 'slots' || this.slotRequest !== request) return;
       if (!this.scene.sys.isActive() || this.confirmAction !== undefined || this.slotRename.active || this.changelog.openFlag) return;
       this.render();
     }, () => undefined);

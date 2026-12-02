@@ -77,11 +77,11 @@ export class AutoSaver<World = unknown> {
    */
   flushForBackground(): void {
     if (!this.ports.enabled()) return;
-    if (this.debounce) { clearTimeout(this.debounce); this.debounce = undefined; }
-    this.waiting = false;
     if (this.ports.locked?.() ?? false) return;
     const game = this.ports.capture();
     if (!game) return;
+    if (this.debounce) { clearTimeout(this.debounce); this.debounce = undefined; }
+    this.waiting = false;
     this.lastWrite = this.ports.now?.() ?? Date.now();
     this.writeSequence++;
     try { this.ports.write(game); }

@@ -230,8 +230,8 @@ export class SavePage {
     this.saving = false;
   }
 
-  /** 页面挂起时只收起系统输入框，保留当前页码。 */
-  closeInput(): void { this.slotRename.cancel(); }
+  /** 页面挂起时只收起未提交的系统输入框，保留当前页码与已提交的改名落盘回调。 */
+  closeInput(): void { this.slotRename.closePrompt(); }
 
   destroy(): void {
     this.cancelPending({ discardPending: true });

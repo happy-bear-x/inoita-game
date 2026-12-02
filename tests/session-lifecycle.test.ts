@@ -337,6 +337,7 @@ test('enterGame and pausePressure transition scenes and respect suspension', asy
     get suspended() { return suspended; },
     content: { storyClasses: async () => ({ defaultClass: 'hero', classes: [] }) },
     ui: {
+      ready: true,
       loading() {},
       error() {},
       setMode(mode: string) { modeSet = mode; },
@@ -382,4 +383,149 @@ test('enterGame and pausePressure transition scenes and respect suspension', asy
   suspended = true;
   lifecycle.pausePressure(false);
   assert.deepEqual(worldActions, ['pause', 'resume']);
+});
+
+test('enterGame does not race an in-flight title slot load while saves.refresh() is pending', async () => {
+  let resolveRefresh!: (changed: boolean) => void;
+  let enterStarted = false;
+  const app = {
+    mode: 'menu',
+    suspended: false,
+    pressureMode: false,
+    saves: {
+      refresh: () => new Promise<boolean>(resolve => { resolveRefresh = resolve; }),
+      inspect: () => ({ kind: 'empty' as const }),
+    },
+    content: {
+      storyClasses: async () => {
+        enterStarted = true;
+        return { defaultClass: 'hero', classes: [] };
+      },
+    },
+    ui: {
+      ready: true,
+      loading() {},
+      loaded() {},
+      error() {},
+      setMode() {},
+      resetInput() {},
+    },
+    game: {
+      scene: {
+        isActive: (key: string) => key === 'menu',
+        getScene: () => ({ scene: { start() {} } }),
+      },
+    },
+  } as unknown as StoryApp;
+
+  const menuScene = {
+    sys: { isActive: () => true, isPaused: () => false, settings: { key: 'menu' } },
+    events: { once() {} },
+    scene: { start() {} },
+  };
+  const lifecycle = createSessionLifecycle(app, stubHooks({
+    currentScene: () => menuScene,
+  }));
+
+  // 点击已有槽位读档，此时停在 await app.saves.refresh()。
+  const loadingSlot = lifecycle.load(0);
+  // 紧接着点击空槽进入新游戏：因为读档已占锁（savedGameLoader.busy），enterGame 必须直接忽略，不能抢切 class-select。
+  await lifecycle.enterGame(1);
+  assert.equal(enterStarted, false, '读档刷新期间 enterGame 不能抢占模式');
+  assert.equal(app.mode, 'menu');
+
+  resolveRefresh(false);
+  await assert.rejects(async () => { await loadingSlot; }, /没有可以载入的存档/);
+});
+
+test('restoreCheckpoint fatal error button forces returnToMenu and starts menu scene even after world stopped', async () => {
+  const { headlessContent } = await import('./helpers/story-playthrough.ts');
+  const { campaign, world, items, battle, stats, storyClasses, companions } = headlessContent;
+  const session = newStorySession(campaign, world.actors[campaign.start.actor], storyClasses.classes[0]!,
+    items, stats, battle, companions);
+  const { GameUI } = await import('../src/ui/game-ui.ts');
+  const { captureSaveGame, saveSummary } = await import('../src/domain/save-game.ts');
+  const mapEntry = Object.values(world.maps)[0]!;
+  const ui = new GameUI();
+  ui.mode = 'game';
+  ui.ready = true;
+  ui.showDefeat({
+    restore: async () => {},
+    load: () => false,
+  });
+  const startedScenes: string[] = [];
+  let worldActive = true;
+  let released = false;
+
+  const snapshot = captureSaveGame(
+    session,
+    { location: { map: mapEntry.id, x: 32, y: 32, facing: 'south' as const }, generatedEntities: [] },
+    saveSummary(session, { id: mapEntry.id, name: mapEntry.name }, { name: storyClasses.classes[0]!.name, portrait: 'p.png' }),
+  );
+
+  const app = {
+    mode: 'game',
+    suspended: false,
+    pressureMode: false,
+    pressureSettings: defaultPressureSettings(),
+    campaign,
+    world,
+    items,
+    characterStats: stats,
+    battleCatalog: battle,
+    companions,
+    storyClasses,
+    storyInterface: { assets: {}, portraits: {} },
+    session,
+    ui,
+    checkpoint: {
+      peek: () => snapshot,
+      clear() {},
+    },
+    content: {
+      map: async () => ({}),
+      clearSessionCaches() {},
+    },
+    storyAssetPreparation: { clear() {} },
+    releaseResidentCombat() {},
+    clearMapHistory() {},
+    clearMapPrefetch() {},
+    clearStoryPrefetch() {},
+    releaseSession() { released = true; },
+    storyUI: { bind() {}, prewarmBag() {} },
+    game: {
+      scene: {
+        getScene: () => undefined,
+        isActive: (key: string) => key === 'world' && worldActive,
+        stop(key: string) {
+          if (key === 'world') worldActive = false;
+          throw new Error('停场景异常');
+        },
+        start(key: string) { startedScenes.push(key); },
+      },
+    },
+  } as unknown as StoryApp;
+
+  const worldMock = fakeWorldScene({
+    loadingWorld: false,
+    discardWorldWork() {},
+    sys: { isActive: () => worldActive, isPaused: () => false, settings: { key: 'world' } },
+    events: { once() {} },
+  });
+  const lifecycle = createSessionLifecycle(app, stubHooks({
+    currentScene: () => worldMock as never,
+    worldScene: () => worldMock,
+  }));
+
+  await assert.rejects(async () => { await lifecycle.restoreCheckpoint(); }, /停场景异常/);
+  assert.equal(ui.failed, true);
+  assert.equal(ui.loadingState?.actionLabel, '返回主菜单');
+  assert.ok(ui.loadingState?.retry, '致命异常必须提供返回主菜单按钮');
+
+  // 点击“返回主菜单”：即使 GameUI.error 先把 ready/failed 清零且旧世界场景已停，也必须强制退回主菜单并拉起 menu 场景。
+  ui.loadingState!.retry!();
+  assert.equal(app.mode, 'menu');
+  assert.equal(released, true);
+  assert.deepEqual(startedScenes, ['menu']);
+  assert.equal(ui.defeatOpen, false);
 });

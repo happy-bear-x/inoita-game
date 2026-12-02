@@ -183,6 +183,7 @@ export class IndexedDbSaveStorage implements SaveStorage {
   private refreshInFlight?: Promise<boolean>;
   private refreshQueued = false;
   private syncChannel?: SaveSyncChannel;
+  private readonly changeListeners = new Set<() => void>();
   private db?: IDBDatabase;
   private initialized = false;
   private fallbackToLegacy = false;
@@ -264,8 +265,16 @@ export class IndexedDbSaveStorage implements SaveStorage {
     this.scheduleWrite(key, null);
   }
 
+  subscribe(listener: () => void): () => void {
+    this.changeListeners.add(listener);
+    return () => {
+      this.changeListeners.delete(listener);
+    };
+  }
+
   close(): void {
     this.closed = true;
+    this.changeListeners.clear();
     this.closeSyncChannel();
     this.resetDatabase(this.db);
   }
@@ -434,6 +443,13 @@ export class IndexedDbSaveStorage implements SaveStorage {
       });
       return false;
     }
+    // 保留此前搬迁失败留在 localStorage 里的未搬迁旧档，避免刷新把旧档清成空槽。
+    for (const [key, legacyRaw] of collectLegacyEntries(this.legacy, this.prefix)) {
+      const dbRaw = entries.get(key);
+      if (dbRaw === undefined || readSavedAt(legacyRaw) > readSavedAt(dbRaw)) {
+        entries.set(key, legacyRaw);
+      }
+    }
     return this.applyRefreshedEntries(entries, opSnapshot);
   }
 
@@ -461,6 +477,9 @@ export class IndexedDbSaveStorage implements SaveStorage {
       this.committed.delete(key);
       this.memory.delete(key);
       changed = true;
+    }
+    if (changed && !this.closed) {
+      for (const listener of [...this.changeListeners]) listener();
     }
     return changed;
   }

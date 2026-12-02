@@ -66,9 +66,10 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
     ui.resetInput();
   };
 
-  const returnToMenu = (): void => {
-    if (!ui.canReturn) return;
-    if (app.mode === 'game' && hooks.worldScene()?.loadingWorld && !ui.failed) return;
+  const returnToMenu = (options?: { force?: boolean }): void => {
+    const force = options?.force === true;
+    if (!force && !ui.canReturn) return;
+    if (!force && app.mode === 'game' && hooks.worldScene()?.loadingWorld && !ui.failed) return;
     app.pressureMode = false;
     app.pressureSettings = defaultPressureSettings();
     const returnPage = app.mode === 'class-select' ? 'slots' : 'home';
@@ -86,6 +87,9 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
       scene.scene.start(SCENE_KEYS.menu, { page: returnPage });
     } else {
       releaseSessionAssets();
+      if (typeof app.game?.scene?.start === 'function' && !app.game.scene.isActive(SCENE_KEYS.menu)) {
+        app.game.scene.start(SCENE_KEYS.menu, { page: returnPage });
+      }
     }
     app.mode = 'menu';
     ui.lock(false, 'game');
@@ -116,7 +120,7 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
   const pressure = createPressureLifecycle(ctx);
 
   async function enterGame(slot?: number): Promise<void> {
-    if (app.mode !== 'menu' || app.suspended || !app.game?.scene.isActive(SCENE_KEYS.menu)) return;
+    if (app.mode !== 'menu' || app.suspended || !ui.ready || savedGameLoader.busy || !app.game?.scene.isActive(SCENE_KEYS.menu)) return;
     app.saveSlot = slot;
     const signal = beginEntry();
     app.mode = 'class-select';

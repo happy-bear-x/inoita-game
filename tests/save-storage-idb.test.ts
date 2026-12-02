@@ -397,9 +397,16 @@ test('IndexedDbSaveStorage 首次搬迁事务失败时保留旧档可读，且�
   assert.equal(peeked.kind, 'ok');
   if (peeked.kind === 'ok') assert.equal(peeked.summary.name, '保留旧档');
 
-  // 玩家删除槽 3（delete 事务不计入 put 配额）：IDB 提交成功后一并清掉 localStorage 旧键，防止下次启动复活。
+  // 搬迁失败后触发 refresh()（如打开存档页/读档/云备份前刷新）：未搬迁旧档不能被清成空槽。
+  await slots.refresh();
+  const afterRefresh = slots.peek(3);
+  assert.equal(afterRefresh.kind, 'ok', 'refresh 不应抹掉搬迁失败留在 localStorage 的旧档');
+  if (afterRefresh.kind === 'ok') assert.equal(afterRefresh.summary.name, '保留旧档');
+
+  // 玩家删除槽 3（delete 事务不计入 put 配额）：IDB 提交成功后一并清掉 localStorage 旧键，防止下次启动或 refresh 复活。
   slots.erase(3);
   await slots.flush(3);
+  await slots.refresh();
   assert.equal(slots.peek(3).kind, 'empty');
   assert.equal(legacyStorage.getItem('inotia4.story.v1.slot3'), null);
 });
@@ -829,13 +836,17 @@ test('IndexedDbSaveStorage 跨标签页 BroadcastChannel 实时同步且不覆�
   const slotsB = new SaveSlots(storageB);
   await Promise.all([slotsA.ready(), slotsB.ready()]);
 
-  // Tab B 写入新档，Tab A 通过 BroadcastChannel 自动拉齐，不再停留在旧镜像。
+  // Tab B 写入新档，Tab A 通过 BroadcastChannel 自动拉齐并触发外部变更订阅，不再停留在旧镜像。
+  let externalChangesA = 0;
+  const unsubscribeA = slotsA.subscribe(() => { externalChangesA += 1; });
   slotsB.write(3, makeRecord('标签B新进度'));
   await slotsB.flush(3);
   await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(externalChangesA, 1, '跨标签页同步后应通知订阅者刷新已打开界面');
   const syncedA = slotsA.peek(3);
   assert.equal(syncedA.kind, 'ok');
   if (syncedA.kind === 'ok') assert.equal(syncedA.summary.name, '标签B新进度');
+  unsubscribeA();
 
   // Tab B 删槽后，Tab A 显式 refresh 同步删除并清空摘要缓存。
   slotsB.erase(3);

@@ -207,8 +207,17 @@ function fixture(classId = 'dark-knight') {
   const inputRouter = new InputRouter({ textInputFocused: () => textFocused });
   // 存档走内存存储；世界快照在菜单测试里只求能原样写回，语义由 save-game 的用例覆盖。
   const stored = new Map<string, string>();
-  const saves = new SaveSlots<StoryWorldViewSnapshot>({ getItem: key => stored.get(key) ?? null,
-    setItem: (key, value) => { stored.set(key, value); }, removeItem: key => { stored.delete(key); } });
+  const storageListeners = new Set<() => void>();
+  const saves = new SaveSlots<StoryWorldViewSnapshot>({
+    getItem: key => stored.get(key) ?? null,
+    setItem: (key, value) => { stored.set(key, value); },
+    removeItem: key => { stored.delete(key); },
+    subscribe: listener => {
+      storageListeners.add(listener);
+      return () => { storageListeners.delete(listener); };
+    },
+  });
+  const notifyExternalSaveChange = () => { for (const fn of [...storageListeners]) fn(); };
   const app: StoryUIContext = { inputRouter, content:{shopEquipment:async()=>({})}, controlLayout:new ControlLayoutPreferences(null), keyBindings:new KeyBindingPreferences(null), ui: controls, battleCatalog: battle, storyClasses: read<StoryClassCatalog>('story-classes'), menuPanels: panels,
     saves, captureSaveWorld: () => ({ ok: true, map: { id: campaign.start.map, name: '测试地图' },
       world: { location: { map: campaign.start.map, x: 16, y: 24, facing: 'south' as const }, generatedEntities: [],
@@ -279,6 +288,7 @@ function fixture(classId = 'dark-knight') {
     scene.click(scene.button(name)); assert.equal(internals.selectedMemberId, id);
   };
   return { hero, session, scene, menu, internals, controls, app, entry, add, recruit, select, inputRouter, domLabels,
+    stored, notifyExternalSaveChange,
     setTextFocused: (value: boolean) => { textFocused = value; },
     cleanup: () => scene.events.emit('shutdown') };
 }
@@ -4003,4 +4013,19 @@ test('pressing Escape while a manual save is waiting for screenshot or flush doe
   assert.equal(f.app.saves.peek(0).kind,'ok');
   const peeked=f.app.saves.peek(0);
   if(peeked.kind==='ok')assert.equal(peeked.summary.screenshot,'data:image/jpeg;base64,shot');
+});
+
+test('external save updates automatically re-render an already open in-game load page',t=>{
+  const f=fixture();t.after(f.cleanup);
+  f.app.resumeSlot=async()=>{};
+  f.menu.show('load');
+  assert.equal(f.scene.buttons('跨页新档').length,0);
+  const record=captureSaveGame(
+    f.session,
+    { location:{ map:campaign.start.map, x:16, y:24, facing:'south' as const }, generatedEntities:[] },
+    { ...saveSummary(f.session,{ id:campaign.start.map, name:'测试地图' },{ name:'暗骑士', portrait:'kiyan.png' }), name:'跨页新档' },
+  );
+  f.stored.set('inotia4.story.v1.slot0',JSON.stringify(record));
+  f.notifyExternalSaveChange();
+  assert.equal(f.scene.buttons('跨页新档').length,1,'外部标签页落盘后已打开的读档页应立即重绘出可点击的新档');
 });

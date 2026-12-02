@@ -311,3 +311,167 @@ test('菜单关闭后落盘成功与失败均通过 showInstant 如实反馈并�
     globalThis.storyDiagnostics = prevDiag;
   }
 });
+
+test('改名已提交等待落盘期间切后台调用 closeInput 不会取消落盘回调或吞掉失败提示', async () => {
+  const f = fixture();
+  const internals = f.page as unknown as SavePageInternals;
+  const captured = captureSessionSave(f.session, f.world, f.app);
+  assert.ok(captured.ok);
+  let storedName = '旧名字';
+  f.app.saves.peek = () => ({ kind: 'ok', summary: { ...captured.record.summary, name: storedName } });
+  f.app.saves.rename = (_slot, name) => { storedName = name; return name; };
+
+  let resolveFlush!: () => void;
+  let rejectFlush!: (reason: unknown) => void;
+  let failNext = false;
+  (f.app.saves as unknown as { flush: () => Promise<void> }).flush = () => new Promise<void>((resolve, reject) => {
+    if (failNext) rejectFlush = reject;
+    else resolveFlush = resolve;
+  });
+
+  // 1. 改名已提交并进入 flush 后调用 closeInput（模拟挂起/竖屏）：落盘完成仍正常重绘与解锁。
+  f.app.promptText = async () => '新名字';
+  const rendersBefore = f.renders();
+  internals.renameSlot(1);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(f.page.renaming, true, '等待 flush 期间保持改名态');
+  f.page.closeInput();
+  assert.equal(f.page.renaming, true, '已提交落盘中的改名不应被 closeInput 取消');
+  resolveFlush();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(f.page.renaming, false);
+  assert.ok(f.renders() > rendersBefore, '改名落盘完成后仍刷新标题');
+
+  // 2. 改名落盘期间挂起且 flush 失败：不静默吞错，正常弹出保存失败提示。
+  failNext = true;
+  f.app.promptText = async () => '失败名';
+  internals.renameSlot(1);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  f.page.closeInput();
+  rejectFlush(new Error('IDB lost'));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(f.page.renaming, false);
+  assert.equal(f.notice(), '保存失败');
+});
+
+test('TitleMenuController 在场景暂停期间删除存档落盘完成不会造成确认框永久锁死', async () => {
+  const { installMenuDom } = await import('./support/menu-dom.ts');
+  const restoreDom = installMenuDom();
+  const { TitleMenuController } = await import('../src/ui/title-menu-controller.ts');
+  const { InputRouter } = await import('../src/application/input-router.ts');
+  const { SaveSlots, SAVE_FORMAT } = await import('../src/domain/save-game.ts');
+  let controller: InstanceType<typeof TitleMenuController> | undefined;
+  try {
+    let active = true;
+    let resolveFlush!: () => void;
+    const entries = new Map<string, string>([
+      ['inotia4.story.v1.slot0', JSON.stringify({
+        format: SAVE_FORMAT,
+        summary: { classId: 'dark-knight', className: '暗骑士', portrait: 'p.png', level: 5, mapId: 'm', mapName: '营地', savedAt: 100 },
+        session: {},
+        world: { location: { map: 'm' } },
+      })],
+    ]);
+    const saves = new SaveSlots({
+      getItem: key => entries.get(key) ?? null,
+      setItem: (key, value) => { entries.set(key, value); },
+      removeItem: key => { entries.delete(key); },
+      flush: () => new Promise<void>(resolve => { resolveFlush = resolve; }),
+    });
+    let rendered = 0;
+    const runtime = {
+      events: { on() {}, off() {}, once() {} },
+      scale: { width: 1200, height: 640, zoom: 1, on() {}, off() {} },
+      sys: { isActive: () => active },
+      textures: { exists: () => true },
+    };
+    const makeSurface = () => {
+      const node = () => {
+        const value: Record<string, unknown> = { y: 0, active: true, element: { remove() {} } };
+        for (const name of ['setOrigin', 'setFlipY', 'setDisplaySize', 'setAlpha', 'setScale', 'setPosition', 'setY', 'setData', 'setInteractive', 'on']) {
+          value[name] = () => value;
+        }
+        value.destroy = () => {};
+        return value;
+      };
+      return {
+        scene: runtime,
+        width: 1200,
+        height: 640,
+        scrolls: [],
+        root: {
+          list: [],
+          x: 0,
+          y: 0,
+          scaleX: 1,
+          scaleY: 1,
+          setPosition() { return this; },
+          setScale() { return this; },
+          setSize() { return this; },
+          setDepth() { return this; },
+          add() {},
+          remove() {},
+          getWorldTransformMatrix: () => ({ scaleX: 1, scaleY: 1, transformPoint: (x: number, y: number) => ({ x, y }) }),
+        },
+        enabled: () => true,
+        visible() {},
+        layout() {},
+        setOverlay() {},
+        relayoutOverlay() {},
+        pruneDestroyed() {},
+        clear() {},
+        destroy() {},
+        image: node,
+        rect: node,
+        text: node,
+        button: node,
+        border() {},
+        frame() {},
+        scroll() { return { scrollTop: 0, content: { list: [], add() {}, remove() {}, removeAll() {} }, setHeight() {}, layout() {}, destroy() {} }; },
+      };
+    };
+    controller = new TitleMenuController(
+      runtime as never,
+      {
+        inputRouter: new InputRouter({ textInputFocused: () => false }),
+        saves,
+        ui: { ready: true, suspended: false, setMode() {}, loading() {}, menuLoaded() {}, error() {} },
+        loadChangelog: async () => ({ version: 2, releases: [] }),
+        validateCloudSave: async () => {},
+      } as never,
+      { preloadResident: async () => {} } as never,
+      () => {},
+      {
+        createSurface: () => makeSurface() as never,
+        createBackdrop: () => ({ setOrigin() { return this; }, setPosition() { return this; }, setScale() { return this; }, setDisplaySize() { return this; }, fitting() { return this; }, destroy() {} }) as never,
+        createPopupMask: () => ({ setSize() { return this; }, setFillStyle() { return this; }, setDepth() { return this; }, setVisible() { return this; }, setInteractive() { return this; }, destroy() {} }) as never,
+        createCredentials: () => ({ focused: false, show() {}, hide() {}, blur() {}, setRects() {}, setValues() {}, destroy() {} }) as never,
+      },
+    );
+    await controller.open({ page: 'slots' });
+    const internal = controller as unknown as {
+      confirmAction?: { accept(): void };
+      requestDelete(ref: number): void;
+      render(): void;
+    };
+    const origRender = internal.render.bind(controller);
+    internal.render = () => { rendered += 1; origRender(); };
+
+    internal.requestDelete(0);
+    assert.ok(internal.confirmAction, '打开删除确认弹窗');
+    internal.confirmAction.accept();
+    // 在 flush 完成前切后台暂停 MenuScene。
+    active = false;
+    resolveFlush();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(internal.confirmAction, undefined, '暂停期间删除落盘完成后必须清掉确认弹窗避免恢复后锁死');
+
+    active = true;
+    controller.renderOnResume();
+    assert.ok(rendered >= 1);
+    assert.equal(saves.peek(0).kind, 'empty');
+  } finally {
+    controller?.dispose();
+    restoreDom();
+  }
+});

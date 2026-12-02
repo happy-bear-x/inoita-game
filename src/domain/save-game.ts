@@ -77,6 +77,7 @@ export interface SaveStorage {
   ready?(): Promise<void>;
   flush?(key?: string): Promise<void> | void;
   refresh?(): Promise<boolean>;
+  subscribe?(listener: () => void): () => void;
 }
 
 export const SAVE_NAME_MAX_LENGTH = 12;
@@ -115,6 +116,8 @@ export class SaveSlots<World = unknown> {
   private readonly storage: SaveStorage;
   private readonly prefix: string;
   private readonly summaryCache = new Map<string, { raw: string; reading: SlotSummaryReading }>();
+  private readonly changeListeners = new Set<() => void>();
+  private unsubscribeStorage?: () => void;
   constructor(storage?: SaveStorage, prefix = 'inotia4.story.v1') {
     this.storage = storage ?? noStorage;
     this.prefix = prefix;
@@ -125,8 +128,29 @@ export class SaveSlots<World = unknown> {
   async refresh(): Promise<boolean> {
     if (!this.storage.refresh) return false;
     const changed = await this.storage.refresh();
-    if (changed) this.summaryCache.clear();
+    if (changed) {
+      this.summaryCache.clear();
+      if (!this.storage.subscribe) {
+        for (const next of [...this.changeListeners]) next();
+      }
+    }
     return changed;
+  }
+  subscribe(listener: () => void): () => void {
+    this.changeListeners.add(listener);
+    if (!this.unsubscribeStorage && this.storage.subscribe) {
+      this.unsubscribeStorage = this.storage.subscribe(() => {
+        this.summaryCache.clear();
+        for (const next of [...this.changeListeners]) next();
+      });
+    }
+    return () => {
+      this.changeListeners.delete(listener);
+      if (!this.changeListeners.size) {
+        this.unsubscribeStorage?.();
+        this.unsubscribeStorage = undefined;
+      }
+    };
   }
   flush(ref?: SaveSlotRef): Promise<void> | undefined {
     const targetKey = ref === undefined ? undefined : this.key(ref);

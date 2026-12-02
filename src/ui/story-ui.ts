@@ -72,6 +72,7 @@ export class StoryUI {
   private content?: StoryInterface;
   private unsubscribe?: () => void;
   private unsubscribeFullscreen?: () => void;
+  private unsubscribeSaves?: () => void;
   private unregisterKeyboard?: () => void;
   get menuOpen(): boolean { return this.open; }
   private page: Page = 'bag';
@@ -199,6 +200,17 @@ export class StoryUI {
     s.popupMask = new UiNode(scene).setSize(1, 1).setFillStyle(0, .65).setDepth(399).setVisible(false);
     bindMenuSurfaceGuards(this.hostBridge);
     bindMenuAttachListeners(this.hostBridge, scene, this.key);
+    this.unsubscribeSaves?.();
+    const unsubscribeSaves = this.app.saves.subscribe?.(() => {
+      if (!this.open || (this.page !== 'save' && this.page !== 'load')) return;
+      if (this.menuBusy || this.pages.savePage?.blocksPage || this.overlays.itemNotice) return;
+      this.render();
+    });
+    this.unsubscribeSaves = unsubscribeSaves;
+    scene.events.once('shutdown', () => {
+      unsubscribeSaves?.();
+      if (this.unsubscribeSaves === unsubscribeSaves) this.unsubscribeSaves = undefined;
+    });
     this.sync();
   }
 
@@ -294,8 +306,9 @@ export class StoryUI {
     this.render();
     if (page === 'save' || page === 'load') {
       const refreshSession = this.session;
+      const subscribed = !!this.unsubscribeSaves;
       void this.app.saves.refresh?.().then(changed => {
-        if (!changed || !this.open || this.session !== refreshSession) return;
+        if (subscribed || !changed || !this.open || this.session !== refreshSession) return;
         if (this.page !== 'save' && this.page !== 'load') return;
         if (this.menuBusy || this.pages.savePage?.blocksPage || this.overlays.itemNotice) return;
         this.render();

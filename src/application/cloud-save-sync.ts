@@ -136,6 +136,8 @@ export async function restoreCloudSaves<World>(ports: CloudSaveSyncPorts<World> 
     candidates.push(entry);
   }
   if (!candidates.length) return { ok: false, total: entries.length, completed: 0, failures };
+  await ports.saves.refresh?.();
+  if (ports.signal?.aborted) return { ok: false, total: entries.length, completed: 0, failures, aborted: true };
   const conflicts = candidates.filter(entry => ports.saves.readRaw(entry.slot).kind !== 'empty');
   if (conflicts.length) {
     const confirmed = await ports.confirm(
