@@ -260,128 +260,201 @@ export class EnemyController {
     this.combat?.cancel(true);this.state='returning';this.targetId=undefined;this.pendingReturn=false;
     this.path=[];this.destination=undefined;this.search=undefined;this.progressPosition=undefined;this.failedPathUntil=0;this.wanderDestination=undefined;this.idleElapsed=0;this.port.stop();
   }
-  private tick():void{
-    const actor=this.port.actor(this.id);
-    if(!actor||!this.combat||this.behavior.aggression==='none'){this.port.stop();return;}
-    const current=this.port.threat?this.combat.selectedTargetId():this.targetId;
-    if(current&&!this.port.actor(current))this.targetRemoved(current,'inactive');
-    const previous=current?this.port.actor(current):undefined;
-    if(previous&&!canTargetCombatant(actor,previous))this.targetRemoved(previous.id);
-    const previousAction=this.combat.actionState();
+  private syncCurrentTarget(actor: Combatant): void {
+    const current = this.port.threat ? this.combat!.selectedTargetId() : this.targetId;
+    if (current && !this.port.actor(current)) this.targetRemoved(current, 'inactive');
+    const previous = current ? this.port.actor(current) : undefined;
+    if (previous && !canTargetCombatant(actor, previous)) this.targetRemoved(previous.id);
+  }
+
+  private handleThreatPreDecision(previousAction: ReturnType<CombatController['actionState']>): boolean {
+    if (!this.port.threat) return false;
+    const action = this.combat!.actionState();
+    if (action === 'approaching' || action === 'attacking') {
+      this.targetId = this.combat!.selectedTargetId() ?? this.targetId;
+      this.state = action === 'attacking' ? 'attacking' : 'chasing';
+      return true;
+    }
+    if (previousAction === 'approaching') {
+      if (this.pendingReturn) this.returnHome();
+      else { this.targetId = undefined; this.state = 'idle'; }
+      return true;
+    }
+    if (this.threatCombatActive) {
+      this.pendingReturn = false;
+      if (this.state === 'returning') {
+        this.state = 'idle'; this.path = []; this.destination = undefined; this.search = undefined;
+        this.nextPathAt = 0; this.failedPathUntil = 0; this.port.stop();
+      }
+    }
+    return false;
+  }
+
+  private tickReturning(actor: Combatant): void {
+    const home = this.port.home();
+    if (!this.behavior.canMove || Math.hypot(actor.position.x - home.x, actor.position.y - home.y) <= ARRIVAL_DISTANCE_PX) {
+      this.state = 'idle'; this.path = []; this.destination = undefined; this.search = undefined;
+      this.directView = undefined; this.flowActive = false; this.progressPosition = undefined;
+      this.nextPathAt = 0; this.failedPathUntil = 0; this.idleElapsed = 0; this.port.stop();
+      return;
+    }
+    this.navigate(actor, home, undefined, 0);
+  }
+
+  private scanThreatAwareness(actor: Combatant): void {
+    const threat = this.port.threat;
+    if (!threat) return;
+    // 每个决策点扫描候选：接战后召唤物中途登场，也能在下一次决策点抢到仇恨。
+    // `has` 保证同一来源只 notice 一次；被动敌人只在已经打到人时扫描，不主动开战。
+    if (this.behavior.aggression !== 'active' && !(this.threatCombatActive && this.combat!.selectedTargetId() !== undefined)) {
+      return;
+    }
+    for (const candidate of this.awarenessCandidates(actor)) {
+      if (candidate.id === this.id || candidate.team === actor.team) continue;
+      // 已经记过仇恨的来源直接跳过；这一步放最前面，避免每帧重复算距离和隐身。
+      if (threat.has(candidate.id)) continue;
+      if (this.mapWide && this.port.isAlive?.(candidate.id) === false) continue;
+      if (!this.inAwareness(actor, candidate) || !canTargetCombatant(actor, candidate)) continue;
+      threat.notice(candidate.id);
+    }
+  }
+
+  private selectNextTarget(actor: Combatant): boolean {
+    if (this.port.threat) {
+      this.scanThreatAwareness(actor);
+      this.targetId = this.port.threat.select(this.combat!.selectedTargetId());
+      if (this.targetId) { this.threatCombatActive = true; return false; }
+      if (this.threatCombatActive) { this.returnHome(); return true; }
+      return false;
+    }
+    if (!this.targetId && this.port.focusTarget) {
+      const focused = this.port.actor(this.port.focusTarget() ?? '');
+      if (focused && focused.team !== actor.team && this.inAwareness(actor, focused) && canTargetCombatant(actor, focused)) {
+        this.targetId = focused.id;
+      }
+    }
+    if (!this.targetId && this.behavior.aggression === 'active') {
+      this.targetId = this.awarenessCandidates(actor)
+        .filter(target => target.id !== this.id && target.team !== actor.team && this.inAwareness(actor, target) && canTargetCombatant(actor, target))
+        .sort((a, b) => targetDistance(actor.position, a.position) - targetDistance(actor.position, b.position) || a.id.localeCompare(b.id))[0]?.id;
+    }
+    return false;
+  }
+
+  private tryCastReadySkill(
+    actor: Combatant,
+    target: Combatant,
+    ready: readonly EnemyPlayableSkill[],
+    distance: number,
+    rangeBonus: number,
+  ): boolean {
+    const available = this.port.threat
+      ? ready
+      : ready.filter(skill => !needsTarget(skill.action) || distance <= skill.action.approachDistanceUnits + rangeBonus);
+    if (!available.length) return false;
+    // 多项可放时取最后一项命中绑定的技能。
+    const skill = available[available.length - 1]!;
+    if (needsTarget(skill.action) && this.holdImmobileAction(actor, target, skill.action.approachDistanceUnits + rangeBonus, skill)) {
+      return true;
+    }
+    this.path = []; this.destination = undefined; this.search = undefined;
+    if (this.port.threat && !this.mapWide) { this.nextPathAt = 0; this.failedPathUntil = 0; }
+    const result = this.combat!.request({ ...skill, level: skill.level, manaCost: skill.manaCost }, target.id, this.behavior.canTurn);
+    if (this.port.threat && (result !== 'started' || this.combat!.actionState() === 'idle')) {
+      this.returnHome();
+      return true;
+    }
+    this.state = this.combat!.actionState() === 'attacking' ? 'attacking' : 'chasing';
+    return true;
+  }
+
+  private tryBasicAttack(
+    actor: Combatant,
+    target: Combatant,
+    capabilities: ReturnType<typeof combatStateCapabilities>,
+    distance: number,
+    rangeBonus: number,
+  ): boolean {
+    if (!this.attack || (!this.port.threat && distance > this.attack.approachDistanceUnits + rangeBonus)) return false;
+    const attackRange = this.attack.approachDistanceUnits + rangeBonus;
+    if (this.holdImmobileAction(actor, target, attackRange)) return true;
+    if (this.combat!.isBasicLocked()) {
+      if (distance > attackRange && !capabilities.canAutoApproach) {
+        if (this.port.threat) this.returnHome();
+        else this.port.stop();
+        return true;
+      }
+      if (this.combat!.selectedTargetId() !== target.id) this.combat!.setReactionTarget(target.id);
+      if (distance <= attackRange) {
+        this.path = []; this.destination = undefined; this.search = undefined;
+        this.directView = undefined; this.flowActive = false; this.progressPosition = undefined;
+        this.state = 'idle'; this.port.stop();
+        return true;
+      }
+      this.state = 'chasing';
+      if (this.behavior.canMove && this.behavior.moveSpeedPxPerSecond > 0) {
+        if (!this.navigate(actor, target.position, target, attackRange) && this.port.threat) this.returnHome();
+      } else this.port.stop();
+      return true;
+    }
+    this.path = []; this.destination = undefined; this.search = undefined;
+    if (this.port.threat && !this.mapWide) { this.nextPathAt = 0; this.failedPathUntil = 0; }
+    const result = this.combat!.requestTarget(target.id, this.behavior.canTurn);
+    if (this.port.threat && (result !== 'started' || this.combat!.actionState() === 'idle')) {
+      this.returnHome();
+      return true;
+    }
+    this.state = this.combat!.actionState() === 'attacking' ? 'attacking' : 'chasing';
+    return true;
+  }
+
+  private tick(): void {
+    const actor = this.port.actor(this.id);
+    if (!actor || !this.combat || this.behavior.aggression === 'none') { this.port.stop(); return; }
+    this.syncCurrentTarget(actor);
+    const previousAction = this.combat.actionState();
     this.combat.update();
-    const capabilities=combatStateCapabilities(actor.states??[]);
-    if(!capabilities.canAct){this.disable();return;}
-    if(this.port.threat){
-      const action=this.combat.actionState();
-      if(action==='approaching'||action==='attacking'){
-        this.targetId=this.combat.selectedTargetId()??this.targetId;
-        this.state=action==='attacking'?'attacking':'chasing';return;
-      }
-      if(previousAction==='approaching'){
-        if(this.pendingReturn)this.returnHome();
-        else{this.targetId=undefined;this.state='idle';}
-        return;
-      }
-      if(this.threatCombatActive){
-        this.pendingReturn=false;
-        if(this.state==='returning'){
-          this.state='idle';this.path=[];this.destination=undefined;this.search=undefined;this.nextPathAt=0;this.failedPathUntil=0;this.port.stop();
-        }
-      }
+    const capabilities = combatStateCapabilities(actor.states ?? []);
+    if (!capabilities.canAct) { this.disable(); return; }
+    if (this.handleThreatPreDecision(previousAction)) return;
+    if (this.state === 'returning') { this.tickReturning(actor); return; }
+    if (this.selectNextTarget(actor)) return;
+
+    const target = this.targetId ? this.port.actor(this.targetId) : undefined;
+    if (target && this.wanderDestination) {
+      this.wanderDestination = undefined; this.path = []; this.destination = undefined;
+      this.search = undefined; this.nextPathAt = 0; this.failedPathUntil = 0; this.port.stop();
     }
-    if(this.state==='returning'){
-      const home=this.port.home();
-      if(!this.behavior.canMove||Math.hypot(actor.position.x-home.x,actor.position.y-home.y)<=ARRIVAL_DISTANCE_PX){
-        this.state='idle';this.path=[];this.destination=undefined;this.search=undefined;this.directView=undefined;this.flowActive=false;this.progressPosition=undefined;this.nextPathAt=0;this.failedPathUntil=0;this.idleElapsed=0;this.port.stop();return;
-      }
-      this.navigate(actor,home,undefined,0);return;
+    const lost = this.targetId !== undefined && (!target || target.team === actor.team || (!this.port.threat && !this.inAwareness(actor, target)));
+    if (this.combat.actionState() === 'approaching') { this.state = 'chasing'; return; }
+    if (this.combat.actionState() === 'attacking') {
+      this.state = 'attacking';
+      if (lost) this.pendingReturn = true;
+      return;
     }
-    if(this.port.threat){
-      // 每个决策点扫描候选：接战后召唤物中途登场，也能在下一次决策点抢到仇恨。
-      // `has` 保证同一来源只 notice 一次；被动敌人只在已经打到人时扫描，不主动开战。
-      if(this.behavior.aggression==='active'||(this.threatCombatActive&&this.combat.selectedTargetId()!==undefined)){
-        for(const candidate of this.awarenessCandidates(actor)){
-          if(candidate.id===this.id||candidate.team===actor.team)continue;
-          // 已经记过仇恨的来源直接跳过；这一步放最前面，避免每帧重复算距离和隐身。
-          if(this.port.threat.has(candidate.id))continue;
-          if(this.mapWide&&this.port.isAlive?.(candidate.id)===false)continue;
-          if(!this.inAwareness(actor,candidate)||!canTargetCombatant(actor,candidate))continue;
-          this.port.threat.notice(candidate.id);
-        }
-      }
-      this.targetId=this.port.threat.select(this.combat.selectedTargetId());
-      if(this.targetId)this.threatCombatActive=true;
-      else if(this.threatCombatActive){this.returnHome();return;}
-    }
-    if(!this.port.threat&&!this.targetId&&this.port.focusTarget){
-      const focused=this.port.actor(this.port.focusTarget()??'');
-      if(focused&&focused.team!==actor.team&&this.inAwareness(actor,focused)&&canTargetCombatant(actor,focused))this.targetId=focused.id;
-    }
-    if(!this.port.threat&&!this.targetId&&this.behavior.aggression==='active'){
-      this.targetId=this.awarenessCandidates(actor).filter(target=>target.id!==this.id&&target.team!==actor.team&&this.inAwareness(actor,target)&&canTargetCombatant(actor,target))
-        .sort((a,b)=>targetDistance(actor.position,a.position)-targetDistance(actor.position,b.position)||a.id.localeCompare(b.id))[0]?.id;
-    }
-    const target=this.targetId?this.port.actor(this.targetId):undefined;
-    if(target&&this.wanderDestination){
-      this.wanderDestination=undefined;this.path=[];this.destination=undefined;this.search=undefined;this.nextPathAt=0;this.failedPathUntil=0;this.port.stop();
-    }
-    const lost=this.targetId!==undefined&&(!target||target.team===actor.team||(!this.port.threat&&!this.inAwareness(actor,target)));
-    if(this.combat.actionState()==='approaching'){this.state='chasing';return;}
-    if(this.combat.actionState()==='attacking'){
-      this.state='attacking';if(lost)this.pendingReturn=true;return;
-    }
-    if(lost||this.pendingReturn){this.returnHome();return;}
-    if(!target){
-      if(this.mapWide){this.awaitTarget();return;}
+    if (lost || this.pendingReturn) { this.returnHome(); return; }
+    if (!target) {
+      if (this.mapWide) { this.awaitTarget(); return; }
       this.wander(actor);
       return;
     }
-    this.idleElapsed=0;
-    const distance=attackDistance(actor.position,actor.bounds,target.position,target.bounds);
-    const rangeBonus=this.port.rangeBonusUnits?.(this.id)??0;
-    const ready=this.skills.filter(skill=>this.combat!.skillReady(skill.id)&&this.combat!.canSelectSkill(skill)&&this.releaseAllowed(skill)
-      &&(!needsTarget(skill.action)||skill.action.approachDistanceUnits+rangeBonus>=ATTACK_DISTANCE_BASE_UNITS));
-    const available=this.port.threat?ready:ready.filter(skill=>!needsTarget(skill.action)||distance<=skill.action.approachDistanceUnits+rangeBonus);
-    if(available.length){
-      // 多项可放时取最后一项命中绑定的技能。
-      const skill=available[available.length-1];
-      if(needsTarget(skill.action)&&this.holdImmobileAction(actor,target,skill.action.approachDistanceUnits+rangeBonus,skill))return;
-      this.path=[];this.destination=undefined;this.search=undefined;
-      if(this.port.threat&&!this.mapWide){this.nextPathAt=0;this.failedPathUntil=0;}
-      const result=this.combat.request({...skill,level:skill.level,manaCost:skill.manaCost},target.id,this.behavior.canTurn);
-      if(this.port.threat&&(result!=='started'||this.combat.actionState()==='idle')){this.returnHome();return;}
-      this.state=this.combat.actionState()==='attacking'?'attacking':'chasing';return;
-    }
-    if(this.attack&&(this.port.threat||distance<=this.attack.approachDistanceUnits+rangeBonus)){
-      const attackRange=this.attack.approachDistanceUnits+rangeBonus;
-      if(this.holdImmobileAction(actor,target,attackRange))return;
-      if(this.combat.isBasicLocked()){
-        if(distance>attackRange&&!capabilities.canAutoApproach){
-          if(this.port.threat)this.returnHome();
-          else this.port.stop();
-          return;
-        }
-        if(this.combat.selectedTargetId()!==target.id)this.combat.setReactionTarget(target.id);
-        if(distance<=attackRange){
-          this.path=[];this.destination=undefined;this.search=undefined;this.directView=undefined;this.flowActive=false;this.progressPosition=undefined;
-          this.state='idle';this.port.stop();return;
-        }
-        this.state='chasing';
-        if(this.behavior.canMove&&this.behavior.moveSpeedPxPerSecond>0){
-          if(!this.navigate(actor,target.position,target,attackRange)&&this.port.threat)this.returnHome();
-        }else this.port.stop();
-        return;
-      }
-      this.path=[];this.destination=undefined;this.search=undefined;
-      if(this.port.threat&&!this.mapWide){this.nextPathAt=0;this.failedPathUntil=0;}
-      const result=this.combat.requestTarget(target.id,this.behavior.canTurn);
-      if(this.port.threat&&(result!=='started'||this.combat.actionState()==='idle')){this.returnHome();return;}
-      this.state=this.combat.actionState()==='attacking'?'attacking':'chasing';return;
-    }
-    this.state='chasing';
-    const ranges=[...(this.attack?[this.attack.approachDistanceUnits+rangeBonus]:[]),...ready.map(skill=>skill.action.approachDistanceUnits+rangeBonus)];
-    if(this.behavior.canMove&&this.behavior.moveSpeedPxPerSecond>0&&ranges.length)this.navigate(actor,target.position,target,Math.max(...ranges));
-    else this.port.stop();
+    this.idleElapsed = 0;
+    const distance = attackDistance(actor.position, actor.bounds, target.position, target.bounds);
+    const rangeBonus = this.port.rangeBonusUnits?.(this.id) ?? 0;
+    const ready = this.skills.filter(skill =>
+      this.combat!.skillReady(skill.id) && this.combat!.canSelectSkill(skill) && this.releaseAllowed(skill)
+      && (!needsTarget(skill.action) || skill.action.approachDistanceUnits + rangeBonus >= ATTACK_DISTANCE_BASE_UNITS));
+    if (this.tryCastReadySkill(actor, target, ready, distance, rangeBonus)) return;
+    if (this.tryBasicAttack(actor, target, capabilities, distance, rangeBonus)) return;
+
+    this.state = 'chasing';
+    const ranges = [
+      ...(this.attack ? [this.attack.approachDistanceUnits + rangeBonus] : []),
+      ...ready.map(skill => skill.action.approachDistanceUnits + rangeBonus),
+    ];
+    if (this.behavior.canMove && this.behavior.moveSpeedPxPerSecond > 0 && ranges.length) {
+      this.navigate(actor, target.position, target, Math.max(...ranges));
+    } else this.port.stop();
   }
   private releaseAllowed(skill:EnemyPlayableSkill):boolean {
     if(skill.once&&this.spentOnce.has(skill.id))return false;

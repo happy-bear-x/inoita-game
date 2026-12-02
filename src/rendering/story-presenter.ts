@@ -15,9 +15,9 @@ import { faceTarget } from '../domain/basic-attack.ts';
 import { characterAnimationState, characterAssets, setCharacterClip } from './characters.ts';
 import { missingSceneAssets } from './scene-assets.ts';
 import type { CharacterVisual } from './characters.ts';
-import { createEffect } from './effects.ts';
 import type { StoryEntityState } from '../domain/story-world.ts';
 import { freezeSnapshot, storyDevMode } from '../domain/dev-mode.ts';
+import { executeLiveStoryAction, executeSkippingStoryAction, type StoryActionHost } from './story-presenter-actions.ts';
 import {
   STORY_CURTAIN_COVERAGE_SCALE, STORY_CURTAIN_DEPTH, STORY_GROUND_EFFECT_DEPTH, STORY_TOP_EFFECT_DEPTH,
   type LogicalSceneAction, type Performer, type StoryStageHost, type StoryWorldHost,
@@ -612,6 +612,48 @@ export class StoryPresenter implements StoryPresentationPort {
   async execute(action: VisualAction, playback: PerformancePlayback, pendingEntrances?: readonly string[]): Promise<void> {
     await this.executeAction(action, playback, pendingEntrances);
   }
+  private actionHost(): StoryActionHost {
+    const owner = this;
+    return {
+      app: owner.app,
+      actors: owner.actors,
+      get appearance() { return owner.appearance; },
+      scenes: owner.scenes,
+      effects: owner.effects,
+      get state() { return owner.state; }, set state(value) { owner.state = value; },
+      get opacity() { return owner.opacity; }, set opacity(value) { owner.opacity = value; },
+      get color() { return owner.color; }, set color(value) { owner.color = value; },
+      get mapEffect() { return owner.mapEffect; }, set mapEffect(value) { owner.mapEffect = value; },
+      scene: () => owner.scene(),
+      actor: id => owner.actor(id),
+      present: id => owner.present(id),
+      effectLayer: ground => owner.effectLayer(ground),
+      applyMapEffect: enabled => owner.applyMapEffect(enabled),
+      captureStage: () => owner.captureStage(),
+      applyLogicalStage: stage => owner.applyLogicalStage(stage),
+      applyLogicalAction: action => owner.applyLogicalAction(action),
+      applySceneAction: action => owner.applySceneAction(action),
+      refreshLogicalAppearance: () => owner.refreshLogicalAppearance(),
+      clearRefreshedAppearances: stage => owner.clearRefreshedAppearances(stage),
+      stage: (decl, signal, pending, skip) => owner.stage(decl, signal, pending, skip),
+      prepareVisual: (signal, skip, task) => owner.prepareVisual(signal, skip, task),
+      walk: (action, playback) => owner.walk(action, playback),
+      poseAction: (action, playback) => owner.poseAction(action, playback),
+      pan: (x, y, motion, playback) => owner.pan(x, y, motion, playback),
+      delay: (duration, playback) => owner.delay(duration, playback),
+      drawCurtain: () => owner.drawCurtain(),
+      fadeCurtain: (opacity, durationMs, playback, settle) => owner.wait(playback, complete => {
+        const tween = owner.scene().tweens.add({
+          targets: owner,
+          opacity,
+          duration: durationMs,
+          onUpdate: () => owner.drawCurtain(),
+          onComplete: complete,
+        });
+        return () => tween.remove();
+      }, settle),
+    };
+  }
   private async executeAction(action: VisualAction, playback: PerformancePlayback,
     pendingEntrances?: readonly string[]): Promise<void> {
     playback.signal.throwIfAborted();
@@ -625,172 +667,9 @@ export class StoryPresenter implements StoryPresentationPort {
       const current = this.captureStage();
       if (current) this.applyLogicalStage(current); else this.skipping = true;
     } else if (!playback.skipSignal.aborted) this.skipping = false;
-    if (this.skipping) {
-      switch (action.type) {
-        case 'instant-message': this.app.ui.showInstant(action.text); return;
-        case 'stage': await this.stage(action, playback.signal, pendingEntrances, playback.skipSignal); return;
-        case 'town-pose': this.applyLogicalAction(action); return;
-        case 'refresh-appearance': this.refreshLogicalAppearance(); return;
-        case 'fade': this.opacity = action.opacity; this.color = action.color; return;
-        case 'stop-audio': this.app.audio?.stopStoryAudio(); return;
-        case 'music': this.app.audio?.setStoryMusic(action.sound); return;
-        case 'map-effect': this.mapEffect = action.enabled; return;
-        case 'pose': await this.poseAction(action, playback); return;
-        case 'camera': {
-          const target = this.state?.bindings.find(([alias]) => alias === action.target)?.[1];
-          const actor = this.state?.scene.actors.find(actor => actor.id === target);
-          if (actor && !actor.unpositioned && this.state) this.state.camera = { x: actor.x, y: actor.y };
-          return;
-        }
-        case 'camera-point': if (this.state) this.state.camera = { x: action.x, y: action.y }; return;
-        case 'walk':
-          this.applyLogicalAction(action);
-          if (action.followCamera && this.state) {
-            const target = this.state.bindings.find(([alias]) => alias === action.target)?.[1];
-            const actor = this.state.scene.actors.find(actor => actor.id === target);
-            if (actor && !actor.unpositioned) this.state.camera = { x: actor.x, y: actor.y };
-          }
-          return;
-        case 'world-object': case 'appear': case 'show': case 'leave': case 'face':
-          this.applyLogicalAction(action); return;
-        default: return;
-      }
-    }
-    const scene = this.scene();
-    switch (action.type) {
-      case 'instant-message': this.app.ui.showInstant(action.text);return;
-      case 'town-pose': {
-        const current = this.captureStage();
-        if (!current) return;
-        const next = applyStorySceneAction(current, action);
-        const player = next.scene.actors.find(actor => actor.id === 'player');
-        const scene = this.scene();
-        let refreshed: CharacterVisual | undefined;
-        if (player) {
-          const completed = await this.prepareVisual(playback.signal, playback.skipSignal, async signal => {
-            try {
-              refreshed = await scene.refreshActorAppearance(player, next, this.appearance, signal);
-            } catch {
-              // 外观加载失败时由下方的完整舞台重建接手。
-              signal.throwIfAborted();
-            }
-          });
-          if (!completed) {
-            this.applyLogicalStage(next);
-            return;
-          }
-        }
-        if (refreshed) {
-          const performer = this.actors.get('player');
-          if (performer) performer.visual = refreshed;
-          this.state = next;
-          this.scenes.set(next.map, structuredClone(next.scene));
-          return;
-        }
-        await this.stage(next, playback.signal, undefined, playback.skipSignal);
-        return;
-      }
-      case 'refresh-appearance': {
-        const stage=this.captureStage();
-        if(stage){
-          this.clearRefreshedAppearances(stage);
-          await this.stage(stage,playback.signal,undefined,playback.skipSignal);
-        }
-        return;
-      }
-      case 'stage': await this.stage(action, playback.signal, pendingEntrances, playback.skipSignal); return;
-      case 'world-object': {
-        if (action.command.kind === 'place') {
-          const actor = action.command.entity.actor;
-          const prepared = await this.prepareVisual(playback.signal, playback.skipSignal,
-            visualSignal => scene.prepareActorAssets(actor, visualSignal));
-          if (!prepared) {
-            const logical = this.captureStage(); if (logical) this.applyLogicalStage(logical);
-            this.applyLogicalAction(action); return;
-          }
-        }
-        playback.signal.throwIfAborted(); this.applySceneAction(action); return;
-      }
-      case 'appear': {
-        this.applySceneAction(action); return;
-      }
-      case 'show': {
-        this.applySceneAction(action); return;
-      }
-      case 'leave': {
-        const target = this.actor(action.target).visual.container;
-        for (const effect of this.effects) if (effect.parentContainer === target) {
-          const x = target.x + effect.x, y = target.y + effect.y;
-          target.remove(effect); scene.add.existing(effect); effect.setPosition(x, y).setDepth(target.depth + 1);
-        }
-        this.applySceneAction(action); return;
-      }
-      case 'face': {
-        const actor = this.present(action.target);
-        if (actor?.storyPoseHold !== undefined && actor.visual.clipName) {
-          const clip = actor.visual.clipName.replace(/-(north|south|east|west)$/, `-${action.facing}`) as NonNullable<CharacterVisual['clipName']>;
-          if (!await this.prepareVisual(playback.signal, playback.skipSignal,
-            signal => scene.prepareClipAssets(actor.visual.actor, clip, signal))) {
-            const current = this.captureStage(); if (current) this.applyLogicalStage(current);
-            this.applyLogicalAction(action); return;
-          }
-        }
-        this.applySceneAction(action); return;
-      }
-      case 'walk': {
-        await this.walk(action, playback);
-        this.applySceneAction(action);
-        return;
-      }
-      case 'pose': await this.poseAction(action, playback); return;
-      case 'camera': {
-        const actor = this.present(action.target);
-        if (!actor) return;
-        const target = actor.visual.container;
-        await this.pan(target.x, target.y, action.motion, playback); return;
-      }
-      case 'camera-point': await this.pan(action.x, action.y, action.motion, playback); return;
-      case 'effect': {
-        if (playback.skipSignal.aborted) return;
-        const performer = this.present(action.target);
-        if (!performer) return;
-        const visual = performer.visual;
-        const target = visual.container;
-        if (!target.visible) return;
-        if (!await this.prepareVisual(playback.signal, playback.skipSignal,
-          signal => scene.prepareEffectAssets(action.effect, signal))) return;
-        const clip = this.app.world.storyEffects?.[action.effect]?.clips.default;
-        if (!clip) throw new Error('剧情特效缺失：' + action.effect);
-        const anchor = visual.actor.effectAnchor ?? { x: 0, y: 0 };
-        const effect = createEffect(scene, clip, anchor.x, anchor.y);
-        target.add(effect);
-        this.effects.add(effect); effect.once('destroy', () => this.effects.delete(effect)); return;
-      }
-      case 'location-effect': {
-        if (playback.skipSignal.aborted) return;
-        if (!await this.prepareVisual(playback.signal, playback.skipSignal,
-          signal => scene.prepareEffectAssets(action.effect, signal))) return;
-        const placed = this.app.world.storyEffects?.[action.effect];
-        if (!placed) throw new Error('剧情特效缺失：' + action.effect);
-        const effect = createEffect(scene, placed.clips.default, action.x, action.y);
-        this.effectLayer(placed.placement === 'ground').add(effect);
-        this.effects.add(effect); effect.once('destroy', () => this.effects.delete(effect)); return;
-      }
-      case 'map-effect': this.applyMapEffect(action.enabled); return;
-      case 'wait': await this.delay(action.durationMs, playback); return;
-      case 'sound': if (!playback.skipSignal.aborted) this.app.audio?.effect(action.sound); return;
-      case 'stop-audio': this.app.audio?.stopStoryAudio(); return;
-      case 'music': this.app.audio?.setStoryMusic(action.sound); return;
-      case 'fade': {
-        this.color = action.color;
-        const settle = () => { this.opacity = action.opacity; this.drawCurtain(); };
-        if (!action.durationMs) { settle(); return; }
-        await this.wait(playback, complete => {
-          const tween = scene.tweens.add({ targets: this, opacity: action.opacity, duration: action.durationMs, onUpdate: () => this.drawCurtain(), onComplete: complete });
-          return () => tween.remove();
-        }, settle); return;
-      }
-    }
+    const host = this.actionHost();
+    if (this.skipping) await executeSkippingStoryAction(host, action, playback, pendingEntrances);
+    else await executeLiveStoryAction(host, action, playback, pendingEntrances);
   }
   private async poseAction(action: Extract<VisualAction, { type: 'pose' }>, playback: PerformancePlayback): Promise<void> {
     const actor = this.present(action.target);

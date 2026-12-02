@@ -125,102 +125,199 @@ export function cachedDropCatalog(value: unknown, items: ItemCatalog, enemies: r
   return catalog;
 }
 
-export function parseDrops(value:unknown,items:ItemCatalog,enemyIds:readonly string[]):DropCatalog {
-  if(!value||typeof value!=='object')throw new Error('掉落目录无效');
-  const catalog=value as DropCatalog;
-  if((catalog.version!==2&&catalog.version!==3)||!catalog.enemies||!catalog.pools||!catalog.equipment||!catalog.chests||!catalog.questItems)throw new Error('掉落目录版本或结构无效');
-  const itemExists=(item:string|null|undefined)=>item===null||!!item&&!!items.items[item];
-  for(const [enemyId,rules] of Object.entries(catalog.questItems)){
-    if(!enemyIds.includes(enemyId)||!Array.isArray(rules)||rules.some(rule=>!rule||!items.items[rule.item]||
-      !Number.isSafeInteger(rule.threshold)||rule.threshold<1||rule.threshold>100)||
-      new Set(rules.map(rule=>rule.item)).size!==rules.length)throw new Error(`任务掉落无效：${enemyId}`);
+function isValidChanceMap(chances: Record<DropChance, number> | undefined): boolean {
+  return !!chances && !chanceKinds.some(slot => !Number.isSafeInteger(chances[slot]) || chances[slot] < 0);
+}
+
+function isValidChestOrBreakableRule(
+  rule: ChestDropRule | undefined,
+  catalog: DropCatalog,
+  enemyIds: readonly string[],
+  expectedRolls: number,
+  requireEmptyFixed: boolean,
+): boolean {
+  if (!rule || !catalog.pools[rule.pool] || rule.rolls !== expectedRolls || !isValidChanceMap(rule.chances)) return false;
+  if (requireEmptyFixed && (!Array.isArray(rule.fixed) || rule.fixed.length > 0)) return false;
+  if (!rule.uniqueChance || !Number.isSafeInteger(rule.uniqueChance.numerator) || rule.uniqueChance.numerator < 0
+    || !Number.isSafeInteger(rule.uniqueChance.levelOffset) || rule.uniqueChance.levelOffset < 1) return false;
+  if (rule.spawn && (!enemyIds.includes(rule.spawn.enemyId) || !Number.isSafeInteger(rule.spawn.chance) || rule.spawn.chance < 0)) {
+    return false;
   }
-  for(const kind of ['weapon','armor','special','unique','epic'] as const){
-    if(kind==='epic'&&catalog.version===2)continue;
-    if(!Array.isArray(catalog.equipment[kind])||catalog.equipment[kind].some(choice=>
-      !choice||typeof choice.item!=='string'||!items.items[choice.item]||
-      (kind!=='special'&&items.items[choice.item].category!=='equipment')||
-      !Number.isSafeInteger(choice.dropLevel)||choice.dropLevel<1))
-      throw new Error(`装备掉落池无效：${kind}`);
-  }
-  if(catalog.epicDrops){
-    const epic=catalog.epicDrops;
-    if(!Number.isSafeInteger(epic.enemyChance)||epic.enemyChance<0||epic.enemyChance>10000||
-      !Number.isSafeInteger(epic.chestChance)||epic.chestChance<0||epic.chestChance>10000||
-      !Array.isArray(catalog.equipment.epic)||!catalog.equipment.epic.length||
-      new Set(catalog.equipment.epic.map(choice=>choice.item)).size!==catalog.equipment.epic.length)
-      throw new Error('紫装掉落配置无效');
-  }
-  for(const enemyId of enemyIds.filter(id=>!['enemy-bush-1','enemy-jar-1','enemy-box-1'].includes(id))) {
-    const rule=catalog.enemies[enemyId];
-    if(!rule||!Number.isSafeInteger(rule.level)||rule.level<1||!catalog.pools[rule.pool]||!Number.isSafeInteger(rule.rolls)||rule.rolls<1||rule.rolls>3)throw new Error(`敌人掉落规则缺失：${enemyId}`);
-    for(const kind of chanceKinds)if(!Number.isSafeInteger(rule.chances[kind])||rule.chances[kind]<0)throw new Error(`敌人掉率无效：${enemyId}.${kind}`);
-    if(!Array.isArray(rule.fixed)||rule.fixed.some(choice=>!itemExists(choice.item)||!Number.isSafeInteger(choice.weight)||choice.weight<1))throw new Error(`固定掉落无效：${enemyId}`);
-    if(rule.fixed.length&&rule.fixed.reduce((sum,entry)=>sum+entry.weight,0)!==1000)throw new Error(`固定掉落权重无效：${enemyId}`);
-    if(rule.noNormalDrops!==undefined&&typeof rule.noNormalDrops!=='boolean')throw new Error(`敌人无掉落标志无效：${enemyId}`);
-    if(rule.paidDropEligible!==undefined&&typeof rule.paidDropEligible!=='boolean')throw new Error(`敌人付费掉落标志无效：${enemyId}`);
-  }
-  for(const kind of ['ordinary','improved','boss'] as const){
-    const rule=catalog.chests[kind];
-    if(kind==='boss'&&!rule)continue;
-    if(!rule||!catalog.pools[rule.pool]||rule.rolls!==(kind==='ordinary'?1:3)||!rule.chances||
-      chanceKinds.some(slot=>!Number.isSafeInteger(rule.chances[slot])||rule.chances[slot]<0)||
-      !Array.isArray(rule.fixed)||rule.fixed.length||!rule.uniqueChance||
-      !Number.isSafeInteger(rule.uniqueChance.numerator)||rule.uniqueChance.numerator<0||
-      !Number.isSafeInteger(rule.uniqueChance.levelOffset)||rule.uniqueChance.levelOffset<1||
-      (rule.spawn&&(!enemyIds.includes(rule.spawn.enemyId)||!Number.isSafeInteger(rule.spawn.chance)||rule.spawn.chance<0)))
-      throw new Error(`宝箱掉落规则无效：${kind}`);
-  }
-  for(const [kind,rule] of Object.entries(catalog.breakables??{})){
-    if(!['bush','jar','box','fortunate-box'].includes(kind)||!rule||!catalog.pools[rule.pool]||rule.rolls!==1||
-      !rule.chances||chanceKinds.some(slot=>!Number.isSafeInteger(rule.chances[slot])||rule.chances[slot]<0)||
-      !rule.uniqueChance||!Number.isSafeInteger(rule.uniqueChance.numerator)||rule.uniqueChance.numerator<0||
-      !Number.isSafeInteger(rule.uniqueChance.levelOffset)||rule.uniqueChance.levelOffset<1||
-      (rule.spawn&&(!enemyIds.includes(rule.spawn.enemyId)||!Number.isSafeInteger(rule.spawn.chance)||rule.spawn.chance<0)))
-      throw new Error(`景物掉落规则无效：${kind}`);
-  }
-  for(const [name,pool] of Object.entries(catalog.pools))for(const kind of poolKinds)for(const choice of pool[kind]??[]) {
-    if(!Number.isSafeInteger(choice.weight)||choice.weight<1||choice.weight>10000||
-       (!!choice.tiers===!!Object.hasOwn(choice,'item'))||
-       (choice.tiers ? !choice.tiers.length||choice.tiers.some(tier=>!itemExists(tier.item)||!Number.isSafeInteger(tier.level)||tier.level<0) : !itemExists(choice.item)))
-      throw new Error(`随机掉落池无效：${name}.${kind}`);
-  }
-  for(const [name,pool] of Object.entries(catalog.pools))for(const kind of poolKinds){
-    if((pool[kind]??[]).reduce((sum,choice)=>sum+choice.weight,0)>10000)throw new Error(`随机掉落权重无效：${name}.${kind}`);
-  }
-  if(catalog.version===3){
-    if(!catalog.rarityProfiles||!catalog.chapterBands?.length||!catalog.pity)throw new Error('掉落目录缺少 v3 配置');
-    const rate=(pair?:{stepPermille:number;capPermille:number})=>!!pair&&Number.isSafeInteger(pair.stepPermille)
-      &&pair.stepPermille>=0&&pair.stepPermille<=10000&&Number.isSafeInteger(pair.capPermille)
-      &&pair.capPermille>=0&&pair.capPermille<=10000&&pair.stepPermille<=pair.capPermille;
-    const pity=catalog.pity;
-    const guarantee=(pair?:{guaranteeAfter?:unknown})=>!!pair&&Number.isSafeInteger(pair.guaranteeAfter)&&(pair.guaranteeAfter as number)>=1;
-    if(!rate(pity.equipment)||!rate(pity.unique)||!rate(pity.epic)||
-      !guarantee(pity.unique)||!guarantee(pity.epic)||
-      !Number.isSafeInteger(pity.levelWindow)||pity.levelWindow<0||
-      typeof pity.bossGuarantee?.equipment!=='boolean'||!Number.isSafeInteger(pity.bossGuarantee.minRarity)||
-      pity.bossGuarantee.minRarity<0||pity.bossGuarantee.minRarity>4)throw new Error('保底配置无效');
-    for(const [name,weights] of Object.entries(catalog.rarityProfiles))
-      if(!Array.isArray(weights)||weights.length!==5||weights.some(value=>!Number.isSafeInteger(value)||value<0))
-        throw new Error(`稀有度权重无效：${name}`);
-    let nextLevel=1;
-    for(const band of catalog.chapterBands){
-      if(band.minLevel!==nextLevel||band.maxLevel<band.minLevel||band.maxItemLevel<1||
-        band.rarityScale.length!==5||band.rarityScale.some(value=>!Number.isSafeInteger(value)||value<0)||
-        !Number.isSafeInteger(band.luck)||band.luck<0)
-        throw new Error(`章节带无效：${band.id}`);
-      for(const profile of Object.values(band.profiles))if(!catalog.rarityProfiles[profile])throw new Error(`章节带引用未知稀有度：${profile}`);
-      nextLevel=band.maxLevel+1;
+  return true;
+}
+
+function validateQuestItemDrops(catalog: DropCatalog, items: ItemCatalog, enemyIds: readonly string[]): void {
+  for (const [enemyId, rules] of Object.entries(catalog.questItems)) {
+    const invalidRule = rules.some(rule => !rule || !items.items[rule.item]
+      || !Number.isSafeInteger(rule.threshold) || rule.threshold < 1 || rule.threshold > 100);
+    if (!enemyIds.includes(enemyId) || !Array.isArray(rules) || invalidRule
+      || new Set(rules.map(rule => rule.item)).size !== rules.length) {
+      throw new Error(`任务掉落无效：${enemyId}`);
     }
-    for(const [owner,rule] of Object.entries(catalog.chests))
-      if((rule.rarityProfile&&!catalog.rarityProfiles[rule.rarityProfile])||
-        (rule.minRarity!==undefined&&(!Number.isSafeInteger(rule.minRarity)||rule.minRarity<0||rule.minRarity>4)))
-        throw new Error(`宝箱稀有度无效：${owner}`);
   }
-  if(catalog.reservedDrops)validateReservedDrops(catalog.reservedDrops,items);
-  const filtered={...filterReservedDrops(catalog,blockedNormalAcquisitionIds(items))};
-  filtered.uniqueWeapons=filtered.equipment.unique.filter(choice=>items.items[choice.item]?.equipment?.slot==='main-hand');
-  filtered.itemCatalog=items;
+}
+
+function validateEquipmentPools(catalog: DropCatalog, items: ItemCatalog): void {
+  for (const kind of ['weapon', 'armor', 'special', 'unique', 'epic'] as const) {
+    if (kind === 'epic' && catalog.version === 2) continue;
+    const pool = catalog.equipment[kind];
+    const invalidChoice = !Array.isArray(pool) || pool.some(choice =>
+      !choice || typeof choice.item !== 'string' || !items.items[choice.item]
+      || (kind !== 'special' && items.items[choice.item].category !== 'equipment')
+      || !Number.isSafeInteger(choice.dropLevel) || choice.dropLevel < 1);
+    if (invalidChoice) throw new Error(`装备掉落池无效：${kind}`);
+  }
+}
+
+function validateEpicDropsConfig(catalog: DropCatalog): void {
+  const epic = catalog.epicDrops;
+  if (!epic) return;
+  const epicPool = catalog.equipment.epic;
+  if (!Number.isSafeInteger(epic.enemyChance) || epic.enemyChance < 0 || epic.enemyChance > 10000
+    || !Number.isSafeInteger(epic.chestChance) || epic.chestChance < 0 || epic.chestChance > 10000
+    || !Array.isArray(epicPool) || !epicPool.length
+    || new Set(epicPool.map(choice => choice.item)).size !== epicPool.length) {
+    throw new Error('紫装掉落配置无效');
+  }
+}
+
+function validateEnemyDropRules(catalog: DropCatalog, enemyIds: readonly string[], itemExists: (item: string | null | undefined) => boolean): void {
+  for (const enemyId of enemyIds) {
+    if (BREAKABLE_KIND_BY_ENEMY.has(enemyId)) continue;
+    const rule = catalog.enemies[enemyId];
+    if (!rule || !Number.isSafeInteger(rule.level) || rule.level < 1 || !catalog.pools[rule.pool]
+      || !Number.isSafeInteger(rule.rolls) || rule.rolls < 1 || rule.rolls > 3) {
+      throw new Error(`敌人掉落规则缺失：${enemyId}`);
+    }
+    for (const kind of chanceKinds) {
+      if (!Number.isSafeInteger(rule.chances[kind]) || rule.chances[kind] < 0) {
+        throw new Error(`敌人掉率无效：${enemyId}.${kind}`);
+      }
+    }
+    if (!Array.isArray(rule.fixed) || rule.fixed.some(choice => !itemExists(choice.item) || !Number.isSafeInteger(choice.weight) || choice.weight < 1)) {
+      throw new Error(`固定掉落无效：${enemyId}`);
+    }
+    if (rule.fixed.length && rule.fixed.reduce((sum, entry) => sum + entry.weight, 0) !== 1000) {
+      throw new Error(`固定掉落权重无效：${enemyId}`);
+    }
+    if (rule.noNormalDrops !== undefined && typeof rule.noNormalDrops !== 'boolean') {
+      throw new Error(`敌人无掉落标志无效：${enemyId}`);
+    }
+    if (rule.paidDropEligible !== undefined && typeof rule.paidDropEligible !== 'boolean') {
+      throw new Error(`敌人付费掉落标志无效：${enemyId}`);
+    }
+  }
+}
+
+function validateChestDropRules(catalog: DropCatalog, enemyIds: readonly string[]): void {
+  for (const kind of ['ordinary', 'improved', 'boss'] as const) {
+    const rule = catalog.chests[kind];
+    if (kind === 'boss' && !rule) continue;
+    if (!isValidChestOrBreakableRule(rule, catalog, enemyIds, kind === 'ordinary' ? 1 : 3, true)) {
+      throw new Error(`宝箱掉落规则无效：${kind}`);
+    }
+  }
+}
+
+function validateBreakableDropRules(catalog: DropCatalog, enemyIds: readonly string[]): void {
+  for (const [kind, rule] of Object.entries(catalog.breakables ?? {})) {
+    if (!['bush', 'jar', 'box', 'fortunate-box'].includes(kind)
+      || !isValidChestOrBreakableRule(rule, catalog, enemyIds, 1, false)) {
+      throw new Error(`景物掉落规则无效：${kind}`);
+    }
+  }
+}
+
+function validateRandomPools(catalog: DropCatalog, itemExists: (item: string | null | undefined) => boolean): void {
+  for (const [name, pool] of Object.entries(catalog.pools)) {
+    for (const kind of poolKinds) {
+      const choices = pool[kind] ?? [];
+      for (const choice of choices) {
+        const invalidWeight = !Number.isSafeInteger(choice.weight) || choice.weight < 1 || choice.weight > 10000;
+        const hasBothOrNeither = !!choice.tiers === !!Object.hasOwn(choice, 'item');
+        const invalidTarget = choice.tiers
+          ? !choice.tiers.length || choice.tiers.some(tier => !itemExists(tier.item) || !Number.isSafeInteger(tier.level) || tier.level < 0)
+          : !itemExists(choice.item);
+        if (invalidWeight || hasBothOrNeither || invalidTarget) {
+          throw new Error(`随机掉落池无效：${name}.${kind}`);
+        }
+      }
+      if (choices.reduce((sum, choice) => sum + choice.weight, 0) > 10000) {
+        throw new Error(`随机掉落权重无效：${name}.${kind}`);
+      }
+    }
+  }
+}
+
+function isValidPityRate(pair?: { stepPermille: number; capPermille: number }): boolean {
+  return !!pair
+    && Number.isSafeInteger(pair.stepPermille) && pair.stepPermille >= 0 && pair.stepPermille <= 10000
+    && Number.isSafeInteger(pair.capPermille) && pair.capPermille >= 0 && pair.capPermille <= 10000
+    && pair.stepPermille <= pair.capPermille;
+}
+
+function isValidGuarantee(pair?: { guaranteeAfter?: unknown }): boolean {
+  return !!pair && Number.isSafeInteger(pair.guaranteeAfter) && (pair.guaranteeAfter as number) >= 1;
+}
+
+function validateDropCatalogV3(catalog: DropCatalog): void {
+  if (!catalog.rarityProfiles || !catalog.chapterBands?.length || !catalog.pity) {
+    throw new Error('掉落目录缺少 v3 配置');
+  }
+  const pity = catalog.pity;
+  if (!isValidPityRate(pity.equipment) || !isValidPityRate(pity.unique) || !isValidPityRate(pity.epic)
+    || !isValidGuarantee(pity.unique) || !isValidGuarantee(pity.epic)
+    || !Number.isSafeInteger(pity.levelWindow) || pity.levelWindow < 0
+    || typeof pity.bossGuarantee?.equipment !== 'boolean'
+    || !Number.isSafeInteger(pity.bossGuarantee.minRarity)
+    || pity.bossGuarantee.minRarity < 0 || pity.bossGuarantee.minRarity > 4) {
+    throw new Error('保底配置无效');
+  }
+  for (const [name, weights] of Object.entries(catalog.rarityProfiles)) {
+    if (!Array.isArray(weights) || weights.length !== 5 || weights.some(value => !Number.isSafeInteger(value) || value < 0)) {
+      throw new Error(`稀有度权重无效：${name}`);
+    }
+  }
+  let nextLevel = 1;
+  for (const band of catalog.chapterBands) {
+    if (band.minLevel !== nextLevel || band.maxLevel < band.minLevel || band.maxItemLevel < 1
+      || band.rarityScale.length !== 5 || band.rarityScale.some(value => !Number.isSafeInteger(value) || value < 0)
+      || !Number.isSafeInteger(band.luck) || band.luck < 0) {
+      throw new Error(`章节带无效：${band.id}`);
+    }
+    for (const profile of Object.values(band.profiles)) {
+      if (!catalog.rarityProfiles[profile]) throw new Error(`章节带引用未知稀有度：${profile}`);
+    }
+    nextLevel = band.maxLevel + 1;
+  }
+  for (const [owner, rule] of Object.entries(catalog.chests)) {
+    if ((rule.rarityProfile && !catalog.rarityProfiles[rule.rarityProfile])
+      || (rule.minRarity !== undefined && (!Number.isSafeInteger(rule.minRarity) || rule.minRarity < 0 || rule.minRarity > 4))) {
+      throw new Error(`宝箱稀有度无效：${owner}`);
+    }
+  }
+}
+
+export function parseDrops(value: unknown, items: ItemCatalog, enemyIds: readonly string[]): DropCatalog {
+  if (!value || typeof value !== 'object') throw new Error('掉落目录无效');
+  const catalog = value as DropCatalog;
+  if ((catalog.version !== 2 && catalog.version !== 3) || !catalog.enemies || !catalog.pools
+    || !catalog.equipment || !catalog.chests || !catalog.questItems) {
+    throw new Error('掉落目录版本或结构无效');
+  }
+  const itemExists = (item: string | null | undefined) => item === null || (!!item && !!items.items[item]);
+  validateQuestItemDrops(catalog, items, enemyIds);
+  validateEquipmentPools(catalog, items);
+  validateEpicDropsConfig(catalog);
+  validateEnemyDropRules(catalog, enemyIds, itemExists);
+  validateChestDropRules(catalog, enemyIds);
+  validateBreakableDropRules(catalog, enemyIds);
+  validateRandomPools(catalog, itemExists);
+  if (catalog.version === 3) validateDropCatalogV3(catalog);
+  if (catalog.reservedDrops) validateReservedDrops(catalog.reservedDrops, items);
+  const filtered = { ...filterReservedDrops(catalog, blockedNormalAcquisitionIds(items)) };
+  filtered.uniqueWeapons = filtered.equipment.unique.filter(choice => items.items[choice.item]?.equipment?.slot === 'main-hand');
+  filtered.itemCatalog = items;
   return filtered;
 }
 
