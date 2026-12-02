@@ -8,6 +8,7 @@ import type { BuildMeta } from './build-version.ts';
 import { BUILD_META_FILENAME } from './build-version.ts';
 import { parseManifest, parsePointer, sha256Hex, verifyBytes, type UpdatePointer } from './update-manifest.ts';
 import { readUpdatePublicKey } from './update-key.ts';
+import { lintCode } from './lint-code.ts';
 import { lintWiki } from './lint-wiki.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -153,6 +154,13 @@ async function main(): Promise<number> {
   if (!skipBuild) {
     try {
       run(process.execPath, [path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc'), '--noEmit']);
+      run(process.execPath, [path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', 'tsconfig.tools.json', '--noEmit']);
+      const codeViolations = lintCode(ROOT);
+      if (codeViolations.length > 0) {
+        console.error(`代码静态门禁失败（共 ${codeViolations.length} 处违规）：`);
+        for (const v of codeViolations) console.error(`  - ${v.file}:${v.line} [${v.rule}] ${v.message}`);
+        return 1;
+      }
       const wiki = lintWiki(ROOT);
       if (!wiki.ok) {
         console.error(`LLM Wiki 巡检失败（共 ${wiki.errors.length} 处问题）：`);

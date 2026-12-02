@@ -773,6 +773,29 @@ export function measureUiTextWidth(text: string, size: number): number {
   return context.measureText(text).width;
 }
 
+export function measureUiTextMetrics(
+  size: number,
+  lineSpacing: number,
+  options?: { codePointFallback?: boolean },
+): { measure: (text: string) => number; lineHeight: number } {
+  const fallback = (): { measure: (text: string) => number; lineHeight: number } => ({
+    measure: text => (options?.codePointFallback ? Array.from(text).length : text.length) * size,
+    lineHeight: size + lineSpacing,
+  });
+  if (typeof document === 'undefined') return fallback();
+  const canvas = (measureCanvas ??= document.createElement('canvas'));
+  const context = canvas.getContext('2d');
+  if (!context) return fallback();
+  context.font = `${size}px ${FONT}`;
+  // 与 Phaser Text 同口径：测试串的字体上下边界加固定行距。
+  const metrics = context.measureText('|MÃ‰qgy');
+  const lineHeight =
+    (metrics.actualBoundingBoxAscent ?? size * 0.8) +
+    (metrics.actualBoundingBoxDescent ?? size * 0.2) +
+    lineSpacing;
+  return { measure: text => context.measureText(text).width, lineHeight };
+}
+
 export class UiText extends UiNode {
   readonly context: CanvasRenderingContext2D;
   private readonly size: number;

@@ -32,77 +32,39 @@ function collectTsFiles(dir: string): string[] {
   return results.sort();
 }
 
-test('src/ maintains 0 multi-node SCCs (including inline imports) and strict layer boundaries', () => {
+test('src/ maintains 0 multi-node SCCs (AST graph including dynamic/re-export/type imports) and strict layer boundaries', () => {
   const root = path.resolve(import.meta.dirname, '..');
   const srcRoot = path.join(root, 'src');
   const files = collectTsFiles(srcRoot).map(file => path.relative(root, file).replace(/\\/g, '/'));
   const fileSet = new Set(files);
   const edges = new Map<string, Set<string>>(files.map(file => [file, new Set()]));
-  const importPattern = /(?:from\s+|import\s*\(\s*|^\s*import\s+)['"](\.[^'"]+)['"]/gm;
 
-  for (const file of files) {
-    const content = fs.readFileSync(path.join(root, file), 'utf8');
-    const dir = path.posix.dirname(file);
-    for (const match of content.matchAll(importPattern)) {
-      let target = path.posix.normalize(path.posix.join(dir, match[1]!));
-      if (!target.endsWith('.ts')) {
-        if (fileSet.has(`${target}.ts`)) target = `${target}.ts`;
-        else if (fileSet.has(`${target}/index.ts`)) target = `${target}/index.ts`;
-      }
-      if (fileSet.has(target) && target !== file) edges.get(file)!.add(target);
-    }
-  }
-
-  let index = 0;
-  const indices = new Map<string, number>();
-  const lowlink = new Map<string, number>();
-  const stack: string[] = [];
-  const onStack = new Set<string>();
-  const sccs: string[][] = [];
-
-  const strongConnect = (v: string): void => {
-    indices.set(v, index);
-    lowlink.set(v, index);
-    index++;
-    stack.push(v);
-    onStack.add(v);
-    for (const w of edges.get(v)!) {
-      if (!indices.has(w)) {
-        strongConnect(w);
-        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
-      } else if (onStack.has(w)) {
-        lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
-      }
-    }
-    if (lowlink.get(v) === indices.get(v)) {
-      const scc: string[] = [];
-      while (true) {
-        const w = stack.pop()!;
-        onStack.delete(w);
-        scc.push(w);
-        if (w === v) break;
-      }
-      if (scc.length > 1) sccs.push(scc.sort());
-    }
-  };
-
-  for (const file of files) {
-    if (!indices.has(file)) strongConnect(file);
-  }
-  assert.deepEqual(sccs, [], `检测到源码循环依赖 SCC: ${JSON.stringify(sccs)}`);
-
-  const forbiddenDomainTargets = /^src\/(application|rendering|scenes|ui|debug|generated)\/|^src\/(app|main|session-lifecycle)\.ts$/;
-  const forbiddenRenderingTargets = /^src\/(scenes|ui)\/|^src\/(app|main)\.ts$/;
+  const rootOrchestratorPattern = '(?:app|main|session-lifecycle|session-handover|pressure-lifecycle|session-lifecycle-types)';
+  const forbiddenDomainTargets = new RegExp(`^src/(application|rendering|scenes|ui|debug|generated)/|^src/${rootOrchestratorPattern}\\.ts$`);
+  const forbiddenRenderingTargets = new RegExp(`^src/(scenes|ui)/|^src/${rootOrchestratorPattern}\\.ts$`);
   const allowedRenderingUiExceptions = new Set([
     'src/rendering/pickup-messages.ts -> src/ui/dom/dom-ui.ts',
     'src/rendering/pickup-messages.ts -> src/ui/item-name-color.ts',
   ]);
-  const forbiddenSceneTargets = /^src\/(app|main)\.ts$/;
+  const allowedApplicationRenderingRuntimeExceptions = new Set([
+    'src/application/entry-plan.ts -> src/rendering/map-assets.ts',
+    'src/application/entry-plan.ts -> src/rendering/resident-combat-assets.ts',
+  ]);
+  const allowedApplicationDebugRuntimeExceptions = new Set([
+    'src/application/gm-session-bridge.ts -> src/debug/gm-actions.ts',
+  ]);
+  const forbiddenSceneTargets = new RegExp(`^src/${rootOrchestratorPattern}\\.ts$`);
   const zeroPhaserDir = /^src\/(domain|debug|ui)\//;
-  const forbiddenUiSubTargets = /^src\/(ui\/phaser|rendering|scenes)\/|^src\/(app|main|session-lifecycle)\.ts$/;
+  const forbiddenUiSubTargets = new RegExp(`^src/(ui/phaser|rendering|scenes)/|^src/${rootOrchestratorPattern}\\.ts$`);
   const forbiddenUiDomTargets = /^src\/ui\/(panels|hud|phaser)\/|^src\/ui\/(story-ui|bag-page|status-page|skills-page|save-page|settings-page|class-selection-page|title-menu-controller|formal-ui-view|formal-choice-view|formal-modal-view|world-hud)\.ts$/;
-  const forbiddenDebugTargets = /^src\/(rendering|scenes|ui)\/|^src\/(app|main|session-lifecycle)\.ts$/;
-  const runtimePhaserDisallowed = new Set(['src/app.ts', 'src/session-lifecycle.ts']);
+  const forbiddenDebugTargets = new RegExp(`^src/(rendering|scenes|ui)/|^src/${rootOrchestratorPattern}\\.ts$`);
+  const runtimePhaserDisallowed = new Set([
+    'src/app.ts',
+    'src/session-lifecycle.ts',
+    'src/session-handover.ts',
+    'src/pressure-lifecycle.ts',
+    'src/session-lifecycle-types.ts',
+  ]);
   const domainForbiddenGlobals = new Set(['console', 'localStorage', 'sessionStorage', 'window', 'document', 'navigator', 'indexedDB']);
   const layerViolations: string[] = [];
 
@@ -176,13 +138,20 @@ test('src/ maintains 0 multi-node SCCs (including inline imports) and strict lay
     visit(sourceFile);
 
     for (const { target, typeOnly } of astEdges) {
+      if (fileSet.has(target) && target !== file) edges.get(file)!.add(target);
       const edge = `${file} -> ${target}`;
       if (file.startsWith('src/domain/') && forbiddenDomainTargets.test(target)) layerViolations.push(edge);
       if (file.startsWith('src/application/')) {
-        if (target.startsWith('src/scenes/') || target === 'src/app.ts' || target === 'src/main.ts' || target === 'src/session-lifecycle.ts') {
+        if (target.startsWith('src/scenes/') || new RegExp(`^src/${rootOrchestratorPattern}\\.ts$`).test(target)) {
           layerViolations.push(edge);
         }
         if (target.startsWith('src/ui/') && !typeOnly) layerViolations.push(`${edge} (runtime ui import)`);
+        if (target.startsWith('src/rendering/') && !typeOnly && !allowedApplicationRenderingRuntimeExceptions.has(edge)) {
+          layerViolations.push(`${edge} (runtime rendering import)`);
+        }
+        if (target.startsWith('src/debug/') && !typeOnly && !allowedApplicationDebugRuntimeExceptions.has(edge)) {
+          layerViolations.push(`${edge} (runtime debug import)`);
+        }
       }
       if (file.startsWith('src/rendering/') && forbiddenRenderingTargets.test(target) && !allowedRenderingUiExceptions.has(edge)) {
         layerViolations.push(edge);
@@ -195,6 +164,44 @@ test('src/ maintains 0 multi-node SCCs (including inline imports) and strict lay
       if (file.startsWith('src/scenes/') && forbiddenSceneTargets.test(target)) layerViolations.push(edge);
     }
   }
+
+  let index = 0;
+  const indices = new Map<string, number>();
+  const lowlink = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const sccs: string[][] = [];
+
+  const strongConnect = (v: string): void => {
+    indices.set(v, index);
+    lowlink.set(v, index);
+    index++;
+    stack.push(v);
+    onStack.add(v);
+    for (const w of edges.get(v)!) {
+      if (!indices.has(w)) {
+        strongConnect(w);
+        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
+      } else if (onStack.has(w)) {
+        lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
+      }
+    }
+    if (lowlink.get(v) === indices.get(v)) {
+      const scc: string[] = [];
+      while (true) {
+        const w = stack.pop()!;
+        onStack.delete(w);
+        scc.push(w);
+        if (w === v) break;
+      }
+      if (scc.length > 1) sccs.push(scc.sort());
+    }
+  };
+
+  for (const file of files) {
+    if (!indices.has(file)) strongConnect(file);
+  }
+  assert.deepEqual(sccs, [], `检测到源码循环依赖 SCC: ${JSON.stringify(sccs)}`);
   assert.deepEqual(layerViolations, [], `检测到跨层反向依赖: ${JSON.stringify(layerViolations)}`);
 });
 

@@ -1,5 +1,6 @@
 import type { PhysicalHit } from '../domain/physical-hit.ts';
 import { versionedAsset } from './asset-version.ts';
+import { deviceStorage, readJsonStorage, writeJsonStorage } from './device-storage.ts';
 import type Phaser from 'phaser';
 
 /** 音频目录结构版本；内容 JSON 与运行时必须一致，改结构时加一。 */
@@ -88,10 +89,15 @@ function volumeOf(value: unknown): number {
 }
 
 function preferences(): AudioPreferences {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    return { music: volumeOf(saved.music), effects: volumeOf(saved.effects) };
-  } catch { return { music: 1, effects: 1 }; }
+  return readJsonStorage(
+    deviceStorage(),
+    STORAGE_KEY,
+    saved => {
+      const value = saved && typeof saved === 'object' ? (saved as Record<string, unknown>) : {};
+      return { music: volumeOf(value.music), effects: volumeOf(value.effects) };
+    },
+    { music: 1, effects: 1 },
+  );
 }
 
 /** The audio scene owns loading; Phaser's SoundManager owns playback across scene changes. */
@@ -143,7 +149,7 @@ export class GameAudio {
     const previous = this.settings[channel];
     if (previous === next) return;
     this.settings[channel] = next;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.settings)); } catch { /* private browsing */ }
+    writeJsonStorage(deviceStorage(), STORAGE_KEY, this.settings);
     if (channel === 'music') {
       if (previous <= 0 || next <= 0) this.applyLoop('music');
       else this.setSoundVolume(this.music, MUSIC_MASTER_VOLUME * next);

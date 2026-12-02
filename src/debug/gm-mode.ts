@@ -1,3 +1,4 @@
+import { deviceStorage, removeStorageKey } from '../application/device-storage.ts';
 import type { SaveStorage } from '../domain/save-game.ts';
 
 /**
@@ -15,7 +16,13 @@ const GM_KEY = 'inotia4.gm.v1.enabled';
 const volatileStorage: SaveStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
 function defaultGmStorage(): SaveStorage {
-  return typeof localStorage === 'undefined' ? volatileStorage : localStorage;
+  const storage = deviceStorage();
+  if (!storage) return volatileStorage;
+  return {
+    getItem: key => storage.getItem(key),
+    setItem: (key, value) => storage.setItem(key, value),
+    removeItem: key => removeStorageKey(storage, key),
+  };
 }
 
 export class GmMode {

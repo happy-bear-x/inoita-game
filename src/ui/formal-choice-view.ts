@@ -1,9 +1,8 @@
-import type { UiSceneHost } from './dom/node.ts';
+import { measureUiTextMetrics, type UiSceneHost } from './dom/node.ts';
 import { surfaceScreenPoint } from './panels/modal-placement.ts';
 import type { GameUI } from './game-ui.ts';
 import type { DomUi, DomLabel } from './dom/dom-ui.ts';
 import { UiSurface, GOLD, type ScrollArea } from './widgets.ts';
-import { FONT } from './text-style.ts';
 import { layoutMarkupText, type DialogueTextLayout } from './dialogue-text.ts';
 import { layoutChoicePanel } from './choice-layout.ts';
 const UI_LINE_SPACING=5;
@@ -20,7 +19,6 @@ export class FormalChoiceView {
   private readonly domUi:DomUi|undefined;
   private choiceDom?:ChoiceDom;
   private reading?:{choices:NonNullable<GameUI['choices']>;description?:ScrollArea;list:ScrollArea};
-  private measureCanvas?:HTMLCanvasElement;
   constructor(scene:UiSceneHost,domUi?:DomUi){this.surface=new UiSurface(scene,960,640,1000,'overlay');this.domUi=domUi;this.surface.visible(false);}
   render(choices:NonNullable<GameUI['choices']>):void{
       const previous=this.reading?.choices===choices?this.reading:undefined;
@@ -110,18 +108,9 @@ export class FormalChoiceView {
     return surfaceScreenPoint(this.surface,x,y);
   }
   /** 选项等非对白文本：用浏览器字体度量排版，保留色码换色和显式换行。 */
-  private uiTextMetrics<T>(size:number,use:(measure:(text:string)=>number,lineHeight:number)=>T):T{
-    if(typeof document==='undefined')return use(text=>text.length*size,size+UI_LINE_SPACING);
-    const canvas=this.measureCanvas??=document.createElement('canvas'),context=canvas.getContext('2d');
-    if(!context)return use(text=>text.length*size,size+UI_LINE_SPACING);
-    context.font=`${size}px ${FONT}`;
-    // 与 Phaser Text 同口径：测试串的字体上下边界加行距。
-    const metrics=context.measureText('|MÃ‰qgy');
-    const lineHeight=(metrics.actualBoundingBoxAscent??size*.8)+(metrics.actualBoundingBoxDescent??size*.2)+UI_LINE_SPACING;
-    return use(text=>context.measureText(text).width,lineHeight);
-  }
   private markupLayout(value:string,size:number,width:number):DialogueTextLayout&{lineHeight:number}{
-    return this.uiTextMetrics(size,(measure,lineHeight)=>({...layoutMarkupText(value,GOLD,width,measure),lineHeight}));
+    const { measure, lineHeight } = measureUiTextMetrics(size, UI_LINE_SPACING);
+    return { ...layoutMarkupText(value, GOLD, width, measure), lineHeight };
   }
   /**
    * 选项的 DOM 文字容器：滚动区各包一层 `overflow:hidden`，里面的标签只按

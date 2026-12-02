@@ -1,4 +1,4 @@
-import { UiNode, uiMount, type UiSceneHost } from '../dom/node.ts';
+import { UiNode, measureUiTextMetrics, uiMount, type UiSceneHost } from '../dom/node.ts';
 import { UI_EVENTS } from '../../application/ui-events.ts';
 import type { GameUI } from '../game-ui.ts';
 import { MONEY } from '../item-layout.ts';
@@ -7,7 +7,6 @@ import { surfaceScreenPoint } from './modal-placement.ts';
 import { frameRect, readSafeArea } from '../viewport.ts';
 import { layoutQuestText, questPopupContent, questPopupLayout, type QuestTextLine } from '../quest-popup-layout.ts';
 import { UiSurface, GOLD, type ScrollArea } from '../widgets.ts';
-import { FONT } from '../text-style.ts';
 import { POPUP_FRAME } from '../shop-layout.ts';
 import { QUEST_LINE_SPACING, QUEST_TEXT_COLORS } from './quest-text.ts';
 import type { DomLabel, DomUi } from '../dom/dom-ui.ts';
@@ -16,24 +15,9 @@ type QuestPopupState = NonNullable<GameUI['quest']>;
 interface QuestTextLayout { lines: QuestTextLine[]; lineHeight: number; height: number }
 interface DomPlacement { label: DomLabel; x: number; y: number }
 
-let measureCanvas: HTMLCanvasElement | undefined;
-
-/** 用浏览器字体量任务文本；Phaser 只负责图框、滚动和按钮。 */
-function questTextMetrics(size: number): { measure: (text: string) => number; lineHeight: number } {
-  if (typeof document === 'undefined') return { measure: text => Array.from(text).length * size, lineHeight: size + QUEST_LINE_SPACING };
-  const canvas = measureCanvas ??= document.createElement('canvas');
-  const context = canvas.getContext('2d');
-  if (!context) return { measure: text => Array.from(text).length * size, lineHeight: size + QUEST_LINE_SPACING };
-  context.font = `${size}px ${FONT}`;
-  // 与 Phaser Text 同口径：测试串的字体上下边界加固定行距。
-  const metrics = context.measureText('|MÃ‰qgy');
-  const lineHeight = (metrics.actualBoundingBoxAscent ?? size * .8) + (metrics.actualBoundingBoxDescent ?? size * .2) + QUEST_LINE_SPACING;
-  return { measure: text => context.measureText(text).width, lineHeight };
-}
-
 function measureQuestText(value: string, width: number, size: number): QuestTextLayout {
   if (!value) return { lines: [], lineHeight: 0, height: 0 };
-  const { measure, lineHeight } = questTextMetrics(size);
+  const { measure, lineHeight } = measureUiTextMetrics(size, QUEST_LINE_SPACING, { codePointFallback: true });
   const lines = layoutQuestText(value, width, measure);
   return { lines, lineHeight, height: Math.max(0, lines.length * lineHeight - QUEST_LINE_SPACING) };
 }

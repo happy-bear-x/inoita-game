@@ -22,8 +22,37 @@ export const FILE_LINE_RATCHET: Readonly<Record<string, number>> = {
 export const FUNCTION_LINE_RATCHET: Readonly<Record<string, number>> = {};
 
 const EMPTY_CATCH_ALLOWLIST = new Set<string>();
+const DIRECT_WEB_STORAGE_ALLOWLIST = new Set<string>([
+  'src/application/device-storage.ts',
+  'src/application/save-storage.ts',
+]);
+const DIRECT_WEB_STORAGE_GLOBALS = new Set<string>(['localStorage', 'sessionStorage']);
 
 const STALE_WORK_REF = new RegExp('\\bwork/(?:findings|tools)/');
+const TS_SUPPRESSION_REF = /@ts-(?:ignore|expect-error|nocheck)\b/;
+
+function isPropertyOrDeclName(id: ts.Identifier): boolean {
+  const parent = id.parent;
+  if (ts.isPropertyAccessExpression(parent) && parent.name === id) return true;
+  if (ts.isQualifiedName(parent) && parent.right === id) return true;
+  if (
+    (ts.isPropertyAssignment(parent) ||
+      ts.isPropertySignature(parent) ||
+      ts.isPropertyDeclaration(parent) ||
+      ts.isMethodSignature(parent) ||
+      ts.isMethodDeclaration(parent) ||
+      ts.isGetAccessorDeclaration(parent) ||
+      ts.isSetAccessorDeclaration(parent)) &&
+    parent.name === id
+  ) {
+    return true;
+  }
+  if (ts.isBindingElement(parent) && (parent.propertyName === id || parent.name === id)) return true;
+  if ((ts.isParameter(parent) || ts.isVariableDeclaration(parent)) && parent.name === id) return true;
+  if (ts.isImportSpecifier(parent) && (parent.propertyName === id || parent.name === id)) return true;
+  if (ts.isTypeReferenceNode(parent) || ts.isTypeParameterDeclaration(parent)) return true;
+  return false;
+}
 
 function toPosix(filePath: string): string {
   return filePath.split(path.sep).join('/');
@@ -78,6 +107,10 @@ function collectCommentViolations(rel: string, content: string, violations: Lint
         const line = content.slice(0, scanner.getTokenStart()).split('\n').length;
         violations.push({ file: rel, line, rule: 'no-stale-work-ref', message: 'Stale work/findings or work/tools comment reference' });
       }
+      if (TS_SUPPRESSION_REF.test(comment)) {
+        const line = content.slice(0, scanner.getTokenStart()).split('\n').length;
+        violations.push({ file: rel, line, rule: 'no-ts-suppression', message: 'TypeScript suppression directive is forbidden' });
+      }
     }
     token = scanner.scan();
   }
@@ -128,6 +161,21 @@ export function lintCode(rootDir: string): LintViolation[] {
         if (!inner) {
           violations.push({ file: rel, line, rule: 'no-empty-catch', message: 'Empty catch block without explanatory comment' });
         }
+      }
+
+      if (
+        isSrcNonGenerated &&
+        !DIRECT_WEB_STORAGE_ALLOWLIST.has(rel) &&
+        ts.isIdentifier(node) &&
+        DIRECT_WEB_STORAGE_GLOBALS.has(node.text) &&
+        !isPropertyOrDeclName(node)
+      ) {
+        violations.push({
+          file: rel,
+          line,
+          rule: 'no-direct-web-storage',
+          message: `Direct \`${node.text}\` access is forbidden outside device-storage.ts / save-storage.ts`,
+        });
       }
 
       if (isSrcNonGenerated && isFunctionWithBody(node) && node.body) {

@@ -23,8 +23,10 @@ test('lintCode detects explicit any, empty catch, stale work refs, non-erasable 
     path.join(srcDir, 'bad-rules.ts'),
     [
       '// legacy bug documented at work/findings/old-note.md',
+      '// @ts-expect-error bypass type error',
       'export const leak = (value: any): unknown => value;',
       'export enum LegacyMode { Off, On }',
+      'export const directRead = (): string | null => localStorage.getItem("k");',
       'export function silent() {',
       '  try { return 1; } catch {}',
       '}',
@@ -38,8 +40,10 @@ test('lintCode detects explicit any, empty catch, stale work refs, non-erasable 
   const violations = lintCode(tempRoot);
   const rules = new Set(violations.map(v => v.rule));
   assert.ok(rules.has('no-stale-work-ref'), 'detects stale work/findings comment');
+  assert.ok(rules.has('no-ts-suppression'), 'detects @ts-expect-error / @ts-ignore directives');
   assert.ok(rules.has('no-explicit-any'), 'detects explicit any');
   assert.ok(rules.has('no-non-erasable-syntax'), 'detects enum declaration');
+  assert.ok(rules.has('no-direct-web-storage'), 'detects direct localStorage/sessionStorage access');
   assert.ok(rules.has('no-empty-catch'), 'detects empty catch block without comment');
   assert.ok(rules.has('max-file-lines'), 'detects file exceeding max line threshold');
 });

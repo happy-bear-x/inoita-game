@@ -9,6 +9,12 @@ import {
   parseCloudSaveSlotId,
 } from '../domain/cloud-save.ts';
 import type { SaveSlotRef, SaveSummary } from '../domain/save-game.ts';
+import {
+  deviceStorage,
+  readJsonStorage,
+  removeStorageKey,
+  writeJsonStorage,
+} from './device-storage.ts';
 import { CLOUD_PATH } from './endpoints.ts';
 
 const SESSION_KEY = 'inotia4.cloud.v1.session';
@@ -104,29 +110,30 @@ function fail<T>(code: CloudSaveErrorCode, message: string): CloudResult<T> {
   return { ok: false, error: { code, message } };
 }
 
+function parseStoredCloudSession(saved: unknown): CloudSession | undefined {
+  if (!saved || typeof saved !== 'object') return undefined;
+  const value = saved as Partial<CloudSession>;
+  if (typeof value.account !== 'string' || typeof value.token !== 'string' || typeof value.expiresAt !== 'number') {
+    return undefined;
+  }
+  return {
+    account: value.account,
+    token: value.token,
+    expiresAt: value.expiresAt,
+    ...(typeof value.absoluteExpiresAt === 'number' ? { absoluteExpiresAt: value.absoluteExpiresAt } : {}),
+  };
+}
+
 function browserSessionStore(): CloudSessionStore {
   return {
     read() {
-      if (typeof localStorage === 'undefined') return undefined;
-      try {
-        const raw = localStorage.getItem(SESSION_KEY);
-        if (!raw) return undefined;
-        const value = JSON.parse(raw) as Partial<CloudSession>;
-        if (typeof value.account !== 'string' || typeof value.token !== 'string' || typeof value.expiresAt !== 'number')
-          return undefined;
-        return {
-          account: value.account, token: value.token, expiresAt: value.expiresAt,
-          ...(typeof value.absoluteExpiresAt === 'number' ? { absoluteExpiresAt: value.absoluteExpiresAt } : {}),
-        };
-      } catch { return undefined; }
+      return readJsonStorage(deviceStorage(), SESSION_KEY, parseStoredCloudSession, undefined);
     },
     write(session) {
-      if (typeof localStorage === 'undefined') return;
-      try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch { /* 存储不可用只影响自动登录 */ }
+      writeJsonStorage(deviceStorage(), SESSION_KEY, session);
     },
     clear() {
-      if (typeof localStorage === 'undefined') return;
-      try { localStorage.removeItem(SESSION_KEY); } catch { /* 存储不可用只影响自动登录 */ }
+      removeStorageKey(deviceStorage(), SESSION_KEY);
     },
   };
 }
