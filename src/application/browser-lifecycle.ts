@@ -62,7 +62,12 @@ export function installDisplayFramePacing(host: DisplayFramePacingHost): {
     host.setFpsLimit(resolveFrameLimit(displaySettings.frameRateLimit, currentRefreshRate()));
   };
   const unsubscribeFrameRate = displaySettings.subscribeFrameRateLimit(applyFrameLimit);
+  const hasNativeDisplayRate = (): boolean => {
+    const hz = (globalThis as { __inoitaDisplayHz?: number }).__inoitaDisplayHz;
+    return typeof hz === 'number' && hz > 0;
+  };
   const remeasureNow = (): void => {
+    if (hasNativeDisplayRate()) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
       void detectRefreshRate().then(applyFrameLimit);
     }
@@ -100,10 +105,12 @@ export function installDisplayFramePacing(host: DisplayFramePacingHost): {
     window.clearTimeout(startRefreshTimer);
     startRefreshTimer = window.setTimeout(remeasureNow, REFRESH_RECHECK_AFTER_START_MS);
   };
-  // 页面在后台启动时 rAF 不跑，第一次会量不到；恢复可见后补测一次再换算限帧。
+  // 页面在后台启动时 rAF 不跑，恢复可见后立即初测；同时无论此前是否测过，都在稳定 1.2s 后补测一次，
+  // 以便捕获 iOS 切后台开关低电量模式引起的 ProMotion 120Hz <-> 60Hz 切换。
   const remeasureWhenVisible = (): void => {
-    if (refreshRateKnown() || typeof document === 'undefined' || document.visibilityState !== 'visible') return;
-    void detectRefreshRate().then(applyFrameLimit);
+    if (hasNativeDisplayRate() || typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    if (!refreshRateKnown()) void detectRefreshRate().then(applyFrameLimit);
+    remeasureAfterStart();
   };
   document.addEventListener('visibilitychange', remeasureWhenVisible);
   window.addEventListener('pageshow', remeasureWhenVisible);

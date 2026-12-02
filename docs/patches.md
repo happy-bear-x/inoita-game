@@ -58,7 +58,7 @@ related:
 | 现象 / 陷阱 | 规避方式 | 权威源码锚点 |
 |---|---|---|
 | 图集帧名缺失时不抛错，**静默退回该页第一帧**显示成错图 | 内容构建与校验逐帧核对图集帧存在性，禁止跳过校验自拼帧名 | `tools/validate-content.ts` |
-| 60 Hz 屏设置 `fps.limit = 60` 踩入步进临界区，帧率掉至 ~34 FPS | 当 `refreshHz - chosen <= 2 Hz` 时 60 档传 `90`、30 档交由 vsync（`0`） | `src/application/game-timing.ts` |
+| 60 Hz 屏设置 `fps.limit = 60` 踩入步进临界区，帧率掉至 ~34 FPS | 60 档仅在 `refreshHz >= 72 Hz` 高刷屏上传 `60`，其余传 `90`；30 档在 `refreshHz - chosen <= 2 Hz` 时交由 vsync（`0`） | `src/application/frame-pacing.ts`、`src/application/game-timing.ts` |
 | 移动端弹出系统软键盘触发窗口 `blur` 误停声音；iOS 上 Phaser 默认 `VISIBLE` 监听会异步拒绝 | 关闭 WebAudio `sound.pauseOnBlur`、聚焦输入框时拦截 `onblur`，统一由 `visibilitychange` + 带 `catch` 的 `resetAudioContext` 恢复 | `src/application/browser-lifecycle.ts`、`src/application/game-audio.ts` |
 | Phaser 在 `window` 捕获画布外 `mousedown`/`touchstart`，点击 DOM HUD 间隙会穿透到背后地图 | `#ui-hud` 与技能轮盘透明挡板拦截冒泡，禁止裸放无拦截控件区 | `src/ui/dom/dom-ui.ts` |
 | Phaser 声音 `stop` 回调中再次调用 `destroy()` 会重入异常 | 声音实例仅在自然播完路径调用 `destroy()`，禁止在 `stop` 监听中销毁 | `src/application/game-audio.ts` |

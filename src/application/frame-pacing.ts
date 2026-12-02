@@ -13,6 +13,8 @@
  */
 
 const NEAR_VSYNC_HZ = 2;
+/** 真实高刷屏最低物理档位为 75/90/120Hz；60Hz 屏转屏追帧抖动（如 66.5Hz）必须继续走 90 安全上限，防踩进 60 限帧临界区。 */
+const SIXTY_HIGH_REFRESH_MIN_HZ = 72;
 const SIXTY_NEAR_VSYNC_LIMIT = 90;
 const DEFAULT_REFRESH_HZ = 60;
 const SAMPLE_COUNT = 24;
@@ -20,6 +22,10 @@ const MAX_SAMPLE_MS = 700;
 const FALLBACK_WAIT_MS = 1200;
 /** 少于这个数量的采样不足以判断刷新率。 */
 const MIN_SAMPLES = 6;
+/** 有效采样允许的最大相对四分位离散度；超出说明处于转屏排版或卡顿追帧期，丢弃不用。 */
+const MAX_RELATIVE_IQR = 0.2;
+/** 允许稳定重测回调下调刷新率的最低有效节拍（避免将 30 帧重度卡顿误判为屏幕切低刷）。 */
+const MIN_DOWNGRADE_REFRESH_HZ = DEFAULT_REFRESH_HZ - NEAR_VSYNC_HZ;
 /** 刷新率的合理范围；超出说明采样被加载卡顿或前后台切换污染，丢弃不用。 */
 const MIN_PLAUSIBLE_REFRESH_HZ = 20;
 const MAX_PLAUSIBLE_REFRESH_HZ = 300;
@@ -32,34 +38,53 @@ const MAX_PLAUSIBLE_REFRESH_HZ = 300;
  * 这里会返回 0，页面反而按 60 跑；请求 60 时误传 60 而不是实际的 120，会返回 90，
  * 页面跑到 90 左右。
  *
- * 60 档贴近屏幕时返回 90 而不是 0：60Hz 屏上 90 高于屏幕节拍，每个 rAF 都能过
- * 阈值，画面仍是 60 帧，同时保留一个明确的上限。
+ * 60 档贴近屏幕（含 60Hz 屏偶发追帧测出 ~66Hz）时统一返回 90 而不是 60：60Hz 屏上
+ * 90 高于屏幕节拍，每个 rAF 都能过阈值，画面仍是 60 帧，同时避开 `limit = 60` 临界区。
  */
 export function resolveFrameLimit(chosen: number, refreshHz: number): number {
-  if (chosen + NEAR_VSYNC_HZ < refreshHz) return chosen;
-  return chosen === 60 ? SIXTY_NEAR_VSYNC_LIMIT : 0;
+  if (chosen === 60) {
+    return refreshHz >= SIXTY_HIGH_REFRESH_MIN_HZ ? 60 : SIXTY_NEAR_VSYNC_LIMIT;
+  }
+  return chosen + NEAR_VSYNC_HZ < refreshHz ? chosen : 0;
 }
 
-function median(values: number[]): number {
-  const sorted = values.slice().sort((a, b) => a - b);
+function sortedCopy(values: readonly number[]): number[] {
+  return values.slice().sort((a, b) => a - b);
+}
+
+function medianSorted(sorted: readonly number[]): number {
   const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
 
-function refreshFromIntervals(intervals: number[]): number {
-  const hz = 1000 / median(intervals);
-  if (!Number.isFinite(hz) || hz < MIN_PLAUSIBLE_REFRESH_HZ || hz > MAX_PLAUSIBLE_REFRESH_HZ) return DEFAULT_REFRESH_HZ;
-  return Math.round(hz * 2) / 2;
+function isStableIntervals(sorted: readonly number[], med: number): boolean {
+  if (sorted.length < MIN_SAMPLES || !(med > 0)) return false;
+  const q1 = sorted[Math.floor(sorted.length * 0.25)]!;
+  const q3 = sorted[Math.floor((sorted.length - 1) * 0.75)]!;
+  return (q3 - q1) / med <= MAX_RELATIVE_IQR;
+}
+
+function evaluateIntervals(intervals: readonly number[]): { hz: number; stable: boolean } {
+  if (intervals.length < MIN_SAMPLES) return { hz: DEFAULT_REFRESH_HZ, stable: false };
+  const sorted = sortedCopy(intervals);
+  const med = medianSorted(sorted);
+  const hz = 1000 / med;
+  if (!Number.isFinite(hz) || hz < MIN_PLAUSIBLE_REFRESH_HZ || hz > MAX_PLAUSIBLE_REFRESH_HZ) {
+    return { hz: DEFAULT_REFRESH_HZ, stable: false };
+  }
+  const stable = isStableIntervals(sorted, med);
+  return { hz: stable ? Math.round(hz * 2) / 2 : DEFAULT_REFRESH_HZ, stable };
 }
 
 interface RefreshMeasurement {
   hz: number;
   samples: number;
+  stable: boolean;
 }
 
 /**
- * 量屏幕刷新率：连续记录 rAF 间隔，取中位数。最多等约 0.7 秒；页面不可见或
- * 浏览器不给 rAF 时按 60 处理。中位数能避开加载期间偶发的一两拍长间隔。
+ * 量屏幕刷新率：连续记录 rAF 间隔，取中位数并校验四分位稳定性。最多等约 0.7 秒；
+ * 页面不可见、浏览器不给 rAF 或处于转屏追帧抖动期时标记为不可信并按 60 处理。
  */
 function measureRefreshRateSample(
   schedule: (callback: (time: number) => void) => void,
@@ -71,9 +96,11 @@ function measureRefreshRateSample(
       if (done) return;
       done = true;
       clearTimeout(timer);
+      const evaluated = evaluateIntervals(intervals);
       resolve({
-        hz: intervals.length >= MIN_SAMPLES ? refreshFromIntervals(intervals) : DEFAULT_REFRESH_HZ,
+        hz: evaluated.hz,
         samples: intervals.length,
+        stable: evaluated.stable,
       });
     };
     const timer = setTimeout(finish, FALLBACK_WAIT_MS);
@@ -105,19 +132,23 @@ let measuredRefreshHz = DEFAULT_REFRESH_HZ;
 let measuredSamples = 0;
 
 /**
- * 合并一次测量：样本足够时才采纳，并且只接受更高的值。
- * 高刷屏启动初期可能按 60Hz 回调，后来量到 120Hz 要能覆盖；
- * 省电模式或后台重测可能给出更低值，不能反过来把已确认的高刷降下来。
+ * 合并一次测量：仅采纳样本充足且间隔稳定的结果。
+ * - 启动初期可能按 60Hz 回调，后来量到 120Hz 时上调；
+ * - iOS ProMotion 开启低电量模式或切外接屏后，若满额 24 帧稳定跑在 >=58Hz 的新节拍，允许同步下调，
+ *   避免屏幕已降回 60Hz 却仍沿用旧 120Hz 导致 `fps.limit = 60` 踩进临界区；
+ * - 因重度卡顿被 0.7s 上限截断的不足额采样（<24 帧）只升不降，防把掉帧误判成低刷屏。
  */
-export function mergeRefreshRate(current: number, measured: number, samples: number): number {
-  return samples >= MIN_SAMPLES ? Math.max(current, measured) : current;
+export function mergeRefreshRate(current: number, measured: number, samples: number, stable = true): number {
+  if (!stable || samples < MIN_SAMPLES) return current;
+  if (samples >= SAMPLE_COUNT && measured >= MIN_DOWNGRADE_REFRESH_HZ) return measured;
+  return Math.max(current, measured);
 }
 
-/** 补测刷新率；样本不足的结果不覆盖已有值。量完之前按 60Hz 处理。 */
+/** 补测刷新率；样本不足或抖动失真的结果不覆盖已有值。量完之前按 60Hz 处理。 */
 export async function detectRefreshRate(): Promise<number> {
   const measurement = await measureRefreshRateSample(callback => { requestAnimationFrame(callback); });
-  if (measurement.samples >= MIN_SAMPLES) measuredSamples = measurement.samples;
-  measuredRefreshHz = mergeRefreshRate(measuredRefreshHz, measurement.hz, measurement.samples);
+  if (measurement.stable && measurement.samples >= MIN_SAMPLES) measuredSamples = measurement.samples;
+  measuredRefreshHz = mergeRefreshRate(measuredRefreshHz, measurement.hz, measurement.samples, measurement.stable);
   return measuredRefreshHz;
 }
 

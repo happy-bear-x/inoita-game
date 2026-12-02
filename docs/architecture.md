@@ -102,7 +102,7 @@ domain/        纯 TypeScript 规则层：零 Phaser 依赖，不反向引入任
 
 游戏严格区分三套时间职责：
 
-1. **渲染帧与刷新率换算（`application/game-timing.ts`、`frame-pacing.ts`）**：Phaser 绘制目标默认 60 FPS（可选 30 FPS）。满足 `refreshHz - chosen <= 2 Hz` 时（含刷新率低于目标帧率，如 60 Hz 屏选 60 档），Phaser 限帧器阈值设为 `90`（避免设 `60` 踩入临界区导致丢帧到 34 FPS），画面仍随 `rAF` 稳定跑满 60 帧；30 档贴近屏幕刷新率时交由 vsync（`0`），明显低于高刷屏时按目标限帧。高刷屏在进图/读档就绪后会补测 `rAF` 中位数；Android 壳则直接通过原生显示模式同步实际刷新率（见 [Android 宿主与热更新](android-and-update.md)）。
+1. **渲染帧与刷新率换算（`application/game-timing.ts`、`frame-pacing.ts`）**：Phaser 绘制目标默认 60 FPS（可选 30 FPS）。60 档仅在屏幕稳定达到高刷物理档位（`refreshHz >= 72 Hz`）时传 `60`，60 Hz 屏及转屏抖动区间统一传 `90`（避免设 `60` 踩入临界区导致丢帧到 34 FPS），画面仍随 `rAF` 稳定跑满 60 帧；30 档满足 `refreshHz - chosen <= 2 Hz` 时交由 vsync（`0`），明显低于高刷屏时按目标限帧。进图/读档就绪及前后台恢复后会补测 `rAF` 中位数与四分位稳定性（满 24 帧稳定节拍支持 ProMotion 120 Hz ↔ 60 Hz 双向同步）；Android 壳则直接通过原生显示模式同步实际刷新率（见 [Android 宿主与热更新](android-and-update.md)）。
 2. **物理步（`rendering/arcade-movement.ts`、`movement-interpolation.ts`）**：Arcade Physics 使用固定 60 Hz 物理步结算碰撞，渲染阶段仅在最近两个已结算物理脚点之间做平滑插值，规则层始终读取真实物理坐标。
 3. **战斗逻辑帧与药水时钟（`domain/combat-clock.ts`、`domain/recovery-items.ts`）**：固定 `LOGIC_FRAME_MS = 60`（每逻辑帧 60 ms），由 `Session.advanceCombatFrames` 推进唯一 `CombatClock`（跨图保留帧号与时间余量，驱动技能冷却 `trunc(baseFrames * ratePerThousand / 1000)`、每 31 逻辑帧一次的 `CombatResourceRecovery` 自然血蓝脉冲与召唤物寿命）。恢复药水共用时钟 `Session.recovery`（`RecoveryItems`）由 `Session.advanceGameTime(deltaMs)` 推进独立毫秒时钟：即时药水按 `floor(elapsedMs / LOGIC_FRAME_MS)` 判定冷却帧，再生药水按毫秒倒计时。
 
