@@ -1,6 +1,6 @@
 import { drawBagRail } from './bag-rail.ts';
 import type { UiImage, UiNode } from '../dom/node.ts';
-import { equipmentPower, type CharacterPanel, type CharacterStatsCatalog, type Modifier } from '../../domain/character-stats.ts';
+import { THOUSANDTHS_PER_PERCENT, equipmentPower, type CharacterPanel, type CharacterStatsCatalog, type Modifier } from '../../domain/character-stats.ts';
 import { equipmentLevel } from '../../domain/chaos-equipment.ts';
 import { ItemApplicationError } from '../../domain/item-application.ts';
 import type { Bag } from '../../domain/bag.ts';
@@ -367,7 +367,7 @@ export class ForgePanel {
   /** 宝石词条的短写法：`暴击率 +2.5%`，用于孔位效果列表和镶嵌预览。 */
   private gemEffectText(modifier: Modifier): string {
     const descriptor = this.stats.modifiers[modifier.stat];
-    const value = descriptor?.percent ? `${(modifier.value / 10).toFixed(1)}%` : `${modifier.value}`;
+    const value = descriptor?.percent ? `${(modifier.value / THOUSANDTHS_PER_PERCENT).toFixed(1)}%` : `${modifier.value}`;
     return `${descriptor?.label ?? modifier.stat} ${modifier.value >= 0 ? '+' : ''}${value}`;
   }
 

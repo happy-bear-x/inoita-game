@@ -134,13 +134,17 @@ function retireUnclaimedTexture(ledger: TextureLedger, key: string): void {
   releaseTextureWhenUnused(ledger.textures, ledger.anims, key);
 }
 
+/** Phaser Loader 的文件状态码：尚未开始、下载中、已下载待处理、处理中、失败。 */
 const FILE_PENDING = 10;
+const FILE_LOADING = 11;
+const FILE_LOADED = 12;
 const FILE_FAILED = 13;
+const FILE_PROCESSING = 14;
 function fileActive(file: Phaser.Loader.File | undefined): boolean {
   const state = loaderFileState(file) ?? FILE_PENDING;
-  return state === 11 || state === 12 || state === 14;
+  return state === FILE_LOADING || state === FILE_LOADED || state === FILE_PROCESSING;
 }
-/** 图集父对象 state 在收尾前恒为 10，需检查子文件是否均不在加载态。 */
+/** 图集父对象 state 在收尾前恒为 FILE_PENDING，需检查子文件是否均不在加载态。 */
 function fileFinished(file: Phaser.Loader.File | undefined): boolean {
   if (!file) return true;
   const parent = loaderMultiFile(file);

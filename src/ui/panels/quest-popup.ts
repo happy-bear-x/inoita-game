@@ -5,7 +5,8 @@ import { MONEY } from '../item-layout.ts';
 import { splitMoney } from '../../domain/money.ts';
 import { surfaceScreenPoint } from './modal-placement.ts';
 import { frameRect, readSafeArea } from '../viewport.ts';
-import { layoutQuestText, questPopupContent, questPopupLayout, type QuestTextLine } from '../quest-popup-layout.ts';
+import { layoutQuestParts, layoutQuestText, questPopupContent, questPopupLayout, type QuestTextLine } from '../quest-popup-layout.ts';
+import type { QuestTextPart } from '../../domain/quest-text.ts';
 import { UiSurface, GOLD, type ScrollArea } from '../widgets.ts';
 import { POPUP_FRAME } from '../shop-layout.ts';
 import { QUEST_LINE_SPACING, QUEST_TEXT_COLORS } from './quest-text.ts';
@@ -15,10 +16,10 @@ type QuestPopupState = NonNullable<GameUI['quest']>;
 interface QuestTextLayout { lines: QuestTextLine[]; lineHeight: number; height: number }
 interface DomPlacement { label: DomLabel; x: number; y: number }
 
-function measureQuestText(value: string, width: number, size: number): QuestTextLayout {
-  if (!value) return { lines: [], lineHeight: 0, height: 0 };
+function measureQuestText(value: string | readonly QuestTextPart[], width: number, size: number): QuestTextLayout {
+  if (typeof value === 'string' ? !value : value.length === 0) return { lines: [], lineHeight: 0, height: 0 };
   const { measure, lineHeight } = measureUiTextMetrics(size, QUEST_LINE_SPACING, { codePointFallback: true });
-  const lines = layoutQuestText(value, width, measure);
+  const lines = typeof value === 'string' ? layoutQuestText(value, width, measure) : layoutQuestParts(value, width, measure);
   return { lines, lineHeight, height: Math.max(0, lines.length * lineHeight - QUEST_LINE_SPACING) };
 }
 

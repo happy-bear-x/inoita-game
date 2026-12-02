@@ -99,6 +99,17 @@ export function playCharacterLayerSequence(scene: Phaser.Scene, character: Chara
 
 const FACING_SUFFIX = /-(north|south|east|west)$/;
 
+/** 从动作名末尾取出朝向；没有朝向后缀时返回 null。 */
+export function facingFromClip(clip: string | undefined): Facing | null {
+  if (!clip) return null;
+  return (FACING_SUFFIX.exec(clip)?.[1] as Facing | undefined) ?? null;
+}
+
+/** 把动作名末尾的朝向替换成目标朝向；调用方需保证动作名带朝向后缀。 */
+export function clipWithFacing<T extends string>(clip: T, facing: Facing): T {
+  return clip.replace(FACING_SUFFIX, `-${facing}`) as T;
+}
+
 export { characterAssets } from './combat-asset-descriptors.ts';
 
 /**
@@ -158,7 +169,7 @@ function replaceLayers(scene: Phaser.Scene, character: CharacterVisual, name: Cl
   try {
     const flipped = clipMirrored(clip, character.actor, character.entity);
     character.clipName = name;
-    character.facing = (FACING_SUFFIX.exec(name)?.[1] as Facing | undefined) ?? null;
+    character.facing = facingFromClip(name);
     character.flipped = flipped;
     const previous = character.layers, layers: Phaser.GameObjects.Sprite[] = [];
     for (let index = 0; index < clip.layers.length; index++) {

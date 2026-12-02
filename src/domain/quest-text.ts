@@ -1,5 +1,5 @@
 export type QuestTextTone = 'base' | 'title' | 'target' | 'person' | 'muted';
-type QuestTextPart = { text: string; tone: QuestTextTone } | { break: true };
+export type QuestTextPart = { text: string; tone: QuestTextTone } | { break: true };
 const COLOR_TONES: Record<string, QuestTextTone> = { $A: 'title', $R: 'target', $S: 'person', $B: 'base', $G: 'muted' };
 
 /** Original quest strings use two-character color and line-break controls. */

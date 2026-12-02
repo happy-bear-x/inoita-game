@@ -1,13 +1,10 @@
 import { equipmentLevel, type ChaosTier } from '../domain/chaos-equipment.ts';
-import { DEFAULT_EQUIPMENT_GRADE, enhancementBonus, equipmentPower, type CharacterStatsCatalog, type EquipmentNumbers, type Modifier } from '../domain/character-stats.ts';
+import { DEFAULT_EQUIPMENT_GRADE, THOUSANDTHS_PER_PERCENT, enhancementBonus, equipmentPower, type CharacterStatsCatalog, type EquipmentNumbers, type Modifier } from '../domain/character-stats.ts';
 import type { ItemDefinition, ItemInstance } from '../domain/items.ts';
 import type { ShopCatalog } from '../domain/shop.ts';
 import type { DescriptionTextPart } from '../domain/description-text.ts';
 import { equipmentColor, equipmentGrade } from './item-name-color.ts';
 import { TEXT_COLORS } from './text-style.ts';
-
-/** 原版词条比率按千分之一存：1000 表示 100.0%，显示百分比时除以 10。 */
-const THOUSANDTHS_PER_PERCENT = 10;
 
 /** 物品说明按词条来源取色，保留原版 UIDesc_AddOption 的配色。 */
 const GEM_MODIFIER_COLOR = TEXT_COLORS.gemModifier;

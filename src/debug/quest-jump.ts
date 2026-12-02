@@ -1,4 +1,5 @@
 import { prepareIntakeCast, questJumpHistory, type ReplayedPlacement } from './quest-jump-history.ts';
+import { SOURCE_RANK } from './quest-jump-index.ts';
 import type { Campaign, CampaignQuest } from '../domain/campaign.ts';
 import type { Facing, QuestStatus, TravelDestination } from '../domain/content.ts';
 import type { QuestBookState, QuestProgress, QuestRules } from '../domain/quest-book.ts';
@@ -68,11 +69,6 @@ interface Spot {
   y: number;
   facing?: Facing;
 }
-
-const SOURCE_RANK: Record<string, number> = {
-  quest: 0, region: 1, near: 2, interaction: 3, choice: 4,
-  'map-entry': 5, battle: 6, inventory: 7, event: 8, start: 9,
-};
 
 const emptyPatch = (): QuestConditionPatch => ({
   quests: [], choices: [], flags: [], completedQuests: [], completedEvents: [], removedEvents: [], unsatisfied: [],

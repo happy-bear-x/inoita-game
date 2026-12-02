@@ -12,7 +12,7 @@ import { classSummonEnemyIds, enemyCombatAssets, partyMemberCombatAssets } from 
 import { residentCombatAssets, type ResidentCombatInput } from './resident-combat-assets.ts';
 import { EFFECT_ATLAS_BY_FILE, EFFECT_ATLAS_PAGES } from '../generated/effect-atlas.ts';
 import { CHARACTER_ATLAS_PAGES } from '../generated/character-atlas.ts';
-import { characterAtlasEntry } from './character-atlas.ts';
+import { characterAtlasEntry, isCharacterAtlasKey } from './character-atlas.ts';
 
 interface CoverageInput extends ResidentCombatInput {
   battle: BattleCatalog;
@@ -138,7 +138,7 @@ export function residentCombatCoverageGaps(input: CoverageInput): CoverageGaps {
     if (!definition) { definitions.add(`summon:${id}`); continue; }
     for (const asset of enemyCombatAssets(battle, definition)) {
       if (assetKeys.has(asset.key)) continue;
-      if (asset.kind === 'spritesheet' || asset.key.startsWith('characters-atlas:')) missingActorLayers.push(asset.key);
+      if (asset.kind === 'spritesheet' || isCharacterAtlasKey(asset.key)) missingActorLayers.push(asset.key);
       else missingLayers.push(asset.key);
     }
   }

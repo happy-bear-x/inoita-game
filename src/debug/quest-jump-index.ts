@@ -110,7 +110,8 @@ export interface HistoryState {
   warnings: string[];
 }
 
-const SOURCE_RANK: Record<string, number> = {
+/** 剧情事件来源的固定先后顺序：越小越先触发。 */
+export const SOURCE_RANK: Record<string, number> = {
   quest: 0, region: 1, near: 2, interaction: 3, choice: 4,
   'map-entry': 5, battle: 6, inventory: 7, event: 8, start: 9,
 };

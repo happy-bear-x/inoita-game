@@ -12,6 +12,13 @@ export const TEXT_COLOR_CODES: Readonly<Record<string, string>> = {
 interface TextRun { text: string; color: string }
 
 const CODE = /(\$[A-Y]|&[NPC]|\n)/g;
+/** 只影响后续段落颜色或色段锁的控制码。 */
+const STATE_CODE = /\$[A-Y]|&C/g;
+
+/** 从已播放的前文里取出颜色与 `&C` 色段锁，翻页时接在新页前面。 */
+export function carriedTextMarkup(value: string): string {
+  return value.match(STATE_CODE)?.join('') ?? '';
+}
 
 /** 内容文本里明确属于英文词组字面 `&` 而非控制码的片段（目前仅通关职员表一处）。 */
 const LITERAL_AMPERSAND_PHRASES = ['scenario&Game Design'] as const;

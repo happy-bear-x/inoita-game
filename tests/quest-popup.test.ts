@@ -27,12 +27,12 @@ test('colored runs use whole-prefix widths so font kerning does not accumulate m
 test('acceptance shows objectives, completion shows only the received rewards', () => {
   const quest = { title: '暗杀伯爵', description: '去$R消灭伯爵$B。' };
   assert.deepEqual(questPopupContent('start', quest, undefined, id => id), {
-    heading: '$A<暗杀伯爵>$B 获得', body: '去$R消灭伯爵$B。', money: 0,
+    heading: [{ text: '<暗杀伯爵>', tone: 'title' }, { text: ' 获得', tone: 'base' }], body: '去$R消灭伯爵$B。', money: 0,
   });
   assert.deepEqual(questPopupContent('complete', quest, {
     experience: 150, money: 10, items: [{ item: 'dagger', quantity: 1 }, { item: 'potion', quantity: 2 }],
   }, id => id === 'dagger' ? '短剑' : '药水'), {
-    heading: '$A<暗杀伯爵>$B 完成', body: '经验值: 150\n短剑\n药水 ×2', money: 10,
+    heading: [{ text: '<暗杀伯爵>', tone: 'title' }, { text: ' 完成', tone: 'base' }], body: '经验值: 150\n短剑\n药水 ×2', money: 10,
   });
   assert.equal(questPopupContent('complete', quest, { experience: 0, money: 0, items: [] }, id => id).body, '');
 });

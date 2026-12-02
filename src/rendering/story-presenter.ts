@@ -12,7 +12,7 @@ import type { ActorDefinition, ClipName, Facing, TravelDestination, WorldMap } f
 import type { PerformanceAction, PerformancePlayback, StoryCurtain, StoryPresentationPort, StoryStage, StoryStageSnapshot } from '../domain/story-performance.ts';
 import { cameraDuration, mapEffectTone } from '../domain/story-performance.ts';
 import { faceTarget } from '../domain/basic-attack.ts';
-import { characterAnimationState, characterAssets, setCharacterClip } from './characters.ts';
+import { characterAnimationState, characterAssets, clipWithFacing, setCharacterClip } from './characters.ts';
 import { missingSceneAssets } from './scene-assets.ts';
 import type { CharacterVisual } from './characters.ts';
 import type { StoryEntityState } from '../domain/story-world.ts';
@@ -463,7 +463,7 @@ export class StoryPresenter implements StoryPresentationPort {
   private turn(actor: Performer, facing: Facing): void {
     if (actor.storyPoseHold === undefined || !actor.visual.clipName) { this.face(actor, facing); return; }
     const animation = characterAnimationState(actor.visual);
-    const clip = actor.visual.clipName.replace(/-(north|south|east|west)$/, `-${facing}`) as NonNullable<CharacterVisual['clipName']>;
+    const clip = clipWithFacing(actor.visual.clipName, facing);
     actor.clearPose?.(); actor.facing = facing;
     setCharacterClip(this.scene(), actor.visual, clip);
     for (const layer of actor.visual.layers) {

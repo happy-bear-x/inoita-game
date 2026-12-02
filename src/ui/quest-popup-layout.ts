@@ -1,6 +1,6 @@
 import type { QuestRewardReceipt } from '../domain/content.ts';
 import type { CampaignQuest } from '../domain/campaign.ts';
-import { questTextParts, type QuestTextTone } from '../domain/quest-text.ts';
+import { questTextParts, type QuestTextPart, type QuestTextTone } from '../domain/quest-text.ts';
 
 interface QuestTextRun { text: string; tone: QuestTextTone; x: number }
 export interface QuestTextLine { runs: QuestTextRun[]; width: number }
@@ -47,15 +47,21 @@ export function layoutKeyedText<K>(parts: readonly KeyedTextPart<K>[], width: nu
   return lines;
 }
 
-export function layoutQuestText(text: string, width: number, measure: (text: string) => number): QuestTextLine[] {
-  const parts = questTextParts(text).map(part => 'break' in part ? part : { text: part.text, key: part.tone });
-  return layoutKeyedText(parts, width, measure)
+export function layoutQuestParts(parts: readonly QuestTextPart[], width: number, measure: (text: string) => number): QuestTextLine[] {
+  return layoutKeyedText(parts.map(part => 'break' in part ? part : { text: part.text, key: part.tone }), width, measure)
     .map(line => ({ width: line.width, runs: line.runs.map(run => ({ text: run.text, tone: run.key, x: run.x })) }));
 }
 
+export function layoutQuestText(text: string, width: number, measure: (text: string) => number): QuestTextLine[] {
+  return layoutQuestParts(questTextParts(text), width, measure);
+}
+
 export function questPopupContent(kind: 'start' | 'complete', quest: Pick<CampaignQuest, 'title' | 'description'>,
-  reward: QuestRewardReceipt | undefined, itemName: (id: string) => string): { heading: string; body: string; money: number } {
-  const heading = `$A<${quest.title}>$B ${kind === 'start' ? '获得' : '完成'}`;
+  reward: QuestRewardReceipt | undefined, itemName: (id: string) => string): { heading: QuestTextPart[]; body: string; money: number } {
+  const heading: QuestTextPart[] = [
+    { text: `<${quest.title}>`, tone: 'title' },
+    { text: ` ${kind === 'start' ? '获得' : '完成'}`, tone: 'base' },
+  ];
   if (kind === 'start') return { heading, body: quest.description, money: 0 };
   const lines: string[] = [];
   if (reward?.experience) lines.push(`经验值: ${reward.experience}`);

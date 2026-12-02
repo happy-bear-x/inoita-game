@@ -1,7 +1,4 @@
-import type { CharacterPanel } from '../domain/character-stats.ts';
-
-/** 原版比率按千分之一存：1000 表示 100.0%，显示百分比时除以 10。 */
-const THOUSANDTHS_PER_PERCENT = 10;
+import { THOUSANDTHS_PER_PERCENT, type CharacterPanel } from '../domain/character-stats.ts';
 
 /** Native character-menu order; rates are stored in thousandths. */
 export function characterCombatValues(panel: CharacterPanel): string[] {

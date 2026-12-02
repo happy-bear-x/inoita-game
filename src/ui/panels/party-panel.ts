@@ -30,6 +30,10 @@ const ROSTER_ROWS = 3;
 const ROSTER_SLOTS_PER_PAGE = ROSTER_COLUMNS * ROSTER_ROWS;
 /** 每名佣兵最多两个佣兵团技能，技能页固定留两行。 */
 const GROUP_SKILL_SLOTS = 2;
+/** 名册角标：主角固定显示「主角」，其他剧情角色按是否上阵显示。 */
+function storyRoleLabel(id: string, active: readonly string[]): string {
+  return id === 'player' ? '主角' : active.includes(id) ? '上阵' : '候补';
+}
 
 /** 菜单人物待机预览的最小能力接口，隔离 `ui/phaser/` 渲染适配。 */
 export type PartyCharacterPreview = Pick<CharacterPreviewPort, 'available' | 'show' | 'detach' | 'destroy'>;
@@ -64,6 +68,8 @@ export class PartyPanel {
   private readonly removeScroll: (scroll: ScrollArea) => void;
   private surface?: UiSurface;
   private selectionMarks = new Map<string, UiNode>();
+  /** 剧情角色 id → 名册角标文字；更新出战状态时直接改文字，不从键名反解 id。 */
+  private readonly storyRoleSpecs = new Map<string, MenuTextSpec>();
   private deployedMarkers = new Map<string, UiNode>();
   private rosterCells = new Map<number, { id?: string; button: UiNode; portrait: UiImage }>();
   private pageButton?: UiNode;
@@ -140,8 +146,10 @@ export class PartyPanel {
     for (const spec of this.modalText) writer.add(spec);
   }
   private text(key: string, value: string, x: number, y: number, size: number, color = GOLD, anchorX = 0, anchorY = 0,
-    style: Partial<MenuTextSpec['style']> = {}): void {
-    this.pageText.push({ key, text: value, x, y, style: { size, color, anchorX, anchorY, ...style } });
+    style: Partial<MenuTextSpec['style']> = {}): MenuTextSpec {
+    const spec: MenuTextSpec = { key, text: value, x, y, style: { size, color, anchorX, anchorY, ...style } };
+    this.pageText.push(spec);
+    return spec;
   }
   private scrolledText(key: string, value: string, x: number, y: number, size: number, color: string,
     scroll: string, clip: { top: number; bottom: number }, style: Partial<MenuTextSpec['style']> = {}): void {
@@ -166,7 +174,7 @@ export class PartyPanel {
     });
   }
   render(v: UiSurface, modal: UiSurface, placeModal?: PlaceModal): void {
-    this.placeModal = placeModal; this.pageText = []; this.surface = v; this.selectionMarks.clear(); this.deployedMarkers.clear(); this.rosterCells.clear(); this.tabs.clear();
+    this.placeModal = placeModal; this.pageText = []; this.storyRoleSpecs.clear(); this.surface = v; this.selectionMarks.clear(); this.deployedMarkers.clear(); this.rosterCells.clear(); this.tabs.clear();
     const party = this.session.party; if (!party) return;
     const snapshot = party.snapshot(), assets = this.app.menuPanels.assets;
     // The protagonist and story members do not consume mercenary roster slots.
@@ -179,7 +187,7 @@ export class PartyPanel {
     story.forEach((id, index) => {
       const button = v.button('', 6, 80 + index * 91, 52, 65, () => this.select(id), { bare: true }).setData('label', this.name(id));
       v.imageCover(this.portrait(id), 0, 0, 52, 58, button, .5, .2).setAlpha(this.member(id)!.player.health > 0 ? 1 : .45);
-      this.text(`story-role-${id}`, id === 'player' ? '主角' : snapshot.active.includes(id) ? '上阵' : '候补', 6 + 26, 80 + index * 91 + 63, 16, GOLD, .5, 0);
+      this.storyRoleSpecs.set(id, this.text(`story-role-${id}`, storyRoleLabel(id, snapshot.active), 6 + 26, 80 + index * 91 + 63, 16, GOLD, .5, 0));
       const selected = v.rect(0, 0, 52, 58, 0xffda88, .12, button).setStrokeStyle(2, 0xffda88).setVisible(this.selected === id); this.selectionMarks.set(id, selected);
     });
     this.renderRoster(v);
@@ -246,9 +254,7 @@ export class PartyPanel {
     const surface = this.surface, party = this.session.party; if (!surface || !party) { this.changed(); return; }
     const snapshot = party.snapshot();
     for (const [id, marker] of this.deployedMarkers) marker.setVisible(snapshot.active.includes(id));
-    for (const spec of this.pageText) if (spec.key.startsWith('story-role-')) {
-      const id = spec.key.slice('story-role-'.length); spec.text = id === 'player' ? '主角' : snapshot.active.includes(id) ? '上阵' : '候补';
-    }
+    for (const [id, spec] of this.storyRoleSpecs) spec.text = storyRoleLabel(id, snapshot.active);
     for (const node of this.detailNodes) node.destroy(); this.detailNodes = [];
     if (this.skillsScroll) { this.removeScroll(this.skillsScroll); this.skillsScroll = undefined; }
     this.preview?.detach(); this.previewSlot = undefined; surface.pruneDestroyed();

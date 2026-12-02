@@ -2,6 +2,7 @@ import type { StoryUIContext } from '../application/ports.ts';
 import type { GmActions } from '../debug/gm-actions.ts';
 import type { QuestStartPlan } from '../debug/quest-jump.ts';
 import type { ItemInstance } from '../domain/items.ts';
+import { DEFAULT_EQUIPMENT_GRADE } from '../domain/item-stats.ts';
 import type { Session } from '../domain/session.ts';
 import { BAG_DESCRIPTION_WIDTH, descriptionPanel } from './bag-layout.ts';
 import type { MenuTextLayer, MenuTextSpec, MenuTextWriter } from './dom/menu-text.ts';
@@ -194,7 +195,7 @@ export class DebugPage {
       ...(defaults
         ? {
             numbers: {
-              grade: defaults.defaultGrade ?? 2,
+              grade: defaults.defaultGrade ?? DEFAULT_EQUIPMENT_GRADE,
               gradeName: defaults.gradeName,
               modifiers: [],
               gemModifiers: [],

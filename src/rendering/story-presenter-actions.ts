@@ -4,7 +4,7 @@ import type { ActorDefinition, ClipName } from '../domain/content.ts';
 import type { SceneSnapshot } from '../domain/scene-snapshot.ts';
 import type { PerformanceAction, PerformancePlayback, StoryStage, StoryStageSnapshot } from '../domain/story-performance.ts';
 import { applyStorySceneAction } from '../domain/story-scene.ts';
-import type { CharacterVisual } from './characters.ts';
+import { clipWithFacing, type CharacterVisual } from './characters.ts';
 import { createEffect } from './effects.ts';
 import type { LogicalSceneAction, Performer, StoryStageHost, VisualAction, WalkAction } from './story-presenter-types.ts';
 
@@ -154,7 +154,7 @@ async function executeFaceAction(
 ): Promise<void> {
   const actor = host.present(action.target);
   if (actor?.storyPoseHold !== undefined && actor.visual.clipName) {
-    const clip = actor.visual.clipName.replace(/-(north|south|east|west)$/, `-${action.facing}`) as ClipName;
+    const clip = clipWithFacing(actor.visual.clipName, action.facing);
     if (!await host.prepareVisual(playback.signal, playback.skipSignal,
       signal => host.preparePerformerClip(action.target, actor, clip, signal))) {
       const current = host.captureStage();

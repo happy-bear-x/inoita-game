@@ -3,7 +3,7 @@ import type { CampaignQuest } from '../domain/campaign.ts';
 import { ControlState } from '../application/control-state.ts';
 import type { GameMode } from '../application/control-state.ts';
 import { InstantMessage } from './instant-message.ts';
-import { typedIndex, typedLength, typedOffset } from '../domain/text-markup.ts';
+import { carriedTextMarkup, typedIndex, typedLength, typedOffset } from '../domain/text-markup.ts';
 import type { DialoguePage } from './dialogue-text.ts';
 
 /** 打字机每次推进的间隔和字数。 */
@@ -198,7 +198,7 @@ export class GameUI {
   paginate(text: string): DialoguePage[] { return this.view?.paginate(this, text) ?? [{ text, end: text.length }]; }
   get dialoguePageMarkup(): string {
     const state = this.dialogueState;
-    const previous = state?.text.slice(0, state.start).match(/\$[A-Y]|&C/g)?.join('') ?? '';
+    const previous = state ? carriedTextMarkup(state.text.slice(0, state.start)) : '';
     return previous + this.page;
   }
   renderText(): void { this.view?.renderText(this); }
