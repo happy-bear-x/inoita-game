@@ -80,7 +80,7 @@ class FakeElement {
   readonly tagName:string;
   constructor(tagName:string){this.tagName=tagName;}
   append(...nodes:FakeElement[]):void{for(const node of nodes)this.appendChild(node);}
-  appendChild(node:FakeElement):FakeElement{node.parent=this;this.children.push(node);return node;}
+  appendChild(node:FakeElement):FakeElement{if(node.parent)node.parent.children=node.parent.children.filter(child=>child!==node);node.removed=false;node.parent=this;this.children.push(node);return node;}
   getBoundingClientRect(){const text=this.textContent||this.children.map(child=>child.textContent).join('');return{width:Math.max(8,text.length*8),height:16,left:0,top:0};}
   remove(){this.removed=true;if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this);}
 }
@@ -227,4 +227,31 @@ test('money pickup uses small gold silver copper icons and omits zero units',()=
   h.timers[0].fire();
   assert.deepEqual(h.messages()[1].children.map(child=>child.textContent||child.src),['4','./assets/ui/items/pickup-money-copper.png']);
   view.destroy();
+});
+
+test('pickup messages avoid synchronous getBoundingClientRect reflows and pool expired DOM rows',()=>{
+  const h=sceneHarness();
+  let reflowReads=0,createdDivs=0;
+  const originalCreate=documentStub.createElement;
+  documentStub.createElement=(tag:string)=>{
+    const element=originalCreate(tag);
+    if(tag==='div')createdDivs++;
+    element.getBoundingClientRect=()=>{reflowReads++;return{width:32,height:16,left:0,top:0};};
+    return element;
+  };
+  try{
+    const view=new PickupMessages(h.scene,items,{anchor:()=>hero,domUi:h.domUi});
+    view.enqueue([reward],'hero');
+    const firstDom=h.messages()[0];
+    const baselineDivs=createdDivs;
+    h.tweens[0].finish();
+    h.timers[0].fire();
+    view.enqueue([reward],'hero');
+    assert.equal(reflowReads,0,'拾取飘字不应调用 getBoundingClientRect 触发同步布局重排');
+    assert.equal(createdDivs,baselineDivs,'过期飘字复用节点池，不再重复创建 div');
+    assert.equal(h.messages()[0],firstDom);
+    view.destroy();
+  }finally{
+    documentStub.createElement=originalCreate;
+  }
 });

@@ -13,7 +13,27 @@ const MESSAGE_ROW_STEP = 24;
 /** 上浮距离必须小于行距，否则旧消息上浮后仍会压住刚复用的下一行。 */
 const MESSAGE_LIFT = 4;
 const units = ['gold', 'silver', 'copper'] as const;
-const textureKey = (unit: typeof units[number]): string => `pickup-money-${unit}`;
+type MoneyUnit = typeof units[number];
+const textureKey = (unit: MoneyUnit): string => `pickup-money-${unit}`;
+
+let measureCanvasContext: CanvasRenderingContext2D | null | undefined;
+
+/** 用离屏 2D 画布测算文字宽度，避免插入 DOM 后调用 `getBoundingClientRect()` 强制同步重排布局。 */
+function measureTextWidth(text: string, fontSize: number): number {
+  if (measureCanvasContext === undefined && typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas') as Partial<HTMLCanvasElement>;
+    measureCanvasContext = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+  }
+  if (measureCanvasContext) {
+    measureCanvasContext.font = `${fontSize}px sans-serif`;
+    return measureCanvasContext.measureText(text).width;
+  }
+  let width = 0;
+  for (let index = 0; index < text.length; index++) {
+    width += text.charCodeAt(index) > 0x7f ? fontSize : fontSize * 0.55;
+  }
+  return width;
+}
 
 export function pickupMessageAssets(): PendingAsset[] {
   return units.map(unit => ({ kind: 'image', key: textureKey(unit), file: `assets/ui/items/pickup-money-${unit}.png` }));
@@ -21,7 +41,19 @@ export function pickupMessageAssets(): PendingAsset[] {
 
 export interface PickupAnchor { x: number; y: number; headAnchor: { x: number; y: number } }
 interface PendingMessage { reward: DropReward; recipientId: string }
+interface PooledItemRow {
+  kind: 'item';
+  dom: HTMLDivElement;
+  text: HTMLSpanElement;
+}
+interface PooledMoneyRow {
+  kind: 'money';
+  dom: HTMLDivElement;
+  parts: Record<MoneyUnit, { text: HTMLSpanElement; icon: HTMLImageElement }>;
+}
+type PooledRow = PooledItemRow | PooledMoneyRow;
 interface ActiveMessage {
+  node: PooledRow;
   dom: HTMLDivElement;
   width: number;
   recipientId: string;
@@ -45,6 +77,8 @@ export class PickupMessages {
   private readonly domUi?: DomUi;
   private readonly visible: () => boolean;
   private readonly active = new Set<ActiveMessage>();
+  private readonly itemPool: PooledItemRow[] = [];
+  private readonly moneyPool: PooledMoneyRow[] = [];
   private readonly pending: PendingMessage[] = [];
   private next?: Phaser.Time.TimerEvent;
   private paused = false;
@@ -83,48 +117,113 @@ export class PickupMessages {
       break;
     }
   }
+  private acquireItemRow(layer: HTMLElement): PooledItemRow {
+    const pooled = this.itemPool.pop();
+    if (pooled) {
+      pooled.dom.className = 'dom-pickup';
+      layer.appendChild(pooled.dom);
+      return pooled;
+    }
+    const dom = document.createElement('div');
+    dom.className = 'dom-pickup';
+    Object.assign(dom.style, {
+      position: 'absolute', left: '0', top: '0', display: 'flex', alignItems: 'center',
+      lineHeight: '1', whiteSpace: 'nowrap', pointerEvents: 'none',
+      color: '#ffffff', textShadow: '0 1px 2px rgba(0,0,0,.7)',
+    });
+    const text = document.createElement('span');
+    dom.appendChild(text);
+    layer.appendChild(dom);
+    return { kind: 'item', dom, text };
+  }
+  private acquireMoneyRow(layer: HTMLElement): PooledMoneyRow {
+    const pooled = this.moneyPool.pop();
+    if (pooled) {
+      pooled.dom.className = 'dom-pickup';
+      for (const key of units) {
+        pooled.parts[key].text.remove();
+        pooled.parts[key].icon.remove();
+      }
+      layer.appendChild(pooled.dom);
+      return pooled;
+    }
+    const dom = document.createElement('div');
+    dom.className = 'dom-pickup';
+    Object.assign(dom.style, {
+      position: 'absolute', left: '0', top: '0', display: 'flex', alignItems: 'center',
+      lineHeight: '1', whiteSpace: 'nowrap', pointerEvents: 'none',
+      color: '#ffffff', textShadow: '0 1px 2px rgba(0,0,0,.7)',
+    });
+    const makePart = (unit: MoneyUnit) => {
+      const text = document.createElement('span');
+      const icon = document.createElement('img');
+      icon.src = `./assets/ui/items/pickup-money-${unit}.png`;
+      icon.alt = '';
+      icon.decoding = 'async';
+      return { text, icon };
+    };
+    const parts: Record<MoneyUnit, { text: HTMLSpanElement; icon: HTMLImageElement }> = {
+      gold: makePart('gold'),
+      silver: makePart('silver'),
+      copper: makePart('copper'),
+    };
+    layer.appendChild(dom);
+    return { kind: 'money', dom, parts };
+  }
   private show({ reward, recipientId }: PendingMessage): void {
     const occupied = new Set([...this.active].map(entry => entry.row));
     let row = 0; while (occupied.has(row)) row++;
     if (!this.domUi) return;
-    {
-      const layer = this.domUi.layer('world'); if (!layer) return;
-      const unit = this.domUi.storyUnit(this.scene.cameras.main);
-      const dom = document.createElement('div'); dom.className = 'dom-pickup';
-      Object.assign(dom.style, {
-        position: 'absolute', left: '0', top: '0', display: 'flex', alignItems: 'center',
-        gap: `${4 * unit}px`, fontSize: `${20 * unit}px`, lineHeight: '1', whiteSpace: 'nowrap', pointerEvents: 'none',
-        color: '#ffffff', textShadow: '0 1px 2px rgba(0,0,0,.7)'
-      });
-      if (reward.kind === 'money') {
-        const amount = splitMoney(reward.amount);
-        for (const key of units) {
-          if (!amount[key]) continue;
-          const text = document.createElement('span'); text.textContent = String(amount[key]);
-          const icon = document.createElement('img'); icon.src = `./assets/ui/items/pickup-money-${key}.png`; icon.alt = '';
-          icon.style.cssText = `width:${Math.max(8, 16 * unit)}px;height:auto;image-rendering:pixelated`;
-          dom.append(text, icon);
-        }
-      } else {
-        const text = document.createElement('span'); text.textContent = this.items.items[reward.item].name;
-        const color = itemNameColor(reward.roll?.rarity); if (color) text.style.color = color; dom.appendChild(text);
+    const layer = this.domUi.layer('world');
+    if (!layer) return;
+    const unit = this.domUi.storyUnit(this.scene.cameras.main);
+    const gap = 4 * unit;
+    const fontSize = 20 * unit;
+    let node: PooledRow;
+    let width = 0;
+    if (reward.kind === 'money') {
+      const moneyRow = this.acquireMoneyRow(layer);
+      moneyRow.dom.style.gap = `${gap}px`;
+      moneyRow.dom.style.fontSize = `${fontSize}px`;
+      const amount = splitMoney(reward.amount);
+      const iconWidth = Math.max(8, 16 * unit);
+      let childCount = 0;
+      for (const key of units) {
+        if (!amount[key]) continue;
+        const part = moneyRow.parts[key];
+        const label = String(amount[key]);
+        part.text.textContent = label;
+        part.icon.style.cssText = `width:${iconWidth}px;height:auto;image-rendering:pixelated`;
+        moneyRow.dom.append(part.text, part.icon);
+        width += measureTextWidth(label, fontSize) + gap + iconWidth;
+        if (childCount > 0) width += gap;
+        childCount++;
       }
-      layer.appendChild(dom);
-      const entry: ActiveMessage = { dom, width: dom.getBoundingClientRect().width, recipientId, row, lift: 0 };
-      this.active.add(entry); this.position(entry);
-      entry.tween = this.scene.tweens.add({
-        targets: entry, lift: MESSAGE_LIFT, delay: 1440, duration: 960, ease: 'Linear',
-        onComplete: () => this.remove(entry)
-      });
+      node = moneyRow;
+    } else {
+      const itemRow = this.acquireItemRow(layer);
+      itemRow.dom.style.gap = `${gap}px`;
+      itemRow.dom.style.fontSize = `${fontSize}px`;
+      const name = this.items.items[reward.item].name;
+      itemRow.text.textContent = name;
+      itemRow.text.style.color = itemNameColor(reward.roll?.rarity) ?? '';
+      width = measureTextWidth(name, fontSize);
+      node = itemRow;
     }
+    const entry: ActiveMessage = { node, dom: node.dom, width: Math.max(8, Math.ceil(width)), recipientId, row, lift: 0 };
+    this.active.add(entry); this.position(entry);
+    entry.tween = this.scene.tweens.add({
+      targets: entry, lift: MESSAGE_LIFT, delay: 1440, duration: 960, ease: 'Linear',
+      onComplete: () => this.remove(entry)
+    });
   }
   private position(entry: ActiveMessage): void {
     const anchor = this.anchor(entry.recipientId);
     if (!anchor) { this.remove(entry); return; }
     if (!this.domUi) return;
     const camera = this.scene.cameras.main, point = this.domUi.worldToScreen(camera, anchor.x, anchor.y + anchor.headAnchor.y);
-    const zoom = camera.zoom, unit = this.domUi.storyUnit(camera), frame = this.domUi.frameSize(camera), width = entry.width || entry.dom.getBoundingClientRect().width;
-    if (!entry.width) entry.width = width;
+    const zoom = camera.zoom, unit = this.domUi.storyUnit(camera), frame = this.domUi.frameSize(camera);
+    const width = entry.width;
     const right = point.x + anchor.headAnchor.x * zoom + 20 * zoom;
     const x = right + width > frame.width - 8 ? point.x - anchor.headAnchor.x * zoom - 20 * zoom - width : right;
     const y = point.y + (entry.row * MESSAGE_ROW_STEP - 37 - entry.lift) * unit;
@@ -140,7 +239,12 @@ export class PickupMessages {
   private update(): void { for (const entry of this.active) this.position(entry); }
   private remove(entry: ActiveMessage): void {
     if (!this.active.delete(entry)) return;
-    entry.tween?.remove(); entry.dom.remove();
+    entry.tween?.remove();
+    entry.dom.remove();
+    const pooledCount = this.itemPool.length + this.moneyPool.length;
+    if (this.destroyed || pooledCount >= MESSAGE_LIMIT) return;
+    if (entry.node.kind === 'item') this.itemPool.push(entry.node);
+    else this.moneyPool.push(entry.node);
   }
   clear(): void {
     if (this.destroyed) return;
@@ -151,6 +255,8 @@ export class PickupMessages {
     if (this.destroyed) return;
     this.destroyed = true; this.next?.remove(false); this.next = undefined; this.pending.length = 0;
     this.scene.events.off('postupdate', this.update, this);
-    for (const entry of this.active) this.remove(entry);
+    for (const entry of [...this.active]) this.remove(entry);
+    this.itemPool.length = 0;
+    this.moneyPool.length = 0;
   }
 }

@@ -105,6 +105,7 @@ export interface WorldStoryProjectionHost {
 export class WorldStoryProjectionSync {
   private readonly host: WorldStoryProjectionHost;
   private refreshStateSignatureValue?: string;
+  private refreshLoadoutSignatureValue?: string;
 
   constructor(host: WorldStoryProjectionHost) {
     this.host = host;
@@ -112,6 +113,7 @@ export class WorldStoryProjectionSync {
 
   resetSignature(): void {
     this.refreshStateSignatureValue = undefined;
+    this.refreshLoadoutSignatureValue = undefined;
   }
 
   refreshStateSignature(): string {
@@ -126,17 +128,37 @@ export class WorldStoryProjectionSync {
       session.chests?.revision ?? 0,
       session.legendaryWeapons?.revision ?? 0,
       session.runtimeRevision ?? (session.runtimeState?.sequence ?? 0) + (session.runtimeState?.completedEvents?.length ?? 0),
-      session.bag?.revision ?? 0,
-      session.money ?? 0,
       session.player?.level ?? 0,
+      session.restorationVersion ?? 0,
+    ].join('|');
+  }
+
+  private refreshLoadoutSignature(): string {
+    const host = this.host;
+    const session = host.app.session;
+    const controlledMember = host.combat?.controlledMember;
+    const skills = controlledMember?.skills ?? session.skills;
+    const mana = (controlledMember?.player ?? session.hero?.player ?? session.player)?.mana ?? 0;
+    return [
+      host.combat?.controlledId ?? 'player',
+      skills?.version ?? 0,
+      session.bag?.revision ?? 0,
+      mana,
+      session.recovery?.cooldown?.remainingMs ?? 0,
       session.restorationVersion ?? 0,
     ].join('|');
   }
 
   refreshState(): void {
     const host = this.host;
-    host.refreshLoadout();
     const { session } = host.app;
+    // 先刷新一次任务簿投影，确保拾取任务物品已推进 questBook.version，普通金币/非任务物品不再触发全图 NPC 重扫。
+    session.refresh?.();
+    const loadoutSignature = this.refreshLoadoutSignature();
+    if (loadoutSignature !== this.refreshLoadoutSignatureValue) {
+      this.refreshLoadoutSignatureValue = loadoutSignature;
+      host.refreshLoadout();
+    }
     host.noticeQuestChanges();
     const stateSignature = this.refreshStateSignature() + (host.worldHud?.minimap ? '|minimap' : '');
     if (stateSignature === this.refreshStateSignatureValue) return;

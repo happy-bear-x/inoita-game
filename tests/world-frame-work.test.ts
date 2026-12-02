@@ -384,3 +384,64 @@ test('restoring a story scene adopts its hero posture and forces a new outfit', 
   assert.equal(host.outfits.playerTownPose,false);
   assert.equal(host.outfits.projectedPlayerEquipment,'','姿态变化必须重新合成主角外观');
 });
+
+test('coin and non-quest item pickups do not rescan map NPC markers, while quest item changes still project immediately',()=>{
+  let markerQueries=0,loadoutRefreshes=0,questRefreshes=0,pendingQuestItem=false;
+  const npcContainer={x:20,y:30,visible:true,setVisible(v:boolean){this.visible=v;return this;}};
+  const npc={entity:{id:'npc-1',actor:'villager'},actor:{id:'villager',description:'talk'},container:npcContainer};
+  const session={
+    money:0,
+    bag:{revision:0},
+    questBook:{version:0},
+    storyWorld:{revision:0,actorVisible:()=>true},
+    chests:{revision:0,isOpened:()=>false},
+    legendaryWeapons:{revision:0,isPulled:()=>false},
+    runtimeRevision:0,
+    player:{level:1,mana:20},
+    restorationVersion:0,
+    refresh:()=>{questRefreshes++;if(pendingQuestItem){session.questBook.version++;pendingQuestItem=false;}},
+    visible:()=>true,
+    marker:()=>{markerQueries++;return null;},
+    markerActor:()=>false,
+    hasNearEvent:()=>false,
+  };
+  const host=buildTestWorldScene(WorldScene,{
+    app:{session,storyInterface:{assets:{}}},
+    map:{id:'field'},
+    characters:[npc],
+    movement:{setEnabled(){}},
+    sceneOverrides:{
+      refreshLoadout:()=>{loadoutRefreshes++;},
+      noticeQuestChanges(){},
+    },
+  });
+
+  host.refreshState();
+  assert.equal(markerQueries,1);
+  assert.equal(loadoutRefreshes,1);
+  const revisionAfterInit=host.interactionRevision;
+
+  // 连续捡金币：既不重扫地图 NPC，也不重画快捷栏。
+  for(let coin=1;coin<=10;coin++){
+    session.money+=coin;
+    host.refreshState();
+  }
+  assert.equal(markerQueries,1,'拾取金币不应触发全图 NPC 头顶标记重算');
+  assert.equal(loadoutRefreshes,1,'纯金币变化不应重画技能/消耗品快捷栏');
+  assert.equal(host.interactionRevision,revisionAfterInit);
+
+  // 捡普通非任务消耗品/装备：只刷新快捷栏一次，不重扫全图 NPC。
+  session.bag.revision++;
+  host.refreshState();
+  assert.equal(loadoutRefreshes,2,'背包变化立即同步快捷栏数量');
+  assert.equal(markerQueries,1,'非任务物品变化不应重扫全图 NPC');
+  assert.equal(host.interactionRevision,revisionAfterInit);
+
+  // 捡到任务目标物品推进 questBook.version：先经 session.refresh() 推进版本，随后立即刷新 NPC 标记。
+  session.bag.revision++;
+  pendingQuestItem=true;
+  host.refreshState();
+  assert.equal(questRefreshes>=3,true);
+  assert.equal(markerQueries,2,'任务物品推进任务版本时立即刷新地图 NPC 投影');
+  assert.equal(host.interactionRevision,revisionAfterInit+1);
+});
