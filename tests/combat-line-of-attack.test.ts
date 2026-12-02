@@ -467,17 +467,16 @@ test('WorldCombat scene integration on piolren rocky mountain prevents cross-cli
 });
 
 test('world barrier classification, four-wall terrain symmetry, sub-epsilon ray crossing, and flow-field cliff seeding', () => {
-  // 1) 真实地图实体分类：门/栅栏/路障/巨石/宝箱阻挡视线，昏迷士兵/商人/泉水/开关不充当防弹掩体
-  assert.equal(actorBlocksLineOfAttack({ id: 'closed-door-6b754235', collision: unitBox }), true);
-  assert.equal(actorBlocksLineOfAttack({ id: 'fence-d81a4024', collision: unitBox }), true);
-  assert.equal(actorBlocksLineOfAttack({ id: 'barricade-4ae2c96a', collision: unitBox }), true);
-  assert.equal(actorBlocksLineOfAttack({ id: 'boulder2-01484abb', collision: unitBox }), true);
-  assert.equal(actorBlocksLineOfAttack({ id: 'treasure-box-a0caef88', chest: 'ordinary', collision: unitBox }), true);
-  assert.equal(actorBlocksLineOfAttack({ id: 'collapsed-berkel-soldier-2c527b41', collision: unitBox }), false);
-  assert.equal(actorBlocksLineOfAttack({ id: 'clear-springs-f6f095b4', collision: unitBox }), false);
-  assert.equal(actorBlocksLineOfAttack({ id: 'switch-81c1a471', collision: unitBox }), false);
-  assert.equal(actorBlocksLineOfAttack({ id: 'innkeeper-ad05fa66', service: 'innkeeper', collision: unitBox }), false);
-  assert.equal(actorBlocksLineOfAttack({ id: 'npc-guard', portrait: 'guard.png', collision: unitBox }), false);
+  // 1) 攻击视线屏障由内容显式标记：门/栅栏/路障/巨石/宝箱为 true，人物 NPC/泉水/开关不标记
+  const world = JSON.parse(readFileSync(new URL('../public/content/world.json', import.meta.url), 'utf8')) as {
+    actors: Record<string, { lineOfAttackBarrier?: boolean }>;
+  };
+  for (const id of ['closed-door-6b754235', 'fence-d81a4024', 'barricade-4ae2c96a', 'boulder2-01484abb', 'treasure-box-a0caef88'])
+    assert.equal(world.actors[id]?.lineOfAttackBarrier, true, `${id} 应显式标记为视线屏障`);
+  for (const id of ['collapsed-berkel-soldier-2c527b41', 'clear-springs-f6f095b4', 'switch-81c1a471', 'innkeeper-ad05fa66'])
+    assert.notEqual(world.actors[id]?.lineOfAttackBarrier, true, `${id} 不应充当防弹掩体`);
+  assert.equal(actorBlocksLineOfAttack({ lineOfAttackBarrier: true }), true);
+  assert.equal(actorBlocksLineOfAttack({}), false);
 
   // 2) 四周封墙房间 [16,48]x[16,48]：紧贴东/西/南/北四面墙外沿平行射击完全对称放行，亚阈值跨格穿入阻挡格精确拦截
   const roomBlocked = Array<boolean>(16).fill(true);

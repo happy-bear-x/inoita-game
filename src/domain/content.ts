@@ -74,6 +74,8 @@ export interface ActorDefinition {
   clips: Partial<Record<ClipName, AnimationClip>>;
   portrait: string | null;
   collision?: CollisionBox;
+  /** 静态地图机关是否阻挡攻击视线（门、栅栏、路障、巨石、未开宝箱等）；由内容显式声明。 */
+  lineOfAttackBarrier?: boolean;
   effectAnchor?: { x: number; y: number };
   headAnchor?: { x: number; y: number };
 }

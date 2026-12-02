@@ -131,19 +131,9 @@ export function segmentBlockedByBox(
   return tMax - tMin > TILE_EDGE_EPSILON;
 }
 
-const LINE_OF_ATTACK_BARRIER_ID =
-  /(?:^|-)(?:door|gate|gateway|fence|barricade|barrier|boulder\d*|spider-web|prison|treasure-box|treasure-chest|old-box|bookshelf|bloody-den|grave|spiritual-tree|wrecked-guardian|story-flame|story-pit)(?:-|$)/i;
-
-/** 静态世界实体是否充当攻击视线屏障（门、栅栏、路障、巨石、宝箱等）；人物 NPC、泉水、火堆与地面开关不挡攻击。 */
-export function actorBlocksLineOfAttack(actor: {
-  id: string;
-  chest?: string;
-  service?: string;
-  portrait?: string | null;
-  collision?: GameRectangle;
-}): boolean {
-  if (!actor.collision || actor.portrait || actor.service || actor.id.startsWith('enemy-')) return false;
-  return !!actor.chest || LINE_OF_ATTACK_BARRIER_ID.test(actor.id) || actor.id.startsWith('box-');
+/** 静态世界实体是否充当攻击视线屏障；由内容在 `lineOfAttackBarrier` 里显式声明。 */
+export function actorBlocksLineOfAttack(actor: { lineOfAttackBarrier?: boolean }): boolean {
+  return actor.lineOfAttackBarrier === true;
 }
 
 function pointTouchesOpenTile(map: CollisionMap, originX: number, originY: number, point: Point): boolean {

@@ -132,3 +132,9 @@
 ## [2026-12-03] update | 舞台中段入队队员补合成实时外观
 
 - **中段入队外观（`src/rendering/story-presenter.ts`、`src/scenes/story-stage-scene.ts`）**：`StoryPresenter.execute` 在每次非跳过动作前检查尚未合成外观的队员，经 `StoryStageScene.refreshPendingMemberAppearances` 复用 `refreshActorAppearance` 按当前穿戴补合成并替换裸装 `CharacterVisual`；新增剧情衣柜测试覆盖开场未入队、入队后第一次姿态即恢复面具与纸娃娃装扮。同步更新 [story-and-quests.md](story-and-quests.md) 与 [ui-and-rendering.md](ui-and-rendering.md)。
+
+---
+
+## [2026-12-03] update | 攻击视线屏障改为内容显式标记
+
+- **去掉按实体 id 猜语义（`src/domain/navigation.ts`、`src/domain/content.ts`、`src/application/validation-primitives.ts`、`public/content/world.json`）**：`actorBlocksLineOfAttack` 不再用门/栅栏/巨石等 id 正则和 `enemy-`/`box-` 前缀推断，演员定义新增可选布尔字段 `lineOfAttackBarrier`，由内容为 62 个静态机关显式标记；校验器接受该字段，视线判定与原行为逐 id 等价。同步更新 [combat-and-ai.md](combat-and-ai.md)。
