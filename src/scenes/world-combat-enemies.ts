@@ -1,3 +1,4 @@
+import type { AssetLease } from '../application/assets.ts';
 import { faceTarget, resolveBasicAttack } from '../domain/basic-attack.ts';
 import {
   LOGIC_FRAME_MS,
@@ -10,16 +11,25 @@ import {
 import { combatActor, refreshCombatActors } from '../domain/combat-actor-lookup.ts';
 import type { SummonUnitSpawnRequest } from '../domain/combat-settlement.ts';
 import { ENEMY_IDLE_THINK_FRAMES, EnemyController, type EnemyPort } from '../domain/enemy-ai.ts';
+import { FlowFieldStore } from '../domain/flow-field.ts';
 import { FriendlySummonController } from '../domain/friendly-summon-ai.ts';
 import { overlapsFootRect, type Point } from '../domain/navigation.ts';
 import type { NavigationShape } from '../domain/navigation-world.ts';
 import { canTraverse } from '../domain/pathfinding.ts';
+import { PRESSURE_DEFAULT_MAX_ENEMIES, normalizePressureEnemyHealth, normalizePressureMaxEnemies } from '../domain/pressure-enemies.ts';
 import { planSummonSpot } from '../domain/skill-geometry.ts';
 import { skillSoundNames, skillSummonNames } from '../domain/skill-action.ts';
 import { learnedSkillIds } from '../domain/skill-configuration.ts';
 import { stableSeed } from '../domain/stable-seed.ts';
-import { releasesSummonVitals, summonedChildren } from '../domain/summon-lifecycle.ts';
+import {
+  SummonLifecycle,
+  advanceSummonLifetime,
+  releasesSummonVitals,
+  summonLifetimeExpired,
+  summonedChildren,
+} from '../domain/summon-lifecycle.ts';
 import type { SummonStats } from '../domain/summon-stats.ts';
+import { SummonCombatAwareness, type SummonCombatObservation } from '../domain/summon-tactics.ts';
 import { costumeRecipe } from '../domain/wardrobe.ts';
 import { createCharacter, type CharacterVisual } from '../rendering/characters.ts';
 import { classSummonEnemyIds, enemyCombatAssets } from '../rendering/combat-assets.ts';
@@ -39,16 +49,56 @@ import {
   SUMMON_RECALL_QUIET_MS,
   SUMMON_RECALL_RADII_PX,
   type MapEnemy,
+  type WorldCombatEnemyOwner,
   type WorldCombatHost,
 } from './world-combat-types.ts';
-import { PRESSURE_DEFAULT_MAX_ENEMIES, normalizePressureEnemyHealth, normalizePressureMaxEnemies } from '../domain/pressure-enemies.ts';
 
-/** Coordinates enemy lifecycle, AI ports, summons, roster diff sync, and pressure spawning. */
-export class WorldCombatEnemyManager {
+/** 敌人与召唤物运行时拥有者：独占场上敌人名单、召唤生命周期、流场缓存与压测刷怪租约。 */
+export class WorldCombatEnemyManager implements WorldCombatEnemyOwner {
   private readonly host: WorldCombatHost;
+  arena: MapEnemy[] = [];
+  readonly summons = new SummonLifecycle();
+  private readonly summonObservations: SummonCombatObservation[] = [];
+  private summonAwarenessValue?: SummonCombatAwareness;
+  private readonly flowFields = new FlowFieldStore();
+  private enemiesRunningValue = false;
+  private pressureAssets?: AssetLease;
+  private pressureEnemyId?: string;
 
   constructor(host: WorldCombatHost) {
     this.host = host;
+  }
+
+  get enemiesRunning(): boolean { return this.enemiesRunningValue; }
+  get summonAwareness(): SummonCombatAwareness | undefined { return this.summonAwarenessValue; }
+  get awareness(): SummonCombatAwareness {
+    return (this.summonAwarenessValue ??= new SummonCombatAwareness((this.host.app.session.combatTick ?? 0) * LOGIC_FRAME_MS));
+  }
+
+  resetAwareness(): void {
+    this.summonAwarenessValue = new SummonCombatAwareness((this.host.app.session.combatTick ?? 0) * LOGIC_FRAME_MS);
+  }
+
+  resetFrameCaches(): void {
+    this.flowFields.reset();
+  }
+
+  recordSummonContact(sourceId: string, targetId: string): void {
+    if (!this.summonAwarenessValue) return;
+    const source = this.host.combatant(sourceId);
+    const target = this.host.combatant(targetId);
+    if (source && target && source.team !== target.team) {
+      this.summonAwarenessValue.contact(source, target, (this.host.app.session.combatTick ?? 0) * LOGIC_FRAME_MS);
+    }
+  }
+
+  stepSummonLifetimes(): void {
+    for (const enemy of [...this.arena]) {
+      if (!this.host.pendingDefeats.has(enemy.key) && enemy.summonRemainingMs !== undefined) {
+        enemy.summonRemainingMs = advanceSummonLifetime(enemy.summonRemainingMs);
+        if (summonLifetimeExpired(enemy.summonRemainingMs)) this.removeEnemy(enemy.key);
+      }
+    }
   }
 
   prepareCombatSounds(): void {
@@ -60,8 +110,8 @@ export class WorldCombatEnemyManager {
     const weaponKinds = new Set<string>();
     const enemyIds = new Set(host.scene.combatEnemyIds?.() ?? []);
     for (const spawn of host.roster.spawns) enemyIds.add(spawn.enemyId);
-    if (host.pressureEnemyId) enemyIds.add(host.pressureEnemyId);
-    for (const enemy of host.arena) enemyIds.add(enemy.definition.id);
+    if (this.pressureEnemyId) enemyIds.add(this.pressureEnemyId);
+    for (const enemy of this.arena) enemyIds.add(enemy.definition.id);
     const collectAction = (value: SkillAction | null | undefined) => {
       if (!value) return;
       for (const name of skillSoundNames(value)) actionSounds.add(name);
@@ -173,7 +223,7 @@ export class WorldCombatEnemyManager {
       engaged: targetId => {
         const source = host.combatant(enemy.key);
         const target = host.combatant(targetId);
-        if (source && target) host.awareness.contact(source, target, (host.app.session.combatTick ?? 0) * LOGIC_FRAME_MS);
+        if (source && target) this.awareness.contact(source, target, (host.app.session.combatTick ?? 0) * LOGIC_FRAME_MS);
       },
       actor: id => host.combatant(id),
       candidates: () => host.combatants(),
@@ -194,7 +244,7 @@ export class WorldCombatEnemyManager {
         const shapeKey = shapeBox ? `${shapeBox.width}x${shapeBox.height}` : 'none';
         const goalBucket = `${Math.floor(target.position.x / FLOW_FIELD_BUCKET_PX)},${Math.floor(target.position.y / FLOW_FIELD_BUCKET_PX)}`;
         const navigation = host.movement.navigation;
-        return host.flowFields.request(
+        return this.flowFields.request(
           `${targetId}@${goalBucket}@${shapeKey}`,
           target.position,
           () => ({
@@ -253,16 +303,16 @@ export class WorldCombatEnemyManager {
       play: (action, frame, complete) => {
         enemy.facing = action.facing;
         action.getAttackSpeedRate = () => host.conditions.attribute(enemy.key, 'attackSpeedRate', 1000);
-        return host.playAction(presenter, action, frame, complete);
+        return host.actions.playAction(presenter, action, frame, complete);
       },
       frame: (action, index, contact, unitsReady, areaContact) =>
-        host.presentActionFrame(
+        host.actions.presentActionFrame(
           presenter,
           action,
           index,
           contact,
           unitsReady,
-          event => host.skillFeedback(action, event),
+          event => host.actions.skillFeedback(action, event),
           (dispatchDef, work, afterDispatch) => host.settlement.runActionDispatch(action, dispatchDef, work, afterDispatch),
           areaContact,
         ),
@@ -295,39 +345,39 @@ export class WorldCombatEnemyManager {
     const kind = enemy.summonedBySkill === 'beast-companion' || definition.id === 'enemy-beast-companion-1' ? 'beast' : 'hell-soldier';
     return new FriendlySummonController(enemy.key, summonedBy, kind, behavior, attack, {
       ...port,
-      tactics: () => host.awareness.tactics(summonedBy, host.activeParty, host.focusTargetId),
+      tactics: () => this.awareness.tactics(summonedBy, host.activeParty, host.focusTargetId),
       navigationSnapshot: () =>
-        host.wrapSnapshotWithForbiddenRegions(
+        host.party.wrapSnapshotWithForbiddenRegions(
           host.movement.navigation.captureStandability(host.movement.actor(visual)),
-          host.forbiddenRegionsForFollower(),
+          host.party.forbiddenRegionsForFollower(),
         ),
       moveToward: pos => {
-        if (host.wouldStepIntoStoryRegions(host.movement.position(visual), pos, host.forbiddenRegionsForFollower())) {
+        if (host.party.wouldStepIntoStoryRegions(host.movement.position(visual), pos, host.party.forbiddenRegionsForFollower())) {
           host.movement.stop(visual);
           return;
         }
         port.moveToward(pos);
       },
       canStand: (pos, clearanceActorId) =>
-        port.canStand(pos, clearanceActorId) && !host.isBlockedByStoryRegion(pos, host.forbiddenRegionsForFollower()),
+        port.canStand(pos, clearanceActorId) && !host.party.isBlockedByStoryRegion(pos, host.party.forbiddenRegionsForFollower()),
       canPlaceBody: (pos, clearanceActorId) =>
-        host.canPlaceBodyAt(visual, pos, clearanceActorId) && !host.isBlockedByStoryRegion(pos, host.forbiddenRegionsForFollower()),
+        host.canPlaceBodyAt(visual, pos, clearanceActorId) && !host.party.isBlockedByStoryRegion(pos, host.party.forbiddenRegionsForFollower()),
       canRelocateReach: pos =>
-        host.canReachWithoutStoryRegions(host.movement.position(visual), pos, host.forbiddenRegionsForFollower()),
+        host.party.canReachWithoutStoryRegions(host.movement.position(visual), pos, host.party.forbiddenRegionsForFollower()),
       canRelocateVerify: pos => {
-        const regions = host.forbiddenRegionsForFollower();
-        if (regions.length && !canTraverse(host.movement.position(visual), pos, p => !host.isBlockedByStoryRegion(p, regions))) {
+        const regions = host.party.forbiddenRegionsForFollower();
+        if (regions.length && !canTraverse(host.movement.position(visual), pos, p => !host.party.isBlockedByStoryRegion(p, regions))) {
           return false;
         }
         return port.canRelocateVerify ? port.canRelocateVerify(pos) : true;
       },
       relocate: (pos, clearance) => {
-        if (!host.canReachWithoutStoryRegions(host.movement.position(visual), pos, host.forbiddenRegionsForFollower())) return false;
+        if (!host.party.canReachWithoutStoryRegions(host.movement.position(visual), pos, host.party.forbiddenRegionsForFollower())) return false;
         return host.relocateVisual(enemy.visual, pos, clearance);
       },
-      tryRecall: () => host.tryRecallSummon(enemy),
+      tryRecall: () => this.tryRecallSummon(enemy),
       autonomousTarget: id => {
-        const target = combatActor(host.arena, id, entry => entry.key);
+        const target = combatActor(this.arena, id, entry => entry.key);
         return !!target && !target.definition.displayOnlyReason && target.definition.behavior.aggression !== 'none';
       },
     });
@@ -337,7 +387,7 @@ export class WorldCombatEnemyManager {
     const host = this.host;
     return {
       begin: (casterId: string) => {
-        for (const key of host.summons.beginSummon(casterId)) host.removeEnemy(key);
+        for (const key of this.summons.beginSummon(casterId)) this.removeEnemy(key);
       },
       create: (
         casterId: string,
@@ -347,11 +397,11 @@ export class WorldCombatEnemyManager {
         summonTauntChance?: number,
         summonedBySkill?: string,
       ): CharacterVisual | undefined => {
-        if (host.closed || host.defeated || !host.movement) return;
+        if (host.closed || host.defeats.defeated || !host.movement) return;
         const definition = host.app.battleCatalog.enemies.find(enemy => enemy.id === enemyId);
         if (!definition?.actor.collision) return;
         if (!host.movement.navigation.canPlaceBody({ collision: definition.actor.collision }, spot)) return;
-        if (host.memberOf(casterId) && host.isBlockedByStoryRegion(spot, host.forbiddenRegionsForFollower())) return;
+        if (host.memberOf(casterId) && host.party.isBlockedByStoryRegion(spot, host.party.forbiddenRegionsForFollower())) return;
         const placed = host.roster.placeEnemy(enemyId, spot.x, spot.y);
         placed.summonedBy = casterId;
         placed.summonedStats = summonedStats;
@@ -359,9 +409,9 @@ export class WorldCombatEnemyManager {
         placed.summonedBySkill = summonedBySkill;
         if (host.memberOf(casterId)) placed.level = host.memberOf(casterId)!.level;
         const enemy = this.buildEnemy(placed, definition);
-        host.arena.push(enemy);
-        refreshCombatActors(host.arena);
-        host.summons.register(casterId, enemy.key);
+        this.arena.push(enemy);
+        refreshCombatActors(this.arena);
+        this.summons.register(casterId, enemy.key);
         return enemy.visual;
       },
     };
@@ -375,8 +425,8 @@ export class WorldCombatEnemyManager {
     const casterVisual = host.visualOf(request.casterId);
     if (!casterVisual) return false;
     const navigation = host.movement.navigation;
-    const regions = host.memberOf(request.casterId) ? host.forbiddenRegionsForFollower(request.casterPosition) : [];
-    const allowed = regions.length ? (point: Point) => !host.isBlockedByStoryRegion(point, regions) : undefined;
+    const regions = host.memberOf(request.casterId) ? host.party.forbiddenRegionsForFollower(request.casterPosition) : [];
+    const allowed = regions.length ? (point: Point) => !host.party.isBlockedByStoryRegion(point, regions) : undefined;
     const preferred = planSummonSpot(
       request.casterPosition,
       casterVisual.actor.collision!,
@@ -395,7 +445,7 @@ export class WorldCombatEnemyManager {
       request.skillId,
     );
     if (visual) {
-      const summon = host.arena.find(enemy => enemy.visual === visual)!;
+      const summon = this.arena.find(enemy => enemy.visual === visual)!;
       host.presenterFor(request.casterId)?.showEffects(summon.key, request.appearanceEffects ?? []);
       summon.summonRemainingMs = request.lifetimeMs;
     }
@@ -404,12 +454,12 @@ export class WorldCombatEnemyManager {
 
   spawnEnemy(placed: PlacedEnemy): void {
     const host = this.host;
-    if (host.closed || host.arena.some(enemy => enemy.key === placed.key)) return;
-    host.pausedValue = undefined;
+    if (host.closed || this.arena.some(enemy => enemy.key === placed.key)) return;
+    host.invalidatePauseState();
     const definition = host.app.battleCatalog.enemies.find(enemy => enemy.id === placed.enemyId);
     if (!definition?.actor.collision) throw new Error(`敌人外观缺少碰撞范围：${placed.enemyId}`);
-    host.arena.push(this.buildEnemy(placed, definition));
-    refreshCombatActors(host.arena);
+    this.arena.push(this.buildEnemy(placed, definition));
+    refreshCombatActors(this.arena);
     host.invalidateCombatantsCache();
   }
 
@@ -418,7 +468,7 @@ export class WorldCombatEnemyManager {
     if (!host.closed) this.releaseEnemyState(enemy, preserveCooldown, keepSummonState);
     host.settlement.forgetDealtDamage(enemy.key);
     host.threat.removeActor(enemy.key);
-    for (const actor of host.arena) actor.controller?.targetRemoved(enemy.key);
+    for (const actor of this.arena) actor.controller?.targetRemoved(enemy.key);
     if (host.hasRuntime) host.runtime.removeActor(enemy.key);
     enemy.controller?.dispose();
     enemy.presenter.clear();
@@ -438,28 +488,28 @@ export class WorldCombatEnemyManager {
   finishMapVisit(): void {
     const host = this.host;
     host.hero.clearCombatResourceLimits();
-    for (const ally of host.allies) ally.member.clearCombatResourceLimits();
-    for (const enemy of host.arena) this.releaseEnemyState(enemy);
+    for (const ally of host.party.allies) ally.member.clearCombatResourceLimits();
+    for (const enemy of this.arena) this.releaseEnemyState(enemy);
   }
 
   clearEnemies(preserveCooldown = false, keepSummonStates = false): void {
     const host = this.host;
-    for (const enemy of host.arena) this.destroyEnemy(enemy, preserveCooldown, keepSummonStates);
-    host.arena = [];
+    for (const enemy of this.arena) this.destroyEnemy(enemy, preserveCooldown, keepSummonStates);
+    this.arena = [];
     host.threat.clear();
     host.invalidateCombatantsCache();
   }
 
   observeSummonCombat(): void {
     const host = this.host;
-    const observations = host.summonObservations;
+    const observations = this.summonObservations;
     observations.length = 0;
     for (const id of host.activeParty) {
       if (!host.isActorAlive(id)) continue;
       const actor = host.combatant(id);
-      if (actor) observations.push({ actor, action: host.partyControllers.get(id)?.activeAction() });
+      if (actor) observations.push({ actor, action: host.party.partyControllers.get(id)?.activeAction() });
     }
-    for (const enemy of host.arena) {
+    for (const enemy of this.arena) {
       if (!host.isActorAlive(enemy.key)) continue;
       const actor = host.combatant(enemy.key);
       if (!actor) continue;
@@ -471,7 +521,7 @@ export class WorldCombatEnemyManager {
         chasingTargetId: actor.team !== 'party' && controller?.actionState() === 'chasing' ? controller.currentTargetId() : undefined,
       });
     }
-    host.awareness.observe((host.app.session.combatTick ?? 0) * LOGIC_FRAME_MS, observations);
+    this.awareness.observe((host.app.session.combatTick ?? 0) * LOGIC_FRAME_MS, observations);
   }
 
   tryRecallSummon(enemy: MapEnemy): boolean {
@@ -481,13 +531,13 @@ export class WorldCombatEnemyManager {
     if (
       !owner || !actor || !host.isActorAlive(owner.id) || !host.isActorAlive(actor.id) ||
       host.runtime.paused || !host.runtime.idle || !host.conditions.canAct(enemy.key) ||
-      !host.conditions.canMove(enemy.key) || host.partyActionsSuspended
+      !host.conditions.canMove(enemy.key) || host.party.partyActionsSuspended
     ) {
       return false;
     }
     const now = (host.app.session.combatTick ?? 0) * LOGIC_FRAME_MS;
-    if (host.awareness.quietFor(now) < SUMMON_RECALL_QUIET_MS) return false;
-    const hostile = host.arena.filter(value => host.combatant(value.key)?.team === 'hostile' && host.isActorAlive(value.key));
+    if (this.awareness.quietFor(now) < SUMMON_RECALL_QUIET_MS) return false;
+    const hostile = this.arena.filter(value => host.combatant(value.key)?.team === 'hostile' && host.isActorAlive(value.key));
     const activelyChasingParty = hostile.some(value => {
       const snapshot = value.controller?.snapshot();
       const action = value.controller?.combatController?.activeAction();
@@ -506,10 +556,10 @@ export class WorldCombatEnemyManager {
     const navigation = host.movement.navigation;
     const body = host.movement.actor(enemy.visual);
     const ownerBody = host.movement.actor(ownerVisual);
-    const forbiddenRegions = host.forbiddenRegionsForFollower(owner.position);
+    const forbiddenRegions = host.party.forbiddenRegionsForFollower(owner.position);
     const localFree = (point: Point) =>
       navigation.terrainFree(point) &&
-      !host.isBlockedByStoryRegion(point, forbiddenRegions) &&
+      !host.party.isBlockedByStoryRegion(point, forbiddenRegions) &&
       navigation.canPlace(body.shape(), point, body, [{ actor: ownerBody, position: owner.position, enabled: false }]);
     const seed = stableSeed(enemy.key);
     for (const radius of SUMMON_RECALL_RADII_PX) {
@@ -518,7 +568,7 @@ export class WorldCombatEnemyManager {
         const point = { x: owner.position.x + Math.cos(angle) * radius, y: owner.position.y + Math.sin(angle) * radius };
         if (
           !host.canPlaceBodyAt(enemy.visual, point) ||
-          host.isBlockedByStoryRegion(point, forbiddenRegions) ||
+          host.party.isBlockedByStoryRegion(point, forbiddenRegions) ||
           !safe(point) ||
           host.scene.map?.exits.some(exit => overlapsFootRect(point, exit)) ||
           host.scene.map?.entities.some(entity => Math.hypot(point.x - entity.x, point.y - entity.y) < SUMMON_RECALL_ENTITY_CLEARANCE_PX) ||
@@ -535,8 +585,8 @@ export class WorldCombatEnemyManager {
 
   stopEnemies(): void {
     const host = this.host;
-    host.enemiesRunning = false;
-    for (const enemy of host.arena) {
+    this.enemiesRunningValue = false;
+    for (const enemy of this.arena) {
       if (host.pendingDefeats.has(enemy.key)) continue;
       host.conditions.clearTemporary(enemy.key);
       enemy.controller?.cancel();
@@ -547,18 +597,18 @@ export class WorldCombatEnemyManager {
 
   updateEnemies(frame: number): void {
     const host = this.host;
-    host.enemiesRunning = true;
+    this.enemiesRunningValue = true;
     const nowMs = frame * LOGIC_FRAME_MS;
     const idleThink = frame % ENEMY_IDLE_THINK_FRAMES === 0;
-    for (const enemy of host.arena) {
+    for (const enemy of this.arena) {
       if (host.pendingDefeats.has(enemy.key)) continue;
       const controller = enemy.controller;
       if (!controller || controller instanceof FriendlySummonController) continue;
       if (!idleThink && !controller.needsFrame()) continue;
       controller.step(nowMs);
     }
-    if (frame % AWARENESS_SWEEP_FRAMES === 0) host.observeSummonCombat();
-    for (const enemy of host.arena) {
+    if (frame % AWARENESS_SWEEP_FRAMES === 0) this.observeSummonCombat();
+    for (const enemy of this.arena) {
       if (!host.pendingDefeats.has(enemy.key) && enemy.controller instanceof FriendlySummonController) enemy.controller.step();
     }
   }
@@ -569,7 +619,7 @@ export class WorldCombatEnemyManager {
       host.pendingDefeats.complete(key, false);
       return;
     }
-    for (const child of summonedChildren(host.arena, key)) this.removeEnemy(child);
+    for (const child of summonedChildren(this.arena, key)) this.removeEnemy(child);
     if (!this.removeEnemyVisual(key)) return;
     host.roster.removeEnemy(key);
   }
@@ -580,16 +630,16 @@ export class WorldCombatEnemyManager {
       host.pendingDefeats.complete(key, false);
       return false;
     }
-    const index = host.arena.findIndex(enemy => enemy.key === key);
+    const index = this.arena.findIndex(enemy => enemy.key === key);
     if (index < 0) return false;
-    const [enemy] = host.arena.splice(index, 1);
-    refreshCombatActors(host.arena);
+    const [enemy] = this.arena.splice(index, 1);
+    refreshCombatActors(this.arena);
     host.invalidateCombatantsCache();
-    host.summonAwareness?.forget(key);
+    this.summonAwarenessValue?.forget(key);
     this.destroyEnemy(enemy);
     host.conditions.remove(key);
-    host.summons.remove(key);
-    for (const controller of host.partyControllers.values()) controller.targetRemoved(key);
+    this.summons.remove(key);
+    for (const controller of host.party.partyControllers.values()) controller.targetRemoved(key);
     if (host.focusTargetId === key) host.focusTargetId = undefined;
     host.scene.refreshCombatTarget();
     return true;
@@ -598,11 +648,11 @@ export class WorldCombatEnemyManager {
   consumeRosterChanges(changes: { added: PlacedEnemy[]; removed: string[] }): void {
     for (const key of changes.removed) this.removeEnemyVisual(key);
     for (const placed of changes.added) this.spawnEnemy(placed);
-    if (changes.added.length) this.host.reconcileZeroHealthEnemies('spawned', changes.added.map(placed => placed.key));
+    if (changes.added.length) this.host.defeats.reconcileZeroHealthEnemies('spawned', changes.added.map(placed => placed.key));
   }
 
   activeSummonsOf(ownerId: string): MapEnemy[] {
-    return this.host.arena.filter(enemy => !this.host.pendingDefeats.has(enemy.key) && enemy.summonedBy === ownerId && !!enemy.definition.commandAction);
+    return this.arena.filter(enemy => !this.host.pendingDefeats.has(enemy.key) && enemy.summonedBy === ownerId && !!enemy.definition.commandAction);
   }
 
   private pressureMaxEnemies(): number {
@@ -626,22 +676,22 @@ export class WorldCombatEnemyManager {
       lease.release();
       return false;
     }
-    host.pressureAssets?.release();
-    host.pressureAssets = lease;
-    if (host.pressureEnemyId !== enemyId) {
-      host.pressureEnemyId = enemyId;
-      host.prepareCombatSounds();
+    this.pressureAssets?.release();
+    this.pressureAssets = lease;
+    if (this.pressureEnemyId !== enemyId) {
+      this.pressureEnemyId = enemyId;
+      this.prepareCombatSounds();
     }
     return true;
   }
 
   canSpawnPressureEnemy(): boolean {
-    return !this.host.closed && !this.host.defeated && !!this.host.movement && this.pressureEnemyCount() < this.pressureMaxEnemies();
+    return !this.host.closed && !this.host.defeats.defeated && !!this.host.movement && this.pressureEnemyCount() < this.pressureMaxEnemies();
   }
 
   spawnPressureEnemy(enemyId = PRESSURE_ENEMY_ID, initialPoint?: { x: number; y: number }): boolean {
     const host = this.host;
-    if (host.closed || host.defeated || !host.movement) return false;
+    if (host.closed || host.defeats.defeated || !host.movement) return false;
     if (this.pressureEnemyCount() >= this.pressureMaxEnemies()) return false;
     const definition = host.app.battleCatalog.enemies.find(enemy => enemy.id === enemyId);
     const collision = definition?.actor.collision;
@@ -657,28 +707,28 @@ export class WorldCombatEnemyManager {
       const placed = host.roster.placeEnemy(enemyId, point.x, point.y);
       if (overrideHealth !== undefined) host.roster.setEnemyMaxHealthOverride(placed.key, overrideHealth, definition);
       const enemy = this.buildEnemy(placed, definition);
-      host.arena.push(enemy);
-      refreshCombatActors(host.arena);
+      this.arena.push(enemy);
+      refreshCombatActors(this.arena);
       return true;
     }
     return false;
   }
 
   pressureEnemyCount(): number {
-    return this.host.arena.filter(enemy => !enemy.summonedBy && !this.host.pendingDefeats.has(enemy.key)).length;
+    return this.arena.filter(enemy => !enemy.summonedBy && !this.host.pendingDefeats.has(enemy.key)).length;
   }
 
   applyPressureSettings(options: { applyHealth?: boolean } = {}): void {
     const host = this.host;
     if (host.closed) return;
     const limit = this.pressureMaxEnemies();
-    const live = host.arena.filter(enemy => !enemy.summonedBy && !host.pendingDefeats.has(enemy.key));
+    const live = this.arena.filter(enemy => !enemy.summonedBy && !this.host.pendingDefeats.has(enemy.key));
     if (live.length > limit) {
       for (const enemy of live.slice(limit)) this.removeEnemy(enemy.key);
     }
     if (options.applyHealth) {
       const overrideHealth = this.pressureEnemyMaxHealth();
-      for (const enemy of host.arena) {
+      for (const enemy of this.arena) {
         if (enemy.summonedBy || host.pendingDefeats.has(enemy.key)) continue;
         host.roster.setEnemyMaxHealthOverride(enemy.key, overrideHealth, enemy.definition);
         host.stats.resourceCapacityInputs(enemy.key);
@@ -694,5 +744,13 @@ export class WorldCombatEnemyManager {
       if ((host.memberOf(id)?.player.health ?? 0) > 0) continue;
       host.scene.reviveMember(id);
     }
+  }
+
+  dispose(): void {
+    this.clearEnemies();
+    this.summons.clear();
+    this.pressureAssets?.release();
+    this.pressureAssets = undefined;
+    this.pressureEnemyId = undefined;
   }
 }

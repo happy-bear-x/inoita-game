@@ -1,19 +1,29 @@
 import type { AssetLease } from '../application/assets.ts';
 import { faceTarget } from '../domain/basic-attack.ts';
-import { LOGIC_FRAME_MS } from '../domain/battle.ts';
+import { LOGIC_FRAME_MS, type EnemyPlayableSkill } from '../domain/battle.ts';
 import type { CombatActorStats } from '../domain/combat-actor-stats.ts';
 import { combatActor, refreshCombatActors } from '../domain/combat-actor-lookup.ts';
 import { summonCommandAction } from '../domain/combat-settlement.ts';
 import { CombatController } from '../domain/combat.ts';
+import type { CompanionSkillProgression } from '../domain/companion-progression.ts';
 import type { Facing } from '../domain/content.ts';
-import { overlapsFootRect, segmentOverlapsFootRect, type GameRectangle, type Point } from '../domain/navigation.ts';
+import type { GameRectangle, Point } from '../domain/navigation.ts';
 import type { NavigationActor, NavigationShape } from '../domain/navigation-world.ts';
 import { adjacentLivingMember, type PartyRoster } from '../domain/party.ts';
 import { PartyController, type PartyPort } from '../domain/party-ai.ts';
-import { choosePartyLanding, followOffset, partyBodyOverlaps } from '../domain/party-placement.ts';
-import { canTraverse, findPath } from '../domain/pathfinding.ts';
+import {
+  canReachWithoutStoryRegions,
+  choosePartyLanding,
+  followOffset,
+  isBlockedByStoryRegion,
+  partyBodyOverlaps,
+  wouldStepIntoStoryRegions,
+  wrapSnapshotWithForbiddenRegions,
+} from '../domain/party-placement.ts';
+import { canTraverse } from '../domain/pathfinding.ts';
 import { skillPlaybackEvents } from '../domain/skill-action.ts';
 import { learnedSkillIds } from '../domain/skill-configuration.ts';
+import type { StorySkillProgression } from '../domain/story-skills.ts';
 import { summonLifetimeExpired } from '../domain/summon-lifecycle.ts';
 import { PLAYER_MOVE_SPEED, createCharacter, setCharacterClip, type CharacterVisual } from '../rendering/characters.ts';
 import { partyMemberCombatAssets } from '../rendering/combat-assets.ts';
@@ -23,17 +33,114 @@ import { loadSceneAssets } from '../rendering/scene-assets.ts';
 import {
   FRIENDLY_SETTLE_MAX_DISTANCE_PX,
   REGROUP_COOLDOWN_MS,
+  type ForbiddenRegionsCache,
   type MapAlly,
   type WorldCombatHost,
+  type WorldCombatPartyOwner,
 } from './world-combat-types.ts';
 import { isAbortError, isStaleAppearanceError } from './world-outfits.ts';
 
-/** Coordinates party controllers, ally asset sync, follower region safety, and member switching. */
-export class WorldCombatPartyCoordinator {
+/** 队伍战斗运行时拥有者：独占伙伴实例、控制器、同步状态机、跟随禁区缓存与切人记录。 */
+export class WorldCombatPartyCoordinator implements WorldCombatPartyOwner {
   private readonly host: WorldCombatHost;
+  allies: MapAlly[] = [];
+  heroAi?: PartyController;
+  readonly partyControllers = new Map<string, CombatController>();
+  readonly partySkills = new Map<string, EnemyPlayableSkill[]>();
+  readonly pendingAllies = new Set<string>();
+  private readonly allyWaiters = new Set<() => void>();
+  private allyLoadFailure?: unknown;
+  private syncedPartyRevision = -1;
+  partySyncPending = false;
+  private partySyncInFlight = 0;
+  private nextPartySyncAt = 0;
+  syncedControlledId = 'player';
+  controlRevision = 0;
+  partyActionsSuspended = false;
+  followerCatchUps = 0;
+  readonly relocationFailures: { id: string; position: Point }[] = [];
+  private readonly regroupCooldowns = new Map<string, number>();
+  private forbiddenRegionsCache?: ForbiddenRegionsCache;
+  private readonly lastSkillResets = new Map<
+    string,
+    { configuration: StorySkillProgression | CompanionSkillProgression; revision: number }
+  >();
+  private readonly soundedSkills = new WeakSet<object>();
 
   constructor(host: WorldCombatHost) {
     this.host = host;
+  }
+
+  seedSkillResets(): void {
+    this.lastSkillResets.clear();
+    for (const id of this.host.activeParty) {
+      const configuration = id === 'player' ? this.host.app.session.skills : this.host.app.session.party?.get(id)?.skills;
+      if (configuration) this.lastSkillResets.set(id, { configuration, revision: configuration.resetVersion });
+    }
+  }
+
+  clearForbiddenRegionsCache(): void {
+    this.forbiddenRegionsCache = undefined;
+  }
+
+  recordRelocationFailure(id: string, position: Point): void {
+    this.relocationFailures.push({ id, position: { ...position } });
+    if (this.relocationFailures.length > 8) this.relocationFailures.shift();
+  }
+
+  needsRestoreResync(party: PartyRoster): boolean {
+    return (
+      this.partySyncPending ||
+      party.activeRevision !== this.syncedPartyRevision ||
+      this.allies.some(ally => ally.member !== party.get(ally.id)) ||
+      party.activeIds.slice(1).some(id => !this.allies.some(ally => ally.id === id))
+    );
+  }
+
+  reconcileRestoredSyncState(party: PartyRoster): void {
+    const allSynced =
+      !this.partySyncPending &&
+      party.activeIds.slice(1).every(id => {
+        const ally = this.allies.find(entry => entry.id === id);
+        return !!ally && ally.member === party.get(id);
+      });
+    if (allSynced) {
+      this.syncedPartyRevision = party.activeRevision;
+      this.partySyncPending = false;
+    } else {
+      this.partySyncPending = true;
+    }
+  }
+
+  resetForRestore(): void {
+    this.partyActionsSuspended = false;
+    this.regroupCooldowns.clear();
+    this.forbiddenRegionsCache = undefined;
+  }
+
+  async awaitNormalizedAllies(signal: AbortSignal): Promise<void> {
+    const host = this.host;
+    if (!this.pendingAllies.size) return;
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        this.allyWaiters.delete(done);
+        signal.removeEventListener('abort', abort);
+      };
+      const done = () => {
+        if (this.pendingAllies.size && !host.closed) return;
+        cleanup();
+        if (host.closed) reject(new DOMException('正式战斗已关闭', 'AbortError'));
+        else resolve();
+      };
+      const abort = () => {
+        cleanup();
+        reject(signal.reason ?? new DOMException('剧情已取消', 'AbortError'));
+      };
+      this.allyWaiters.add(done);
+      signal.addEventListener('abort', abort, { once: true });
+    });
+    signal.throwIfAborted();
+    if (this.allyLoadFailure) throw this.allyLoadFailure;
   }
 
   createPartyController(
@@ -47,7 +154,7 @@ export class WorldCombatPartyCoordinator {
     const setFacing = (value: Facing) => {
       if (id === 'player') host.scene.facing = value;
       else {
-        const ally = combatActor(host.allies, id, actor => actor.id);
+        const ally = combatActor(this.allies, id, actor => actor.id);
         if (ally) ally.facing = value;
       }
     };
@@ -62,7 +169,7 @@ export class WorldCombatPartyCoordinator {
         host.scene.refreshCombatHud(snapshot.cooldowns);
       }
     });
-    host.partyControllers.set(id, controller);
+    this.partyControllers.set(id, controller);
     host.runtime.registerActor(id, controller);
     return { controller, port };
   }
@@ -71,7 +178,7 @@ export class WorldCombatPartyCoordinator {
     const host = this.host;
     const isFollower = () => id !== host.controlledId;
     return {
-      facing: () => (id === 'player' ? host.scene.facing : (combatActor(host.allies, id, actor => actor.id)?.facing ?? 'south')),
+      facing: () => (id === 'player' ? host.scene.facing : (combatActor(this.allies, id, actor => actor.id)?.facing ?? 'south')),
       followCanStand: (point: Point) =>
         host.movement.canStand(visual, point) && (!isFollower() || !this.isBlockedByStoryRegion(point, this.forbiddenRegionsForFollower())),
       followNavigationSnapshot: () => {
@@ -171,13 +278,13 @@ export class WorldCombatPartyCoordinator {
       focusTarget: () => host.focusTargetId,
       partyTarget: () => host.settlement.currentTargetOf(host.controlledId),
       targetOf: actorId => host.settlement.currentTargetOf(actorId),
-      inCombat: () => !!host.focusTargetId || host.awareness.inCombat((host.app.session.combatTick ?? 0) * LOGIC_FRAME_MS),
-      skills: () => host.partySkills.get(id) ?? [],
+      inCombat: () => !!host.focusTargetId || host.enemies.awareness.inCombat((host.app.session.combatTick ?? 0) * LOGIC_FRAME_MS),
+      skills: () => this.partySkills.get(id) ?? [],
       skillUses: skill => host.app.session.party?.catalog.autoSkills[skill]?.uses ?? [],
-      isBoss: key => (combatActor(host.arena, key, enemy => enemy.key)?.definition.specialRank ?? 0) >= 2,
+      isBoss: key => (combatActor(host.enemies.arena, key, enemy => enemy.key)?.definition.specialRank ?? 0) >= 2,
       hasBuff: (key, buff) => host.conditions.hasBuff(key, buff),
       ownedSummons: key =>
-        host.arena.flatMap(enemy => {
+        host.enemies.arena.flatMap(enemy => {
           if (enemy.summonedBy !== key || host.pendingDefeats.has(enemy.key)) return [];
           const actor = host.combatant(enemy.key);
           const command = enemy.definition.commandAction;
@@ -194,36 +301,36 @@ export class WorldCombatPartyCoordinator {
         const hp = host.actorHealth(key);
         return hp && { health: hp.current, maxHealth: hp.maximum };
       },
-      attacking: key => host.partyControllers.get(key)?.actionState() === 'attacking',
+      attacking: key => this.partyControllers.get(key)?.actionState() === 'attacking',
       attackRange: (key = id) =>
-        (host.partyControllers.get(key)?.basicAttackRange ?? controllerRef().basicAttackRange) +
+        (this.partyControllers.get(key)?.basicAttackRange ?? controllerRef().basicAttackRange) +
         host.stats.actorAttribute(key, 'attackRangeBonusUnits'),
       face: setFacing,
       play: (action, frame, complete) => {
         setFacing(action.facing);
         action.getAttackSpeedRate = () => host.conditions.attribute(id, 'attackSpeedRate', 1000, host.stats.partyPassives(id));
-        return host.playAction(presenter, action, frame, complete);
+        return host.actions.playAction(presenter, action, frame, complete);
       },
       frame: (action, index, contact, unitsReady, areaContact) => {
         if (
           host.memberOf(action.caster.id) &&
           action.skill &&
-          !host.soundedSkills.has(action) &&
+          !this.soundedSkills.has(action) &&
           !action.skill.action.events.some(
             event => (event.kind === 'feedback' && event.sound) || ((event.kind === 'units' || event.kind === 'summon') && event.dispatch),
           ) &&
           skillPlaybackEvents(action.skill.action, index, action.skill.level).some(event => event.kind === 'units')
         ) {
-          host.soundedSkills.add(action);
+          this.soundedSkills.add(action);
           host.app.audio?.playerSkill(action.skill.id);
         }
-        host.presentActionFrame(
+        host.actions.presentActionFrame(
           presenter,
           action,
           index,
           contact,
           unitsReady,
-          event => host.skillFeedback(action, event),
+          event => host.actions.skillFeedback(action, event),
           (definition, work, afterDispatch) => host.settlement.runActionDispatch(action, definition, work, afterDispatch),
           areaContact,
         );
@@ -254,14 +361,14 @@ export class WorldCombatPartyCoordinator {
 
   async waitForPendingAllies(signal?: AbortSignal): Promise<void> {
     const host = this.host;
-    if (!host.pendingAllies.size || host.closed) return;
+    if (!this.pendingAllies.size || host.closed) return;
     await new Promise<void>((resolve, reject) => {
       const cleanup = () => {
-        host.allyWaiters.delete(done);
+        this.allyWaiters.delete(done);
         signal?.removeEventListener('abort', abort);
       };
       const done = () => {
-        if (host.pendingAllies.size && !host.closed) return;
+        if (this.pendingAllies.size && !host.closed) return;
         cleanup();
         resolve();
       };
@@ -269,7 +376,7 @@ export class WorldCombatPartyCoordinator {
         cleanup();
         reject(signal?.reason ?? new DOMException('已取消', 'AbortError'));
       };
-      host.allyWaiters.add(done);
+      this.allyWaiters.add(done);
       signal?.addEventListener('abort', abort, { once: true });
     });
   }
@@ -278,22 +385,22 @@ export class WorldCombatPartyCoordinator {
     const host = this.host;
     const party = host.app.session.party;
     if (!party || host.closed) return;
-    host.partySyncInFlight++;
+    this.partySyncInFlight++;
     try {
       await this.syncPartyAllies(party);
     } finally {
-      host.partySyncInFlight--;
+      this.partySyncInFlight--;
     }
   }
 
   private pruneRemovedAllies(party: PartyRoster, active: Set<string>): void {
     const host = this.host;
-    for (const ally of [...host.allies]) {
-      if (active.has(ally.id) && host.partyControllers.has(ally.id) && ally.member === party.get(ally.id)) continue;
-      host.deathTweens.get(ally.id)?.stop();
-      host.deathTweens.delete(ally.id);
-      host.fallen.delete(ally.id);
-      host.regroupCooldowns.delete(ally.id);
+    for (const ally of [...this.allies]) {
+      if (active.has(ally.id) && this.partyControllers.has(ally.id) && ally.member === party.get(ally.id)) continue;
+      host.defeats.deathTweens.get(ally.id)?.stop();
+      host.defeats.deathTweens.delete(ally.id);
+      host.defeats.fallen.delete(ally.id);
+      this.regroupCooldowns.delete(ally.id);
       ally.ai.dispose();
       ally.presenter.clear();
       ally.overhead.destroy();
@@ -301,15 +408,15 @@ export class WorldCombatPartyCoordinator {
       ally.visual.container.destroy();
       ally.assets?.release();
       if (host.hasRuntime) host.runtime.removeActor(ally.id);
-      host.partyControllers.delete(ally.id);
-      host.partySkills.delete(ally.id);
+      this.partyControllers.delete(ally.id);
+      this.partySkills.delete(ally.id);
       host.conditions.remove(ally.id);
       host.threat.removeActor(ally.id);
       host.skillAssets.forgetAlly(ally.id);
       host.stats.forgetMemberCaches(ally.id);
-      for (const enemy of host.arena) enemy.controller?.targetRemoved(ally.id);
-      host.allies.splice(host.allies.indexOf(ally), 1);
-      refreshCombatActors(host.allies);
+      for (const enemy of host.enemies.arena) enemy.controller?.targetRemoved(ally.id);
+      this.allies.splice(this.allies.indexOf(ally), 1);
+      refreshCombatActors(this.allies);
     }
   }
 
@@ -318,9 +425,9 @@ export class WorldCombatPartyCoordinator {
     const member = party.get(id);
     let actor = member && host.app.world.actors[member.definition.actor];
     if (!member || !actor?.collision) return 'skip';
-    host.prepareCombatSounds();
-    host.pendingAllies.add(id);
-    host.allyLoadFailure = undefined;
+    host.enemies.prepareCombatSounds();
+    this.pendingAllies.add(id);
+    this.allyLoadFailure = undefined;
     let lease: AssetLease | undefined;
     try {
       const learned = learnedSkillIds(host.app.battleCatalog, member.classId, member.skills);
@@ -340,8 +447,8 @@ export class WorldCombatPartyCoordinator {
       }
       if (host.skillAssets.allySkillSignatureNow(member) !== signature) {
         lease.release();
-        host.partySyncPending = true;
-        host.nextPartySyncAt = host.scene.time.now + 100;
+        this.partySyncPending = true;
+        this.nextPartySyncAt = host.scene.time.now + 100;
         return 'retry';
       }
       await host.scene.preparePartyMember(id, undefined, { full: true });
@@ -351,8 +458,8 @@ export class WorldCombatPartyCoordinator {
       }
       if (host.skillAssets.allySkillSignatureNow(member) !== signature) {
         lease.release();
-        host.partySyncPending = true;
-        host.nextPartySyncAt = host.scene.time.now + 100;
+        this.partySyncPending = true;
+        this.nextPartySyncAt = host.scene.time.now + 100;
         return 'retry';
       }
       actor = host.scene.equipmentAppearance(id) ?? actor;
@@ -387,31 +494,31 @@ export class WorldCombatPartyCoordinator {
       ally.presenter = presenter;
       ally.overhead = overhead;
       ally.assets = lease;
-      host.allies.push(ally);
-      refreshCombatActors(host.allies);
+      this.allies.push(ally);
+      refreshCombatActors(this.allies);
       const shared = this.createPartyController(id, visual, presenter, attack);
       ally.controller = shared.controller;
-      host.partySkills.set(id, host.stats.partySkillsFor(id));
+      this.partySkills.set(id, host.stats.partySkillsFor(id));
       ally.ai = new PartyController(id, shared.port, shared.controller);
       host.skillAssets.recordPreparedAlly(id, learned, signature, gate);
-      if (!member.alive) host.markAlreadyFallen(id);
+      if (!member.alive) host.defeats.markAlreadyFallen(id);
       return 'mounted';
     } catch (error) {
       lease?.release();
       if (isAbortError(error) || host.isSessionClosed()) return 'abort';
       if (isStaleAppearanceError(error)) {
-        host.partySyncPending = true;
-        host.nextPartySyncAt = host.scene.time.now + 100;
+        this.partySyncPending = true;
+        this.nextPartySyncAt = host.scene.time.now + 100;
         return 'retry';
       }
-      host.allyLoadFailure = error;
-      host.partySyncPending = true;
-      host.nextPartySyncAt = host.scene.time.now + 1000;
+      this.allyLoadFailure = error;
+      this.partySyncPending = true;
+      this.nextPartySyncAt = host.scene.time.now + 1000;
       if (!host.closed) throw error;
       return 'skip';
     } finally {
-      host.pendingAllies.delete(id);
-      if (!host.pendingAllies.size) for (const notify of [...host.allyWaiters]) notify();
+      this.pendingAllies.delete(id);
+      if (!this.pendingAllies.size) for (const notify of [...this.allyWaiters]) notify();
     }
   }
 
@@ -419,13 +526,13 @@ export class WorldCombatPartyCoordinator {
     const host = this.host;
     const revision = party.activeRevision;
     let retry = false;
-    host.pausedValue = undefined;
+    host.invalidatePauseState();
     const active = new Set(party.activeIds.slice(1));
     this.pruneRemovedAllies(party, active);
     host.roster.setPartySize(party.activeSize, host.app.battleCatalog.enemies);
     for (const id of active) {
-      if (host.allies.some(ally => ally.id === id)) continue;
-      if (host.pendingAllies.has(id)) {
+      if (this.allies.some(ally => ally.id === id)) continue;
+      if (this.pendingAllies.has(id)) {
         retry = true;
         continue;
       }
@@ -435,21 +542,20 @@ export class WorldCombatPartyCoordinator {
     }
     host.invalidateCombatantsCache();
     this.syncControlled();
-    host.prepareCombatSounds();
+    host.enemies.prepareCombatSounds();
     if (!retry && party.activeRevision === revision) {
-      host.syncedPartyRevision = revision;
-      host.partySyncPending = false;
+      this.syncedPartyRevision = revision;
+      this.partySyncPending = false;
     } else {
-      host.partySyncPending = true;
+      this.partySyncPending = true;
     }
   }
 
   shouldSyncParty(now: number): boolean {
-    const host = this.host;
-    if (host.partySyncInFlight > 0 || now < host.nextPartySyncAt) return false;
-    if (host.partySyncPending) return true;
-    const party = host.app.session.party;
-    return !!party && party.activeRevision !== host.syncedPartyRevision;
+    if (this.partySyncInFlight > 0 || now < this.nextPartySyncAt) return false;
+    if (this.partySyncPending) return true;
+    const party = this.host.app.session.party;
+    return !!party && party.activeRevision !== this.syncedPartyRevision;
   }
 
   forbiddenRegionsForFollower(anchor?: Point): readonly GameRectangle[] {
@@ -461,7 +567,7 @@ export class WorldCombatPartyCoordinator {
     const tick = host.app.session?.combatTick ?? -1;
     const questVersion = host.app.session?.questBook?.stateVersion ?? -1;
     const storyWorldRevision = host.app.session?.storyWorld?.revision ?? -1;
-    const cached = host.forbiddenRegionsCache;
+    const cached = this.forbiddenRegionsCache;
     if (
       cached &&
       cached.tick === tick &&
@@ -474,61 +580,28 @@ export class WorldCombatPartyCoordinator {
     }
     const regions = host.scene.activeStoryRegions(leader);
     if (defaultLeader && leader.x === defaultLeader.x && leader.y === defaultLeader.y) {
-      host.forbiddenRegionsCache = { tick, questVersion, storyWorldRevision, leaderX: leader.x, leaderY: leader.y, regions };
+      this.forbiddenRegionsCache = { tick, questVersion, storyWorldRevision, leaderX: leader.x, leaderY: leader.y, regions };
     }
     return regions;
   }
 
   isBlockedByStoryRegion(point: Point, regions: readonly GameRectangle[]): boolean {
-    return regions.some(region => overlapsFootRect(point, region));
+    return isBlockedByStoryRegion(point, regions);
   }
 
   wouldStepIntoStoryRegions(from: Point, target: Point, regions: readonly GameRectangle[]): boolean {
-    if (!regions.length || this.isBlockedByStoryRegion(from, regions)) return false;
-    const dx = target.x - from.x;
-    const dy = target.y - from.y;
-    const dist = Math.hypot(dx, dy);
-    const step = Math.min(dist, 16);
-    const next = dist > 0.01 ? { x: from.x + (dx / dist) * step, y: from.y + (dy / dist) * step } : target;
-    return regions.some(region => segmentOverlapsFootRect(from, next, region));
+    return wouldStepIntoStoryRegions(from, target, regions);
   }
 
   canReachWithoutStoryRegions(from: Point, to: Point, regions: readonly GameRectangle[]): boolean {
-    const navigation = this.host.movement.navigation;
-    if (!navigation.sameTerrainRegion(from, to)) return false;
-    if (!regions.length) return true;
-    if (this.isBlockedByStoryRegion(from, regions) || this.isBlockedByStoryRegion(to, regions)) return false;
-    const free = (point: Point) => navigation.terrainFree(point) && !this.isBlockedByStoryRegion(point, regions);
-    if (!free(from) || !free(to)) return false;
-    if (canTraverse(from, to, free)) return true;
-    return (
-      findPath(
-        from,
-        {
-          bounds: navigation.bounds,
-          canStand: free,
-          canStandXY: (x, y) => free({ x, y }),
-          isGoal: point => Math.hypot(point.x - to.x, point.y - to.y) <= 8 && canTraverse(point, to, free),
-          heuristic: point => Math.max(0, Math.hypot(point.x - to.x, point.y - to.y) - 8),
-        },
-        256,
-      ) !== null
-    );
+    return canReachWithoutStoryRegions(this.host.movement.navigation, from, to, regions);
   }
 
   wrapSnapshotWithForbiddenRegions<T extends { canStand(point: Point): boolean; canStandXY?(x: number, y: number): boolean }>(
     snapshot: T,
     regions: readonly GameRectangle[],
   ): T {
-    if (!regions.length) return snapshot;
-    const baseCanStandXY = snapshot.canStandXY?.bind(snapshot);
-    return {
-      ...snapshot,
-      ...(baseCanStandXY
-        ? { canStandXY: (x: number, y: number) => !this.isBlockedByStoryRegion({ x, y }, regions) && baseCanStandXY(x, y) }
-        : {}),
-      canStand: (point: Point) => !this.isBlockedByStoryRegion(point, regions) && snapshot.canStand(point),
-    };
+    return wrapSnapshotWithForbiddenRegions(snapshot, regions);
   }
 
   hasAllyInBlockedStoryRegion(): boolean {
@@ -542,12 +615,12 @@ export class WorldCombatPartyCoordinator {
     for (const id of host.activeParty) {
       if (id === leaderId) continue;
       if (id === 'player') {
-        if (!host.scene.player || !host.hero.player.health || host.fallen.has('player') || !host.scene.player.container.active) continue;
+        if (!host.scene.player || !host.hero.player.health || host.defeats.fallen.has('player') || !host.scene.player.container.active) continue;
         if (this.isBlockedByStoryRegion(host.movement.position(host.scene.player), regions)) return true;
         continue;
       }
-      const ally = combatActor(host.allies, id, actor => actor.id);
-      if (!ally || !ally.member.player.health || host.fallen.has(id) || !ally.visual.container.active) continue;
+      const ally = combatActor(this.allies, id, actor => actor.id);
+      if (!ally || !ally.member.player.health || host.defeats.fallen.has(id) || !ally.visual.container.active) continue;
       if (this.isBlockedByStoryRegion(host.movement.position(ally.visual), regions)) return true;
     }
     return false;
@@ -571,11 +644,11 @@ export class WorldCombatPartyCoordinator {
     const allowed = regions.length ? (point: Point) => !this.isBlockedByStoryRegion(point, regions) : undefined;
     const avoid = [
       anchor,
-      ...(leader === host.player || host.movement.actor(host.player) === ignore || !host.hero.player.health || host.fallen.has('player')
+      ...(leader === host.player || host.movement.actor(host.player) === ignore || !host.hero.player.health || host.defeats.fallen.has('player')
         ? []
         : [host.movement.position(host.player)]),
-      ...host.allies
-        .filter(ally => host.movement.actor(ally.visual) !== ignore && ally.member.player.health > 0 && !host.fallen.has(ally.id))
+      ...this.allies
+        .filter(ally => host.movement.actor(ally.visual) !== ignore && ally.member.player.health > 0 && !host.defeats.fallen.has(ally.id))
         .map(ally => host.movement.position(ally.visual)),
     ];
     return choosePartyLanding(host.movement.navigation, shape, anchor, ignore, avoid, { preferred, allowed });
@@ -584,21 +657,21 @@ export class WorldCombatPartyCoordinator {
   facingOfControlled(): Facing {
     return this.host.controlledId === 'player'
       ? this.host.scene.facing
-      : (combatActor(this.host.allies, this.host.controlledId, actor => actor.id)?.facing ?? 'south');
+      : (combatActor(this.allies, this.host.controlledId, actor => actor.id)?.facing ?? 'south');
   }
 
   regroupPartyAroundHero(anchorHero = true): void {
     const host = this.host;
     if (host.closed || !host.movement) return;
-    host.forbiddenRegionsCache = undefined;
+    this.forbiddenRegionsCache = undefined;
     const leaderId = anchorHero ? 'player' : host.controlledId;
     const leaderVisual = anchorHero ? host.scene.player : (host.controlledVisual ?? host.scene.player);
     if (!leaderVisual) return;
     for (const id of host.activeParty) {
       if (id === leaderId) continue;
       if (id === 'player') {
-        if (!host.scene.player || !host.hero.player.health || host.fallen.has('player') || !host.scene.player.container.active) continue;
-        host.heroAi?.cancel();
+        if (!host.scene.player || !host.hero.player.health || host.defeats.fallen.has('player') || !host.scene.player.container.active) continue;
+        this.heroAi?.cancel();
         const actor = host.movement.actor(host.scene.player);
         const landing = this.partyLanding(actor.shape(), actor, 'player', leaderVisual);
         if (!landing) continue;
@@ -606,8 +679,8 @@ export class WorldCombatPartyCoordinator {
         setCharacterClip(host.scene.phaserScene, host.scene.player, `idle-${host.scene.facing}`, true);
         continue;
       }
-      const ally = combatActor(host.allies, id, actor => actor.id);
-      if (!ally || !ally.member.player.health || host.fallen.has(id) || !ally.visual.container.active) continue;
+      const ally = combatActor(this.allies, id, actor => actor.id);
+      if (!ally || !ally.member.player.health || host.defeats.fallen.has(id) || !ally.visual.container.active) continue;
       ally.ai.cancel();
       const actor = host.movement.actor(ally.visual);
       const landing = this.partyLanding(actor.shape(), actor, id, leaderVisual);
@@ -628,35 +701,35 @@ export class WorldCombatPartyCoordinator {
     if (!id) return false;
     const shape = actor.shape();
     return [
-      ...(id !== 'player' && host.hero.player.health > 0 && !host.fallen.has('player') ? [host.player] : []),
-      ...host.allies.filter(other => other.id !== id && other.member.player.health > 0 && !host.fallen.has(other.id)).map(other => other.visual),
+      ...(id !== 'player' && host.hero.player.health > 0 && !host.defeats.fallen.has('player') ? [host.player] : []),
+      ...this.allies.filter(other => other.id !== id && other.member.player.health > 0 && !host.defeats.fallen.has(other.id)).map(other => other.visual),
     ].some(other => partyBodyOverlaps(position, host.movement.position(other), shape));
   }
 
   settleFriendlyUnitsAroundHero(): void {
     const host = this.host;
     if (host.closed || !host.movement) return;
-    host.forbiddenRegionsCache = undefined;
+    this.forbiddenRegionsCache = undefined;
     const leaderId = host.controlledId;
     const leaderVisual = host.controlledVisual ?? host.scene.player;
     if (!leaderVisual || host.focusTargetId) return;
     for (const id of host.activeParty) {
       if (id === leaderId) continue;
       if (id === 'player') {
-        if (!host.scene.player || !host.hero.player.health || host.fallen.has('player') || !host.scene.player.container.active) continue;
+        if (!host.scene.player || !host.hero.player.health || host.defeats.fallen.has('player') || !host.scene.player.container.active) continue;
         const actor = host.movement.actor(host.scene.player);
-        if ((host.heroAi && (host.heroAi.actionState() !== 'idle' || host.heroAi.selectedTargetId())) || !this.shouldSettleFriendly(host.scene.player, actor, leaderVisual, 'player')) {
+        if ((this.heroAi && (this.heroAi.actionState() !== 'idle' || this.heroAi.selectedTargetId())) || !this.shouldSettleFriendly(host.scene.player, actor, leaderVisual, 'player')) {
           continue;
         }
         const landing = this.partyLanding(actor.shape(), actor, 'player', leaderVisual);
         if (!landing) continue;
-        host.heroAi?.cancel();
+        this.heroAi?.cancel();
         host.movement.place(host.scene.player, landing);
         setCharacterClip(host.scene.phaserScene, host.scene.player, `idle-${host.scene.facing}`, true);
         continue;
       }
-      const ally = combatActor(host.allies, id, actor => actor.id);
-      if (!ally || !ally.member.player.health || host.fallen.has(id) || !ally.visual.container.active) continue;
+      const ally = combatActor(this.allies, id, actor => actor.id);
+      if (!ally || !ally.member.player.health || host.defeats.fallen.has(id) || !ally.visual.container.active) continue;
       const actor = host.movement.actor(ally.visual);
       if (ally.ai.actionState() !== 'idle' || ally.ai.selectedTargetId() || !this.shouldSettleFriendly(ally.visual, actor, leaderVisual, id)) continue;
       const landing = this.partyLanding(actor.shape(), actor, id, leaderVisual);
@@ -665,7 +738,7 @@ export class WorldCombatPartyCoordinator {
       host.movement.place(ally.visual, landing);
       setCharacterClip(host.scene.phaserScene, ally.visual, `idle-${ally.facing}`, true);
     }
-    for (const enemy of host.arena) {
+    for (const enemy of host.enemies.arena) {
       if (!enemy.summonedBy || !host.memberOf(enemy.summonedBy) || host.pendingDefeats.has(enemy.key) || !host.isActorAlive(enemy.key) || !enemy.visual.container.active) continue;
       if (summonLifetimeExpired(enemy.summonRemainingMs)) continue;
       if (enemy.controller && 'actionState' in enemy.controller && enemy.controller.actionState() !== 'idle') continue;
@@ -682,25 +755,25 @@ export class WorldCombatPartyCoordinator {
   catchUpFollower(id: string): boolean {
     const host = this.host;
     if (host.closed || !host.movement || id === host.controlledId) return false;
-    const ally = combatActor(host.allies, id, actor => actor.id);
+    const ally = combatActor(this.allies, id, actor => actor.id);
     const visual = id === 'player' ? host.scene.player : ally?.visual;
-    const ai = id === 'player' ? host.heroAi : ally?.ai;
-    if (!visual || !ai || !(id === 'player' ? host.hero : ally?.member)?.player.health || host.fallen.has(id) || !visual.container.active) {
+    const ai = id === 'player' ? this.heroAi : ally?.ai;
+    if (!visual || !ai || !(id === 'player' ? host.hero : ally?.member)?.player.health || host.defeats.fallen.has(id) || !visual.container.active) {
       return false;
     }
     if (ai.actionState() !== 'idle' || !host.conditions.canMove(id)) return false;
     const leader = host.controlledVisual;
     if (!leader) return false;
     const now = host.app.session.nowMs ?? 0;
-    if ((host.regroupCooldowns.get(id) ?? 0) > now) return false;
+    if ((this.regroupCooldowns.get(id) ?? 0) > now) return false;
     const actor = host.movement.actor(visual);
     const landing = this.partyLanding(actor.shape(), actor, id, leader);
     if (!landing) return false;
     ai.cancel();
     host.movement.place(visual, landing);
-    host.regroupCooldowns.set(id, now + REGROUP_COOLDOWN_MS);
+    this.regroupCooldowns.set(id, now + REGROUP_COOLDOWN_MS);
     setCharacterClip(host.scene.phaserScene, visual, `idle-${id === 'player' ? host.scene.facing : ally!.facing}`, true);
-    host.followerCatchUps++;
+    this.followerCatchUps++;
     return true;
   }
 
@@ -708,29 +781,29 @@ export class WorldCombatPartyCoordinator {
     const host = this.host;
     const id = host.controlledId;
     host.feedback.cancelShake();
-    host.combat = host.partyControllers.get(id);
+    host.combat = this.partyControllers.get(id);
     if (!host.combat && id !== 'player') return;
-    if (id !== host.syncedControlledId) host.controlRevision++;
-    host.syncedControlledId = id;
+    if (id !== this.syncedControlledId) this.controlRevision++;
+    this.syncedControlledId = id;
     if (cancelActions) {
-      for (const ally of host.allies) ally.ai.cancel();
-      host.heroAi?.cancel();
+      for (const ally of this.allies) ally.ai.cancel();
+      this.heroAi?.cancel();
     }
     host.scene.syncControlledCharacter();
   }
 
   switchControl(id: string): boolean {
     const host = this.host;
-    if (id === host.controlledId || !host.partyControllers.has(id)) return false;
+    if (id === host.controlledId || !this.partyControllers.has(id)) return false;
     const previousId = host.controlledId;
     const previous = host.controlledVisual;
     if (!host.app.session.party?.switchControl(id)) return false;
     host.movement.stop(previous);
-    const previousController = host.partyControllers.get(previousId);
+    const previousController = this.partyControllers.get(previousId);
     if (previousController?.actionState() === 'approaching') previousController.cancel(false, false);
-    const nextController = host.partyControllers.get(id);
+    const nextController = this.partyControllers.get(id);
     if (nextController?.actionState() === 'approaching') nextController.cancel(false, false);
-    (id === 'player' ? host.heroAi : combatActor(host.allies, id, actor => actor.id)?.ai)?.handoffToPlayer();
+    (id === 'player' ? this.heroAi : combatActor(this.allies, id, actor => actor.id)?.ai)?.handoffToPlayer();
     this.syncControlled(false);
     return true;
   }
@@ -738,7 +811,7 @@ export class WorldCombatPartyCoordinator {
   switchMember(direction: -1 | 1): boolean {
     const party = this.host.app.session.party;
     if (!party) return false;
-    const candidates = party.livingIds.filter(id => this.host.partyControllers.has(id));
+    const candidates = party.livingIds.filter(id => this.partyControllers.has(id));
     if (candidates.length < 2) return false;
     const target = adjacentLivingMember(candidates, this.host.controlledId, direction);
     if (!target || target === this.host.controlledId) return false;
@@ -752,30 +825,30 @@ export class WorldCombatPartyCoordinator {
     for (const id of active) {
       const configuration = id === 'player' ? host.app.session.skills : host.app.session.party?.get(id)?.skills;
       if (!configuration) continue;
-      const previous = host.lastSkillResets.get(id);
+      const previous = this.lastSkillResets.get(id);
       const revision = configuration.resetVersion;
       if (previous?.configuration === configuration) {
         if (previous.revision === revision) continue;
         previous.revision = revision;
-        host.partyControllers.get(id)?.cancel(true);
+        this.partyControllers.get(id)?.cancel(true);
         host.runtime.cancel(id);
         host.conditions.clearTemporary(id);
       } else {
-        host.lastSkillResets.set(id, { configuration, revision });
+        this.lastSkillResets.set(id, { configuration, revision });
       }
     }
-    for (const id of host.lastSkillResets.keys()) if (!active.has(id)) host.lastSkillResets.delete(id);
-    for (const [id, controller] of host.partyControllers) {
+    for (const id of this.lastSkillResets.keys()) if (!active.has(id)) this.lastSkillResets.delete(id);
+    for (const [id, controller] of this.partyControllers) {
       if (active.has(id)) continue;
-      host.partySyncPending = true;
+      this.partySyncPending = true;
       controller.cancel(true);
       host.runtime.removeActor(id);
-      host.partyControllers.delete(id);
+      this.partyControllers.delete(id);
       host.conditions.remove(id);
       host.threat.removeActor(id);
       host.skillAssets.forgetAllySignature(id);
       host.stats.forgetMemberCaches(id);
-      for (const key of host.summons.removeOwner(id)) host.removeEnemy(key);
+      for (const key of host.enemies.summons.removeOwner(id)) host.removeEnemy(key);
       const visual = host.visualOf(id);
       if (visual) {
         host.movement.setEnabled(visual, false);
@@ -783,5 +856,22 @@ export class WorldCombatPartyCoordinator {
       }
     }
     host.skillAssets.scheduleRefresh();
+  }
+
+  dispose(): void {
+    for (const notify of [...this.allyWaiters]) notify();
+    this.heroAi?.dispose();
+    this.heroAi = undefined;
+    for (const ally of [...this.allies]) {
+      ally.ai.dispose();
+      ally.overhead.destroy();
+      this.host.movement.remove(ally.visual);
+      ally.visual.container.destroy();
+      ally.assets?.release();
+    }
+    this.allies = [];
+    this.partyControllers.clear();
+    this.partySkills.clear();
+    this.lastSkillResets.clear();
   }
 }

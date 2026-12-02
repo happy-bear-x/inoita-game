@@ -81,9 +81,9 @@ function createSkillAssetsSubsystem(host: WorldCombatHost, services: CombatServi
       await scene.preparePlayerAppearance?.();
     },
     preparePartyMember: (id, signal, options) => scene.preparePartyMember(id, signal, options),
-    onBeforeRefresh: () => host.prepareCombatSounds(),
+    onBeforeRefresh: () => host.enemies.prepareCombatSounds(),
     onReleaseAllyVisualLease: owner => {
-      const ally = host.allies.find(value => value.id === owner);
+      const ally = host.party.allies.find(value => value.id === owner);
       if (ally) {
         ally.assets?.release();
         ally.assets = undefined;
@@ -111,11 +111,11 @@ function createStatsSubsystem(
     frenzyAnimations: services.session?.frenzyAnimations,
     hitResolution: () => hitResolution,
     memberOf: id => host.memberOf(id),
-    enemyOf: id => combatActor(host.arena, id, actor => actor.key),
+    enemyOf: id => combatActor(host.enemies.arena, id, actor => actor.key),
     enemySnapshot: (id, definition, heroLevel) => host.roster.enemySnapshot(id, definition, heroLevel),
     isEnemyPresent: (id, enemyId) => host.roster.isPresent(id, enemyId),
     isPendingDefeat: id => host.pendingDefeats.has(id),
-    activeSummonCount: ownerId => host.activeSummonsOf(ownerId).length,
+    activeSummonCount: ownerId => host.enemies.activeSummonsOf(ownerId).length,
     preparedSkills: id => skillAssets.preparedSkillsFor(id),
     requiresPreparedSkills: () => true,
     onMissingPreparedSkill: id => {
@@ -142,19 +142,19 @@ function createSettlementSubsystem(
     controlledId: () => host.controlledId,
     activeParty: () => host.activeParty,
     isClosed: host.isSessionClosed,
-    isDefeated: () => host.defeated,
-    enemiesRunning: () => host.enemiesRunning,
+    isDefeated: () => host.defeats.defeated,
+    enemiesRunning: () => host.enemies.enemiesRunning,
     memberOf: id => host.memberOf(id),
     memberActorDefinition: id => host.visualOf(id)?.actor,
     groupModifiers: () => host.app.session?.party?.groupModifiers() ?? {},
-    enemyOf: id => combatActor(host.arena, id, actor => actor.key),
-    allEnemies: () => host.arena,
+    enemyOf: id => combatActor(host.enemies.arena, id, actor => actor.key),
+    allEnemies: () => host.enemies.arena,
     enemySnapshot: (id, definition, heroLevel) => host.roster.enemySnapshot(id, definition, heroLevel),
     setEnemyHealth: (id, health, definition) => host.roster.setEnemyHealth(id, health, definition),
     setEnemyMana: (id, mana, definition) => host.roster.setEnemyMana(id, mana, definition),
     isEnemyPresent: (id, enemyId) => host.roster.isPresent(id, enemyId),
     isPendingDefeat: id => host.pendingDefeats.has(id),
-    isFallen: id => host.fallen.has(id),
+    isFallen: id => host.defeats.fallen.has(id),
     hasDisplay: id => {
       const visual = host.visualOf(id);
       return !!visual?.container.active && !!visual.actor.collision;
@@ -169,11 +169,11 @@ function createSettlementSubsystem(
     },
     combatant: id => host.combatant(id),
     combatants: () => host.combatants(),
-    currentTargetOf: id => host.partyControllers.get(id)?.selectedTargetId(),
+    currentTargetOf: id => host.party.partyControllers.get(id)?.selectedTargetId(),
     enemyTarget: id => hooks.enemyTarget(id),
     setReactionTarget: (actorId, targetId) => {
       const controller =
-        host.partyControllers.get(actorId) ?? combatActor(host.arena, actorId, actor => actor.key)?.controller?.combatController;
+        host.party.partyControllers.get(actorId) ?? combatActor(host.enemies.arena, actorId, actor => actor.key)?.controller?.combatController;
       if (controller && controller.selectedTargetId() !== targetId) controller.setReactionTarget(targetId);
     },
     resetActorCooldowns: hooks.resetActorCooldowns,
@@ -226,13 +226,13 @@ function createSettlementSubsystem(
         captured: !!interrupted && !!host.app.session.enemyVitals(mapEnemy.key).capture,
       };
     },
-    onEnemyZeroHealth: (enemy, before, casterId) => host.beginEnemyDefeat(enemy as MapEnemy, 'hit', before, casterId),
+    onEnemyZeroHealth: (enemy, before, casterId) => host.defeats.beginEnemyDefeat(enemy as MapEnemy, 'hit', before, casterId),
     onEnemyContact: (enemy, event) => (enemy as MapEnemy).controller?.onContact(event),
-    onThreatCombatStarted: id => combatActor(host.arena, id, actor => actor.key)?.controller?.onThreatAdded(),
+    onThreatCombatStarted: id => combatActor(host.enemies.arena, id, actor => actor.key)?.controller?.onThreatAdded(),
     removeEnemy: key => host.removeEnemy(key),
     commandSummon: (summonKey, command, targetKey, level) =>
-      combatActor(host.arena, summonKey, actor => actor.key)?.controller?.command(command, targetKey, level),
-    spawnSummonFromUnit: request => host.spawnSummonFromUnit(request),
+      combatActor(host.enemies.arena, summonKey, actor => actor.key)?.controller?.command(command, targetKey, level),
+    spawnSummonFromUnit: request => host.enemies.spawnSummonFromUnit(request),
     followUp: (kind, casterId, targetId) => {
       if (host.memberOf(casterId)) combatFollowUp(kind, casterId, targetId, hooks.followUpPort(casterId));
     },

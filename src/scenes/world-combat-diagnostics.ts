@@ -5,7 +5,7 @@ import type { WorldCombatHost } from './world-combat-types.ts';
 export function reportWorldCombatTick(host: WorldCombatHost): void {
   if (host.closed) return;
   const counters = host.diagnosticCounters;
-  const enemies = host.arena.filter(enemy => !host.pendingDefeats.has(enemy.key)).length;
+  const enemies = host.enemies.arena.filter(enemy => !host.pendingDefeats.has(enemy.key)).length;
   if (!enemies && !counters.hits && !counters.damageDealt && !counters.damageTaken) return;
   const tick = {
     map: host.scene.map?.id,
@@ -32,7 +32,7 @@ export function buildWorldCombatDiagnostics(host: WorldCombatHost) {
   const own = <T>(pairs: [string, T[]][], id: string): T[] => pairs.find(([actor]) => actor === id)?.[1] ?? [];
   const summarizePath = (path: readonly { x: number; y: number }[]) =>
     path.length ? { length: path.length, first: path[0], last: path.at(-1) } : { length: 0 };
-  const aiOf = (id: string) => (id === 'player' ? host.heroAi : combatActor(host.allies, id, actor => actor.id)?.ai);
+  const aiOf = (id: string) => (id === 'player' ? host.party.heroAi : combatActor(host.party.allies, id, actor => actor.id)?.ai);
   const member = (id: string) => {
     const visual = host.visualOf(id);
     const memberState = host.memberOf(id);
@@ -43,9 +43,9 @@ export function buildWorldCombatDiagnostics(host: WorldCombatHost) {
       health: memberState?.player.health ?? null,
       mana: memberState?.player.mana ?? null,
       position: visual ? host.movement.position(visual) : null,
-      facing: id === 'player' ? host.scene.facing : (combatActor(host.allies, id, actor => actor.id)?.facing ?? null),
+      facing: id === 'player' ? host.scene.facing : (combatActor(host.party.allies, id, actor => actor.id)?.facing ?? null),
       visible: visual?.container.visible ?? false,
-      controller: host.partyControllers.get(id)?.snapshot() ?? null,
+      controller: host.party.partyControllers.get(id)?.snapshot() ?? null,
       ai: aiState ? { ...aiState, path: summarizePath(aiState.path) } : null,
       move: visual ? (host.movement.state(visual) ?? null) : null,
       conditions: {
@@ -53,8 +53,8 @@ export function buildWorldCombatDiagnostics(host: WorldCombatHost) {
         states: own(conditions.states, id).map(state => ({ id: state.id, remainingMs: state.remainingMs })),
         temporary: own(conditions.temporary, id).map(([key, value]) => ({ key, value })),
       },
-      fallen: host.fallen.has(id),
-      pendingLoad: host.pendingAllies.has(id),
+      fallen: host.defeats.fallen.has(id),
+      pendingLoad: host.party.pendingAllies.has(id),
     };
   };
   return {
@@ -63,11 +63,11 @@ export function buildWorldCombatDiagnostics(host: WorldCombatHost) {
     skill: host.combat?.activeAction()?.skill?.id ?? null,
     target: host.targetId ?? null,
     focusTarget: host.focusTargetId ?? null,
-    inCombat: !!host.focusTargetId || host.awareness.inCombat(now),
+    inCombat: !!host.focusTargetId || host.enemies.awareness.inCombat(now),
     cannotMove: host.playerCannotMove(),
     cannotAct: host.playerCannotAct(),
-    defeated: host.defeated,
-    actionsSuspended: host.partyActionsSuspended,
+    defeated: host.defeats.defeated,
+    actionsSuspended: host.party.partyActionsSuspended,
     runtime: {
       paused: host.runtime.paused,
       pauseOwners: host.runtime.pauseOwners,
@@ -75,11 +75,11 @@ export function buildWorldCombatDiagnostics(host: WorldCombatHost) {
       pending: host.runtime.pendingCount,
     },
     awareness: {
-      quietForMs: host.awareness.quietFor(now),
-      ...host.awareness.tactics(host.controlledId, host.activeParty, host.focusTargetId),
+      quietForMs: host.enemies.awareness.quietFor(now),
+      ...host.enemies.awareness.tactics(host.controlledId, host.activeParty, host.focusTargetId),
     },
     party: host.activeParty.map(member),
-    enemies: host.arena.map(enemy => ({
+    enemies: host.enemies.arena.map(enemy => ({
       id: enemy.key,
       enemy: enemy.definition.id,
       rosterEnemy: host.roster.enemy(enemy.key)?.enemyId ?? null,
@@ -90,11 +90,11 @@ export function buildWorldCombatDiagnostics(host: WorldCombatHost) {
       summonedBy: enemy.summonedBy ?? null,
       visible: enemy.visual.container.visible,
     })),
-    relocationFailures: [...host.relocationFailures],
-    followerCatchUps: host.followerCatchUps,
+    relocationFailures: [...host.party.relocationFailures],
+    followerCatchUps: host.party.followerCatchUps,
     partyFollow: host.activeParty.map(id => ({
       id,
-      ...(id === 'player' ? host.heroAi : combatActor(host.allies, id, a => a.id)?.ai)?.follower?.diagnostics,
+      ...(id === 'player' ? host.party.heroAi : combatActor(host.party.allies, id, a => a.id)?.ai)?.follower?.diagnostics,
     })),
   };
 }

@@ -1,3 +1,4 @@
+import type Phaser from 'phaser';
 import { LOGIC_FRAME_MS } from '../domain/battle.ts';
 import { combatActor } from '../domain/combat-actor-lookup.ts';
 import { ENEMY_DEFEAT_SETTLE_FRAMES } from '../domain/combat-outcomes.ts';
@@ -8,7 +9,7 @@ import type { Point } from '../domain/navigation.ts';
 import { choosePartyLanding } from '../domain/party-placement.ts';
 import { reviveAtHealer } from '../domain/party-revival.ts';
 import { setCharacterClip } from '../rendering/characters.ts';
-import type { MapEnemy, WorldCombatHost } from './world-combat-types.ts';
+import type { MapEnemy, WorldCombatDefeatOwner, WorldCombatHost } from './world-combat-types.ts';
 
 function runDefeatCleanup(step: string, operation: () => void): void {
   try {
@@ -18,12 +19,59 @@ function runDefeatCleanup(step: string, operation: () => void): void {
   }
 }
 
-/** Coordinates enemy defeat settlement tickets, party defeat/wipeout state, and member revival. */
-export class WorldCombatDefeatCoordinator {
+/** 敌人死亡单与队伍阵亡/全灭/复活拥有者：独占倒地名单、死亡补间、延迟收尾与全灭坐标。 */
+export class WorldCombatDefeatCoordinator implements WorldCombatDefeatOwner {
   private readonly host: WorldCombatHost;
+  readonly fallen = new Set<string>();
+  readonly deathTweens = new Map<string, Phaser.Tweens.Tween>();
+  private readonly partyDefeatWork = new Map<string, () => void>();
+  private deathVisualsPaused?: boolean;
+  private defeatedValue = false;
+  private wipeoutPendingValue = false;
+  private wipeoutPosition?: Point;
 
   constructor(host: WorldCombatHost) {
     this.host = host;
+  }
+
+  get defeated(): boolean { return this.defeatedValue; }
+  get wipeoutPending(): boolean { return this.wipeoutPendingValue; }
+
+  setDeathVisualsPaused(paused: boolean): void {
+    if (paused === this.deathVisualsPaused) return;
+    this.deathVisualsPaused = paused;
+    for (const [id, tween] of this.deathTweens) {
+      if (paused) tween.pause();
+      else tween.resume();
+      for (const sprite of this.host.visualOf(id)?.layers ?? []) {
+        if (paused) sprite.anims.pause();
+        else sprite.anims.resume();
+      }
+    }
+  }
+
+  flushPartyDefeatWork(): void {
+    for (const finish of [...this.partyDefeatWork.values()]) finish();
+  }
+
+  clearPartyDefeatWork(): void {
+    this.partyDefeatWork.clear();
+  }
+
+  resetForRestore(): void {
+    this.partyDefeatWork.clear();
+    for (const tween of this.deathTweens.values()) tween.stop();
+    this.deathTweens.clear();
+    this.fallen.clear();
+    this.defeatedValue = false;
+    this.wipeoutPendingValue = false;
+    this.wipeoutPosition = undefined;
+  }
+
+  clearDefeatedFlag(): void {
+    this.defeatedValue = false;
+    this.wipeoutPendingValue = false;
+    this.wipeoutPosition = undefined;
   }
 
   beginEnemyDefeat(
@@ -60,7 +108,7 @@ export class WorldCombatDefeatCoordinator {
     const friendlySummon = !!targetEnemy.summonedBy && !!host.memberOf(targetEnemy.summonedBy);
     const earnsExperience =
       cause === 'hit'
-        ? !!(host.memberOf(casterId ?? '') || host.arena.some(enemy => enemy.key === casterId && host.memberOf(enemy.summonedBy ?? '')))
+        ? !!(host.memberOf(casterId ?? '') || host.enemies.arena.some(enemy => enemy.key === casterId && host.memberOf(enemy.summonedBy ?? '')))
         : !friendlySummon;
     let result: ReturnType<typeof session.settleEnemyDefeat>;
     if (
@@ -140,16 +188,16 @@ export class WorldCombatDefeatCoordinator {
     host.invalidateCombatantsCache();
     let scheduled = false;
     try {
-      host.summonAwareness?.forget(key);
+      host.enemies.summonAwareness?.forget(key);
       host.threat.removeActor(key);
-      for (const enemy of host.arena) enemy.controller?.targetRemoved(key);
+      for (const enemy of host.enemies.arena) enemy.controller?.targetRemoved(key);
       targetEnemy.controller?.dispose();
       targetEnemy.presenter.clear();
       host.conditions.remove(key);
       host.movement.stop(targetEnemy.visual);
       host.movement.setEnabled(targetEnemy.visual, false);
       targetEnemy.visual.container.disableInteractive();
-      for (const controller of host.partyControllers.values()) controller.targetRemoved(key);
+      for (const controller of host.party.partyControllers.values()) controller.targetRemoved(key);
       if (host.focusTargetId === key) host.focusTargetId = undefined;
       host.scene.refreshCombatTarget();
       if (delayFrames > 0) {
@@ -172,7 +220,7 @@ export class WorldCombatDefeatCoordinator {
     for (const key of keys ?? this.host.roster.enemies.map(enemy => enemy.key)) {
       const placed = this.host.roster.enemy(key);
       if (placed?.health !== 0) continue;
-      const enemy = combatActor(this.host.arena, key, actor => actor.key);
+      const enemy = combatActor(this.host.enemies.arena, key, actor => actor.key);
       if (enemy) this.beginEnemyDefeat(enemy, cause);
     }
   }
@@ -180,47 +228,47 @@ export class WorldCombatDefeatCoordinator {
   markAlreadyFallen(id: string): void {
     const visual = this.host.visualOf(id);
     if (!visual) return;
-    this.host.fallen.add(id);
+    this.fallen.add(id);
     this.host.movement.setEnabled(visual, false);
     visual.container.setVisible(false);
   }
 
   memberDefeated(id: string): void {
     const host = this.host;
-    if (host.closed || host.fallen.has(id)) return;
+    if (host.closed || this.fallen.has(id)) return;
     const visual = host.visualOf(id);
     if (!visual) return;
-    host.fallen.add(id);
+    this.fallen.add(id);
     if (!host.activeParty.some(member => host.memberOf(member)?.player.health)) {
-      host.wipeoutPosition = host.movement.position(visual);
+      this.wipeoutPosition = host.movement.position(visual);
     }
-    host.partyControllers.get(id)?.cancel(true);
+    host.party.partyControllers.get(id)?.cancel(true);
     host.conditions.remove(id);
     host.memberOf(id)?.clearCombatResourceLimits();
-    if (id === 'player') host.heroAi?.disable();
-    else combatActor(host.allies, id, actor => actor.id)?.ai.disable();
-    for (const controller of host.partyControllers.values()) controller.targetRemoved(id);
-    for (const enemy of [...host.arena]) {
+    if (id === 'player') host.party.heroAi?.disable();
+    else combatActor(host.party.allies, id, actor => actor.id)?.ai.disable();
+    for (const controller of host.party.partyControllers.values()) controller.targetRemoved(id);
+    for (const enemy of [...host.enemies.arena]) {
       enemy.controller?.targetRemoved(id, 'inactive');
       if (enemy.summonedBy === id) host.removeEnemy(enemy.key);
     }
     host.movement.stop(visual);
     host.movement.setEnabled(visual, false);
     const finish = () => {
-      host.partyDefeatWork.delete(id);
+      this.partyDefeatWork.delete(id);
       host.runtime.cancel(`party-defeat:${id}`);
-      host.deathTweens.get(id)?.stop();
-      host.deathTweens.delete(id);
+      this.deathTweens.get(id)?.stop();
+      this.deathTweens.delete(id);
       if (host.closed || host.memberOf(id)?.player.health) return;
       visual.container.setVisible(false);
       if (host.app.session.party?.onDefeat(id) ?? !host.hero.player.health) {
-        host.wipeoutPending = true;
+        this.wipeoutPendingValue = true;
         this.playerDefeated();
       } else {
-        host.syncControlled();
+        host.party.syncControlled();
       }
     };
-    const facing = id === 'player' ? host.scene.facing : combatActor(host.allies, id, actor => actor.id)!.facing;
+    const facing = id === 'player' ? host.scene.facing : combatActor(host.party.allies, id, actor => actor.id)!.facing;
     const deathClip = `die-${facing}` as const;
     const clip = id === 'player' ? undefined : visual.actor.clips[deathClip];
     if (clip) setCharacterClip(host.scene.phaserScene, visual, deathClip, true);
@@ -231,12 +279,12 @@ export class WorldCombatDefeatCoordinator {
       delay: clip ? (clip.frames * 1000) / clip.frameRate : 0,
       duration: 10 * LOGIC_FRAME_MS,
     });
-    host.deathTweens.set(id, deathTween);
-    if (host.deathVisualsPaused) {
+    this.deathTweens.set(id, deathTween);
+    if (this.deathVisualsPaused) {
       deathTween.pause();
       for (const sprite of visual.layers) sprite.anims.pause();
     }
-    host.partyDefeatWork.set(id, finish);
+    this.partyDefeatWork.set(id, finish);
     host.runtime.schedule(`party-defeat:${id}`, 10 + (clip ? Math.ceil((clip.frames * 1000) / clip.frameRate / LOGIC_FRAME_MS) : 0), finish);
   }
 
@@ -247,24 +295,24 @@ export class WorldCombatDefeatCoordinator {
 
   playerDefeated(): void {
     const host = this.host;
-    if (host.defeated || host.closed) return;
+    if (this.defeatedValue || host.closed) return;
     if (host.app.pressureMode) {
-      host.reviveFallenForPressure();
+      host.enemies.reviveFallenForPressure();
       return;
     }
-    host.defeated = true;
-    host.wipeoutPending = false;
-    for (const [id, tween] of host.deathTweens) {
+    this.defeatedValue = true;
+    this.wipeoutPendingValue = false;
+    for (const [id, tween] of this.deathTweens) {
       tween.stop();
       host.visualOf(id)?.container.setVisible(false);
-      host.partyDefeatWork.delete(id);
+      this.partyDefeatWork.delete(id);
       host.runtime.cancel(`party-defeat:${id}`);
     }
-    host.deathTweens.clear();
+    this.deathTweens.clear();
     host.outcomes.setPaused(true);
     host.runtime.setPaused('control', true);
-    for (const controller of host.partyControllers.values()) controller.cancel(true);
-    host.stopEnemies();
+    for (const controller of host.party.partyControllers.values()) controller.cancel(true);
+    host.enemies.stopEnemies();
     host.movement.stop(host.controlledVisual);
     host.scene.handleCombatDefeat();
   }
@@ -276,17 +324,17 @@ export class WorldCombatDefeatCoordinator {
     if (!member?.player.health) return;
     host.app.session.reviveCombatActor(id);
     host.runtime.cancel(`party-defeat:${id}`);
-    host.partyDefeatWork.delete(id);
+    this.partyDefeatWork.delete(id);
     if (!visual) return;
-    host.deathTweens.get(id)?.stop();
-    host.deathTweens.delete(id);
-    host.fallen.delete(id);
+    this.deathTweens.get(id)?.stop();
+    this.deathTweens.delete(id);
+    this.fallen.delete(id);
     host.settlement.forgetDealtDamage(id);
     host.conditions.remove(id);
     member.clearCombatResourceLimits();
-    host.partyControllers.get(id)?.reset();
-    if (id === 'player') host.heroAi?.reset();
-    else combatActor(host.allies, id, actor => actor.id)?.ai.reset();
+    host.party.partyControllers.get(id)?.reset();
+    if (id === 'player') host.party.heroAi?.reset();
+    else combatActor(host.party.allies, id, actor => actor.id)?.ai.reset();
     const actor = host.movement.actor(visual);
     const isControlled = id === host.controlledId;
     if (isControlled && host.canPlaceBodyAt(visual, origin)) {
@@ -294,15 +342,15 @@ export class WorldCombatDefeatCoordinator {
     } else {
       const avoid = [
         ...(isControlled ? [] : [origin]),
-        ...host.allies
-          .filter(other => other.id !== id && other.member.player.health > 0 && !host.fallen.has(other.id))
+        ...host.party.allies
+          .filter(other => other.id !== id && other.member.player.health > 0 && !this.fallen.has(other.id))
           .map(other => host.movement.position(other.visual)),
       ];
-      if (id !== 'player' && host.scene.player && host.hero.player.health > 0 && !host.fallen.has('player')) {
+      if (id !== 'player' && host.scene.player && host.hero.player.health > 0 && !this.fallen.has('player')) {
         avoid.push(host.movement.position(host.player));
       }
-      const regions = isControlled ? [] : host.forbiddenRegionsForFollower(origin);
-      const allowed = regions.length ? (point: Point) => !host.isBlockedByStoryRegion(point, regions) : undefined;
+      const regions = isControlled ? [] : host.party.forbiddenRegionsForFollower(origin);
+      const allowed = regions.length ? (point: Point) => !host.party.isBlockedByStoryRegion(point, regions) : undefined;
       const stepAllowed = allowed
         ? (point: Point) => host.movement.navigation.terrainFree(point) && allowed(point)
         : undefined;
@@ -327,12 +375,12 @@ export class WorldCombatDefeatCoordinator {
     const party = host.app.session.party;
     if (!party) throw new Error('队伍不可用');
     const dead = party.activeIds.filter(member => !party.alive(member));
-    const origin = host.wipeoutPosition ?? host.movement.position(host.controlledVisual);
+    const origin = this.wipeoutPosition ?? host.movement.position(host.controlledVisual);
     const result = party.revive(id, item);
     if (!party.alive(party.controlledId)) party.switchControl(party.livingIds[0]);
     for (const member of dead) if (party.alive(member)) this.reviveMember(member, origin);
     this.clearDefeatState();
-    host.syncControlled();
+    host.party.syncControlled();
     host.app.audio?.ui('heal');
     return result;
   }
@@ -341,11 +389,11 @@ export class WorldCombatDefeatCoordinator {
     const host = this.host;
     const party = host.app.session.party;
     if (!party) return;
-    const origin = host.wipeoutPosition ?? host.movement.position(host.controlledVisual);
+    const origin = this.wipeoutPosition ?? host.movement.position(host.controlledVisual);
     this.reviveMember(id, origin);
     this.clearDefeatState();
     if (!party.alive(party.controlledId)) party.switchControl(party.livingIds[0]);
-    host.syncControlled();
+    host.party.syncControlled();
     host.app.audio?.ui('heal');
   }
 
@@ -354,15 +402,19 @@ export class WorldCombatDefeatCoordinator {
     const origin = host.movement.position(host.controlledVisual);
     const result = reviveAtHealer(host.app.session);
     for (const id of result.memberIds) this.reviveMember(id, origin);
-    host.syncControlled();
+    host.party.syncControlled();
     host.app.audio?.ui('heal');
   }
 
   private clearDefeatState(): void {
-    const host = this.host;
-    host.wipeoutPosition = undefined;
-    host.defeated = false;
-    host.wipeoutPending = false;
-    host.focusTargetId = undefined;
+    this.clearDefeatedFlag();
+    this.host.focusTargetId = undefined;
+  }
+
+  dispose(): void {
+    this.partyDefeatWork.clear();
+    for (const tween of this.deathTweens.values()) tween.stop();
+    this.deathTweens.clear();
+    this.fallen.clear();
   }
 }

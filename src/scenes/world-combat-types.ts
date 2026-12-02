@@ -1,5 +1,4 @@
 import type Phaser from 'phaser';
-import type { AssetLease } from '../application/assets.ts';
 import type { StoryContext } from '../application/ports.ts';
 import type { EnemyDefinition, EnemyPlayableSkill, PlacedEnemy, SkillFeedbackEvent } from '../domain/battle.ts';
 import type { BattleCharacter } from '../domain/character-stats.ts';
@@ -18,17 +17,18 @@ import type { Facing } from '../domain/content.ts';
 import type { DropCatalog } from '../domain/drops.ts';
 import type { EnemyController } from '../domain/enemy-ai.ts';
 import type { EnemySnapshot } from '../domain/enemy-stats.ts';
-import type { FlowFieldStore } from '../domain/flow-field.ts';
 import type { FriendlySummonController } from '../domain/friendly-summon-ai.ts';
 import type { GameRectangle, Point } from '../domain/navigation.ts';
 import type { NavigationActor, NavigationShape } from '../domain/navigation-world.ts';
-import type { CompanionMember } from '../domain/party.ts';
+import type { CompanionMember, PartyRoster } from '../domain/party.ts';
 import type { PartyController, PartyPort } from '../domain/party-ai.ts';
 import type { PathBudget } from '../domain/path-budget.ts';
 import type { StorySkillProgression } from '../domain/story-skills.ts';
 import type { SummonLifecycle } from '../domain/summon-lifecycle.ts';
-import type { SummonCombatAwareness, SummonCombatObservation } from '../domain/summon-tactics.ts';
+import type { SummonStats } from '../domain/summon-stats.ts';
+import type { SummonCombatAwareness } from '../domain/summon-tactics.ts';
 import type { WorldEnemyRoster } from '../domain/world-enemies.ts';
+import type { AssetLease } from '../application/assets.ts';
 import type { CharacterVisual } from '../rendering/characters.ts';
 import type { CombatEffects } from '../rendering/combat-effects.ts';
 import type { CombatFeedback } from '../rendering/combat-feedback.ts';
@@ -138,7 +138,102 @@ export const FLOW_FIELD_BUCKET_PX = 16;
 export const FLOW_FIELD_MIN_BODY_RADIUS_PX = 16;
 export const FLOW_FIELD_BODY_PADDING_PX = 8;
 
-/** Shared mutable host contract passed to WorldCombat collaborator modules. */
+/** 敌人与召唤物运行时状态拥有者窄端口（由 WorldCombatEnemyManager 实现）。 */
+export interface WorldCombatEnemyOwner {
+  readonly arena: MapEnemy[];
+  readonly summons: SummonLifecycle;
+  readonly awareness: SummonCombatAwareness;
+  readonly summonAwareness?: SummonCombatAwareness;
+  readonly enemiesRunning: boolean;
+  resetAwareness(): void;
+  summonFactory(): {
+    begin(casterId: string): void;
+    create(
+      casterId: string,
+      enemyId: string,
+      spot: Point,
+      summonedStats?: SummonStats,
+      summonTauntChance?: number,
+      summonedBySkill?: string,
+    ): CharacterVisual | undefined;
+  };
+  spawnEnemy(placed: PlacedEnemy): void;
+  removeEnemy(key: string): void;
+  clearEnemies(preserveCooldown?: boolean, keepSummonStates?: boolean): void;
+  activeSummonsOf(ownerId: string): MapEnemy[];
+  spawnSummonFromUnit(request: SummonUnitSpawnRequest): boolean;
+  prepareCombatSounds(): void;
+  stopEnemies(): void;
+  reviveFallenForPressure(): void;
+}
+
+/** 队伍伙伴运行时状态拥有者窄端口（由 WorldCombatPartyCoordinator 实现）。 */
+export interface WorldCombatPartyOwner {
+  readonly allies: MapAlly[];
+  heroAi?: PartyController;
+  readonly partyControllers: Map<string, CombatController>;
+  readonly partySkills: Map<string, EnemyPlayableSkill[]>;
+  readonly pendingAllies: Set<string>;
+  readonly syncedControlledId: string;
+  readonly controlRevision: number;
+  partyActionsSuspended: boolean;
+  readonly followerCatchUps: number;
+  readonly relocationFailures: readonly { id: string; position: Point }[];
+  recordRelocationFailure(id: string, position: Point): void;
+  needsRestoreResync(party: PartyRoster): boolean;
+  reconcileRestoredSyncState(party: PartyRoster): void;
+  resetForRestore(): void;
+  awaitNormalizedAllies(signal: AbortSignal): Promise<void>;
+  waitForPendingAllies(signal?: AbortSignal): Promise<void>;
+  syncControlled(cancelActions?: boolean): void;
+  createPartyController(
+    id: string,
+    visual: CharacterVisual,
+    presenter: CombatPresenter,
+    attack: ReturnType<CombatActorStats['equipmentAttack']>,
+  ): { controller: CombatController; port: PartyPort };
+  forbiddenRegionsForFollower(anchor?: Point): readonly GameRectangle[];
+  isBlockedByStoryRegion(point: Point, regions: readonly GameRectangle[]): boolean;
+  wouldStepIntoStoryRegions(from: Point, target: Point, regions: readonly GameRectangle[]): boolean;
+  canReachWithoutStoryRegions(from: Point, to: Point, regions: readonly GameRectangle[]): boolean;
+  wrapSnapshotWithForbiddenRegions<T extends { canStand(point: Point): boolean; canStandXY?(x: number, y: number): boolean }>(
+    snapshot: T,
+    regions: readonly GameRectangle[],
+  ): T;
+  partyLanding(shape: NavigationShape, ignore?: NavigationActor, id?: string, leader?: CharacterVisual): Point | undefined;
+  catchUpFollower(id: string): boolean;
+}
+
+/** 敌人死亡单与队伍阵亡状态拥有者窄端口（由 WorldCombatDefeatCoordinator 实现）。 */
+export interface WorldCombatDefeatOwner {
+  readonly fallen: Set<string>;
+  readonly deathTweens: Map<string, Phaser.Tweens.Tween>;
+  readonly defeated: boolean;
+  readonly wipeoutPending: boolean;
+  resetForRestore(): void;
+  clearDefeatedFlag(): void;
+  flushPartyDefeatWork(): void;
+  clearPartyDefeatWork(): void;
+  beginEnemyDefeat(
+    targetEnemy: MapEnemy,
+    cause: 'hit' | 'restored' | 'spawned',
+    before?: Readonly<EnemySnapshot>,
+    casterId?: string,
+  ): boolean;
+  reconcileZeroHealthEnemies(cause: 'restored' | 'spawned', keys?: readonly string[]): void;
+  markAlreadyFallen(id: string): void;
+  reviveMember(id: string, origin?: Point): void;
+}
+
+/** 动作演出与反馈拥有者窄端口（由 WorldCombatActionCoordinator 实现）。 */
+export interface WorldCombatActionOwner {
+  dispatcherFor(presenter: CombatPresenter): CombatActionDispatcher;
+  playAction(presenter: CombatPresenter, action: ActionPlayback, frame: (index: number) => void, complete: () => void): () => void;
+  presentActionFrame(presenter: CombatPresenter, ...args: Parameters<CombatActionDispatcher['frame']>): void;
+  skillFeedback(action: ActionPlayback, event: SkillFeedbackEvent): void;
+}
+
+/** WorldCombat 向各协作者暴露的精简协调宿主契约（状态按领域下沉至 4 个子拥有者）。 */
 export interface WorldCombatHost {
   readonly scene: CombatWorldHost;
   readonly app: CombatServices;
@@ -152,22 +247,6 @@ export interface WorldCombatHost {
   readonly movement: MovementWorld;
   readonly runtime: CombatRuntime;
   readonly hasRuntime: boolean;
-  readonly awareness: SummonCombatAwareness;
-  readonly summonAwareness?: SummonCombatAwareness;
-  resetAwareness(): void;
-  summonFactory(): {
-    begin(casterId: string): void;
-    create(
-      casterId: string,
-      enemyId: string,
-      spot: Point,
-      summonedStats?: import('../domain/summon-stats.ts').SummonStats,
-      summonTauntChance?: number,
-      summonedBySkill?: string,
-    ): CharacterVisual | undefined;
-  };
-  readonly summons: SummonLifecycle;
-  readonly summonObservations: SummonCombatObservation[];
   readonly conditions: CombatConditions;
   readonly stats: CombatActorStats;
   readonly settlement: CombatSettlementEngine;
@@ -180,49 +259,17 @@ export interface WorldCombatHost {
   readonly skillAssets: CombatSkillAssetManager;
   readonly combatEffects: CombatEffects;
   readonly pathBudget: PathBudget;
-  readonly flowFields: FlowFieldStore;
-  readonly fallen: Set<string>;
-  readonly deathTweens: Map<string, Phaser.Tweens.Tween>;
-  readonly partyDefeatWork: Map<string, () => void>;
-  readonly partyControllers: Map<string, CombatController>;
-  readonly partySkills: Map<string, EnemyPlayableSkill[]>;
-  readonly pendingAllies: Set<string>;
-  readonly allyWaiters: Set<() => void>;
-  readonly soundedSkills: WeakSet<object>;
-  readonly regroupCooldowns: Map<string, number>;
-  readonly relocationFailures: { id: string; position: Point }[];
-  readonly lastSkillResets: Map<string, { configuration: StorySkillProgression | CompanionSkillProgression; revision: number }>;
   readonly diagnosticCounters: CombatDiagnosticCounters;
   readonly isSessionClosed: () => boolean;
-  arena: MapEnemy[];
-  allies: MapAlly[];
-  heroAi?: PartyController;
+  readonly closed: boolean;
+  readonly enemies: WorldCombatEnemyOwner;
+  readonly party: WorldCombatPartyOwner;
+  readonly defeats: WorldCombatDefeatOwner;
+  readonly actions: WorldCombatActionOwner;
   combat?: CombatController;
-  presenter?: CombatPresenter;
-  deathVisualsPaused?: boolean;
-  allyLoadFailure?: unknown;
-  syncedPartyRevision: number;
-  partySyncPending: boolean;
-  partySyncInFlight: number;
-  nextPartySyncAt: number;
-  syncedControlledId: string;
-  controlRevision: number;
+  readonly presenter?: CombatPresenter;
   focusTargetId?: string;
-  enemiesRunning: boolean;
-  pausedValue?: boolean;
-  partyActionsSuspended: boolean;
-  closed: boolean;
-  restoring: boolean;
-  defeated: boolean;
-  wipeoutPending: boolean;
-  wipeoutPosition?: Point;
-  restoredAssets?: AssetLease;
-  storyAssets?: AssetLease;
-  pressureAssets?: AssetLease;
-  pressureEnemyId?: string;
-  followerCatchUps: number;
-  forbiddenRegionsCache?: ForbiddenRegionsCache;
-
+  invalidatePauseState(): void;
   readonly attackState: string;
   readonly targetId?: string;
   playerCannotMove(): boolean;
@@ -237,40 +284,13 @@ export interface WorldCombatHost {
   isActorAlive(id: string): boolean;
   actorHealth(id: string): { current: number; maximum: number } | undefined;
   presenterFor(id: string): CombatPresenter | undefined;
-  dispatcherFor(presenter: CombatPresenter): CombatActionDispatcher;
-  playAction(presenter: CombatPresenter, action: ActionPlayback, frame: (index: number) => void, complete: () => void): () => void;
-  presentActionFrame(presenter: CombatPresenter, ...args: Parameters<CombatActionDispatcher['frame']>): void;
-  skillFeedback(action: ActionPlayback, event: SkillFeedbackEvent): void;
   movementSpeed(actorId: string, baseSpeed: number): number;
   canPlaceBodyAt(visual: CharacterVisual, position: Point, clearanceActorId?: string): boolean;
   relocateVisual(visual: CharacterVisual, position: Point, clearanceActorId?: string): boolean;
   makeSelectable(enemy: MapEnemy): void;
   selectEnemy(key: string): void;
   removeEnemy(key: string): void;
-  spawnEnemy(placed: PlacedEnemy): void;
-  clearEnemies(preserveCooldown?: boolean, keepSummonStates?: boolean): void;
   syncChestEnemies(): void;
-  activeSummonsOf(ownerId: string): MapEnemy[];
-  spawnSummonFromUnit(request: SummonUnitSpawnRequest): boolean;
-  prepareCombatSounds(): void;
-  observeSummonCombat(): void;
-  tryRecallSummon(enemy: MapEnemy): boolean;
-  beginEnemyDefeat(targetEnemy: MapEnemy, cause: 'hit' | 'restored' | 'spawned', before?: Readonly<EnemySnapshot>, casterId?: string): boolean;
-  reconcileZeroHealthEnemies(cause: 'restored' | 'spawned', keys?: readonly string[]): void;
-  markAlreadyFallen(id: string): void;
-  reviveMember(id: string, origin?: Point): void;
-  reviveFallenForPressure(): void;
-  syncControlled(cancelActions?: boolean): void;
-  stopEnemies(): void;
-  suspendPartyActions(): void;
-  waitForPendingAllies(signal?: AbortSignal): Promise<void>;
   syncAllies(): Promise<void>;
-  createPartyController(id: string, visual: CharacterVisual, presenter: CombatPresenter, attack: ReturnType<CombatActorStats['equipmentAttack']>): { controller: CombatController; port: PartyPort };
-  forbiddenRegionsForFollower(anchor?: Point): readonly GameRectangle[];
-  isBlockedByStoryRegion(point: Point, regions: readonly GameRectangle[]): boolean;
-  wouldStepIntoStoryRegions(from: Point, target: Point, regions: readonly GameRectangle[]): boolean;
-  canReachWithoutStoryRegions(from: Point, to: Point, regions: readonly GameRectangle[]): boolean;
-  wrapSnapshotWithForbiddenRegions<T extends { canStand(point: Point): boolean; canStandXY?(x: number, y: number): boolean }>(snapshot: T, regions: readonly GameRectangle[]): T;
-  partyLanding(shape: NavigationShape, ignore?: NavigationActor, id?: string, leader?: CharacterVisual): Point | undefined;
-  catchUpFollower(id: string): boolean;
+  suspendPartyActions(): void;
 }

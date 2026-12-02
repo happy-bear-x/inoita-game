@@ -1,7 +1,7 @@
 import type { Facing } from './content.ts';
-import type { Point } from './navigation.ts';
+import { overlapsFootRect, segmentOverlapsFootRect, type GameRectangle, type Point } from './navigation.ts';
 import type { NavigationActor, NavigationShape, NavigationWorld } from './navigation-world.ts';
-import { canTraverse } from './pathfinding.ts';
+import { canTraverse, findPath } from './pathfinding.ts';
 
 export type CompanionStance = 'front' | 'back' | 'support';
 
@@ -96,4 +96,64 @@ export function choosePartyLanding(navigation: NavigationWorld, shape: Navigatio
     return navigation.nearestReachableFoot(shape, origin, ignore, [], allowed);
   }
   try { return navigation.nearest(shape, origin, ignore, [], clear); } catch { return undefined; }
+}
+
+/** 判断脚点是否落入任一非受控单位禁止进入的区域剧情触发矩形。 */
+export function isBlockedByStoryRegion(point: Point, regions: readonly GameRectangle[]): boolean {
+  return regions.some(region => overlapsFootRect(point, region));
+}
+
+/** 判断从当前脚点向目标迈出一步时是否会踏入禁止区域（已身处禁区内部时允许走出）。 */
+export function wouldStepIntoStoryRegions(from: Point, target: Point, regions: readonly GameRectangle[]): boolean {
+  if (!regions.length || isBlockedByStoryRegion(from, regions)) return false;
+  const dx = target.x - from.x;
+  const dy = target.y - from.y;
+  const dist = Math.hypot(dx, dy);
+  const step = Math.min(dist, 16);
+  const next = dist > 0.01 ? { x: from.x + (dx / dist) * step, y: from.y + (dy / dist) * step } : target;
+  return regions.some(region => segmentOverlapsFootRect(from, next, region));
+}
+
+/** 判断两点在避开禁止区域矩形的前提下是否地形连通且存在可行路径。 */
+export function canReachWithoutStoryRegions(
+  navigation: NavigationWorld,
+  from: Point,
+  to: Point,
+  regions: readonly GameRectangle[],
+): boolean {
+  if (!navigation.sameTerrainRegion(from, to)) return false;
+  if (!regions.length) return true;
+  if (isBlockedByStoryRegion(from, regions) || isBlockedByStoryRegion(to, regions)) return false;
+  const free = (point: Point) => navigation.terrainFree(point) && !isBlockedByStoryRegion(point, regions);
+  if (!free(from) || !free(to)) return false;
+  if (canTraverse(from, to, free)) return true;
+  return (
+    findPath(
+      from,
+      {
+        bounds: navigation.bounds,
+        canStand: free,
+        canStandXY: (x, y) => free({ x, y }),
+        isGoal: point => Math.hypot(point.x - to.x, point.y - to.y) <= 8 && canTraverse(point, to, free),
+        heuristic: point => Math.max(0, Math.hypot(point.x - to.x, point.y - to.y) - 8),
+      },
+      256,
+    ) !== null
+  );
+}
+
+/** 装饰导航快照，使寻路采样自动排除区域剧情禁止矩形。 */
+export function wrapSnapshotWithForbiddenRegions<T extends { canStand(point: Point): boolean; canStandXY?(x: number, y: number): boolean }>(
+  snapshot: T,
+  regions: readonly GameRectangle[],
+): T {
+  if (!regions.length) return snapshot;
+  const baseCanStandXY = snapshot.canStandXY?.bind(snapshot);
+  return {
+    ...snapshot,
+    ...(baseCanStandXY
+      ? { canStandXY: (x: number, y: number) => !isBlockedByStoryRegion({ x, y }, regions) && baseCanStandXY(x, y) }
+      : {}),
+    canStand: (point: Point) => !isBlockedByStoryRegion(point, regions) && snapshot.canStand(point),
+  };
 }

@@ -19,10 +19,10 @@ import { costumeRecipe } from '../domain/wardrobe.ts';
 import { setCharacterStealth } from '../rendering/character-visibility.ts';
 import { setCharacterClip } from '../rendering/characters.ts';
 import type { CombatPresenter } from '../rendering/combat-presenter.ts';
-import type { WorldCombatHost } from './world-combat-types.ts';
+import type { WorldCombatActionOwner, WorldCombatHost } from './world-combat-types.ts';
 
 /** Coordinates player/unit action dispatch, hit feedback presentation, recovery/mana, and state consequences. */
-export class WorldCombatActionCoordinator {
+export class WorldCombatActionCoordinator implements WorldCombatActionOwner {
   private readonly host: WorldCombatHost;
   private readonly manualOffensiveSkills = new WeakMap<NonNullable<ActionPlayback['skill']>, number>();
   private readonly actionDispatchers = new WeakMap<CombatPresenter, CombatActionDispatcher>();
@@ -35,7 +35,7 @@ export class WorldCombatActionCoordinator {
 
   useRecoveryItem(entry: string, userId = this.host.controlledId): RecoveryResult {
     const host = this.host;
-    if (host.closed || host.defeated || host.app.suspended || !host.player?.container.active) {
+    if (host.closed || host.defeats.defeated || host.app.suspended || !host.player?.container.active) {
       return { used: false, reason: 'unavailable' };
     }
     const members = host.activeParty.map(id => {
@@ -108,9 +108,9 @@ export class WorldCombatActionCoordinator {
     if (existing) return existing;
     const isFriendlyOwner = () =>
       presenter === host.presenter ||
-      host.allies.some(ally => ally.presenter === presenter) ||
-      host.arena.some(enemy => enemy.presenter === presenter && !!enemy.summonedBy && !!host.memberOf(enemy.summonedBy));
-    const summons = host.summonFactory();
+      host.party.allies.some(ally => ally.presenter === presenter) ||
+      host.enemies.arena.some(enemy => enemy.presenter === presenter && !!enemy.summonedBy && !!host.memberOf(enemy.summonedBy));
+    const summons = host.enemies.summonFactory();
     const dispatcher = new CombatActionDispatcher({
       runtime: host.runtime,
       catalog: host.app.battleCatalog,
@@ -128,10 +128,10 @@ export class WorldCombatActionCoordinator {
       notify: (name, data) => host.scene.events.emit(name, data),
       canSummonAt: (position, bounds) =>
         host.movement.navigation.canPlaceBody({ collision: bounds }, position) &&
-        (!isFriendlyOwner() || !host.isBlockedByStoryRegion(position, host.forbiddenRegionsForFollower())),
+        (!isFriendlyOwner() || !host.party.isBlockedByStoryRegion(position, host.party.forbiddenRegionsForFollower())),
       nearestSummonSpot: (position, bounds, preferred) => {
-        const regions = isFriendlyOwner() ? host.forbiddenRegionsForFollower(position) : [];
-        const allowed = regions.length ? (point: Point) => !host.isBlockedByStoryRegion(point, regions) : undefined;
+        const regions = isFriendlyOwner() ? host.party.forbiddenRegionsForFollower(position) : [];
+        const allowed = regions.length ? (point: Point) => !host.party.isBlockedByStoryRegion(point, regions) : undefined;
         return host.movement.navigation.nearestReachableBody({ collision: bounds }, position, preferred, undefined, [], allowed, allowed);
       },
       beginSummons: id => summons.begin(id),
@@ -143,7 +143,7 @@ export class WorldCombatActionCoordinator {
 
   playAction(presenter: CombatPresenter, action: ActionPlayback, frame: (index: number) => void, complete: () => void): () => void {
     const host = this.host;
-    host.awareness.action(
+    host.enemies.awareness.action(
       action.caster,
       { state: 'attacking', targetId: action.target?.id, skill: action.skill },
       action.target,
@@ -163,7 +163,7 @@ export class WorldCombatActionCoordinator {
       frame,
       () => {
         complete();
-        if (manualRevision !== undefined && manualRevision === host.controlRevision && host.controlledId === action.caster.id) {
+        if (manualRevision !== undefined && manualRevision === host.party.controlRevision && host.controlledId === action.caster.id) {
           host.scene.offensiveSkillCompleted(action.caster.id);
         }
       },
@@ -190,9 +190,9 @@ export class WorldCombatActionCoordinator {
   showBuffApplication(sourceId: string, targetId: string, effect: string): void {
     const host = this.host;
     const member = host.memberOf(targetId);
-    const enemy = combatActor(host.arena, targetId, actor => actor.key);
+    const enemy = combatActor(host.enemies.arena, targetId, actor => actor.key);
     const health = member?.player.health ?? (enemy ? host.roster.enemySnapshot(targetId, enemy.definition, host.hero.level)?.health : 0) ?? 0;
-    const follows = health > 0 && !host.pendingDefeats.has(targetId) && !host.fallen.has(targetId);
+    const follows = health > 0 && !host.pendingDefeats.has(targetId) && !host.defeats.fallen.has(targetId);
     host.presenterFor(sourceId)?.showBuffApplication(targetId, effect, follows);
   }
 
@@ -203,7 +203,7 @@ export class WorldCombatActionCoordinator {
       catalog: host.app.battleCatalog,
       runtime: host.runtime,
       random: () => Math.random(),
-      active: () => !host.closed && !host.defeated,
+      active: () => !host.closed && !host.defeats.defeated,
       actor: id => host.combatant(id),
       loadout: id => {
         const current = host.stats.reactionSkills(id);
@@ -230,21 +230,21 @@ export class WorldCombatActionCoordinator {
       return;
     }
     host.conditions.clearTemporary(id);
-    host.partyControllers.get(id)?.cancel(true);
+    host.party.partyControllers.get(id)?.cancel(true);
     const visual = host.visualOf(id);
     if (visual) host.movement.stop(visual);
-    if (id === 'player') host.heroAi?.disable();
-    else combatActor(host.allies, id, actor => actor.id)?.ai.disable();
-    combatActor(host.arena, id, actor => actor.key)?.controller?.disable();
+    if (id === 'player') host.party.heroAi?.disable();
+    else combatActor(host.party.allies, id, actor => actor.id)?.ai.disable();
+    combatActor(host.enemies.arena, id, actor => actor.key)?.controller?.disable();
     if (states.includes('stealthed')) {
       if (visual) setCharacterStealth(visual, true);
       const target = host.combatant(id);
       for (const actor of host.combatants()) {
         if (target && actor.team !== target.team) {
-          host.partyControllers.get(actor.id)?.targetRemoved(id);
-          if (actor.id === 'player') host.heroAi?.targetRemoved(id);
-          else combatActor(host.allies, actor.id, entry => entry.id)?.ai.targetRemoved(id);
-          combatActor(host.arena, actor.id, entry => entry.key)?.controller?.targetRemoved(id);
+          host.party.partyControllers.get(actor.id)?.targetRemoved(id);
+          if (actor.id === 'player') host.party.heroAi?.targetRemoved(id);
+          else combatActor(host.party.allies, actor.id, entry => entry.id)?.ai.targetRemoved(id);
+          combatActor(host.enemies.arena, actor.id, entry => entry.key)?.controller?.targetRemoved(id);
         }
       }
       if (host.focusTargetId === id) {
@@ -259,13 +259,13 @@ export class WorldCombatActionCoordinator {
     if (!host.conditions.cannotAct(actorId)) return;
     host.conditions.clearTemporary(actorId);
     if (host.memberOf(actorId)) {
-      host.partyControllers.get(actorId)?.cancel(true);
+      host.party.partyControllers.get(actorId)?.cancel(true);
       const visual = host.visualOf(actorId);
       if (visual) host.movement.stop(visual);
-      if (actorId === 'player') host.heroAi?.disable();
-      else combatActor(host.allies, actorId, actor => actor.id)?.ai.disable();
+      if (actorId === 'player') host.party.heroAi?.disable();
+      else combatActor(host.party.allies, actorId, actor => actor.id)?.ai.disable();
     } else {
-      combatActor(host.arena, actorId, actor => actor.key)?.controller?.disable();
+      combatActor(host.enemies.arena, actorId, actor => actor.key)?.controller?.disable();
     }
   }
 
@@ -284,10 +284,10 @@ export class WorldCombatActionCoordinator {
 
   showHit(event: AttackContact, hit: PhysicalHit, options: { style?: HitEffectStyle; periodic?: boolean; sound?: boolean }): void {
     const host = this.host;
-    const caster = combatActor(host.arena, event.casterId, actor => actor.key);
-    const target = combatActor(host.arena, event.targetId, actor => actor.key);
+    const caster = combatActor(host.enemies.arena, event.casterId, actor => actor.key);
+    const target = combatActor(host.enemies.arena, event.targetId, actor => actor.key);
     const belongsToControlled = (id: string) =>
-      id === host.controlledId || host.arena.some(enemy => enemy.key === id && enemy.summonedBy === host.controlledId);
+      id === host.controlledId || host.enemies.arena.some(enemy => enemy.key === id && enemy.summonedBy === host.controlledId);
     const feedback = {
       hit,
       style: options.style ?? ('weapon' as const),
@@ -321,7 +321,7 @@ export class WorldCombatActionCoordinator {
 
   attack(key?: string): void {
     const host = this.host;
-    if (!host.scene.canCombatControl || host.closed || host.defeated) return;
+    if (!host.scene.canCombatControl || host.closed || host.defeats.defeated) return;
     if (key && !!host.combat?.activeAction()?.skill) return;
     if (key && !host.conditions.canUseSkillShortcuts(host.controlledId)) return;
     if (host.conditions.cannotAct(host.controlledId)) return;
@@ -358,7 +358,7 @@ export class WorldCombatActionCoordinator {
     const manaCost = key ? host.stats.skillManaCost(host.controlledId, key, level) : undefined;
     const clips = host.controlledId === 'player' || !key ? undefined : skillClips(key);
     const requested = action ? { id: key!, action, level, manaCost, clips } : undefined;
-    if (requested && targetsEnemies(action!)) this.manualOffensiveSkills.set(requested, host.controlRevision);
+    if (requested && targetsEnemies(action!)) this.manualOffensiveSkills.set(requested, host.party.controlRevision);
     host.runtime.request({ actorId: host.controlledId, mode: action ? 'manual' : 'normal', skill: requested });
   }
 }

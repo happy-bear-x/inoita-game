@@ -1,3 +1,4 @@
+import type { AssetLease } from '../application/assets.ts';
 import { combatActor } from '../domain/combat-actor-lookup.ts';
 import { prepareCombatRestore, type WorldCombatState } from '../domain/combat-snapshot.ts';
 import { EnemyController } from '../domain/enemy-ai.ts';
@@ -10,21 +11,26 @@ import { effectAssets } from '../rendering/effects.ts';
 import { loadSceneAssets } from '../rendering/scene-assets.ts';
 import type { WorldCombatHost } from './world-combat-types.ts';
 
-/** Coordinates story projection, save/checkpoint capture, and atomic combat state restoration. */
+/** 剧情投影、存读档快照捕获与原子战斗恢复协调器：独占恢复态标记与读档/剧情资产租约。 */
 export class WorldCombatSnapshotCoordinator {
   private readonly host: WorldCombatHost;
+  private restoringValue = false;
+  private restoredAssets?: AssetLease;
+  private storyAssets?: AssetLease;
 
   constructor(host: WorldCombatHost) {
     this.host = host;
   }
+
+  get restoring(): boolean { return this.restoringValue; }
 
   adoptStoryPositions(actors: readonly SceneActorState[]): void {
     const host = this.host;
     const placements: { visual: CharacterVisual; position: { x: number; y: number }; enabled: boolean }[] = [];
     for (const actor of actors) {
       if (actor.removed || actor.unpositioned || actor.stageHidden) continue;
-      const ally = actor.memberId && host.allies.find(entry => entry.id === actor.memberId);
-      const enemy = actor.enemyKey && host.arena.find(entry => entry.key === actor.enemyKey);
+      const ally = actor.memberId && host.party.allies.find(entry => entry.id === actor.memberId);
+      const enemy = actor.enemyKey && host.enemies.arena.find(entry => entry.key === actor.enemyKey);
       const visual = ally ? ally.visual : enemy ? enemy.visual : undefined;
       if (!visual) continue;
       if ((ally && !ally.member.alive) || (enemy && (!host.isActorAlive(enemy.key) || host.pendingDefeats.has(enemy.key)))) continue;
@@ -47,7 +53,7 @@ export class WorldCombatSnapshotCoordinator {
 
   captureStoryActors(includeActorAppearance = true): SceneActorState[] {
     const host = this.host;
-    const allies: SceneActorState[] = host.allies.map(ally => {
+    const allies: SceneActorState[] = host.party.allies.map(ally => {
       const animation = characterAnimationState(ally.visual);
       return {
         id: `member:${ally.id}`,
@@ -65,7 +71,7 @@ export class WorldCombatSnapshotCoordinator {
         animationPlaying: animation.playing,
       };
     });
-    const enemies: SceneActorState[] = host.arena.map(enemy => {
+    const enemies: SceneActorState[] = host.enemies.arena.map(enemy => {
       const animation = characterAnimationState(enemy.visual);
       return {
         id: `enemy:${enemy.key}`,
@@ -90,7 +96,7 @@ export class WorldCombatSnapshotCoordinator {
   specialEnemyMarkers(): { id: string; x: number; y: number }[] {
     const host = this.host;
     const markers: { id: string; x: number; y: number }[] = [];
-    for (const enemy of host.arena) {
+    for (const enemy of host.enemies.arena) {
       if (!enemy.definition.specialRank) continue;
       if (enemy.summonedBy && host.memberOf(enemy.summonedBy)) continue;
       if (!host.isActorAlive(enemy.key) || host.pendingDefeats.has(enemy.key) || !enemy.visual.container.active || !enemy.visual.container.visible) continue;
@@ -112,21 +118,21 @@ export class WorldCombatSnapshotCoordinator {
       threat: host.threat.captureState(),
       party: host.activeParty.flatMap(id => {
         const visual = host.visualOf(id);
-        const controller = host.partyControllers.get(id);
-        const ai = id === 'player' ? host.heroAi : combatActor(host.allies, id, actor => actor.id)?.ai;
+        const controller = host.party.partyControllers.get(id);
+        const ai = id === 'player' ? host.party.heroAi : combatActor(host.party.allies, id, actor => actor.id)?.ai;
         return visual && controller
           ? [
               {
                 id,
                 position: host.movement.position(visual),
-                facing: id === 'player' ? host.scene.facing : combatActor(host.allies, id, actor => actor.id)!.facing,
+                facing: id === 'player' ? host.scene.facing : combatActor(host.party.allies, id, actor => actor.id)!.facing,
                 combat: controller.snapshot(),
                 ai: ai?.captureState(),
               },
             ]
           : [];
       }),
-      enemies: host.arena.map(enemy => ({
+      enemies: host.enemies.arena.map(enemy => ({
         id: enemy.key,
         facing: enemy.facing,
         ai:
@@ -138,7 +144,7 @@ export class WorldCombatSnapshotCoordinator {
         summonRemainingMs: enemy.summonRemainingMs,
         summonTauntChance: enemy.summonTauntChance,
       })),
-      summonGroups: host.summons.capture(),
+      summonGroups: host.enemies.summons.capture(),
       focusTargetId: host.focusTargetId,
     };
   }
@@ -146,7 +152,7 @@ export class WorldCombatSnapshotCoordinator {
   async restoreState(state: WorldCombatState, signal?: AbortSignal, breakableRolls?: readonly [string, string][]): Promise<void> {
     const host = this.host;
     signal?.throwIfAborted();
-    host.restoring = true;
+    this.restoringValue = true;
     try {
       state = prepareCombatRestore(state, host.app.battleCatalog, host.app.session.party?.activeIds ?? []);
       await host.skillAssets.prepareRestoredSkills(signal);
@@ -163,21 +169,15 @@ export class WorldCombatSnapshotCoordinator {
         signal?.throwIfAborted();
         return;
       }
-      host.restoredAssets?.release();
-      host.restoredAssets = lease;
-      await host.waitForPendingAllies(signal);
+      this.restoredAssets?.release();
+      this.restoredAssets = lease;
+      await host.party.waitForPendingAllies(signal);
       if (host.closed || signal?.aborted) {
         signal?.throwIfAborted();
         return;
       }
       const party = host.app.session.party;
-      if (
-        party &&
-        (host.partySyncPending ||
-          party.activeRevision !== host.syncedPartyRevision ||
-          host.allies.some(ally => ally.member !== party.get(ally.id)) ||
-          party.activeIds.slice(1).some(id => !host.allies.some(ally => ally.id === id)))
-      ) {
+      if (party && host.party.needsRestoreResync(party)) {
         await host.syncAllies();
         if (host.closed || signal?.aborted) {
           signal?.throwIfAborted();
@@ -186,7 +186,7 @@ export class WorldCombatSnapshotCoordinator {
       }
       this.applyRestoredCombatState(state, breakableRolls);
     } finally {
-      host.restoring = false;
+      this.restoringValue = false;
     }
   }
 
@@ -196,22 +196,14 @@ export class WorldCombatSnapshotCoordinator {
     for (const key of host.pendingDefeats.keys()) host.outcomes.cancelDeath(key);
     host.runtime.reset();
     host.pendingDefeats.clear();
-    host.partyDefeatWork.clear();
     host.settlement.clear();
-    host.resetAwareness();
+    host.enemies.resetAwareness();
     host.combatEffects.clear();
     host.statusVisuals.clearBuffLoops();
     for (const id of host.activeParty) host.presenterFor(id)?.reset();
-    for (const tween of host.deathTweens.values()) tween.stop();
-    host.deathTweens.clear();
-    host.fallen.clear();
-    host.defeated = false;
-    host.wipeoutPending = false;
-    host.wipeoutPosition = undefined;
-    host.partyActionsSuspended = false;
-    host.regroupCooldowns.clear();
-    host.forbiddenRegionsCache = undefined;
-    host.clearEnemies(true, true);
+    host.defeats.resetForRestore();
+    host.party.resetForRestore();
+    host.enemies.clearEnemies(true, true);
     if (breakableRolls) {
       host.roster.adoptPreparedState({ roster: state.roster, breakableRolls: breakableRolls.map(([k, v]) => [k, v]) });
     } else {
@@ -220,18 +212,7 @@ export class WorldCombatSnapshotCoordinator {
     host.conditions.restoreState(state.conditions);
     if (party) {
       host.roster.setPartySize(party.activeSize, host.app.battleCatalog.enemies);
-      const allSynced =
-        !host.partySyncPending &&
-        party.activeIds.slice(1).every(id => {
-          const ally = host.allies.find(entry => entry.id === id);
-          return !!ally && ally.member === party.get(id);
-        });
-      if (allSynced) {
-        host.syncedPartyRevision = party.activeRevision;
-        host.partySyncPending = false;
-      } else {
-        host.partySyncPending = true;
-      }
+      host.party.reconcileRestoredSyncState(party);
     }
     host.stats.clearAiSkillCosts();
     host.focusTargetId = state.focusTargetId;
@@ -242,17 +223,19 @@ export class WorldCombatSnapshotCoordinator {
       visual.container.setAlpha(1).setVisible(alive);
       host.movement.setEnabled(visual, alive);
       host.relocateVisual(visual, saved.position);
-      host.partyControllers.get(saved.id)?.restoreState(saved.combat);
-      if (saved.ai) (saved.id === 'player' ? host.heroAi : combatActor(host.allies, saved.id, actor => actor.id)?.ai)?.restoreState(saved.ai);
+      host.party.partyControllers.get(saved.id)?.restoreState(saved.combat);
+      if (saved.ai) {
+        (saved.id === 'player' ? host.party.heroAi : combatActor(host.party.allies, saved.id, actor => actor.id)?.ai)?.restoreState(saved.ai);
+      }
       if (saved.id === 'player') host.scene.facing = saved.facing;
-      else combatActor(host.allies, saved.id, actor => actor.id)!.facing = saved.facing;
+      else combatActor(host.party.allies, saved.id, actor => actor.id)!.facing = saved.facing;
       if (host.memberOf(saved.id)?.player.health) setCharacterClip(host.scene.phaserScene, visual, `idle-${saved.facing}`, true);
-      else host.markAlreadyFallen(saved.id);
+      else host.defeats.markAlreadyFallen(saved.id);
     }
-    host.syncControlled();
-    for (const placed of host.roster.enemies) host.spawnEnemy(placed);
+    host.party.syncControlled();
+    for (const placed of host.roster.enemies) host.enemies.spawnEnemy(placed);
     for (const saved of state.enemies) {
-      const enemy = combatActor(host.arena, saved.id, actor => actor.key);
+      const enemy = combatActor(host.enemies.arena, saved.id, actor => actor.key);
       if (!enemy) continue;
       enemy.facing = saved.facing;
       enemy.summonRemainingMs = saved.summonRemainingMs;
@@ -264,8 +247,8 @@ export class WorldCombatSnapshotCoordinator {
       }
     }
     host.threat.restoreState(state.threat);
-    host.summons.restore(state.summonGroups);
-    host.reconcileZeroHealthEnemies('restored');
+    host.enemies.summons.restore(state.summonGroups);
+    host.defeats.reconcileZeroHealthEnemies('restored');
   }
 
   async projectStoryEnemies(signal: AbortSignal, options?: { restoring?: boolean }): Promise<void> {
@@ -293,8 +276,8 @@ export class WorldCombatSnapshotCoordinator {
       signal.throwIfAborted();
       return;
     }
-    host.storyAssets?.release();
-    host.storyAssets = lease;
+    this.storyAssets?.release();
+    this.storyAssets = lease;
     if (options?.restoring) {
       await host.syncAllies();
       signal.throwIfAborted();
@@ -303,7 +286,7 @@ export class WorldCombatSnapshotCoordinator {
     applyStoryEnemyRemovals(
       host.app.session,
       host.scene.map!.id,
-      host.arena.map(enemy => ({ key: enemy.key, enemyId: enemy.definition.id })),
+      host.enemies.arena.map(enemy => ({ key: enemy.key, enemyId: enemy.definition.id })),
       key => {
         host.conditions.remove(key);
         host.removeEnemy(key);
@@ -318,53 +301,39 @@ export class WorldCombatSnapshotCoordinator {
       for (const id of host.settlement.activePartySlots()) host.settlement.applyActorBuff(id, value.buff, value.strength, effect, id);
     }
     host.app.session.storyWorld.consumePartyBuffs(buffs.length);
-    for (const id of [...host.fallen]) if (host.memberOf(id)?.player.health) host.reviveMember(id);
+    for (const id of [...host.defeats.fallen]) if (host.memberOf(id)?.player.health) host.defeats.reviveMember(id);
     const party = host.app.session.party;
-    if (host.defeated && (party?.livingIds.length ?? host.hero.player.health) > 0) {
-      host.defeated = false;
-      host.wipeoutPending = false;
-      host.wipeoutPosition = undefined;
+    if (host.defeats.defeated && (party?.livingIds.length ?? host.hero.player.health) > 0) {
+      host.defeats.clearDefeatedFlag();
       host.focusTargetId = undefined;
       if (party && !party.alive(party.controlledId)) party.switchControl(party.livingIds[0]);
-      host.syncControlled();
+      host.party.syncControlled();
     }
   }
 
   async normalizeForStory(signal: AbortSignal): Promise<void> {
     const host = this.host;
     signal.throwIfAborted();
-    for (const finish of [...host.partyDefeatWork.values()]) finish();
+    host.defeats.flushPartyDefeatWork();
     host.runtime.reset();
     host.suspendPartyActions();
-    for (const enemy of host.arena) {
+    for (const enemy of host.enemies.arena) {
       enemy.controller?.combatController?.cancel(true, false);
       enemy.controller?.targetRemoved(host.controlledId);
       host.movement.stop(enemy.visual);
     }
     host.pendingDefeats.flush();
-    if (host.pendingAllies.size) {
-      await new Promise<void>((resolve, reject) => {
-        const cleanup = () => {
-          host.allyWaiters.delete(done);
-          signal.removeEventListener('abort', abort);
-        };
-        const done = () => {
-          if (host.pendingAllies.size && !host.closed) return;
-          cleanup();
-          if (host.closed) reject(new DOMException('正式战斗已关闭', 'AbortError'));
-          else resolve();
-        };
-        const abort = () => {
-          cleanup();
-          reject(signal.reason ?? new DOMException('剧情已取消', 'AbortError'));
-        };
-        host.allyWaiters.add(done);
-        signal.addEventListener('abort', abort, { once: true });
-      });
-      signal.throwIfAborted();
-      if (host.allyLoadFailure) throw host.allyLoadFailure;
-      host.partyActionsSuspended = false;
+    if (host.party.pendingAllies.size) {
+      await host.party.awaitNormalizedAllies(signal);
+      host.party.partyActionsSuspended = false;
       host.suspendPartyActions();
     }
+  }
+
+  dispose(): void {
+    this.restoredAssets?.release();
+    this.restoredAssets = undefined;
+    this.storyAssets?.release();
+    this.storyAssets = undefined;
   }
 }
