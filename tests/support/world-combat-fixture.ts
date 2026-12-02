@@ -224,7 +224,7 @@ export function createFakePhaserScene(overrides: Record<string, unknown> = {}): 
       },
     },
     time: { now: 0, delayedCall: (_delay: number, _cb: () => void) => ({ remove() {} }) },
-    tweens: { add: () => ({ stop() {}, pause() {}, resume() {} }) },
+    tweens: { add: () => ({ stop() {}, pause() {}, resume() {} }), killTweensOf: () => {}, getTweensOf: () => [] },
     textures: {
       exists: () => true,
       get: () => ({ has: () => true }),
@@ -232,7 +232,8 @@ export function createFakePhaserScene(overrides: Record<string, unknown> = {}): 
     },
     anims: {
       exists: () => false,
-      create: () => {},
+      get: () => undefined,
+      create: () => ({ destroy() {} }),
       generateFrameNumbers: () => [],
       remove: () => {},
     },
@@ -249,9 +250,10 @@ export function createFakePhaserScene(overrides: Record<string, unknown> = {}): 
         return c;
       },
       layer: () => createFakeContainer(0, 0),
-      sprite: () => {
+      sprite: (_x = 0, _y = 0, key = '') => {
         const sprite = Object.assign(new FakeSprite(), {
-          scene: {} as unknown,
+          scene: undefined as unknown,
+          texture: { key },
           active: true,
           visible: true,
           blendMode: 0,
@@ -264,6 +266,9 @@ export function createFakePhaserScene(overrides: Record<string, unknown> = {}): 
             currentFrame: { index: 1 },
             currentAnim: { frames: [{ index: 1 }] },
             paused: false,
+            create() { return { destroy() {} }; },
+            exists() { return false; },
+            remove() {},
             pause() { this.paused = true; },
             resume() { this.paused = false; },
             stop() {},
@@ -278,6 +283,7 @@ export function createFakePhaserScene(overrides: Record<string, unknown> = {}): 
           clearTint() { return sprite; },
           enableFilters() { return sprite; },
         });
+        sprite.scene = scene;
         return sprite;
       },
       image: () => createFakeContainer(0, 0),
@@ -307,6 +313,7 @@ export function createFakeMovementWorld(navigation: NavigationWorld): MovementWo
       position: () => positions.get(visual)!,
       enabled: () => visual.container.visible && body.enable,
       faction: () => faction,
+      content: () => !_canMove && faction === 'neutral',
     };
     actors.set(visual, navActor);
     unregisters.set(visual, navigation.register(navActor));

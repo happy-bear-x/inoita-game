@@ -87,6 +87,120 @@ export function segmentOverlapsFootRect(from: Point, to: Point, rectangle: GameR
   return overlapsFootRect({ x: from.x + dx * mid, y: from.y + dy * mid }, rectangle);
 }
 
+function tileBlocked(map: CollisionMap, col: number, row: number): boolean {
+  return col < 0 || row < 0 || col >= map.columns || row >= map.rows || map.blocked[row * map.columns + col] === true;
+}
+
+/**
+ * 线段 `(fromX, fromY) -> (toX, toY)` 是否穿过矩形 `[boxX, boxX + boxW] × [boxY, boxY + boxH]` 内部。
+ * 贴外沿平行掠过、或从外边界向外远离时不视为阻挡。
+ */
+export function segmentBlockedByBox(
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  boxX: number,
+  boxY: number,
+  boxW: number,
+  boxH: number,
+): boolean {
+  if (boxW <= 0 || boxH <= 0) return false;
+  const right = boxX + boxW, bottom = boxY + boxH;
+  const dx = toX - fromX, dy = toY - fromY;
+  if (Math.abs(dx) <= TILE_EDGE_EPSILON && Math.abs(dy) <= TILE_EDGE_EPSILON) {
+    return fromX > boxX + TILE_EDGE_EPSILON && fromX < right - TILE_EDGE_EPSILON
+      && fromY > boxY + TILE_EDGE_EPSILON && fromY < bottom - TILE_EDGE_EPSILON;
+  }
+  let tMin = 0, tMax = 1;
+  if (Math.abs(dx) <= TILE_EDGE_EPSILON) {
+    if (fromX <= boxX + TILE_EDGE_EPSILON || fromX >= right - TILE_EDGE_EPSILON) return false;
+  } else {
+    const tx1 = (boxX - fromX) / dx, tx2 = (right - fromX) / dx;
+    tMin = Math.max(tMin, Math.min(tx1, tx2));
+    tMax = Math.min(tMax, Math.max(tx1, tx2));
+    if (tMax - tMin <= TILE_EDGE_EPSILON) return false;
+  }
+  if (Math.abs(dy) <= TILE_EDGE_EPSILON) {
+    if (fromY <= boxY + TILE_EDGE_EPSILON || fromY >= bottom - TILE_EDGE_EPSILON) return false;
+  } else {
+    const ty1 = (boxY - fromY) / dy, ty2 = (bottom - fromY) / dy;
+    tMin = Math.max(tMin, Math.min(ty1, ty2));
+    tMax = Math.min(tMax, Math.max(ty1, ty2));
+  }
+  return tMax - tMin > TILE_EDGE_EPSILON;
+}
+
+/**
+ * 地面脚点线段 `from -> to` 是否被 `CollisionMap` 越界、阻挡格或对角线阶梯崖壁夹角（`# .` / `. #`）截断。
+ * 采用精确 2D 网格步进遍历，零临时对象分配且不漏采薄角。
+ */
+export function segmentBlockedByTerrain(
+  map: CollisionMap,
+  originX: number,
+  originY: number,
+  from: Point,
+  to: Point,
+): boolean {
+  const tileSize = map.tileSize, cols = map.columns, rows = map.rows;
+  const maxX = originX + cols * tileSize, maxY = originY + rows * tileSize;
+  if (
+    from.x < originX - TILE_EDGE_EPSILON || from.x > maxX + TILE_EDGE_EPSILON ||
+    from.y < originY - TILE_EDGE_EPSILON || from.y > maxY + TILE_EDGE_EPSILON ||
+    to.x < originX - TILE_EDGE_EPSILON || to.x > maxX + TILE_EDGE_EPSILON ||
+    to.y < originY - TILE_EDGE_EPSILON || to.y > maxY + TILE_EDGE_EPSILON
+  ) {
+    return true;
+  }
+  const rawDx = to.x - from.x, rawDy = to.y - from.y;
+  if (Math.abs(rawDx) <= TILE_EDGE_EPSILON && Math.abs(rawDy) <= TILE_EDGE_EPSILON) {
+    const col = Math.min(cols - 1, Math.max(0, Math.floor((from.x - originX) / tileSize)));
+    const row = Math.min(rows - 1, Math.max(0, Math.floor((from.y - originY) / tileSize)));
+    return tileBlocked(map, col, row);
+  }
+  const shrink = 1e-6;
+  const x0 = Math.min(maxX - TILE_EDGE_EPSILON, Math.max(originX + TILE_EDGE_EPSILON, from.x + rawDx * shrink));
+  const y0 = Math.min(maxY - TILE_EDGE_EPSILON, Math.max(originY + TILE_EDGE_EPSILON, from.y + rawDy * shrink));
+  const x1 = Math.min(maxX - TILE_EDGE_EPSILON, Math.max(originX + TILE_EDGE_EPSILON, from.x + rawDx * (1 - shrink)));
+  const y1 = Math.min(maxY - TILE_EDGE_EPSILON, Math.max(originY + TILE_EDGE_EPSILON, from.y + rawDy * (1 - shrink)));
+  let col = Math.floor((x0 - originX) / tileSize), row = Math.floor((y0 - originY) / tileSize);
+  const endCol = Math.floor((x1 - originX) / tileSize), endRow = Math.floor((y1 - originY) / tileSize);
+  if (tileBlocked(map, col, row) || tileBlocked(map, endCol, endRow)) return true;
+  if (col === endCol && row === endRow) return false;
+  const dx = x1 - x0, dy = y1 - y0;
+  const stepX = dx > TILE_EDGE_EPSILON ? 1 : dx < -TILE_EDGE_EPSILON ? -1 : 0;
+  const stepY = dy > TILE_EDGE_EPSILON ? 1 : dy < -TILE_EDGE_EPSILON ? -1 : 0;
+  const tDeltaX = stepX !== 0 ? tileSize / Math.abs(dx) : Number.POSITIVE_INFINITY;
+  const tDeltaY = stepY !== 0 ? tileSize / Math.abs(dy) : Number.POSITIVE_INFINITY;
+  const nextX = originX + (stepX > 0 ? col + 1 : col) * tileSize;
+  const nextY = originY + (stepY > 0 ? row + 1 : row) * tileSize;
+  let tMaxX = stepX !== 0 ? (nextX - x0) / dx : Number.POSITIVE_INFINITY;
+  let tMaxY = stepY !== 0 ? (nextY - y0) / dy : Number.POSITIVE_INFINITY;
+  const maxSteps = Math.abs(endCol - col) + Math.abs(endRow - row) + 2;
+  for (let steps = 0; steps < maxSteps && (col !== endCol || row !== endRow); steps++) {
+    if (Math.abs(tMaxX - tMaxY) <= 1e-9) {
+      if (tileBlocked(map, col + stepX, row) && tileBlocked(map, col, row + stepY)) return true;
+      if (tMaxX > 1 + 1e-9) break;
+      col += stepX;
+      row += stepY;
+      tMaxX += tDeltaX;
+      tMaxY += tDeltaY;
+      if (tileBlocked(map, col, row)) return true;
+    } else if (tMaxX < tMaxY) {
+      if (tMaxX > 1 + 1e-9) break;
+      col += stepX;
+      tMaxX += tDeltaX;
+      if (tileBlocked(map, col, row)) return true;
+    } else {
+      if (tMaxY > 1 + 1e-9) break;
+      row += stepY;
+      tMaxY += tDeltaY;
+      if (tileBlocked(map, col, row)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * 进图后要先走过这段距离，出口才会触发。
  * 落点常常贴着回程出口，走一步就会弹回上一张图；改成累计实际走过的距离后，

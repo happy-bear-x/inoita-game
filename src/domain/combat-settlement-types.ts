@@ -107,6 +107,7 @@ export interface CombatSettlementPort {
   setReactionTarget(actorId: string, targetId: string): void;
   resetActorCooldowns(id: string): void;
   recordSummonContact?(sourceId: string, targetId: string): void;
+  hasLineOfAttack?(from: Point, to: Point): boolean;
   navigationBounds(): GameRectangle | undefined;
   combatTick(): number;
   isOneHitKill(casterId: string): boolean;

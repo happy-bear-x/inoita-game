@@ -37,21 +37,33 @@ export function executeSkillUnits(request: Omit<SkillExecution, 'cueIndex'>, por
         if (cue.targetSelection === 'reuse-previous') return targets;
         const caster = port.actor(casterId);
         if (!caster || !origin) return targets = [];
+        const lineOfAttack = port.hasLineOfAttack ? (from: Point, to: Point) => port.hasLineOfAttack!(from, to) : undefined;
+        const originMoved = origin.x !== caster.position.x || origin.y !== caster.position.y;
+        const originBlocked = !!(lineOfAttack && originMoved && !lineOfAttack(caster.position, origin));
         const source = { ...caster, position: origin, ...(request.facing ? { facing: request.facing } : {}) };
         if (cue.target === 'target-area') {
+          if (originBlocked) return targets = [];
           const id = port.currentTargetId?.() ?? selectedTargetId;
-          const current = id ? port.actor(id) : undefined;
+          const rawCurrent = id ? port.actor(id) : undefined;
+          const current = rawCurrent && (!lineOfAttack || lineOfAttack(caster.position, rawCurrent.position)) ? rawCurrent : undefined;
           const candidates = port.candidates();
           const rangeUnits = Math.floor(cue.targetRangePx / PIXELS_PER_DISTANCE_UNIT) + Math.max(0, port.rangeBonusUnits?.(casterId) ?? 0);
-          const selection = selectAttackSplashCenter(caster, current ? [current] : candidates, rangeUnits, { currentTargetId: current?.id });
+          const selection = selectAttackSplashCenter(caster, current ? [current] : candidates, rangeUnits, {
+            currentTargetId: current?.id,
+            hasLineOfAttack: lineOfAttack,
+          });
           if (selection.targetId) port.selectTarget?.(selection.targetId);
-          const splashed = attackSplashTargets(caster, selection.targetId ? selection.center : origin, candidates, rangeUnits);
+          const splashed = attackSplashTargets(caster, selection.targetId ? selection.center : origin, candidates, rangeUnits, lineOfAttack);
           return targets = (cue.maxTargets !== undefined ? splashed.slice(0, cue.maxTargets) : splashed).map(actor => actor.id);
+        }
+        if (originBlocked && (cue.target === 'current' || cue.target === 'enemy' || cue.target === 'area')) {
+          return targets = [];
         }
         const selected = selectedTargetId ? port.actor(selectedTargetId) : undefined;
         return targets = cue.target === 'none' ? [casterId] : resolveCueTargets(cue, source, selected, port.candidates(),
           cue.target === 'party' || cue.target === 'party-ally' ? port.partySlots?.() : undefined,
-          port.rangeBonusUnits?.(casterId), id => port.healScore?.(id), cue.target === 'ally-heal' ? port.healCandidates?.() : undefined).slice(0, MAX_SKILL_TARGETS).map(actor => actor.id);
+          port.rangeBonusUnits?.(casterId), id => port.healScore?.(id), cue.target === 'ally-heal' ? port.healCandidates?.() : undefined,
+          lineOfAttack).slice(0, MAX_SKILL_TARGETS).map(actor => actor.id);
       },
       prepare: cueIndex => { preparedDamage = port.prepareUnit?.({ casterId, skill, cueIndex }); },
       unit: (cueIndex, targetId) => port.actor(targetId) ? port.unit?.({ casterId, skill, cueIndex, targetId, preparedDamage }) ?? 'skipped' : 'skipped',

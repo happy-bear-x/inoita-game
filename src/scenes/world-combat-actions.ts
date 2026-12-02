@@ -116,6 +116,7 @@ export class WorldCombatActionCoordinator implements WorldCombatActionOwner {
       catalog: host.app.battleCatalog,
       actor: id => host.combatant(id),
       candidates: () => host.combatants(),
+      hasLineOfAttack: (from, to) => host.movement.navigation.hasLineOfAttack(from, to),
       random: () => Math.random(),
       viewport: () => {
         const c = host.scene.cameras.main;

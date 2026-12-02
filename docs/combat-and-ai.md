@@ -32,8 +32,12 @@ sources:
   - src/domain/companion-progression.ts
   - src/domain/skill-learning.ts
   - src/domain/pressure-enemies.ts
+  - src/domain/navigation.ts
+  - src/domain/navigation-world.ts
   - src/domain/pathfinding.ts
   - src/domain/flow-field.ts
+  - src/domain/attack-splash.ts
+  - src/domain/molten-armor.ts
   - src/scenes/world-combat.ts
   - src/scenes/world-combat-host.ts
   - src/scenes/world-combat-party.ts
@@ -45,6 +49,7 @@ sources:
   - src/scenes/world-combat-diagnostics.ts
   - src/scenes/combat-skill-assets.ts
   - tests/combat-kernel.test.ts
+  - tests/combat-line-of-attack.test.ts
   - tests/party-follow.test.ts
   - tests/spear-class-integration.test.ts
 related:
@@ -63,14 +68,15 @@ related:
 ## 1. 动作控制、技能几何范围与结算管线
 
 - **动作起手与输入门控**：
-  - `CombatController`（`combat.ts`）管理选敌、接近与出招。手动主动技能（`requestManualSkill`）可接管普攻；冷却/蓝耗/条件不足时继续原普攻，条件满足但缺必需目标时停止普攻。主动技能之间不排队；施放期间忽略移动摇杆与其他技能输入。
+  - `CombatController`（`combat.ts`）管理选敌、接近与出招。手动主动技能（`requestManualSkill`）可接管普攻；冷却/蓝耗/条件不足时继续原普攻，条件满足但缺必需目标时停止普攻。主动技能之间不排队；施放期间忽略移动摇杆与其他技能输入。受控角色无自动寻路器，当目标与自身之间的攻击视线被地形或机关阻挡时，直线接近立即终止返回 `no-target`，防止卡墙锁死移动摇杆。
   - 手动攻击性技能自然收招后，自动尝试接一次普攻连打（有目标沿用、无目标按普攻搜索，无果或玩家移动即停；增益/治疗/召唤技能不触发连打）。
   - `battle.json.basicAttacks` 支持 `combo` 二、三段连击配置（覆盖四向 `clips`、出手帧与挥砍特效，伤害继承基础 profile）；仅玩家与伙伴装备态解析多段连击，敌人始终只走第一段。
-- **距离度量、几何范围与强制位移（`basic-attack.ts`、`combat-targeting.ts`、`target-charge.ts`、`rear-teleport.ts`、`skill-geometry.ts`）**：
+- **距离度量、攻击视线阻挡、几何范围与强制位移（`basic-attack.ts`、`navigation.ts`、`navigation-world.ts`、`combat-targeting.ts`、`target-charge.ts`、`rear-teleport.ts`、`skill-geometry.ts`）**：
   - 近身接近距离 `approachDistanceUnits`（实体边缘横纵距离各除 8 取整再加 2 单位）与八方向距离在 `basic-attack.ts`；`targetRangeMetric: "octagonal-grid"`（八方向整数近似按 8px 取整，缺省圆形距离）、`areaShape`（`line`、`sector`、`front-circle`、`cross`）、`maxTargets` 与 `resolveCueTargets` 在 `combat-targeting.ts`（玩家出招与队友 AI 共用，射程加成延伸半径与走廊长度）；召唤落点与逐帧步进在 `skill-geometry.ts`。
+  - **统一地面攻击视线（`NavigationWorld.hasLineOfAttack`）**：以角色地面脚底坐标在二维瓦片格上做精确射线步进（`segmentBlockedByTerrain`，含 `# .` / `. #` 对角线阶梯崖壁夹角封堵）并对启用态静态中立 `content` 机关（铁门、路障、栅栏、巨石、蛛网、未开宝箱等，`segmentBlockedByBox`）做线段裁剪，不把敌我战斗单位或可破坏罐子当掩体；统一拦截敌我普攻选敌、近战命中帧、追踪弹道飞行落地复核、敌对 `target-area` 与全部 `areaShape` 范围结算、普攻目标溅射（`attack-splash.ts`）及熔甲反伤溅射（`molten-armor.ts`），友方治疗与群体增益不受地形遮挡。
   - 强制位移均要求落点**整个碰撞盒站得住**且与施法者同属一块连通地形（`sameTerrainRegion` + 直线内容机关检查，不把会移动的敌我角色当永久墙），但无落点时的回退分支不同：
     - **冲锋（`target-charge.ts` `planCharge`）**：目标点放不下时沿施法者→目标连线退至最远整盒可站点，连起点也站不住才阻断取消；
-    - **背刺/绕后瞬移（`rear-teleport.ts` `planRearTeleport`）**：在目标背后及周围同心网格搜索可站点，若无合法落点**不取消技能**，而是留在原地剥离位移相关 `units` 并播完动作；逐帧 `positionTransition` 遇阻仅跳过受阻步。
+    - **背刺/绕后瞬移（`rear-teleport.ts` `planRearTeleport` / `rearLanding`）**：在目标背后及周围同心网格搜索可站点，且要求落点到目标同时具备无阻挡 `hasLineOfAttack`（防止贴薄墙目标触发穿墙瞬移）；若无合法落点**不取消技能**，而是留在原地剥离位移相关 `units` 并播完动作；逐帧 `positionTransition` 遇阻仅跳过受阻步。
 - **属性聚合与命中反应管线**（具体面板派生、命中格挡暴击乘区、异常帧龄与仇恨公式见 [角色面板与战斗伤害数值](character-and-combat-numbers.md)，怪物缩放与佣兵掷骰/组队技能表见 [成长、装备强化与经济数值](progression-and-economy-numbers.md)）：
   - `CombatActorStats`（`combat-actor-stats.ts`）聚合面板、装备词条、被动、组队光环与 Buff；生命和法力上限只允许由面板（等级/加点/装备）和主动增益决定（被动的 `attribute` 严禁修改 `maxHealth` / `maxMana`）。五维技能权重具名合计后除 10 截断。存在随时间增长的蓝耗修正（`hasManaCostAttributeRamp`）时调用方禁止缓存蓝耗。
   - `CombatSettlementEngine`（`combat-settlement.ts`）联合 `combat-hit-settlement.ts`、`combat-skill-settlement.ts`、`combat-settlement-types.ts`、`combat-effect-executor.ts`、`combat-hit-resolution.ts`、`combat-reaction-pipeline.ts` 与 `combat-follow-ups.ts` 处理命中/技能结算、同帧死亡、保护分摊（如 `resolveHolySacrifice` 圣徒之牺牲）与私有追击（神之定义、地狱之落雷）。一次范围结算中同类命中音效（暴击/格挡/命中/未命中）按「帧号 + 出手者 + 结果类」只响一声。
@@ -83,7 +89,7 @@ related:
   - 读档、检查点或刷怪边界遇到 0 血敌人时补开单；存档与检查点捕获前均调 `settleForSave()`，回滚或替换会话前调 `discardPendingDefeats()` 防止旧场景销毁把奖励写进新会话。结算若抛错自动回滚并恢复有来源敌人的血量，允许重新挑战；仅表现报错则保留已提交战果。
 - **视野内外双档刷新与全图首领**：
   - 普通静态刷怪点在死亡结算后：主镜头外扩 48px 视野内等 **60 秒**，视野外等 **20 秒**（均按可操作游戏时间计，暂停不走表；回头进入视野但尚未刷出的怪恢复 60 秒期限）。
-  - `battle.json` 标有 `engagement: "map-wide"` 的首领在进图与演出结束后全图感知队伍；`specialRank`（1/2/3）用于小地图星标、目标栏三星显示及佣兵首领战耗蓝策略（不与掉落 `threat` 混用）。敌人一次性技能在动作真正起手播放时才记已用，追近途中保留机会；追赶（`approaching`）途中每 300ms 动态复核一次仇恨超车（硬嘲讽当帧立即回头），当前目标倒地时若仍有其他合法仇恨目标则直接交接而不清空整张仇恨表。
+  - `battle.json` 标有 `engagement: "map-wide"` 的首领在进图与演出结束后全图无视地形感知队伍，常规主动怪（`inAwareness`）则须同时满足感知距离与无阻挡 `hasLineOfAttack` 才主动建立仇恨；`specialRank`（1/2/3）用于小地图星标、目标栏三星显示及佣兵首领战耗蓝策略（不与掉落 `threat` 混用）。敌人一次性技能在动作真正起手播放时才记已用，追近途中保留机会；追赶（`approaching`）途中每 300ms 动态复核一次仇恨超车（硬嘲讽当帧立即回头），当前目标倒地时若仍有其他合法仇恨目标则直接交接而不清空整张仇恨表。
 
 ## 3. 队伍跟随、寻路预算、战术 AI 与友方召唤物
 
@@ -91,7 +97,7 @@ related:
   - 跟随槽位由 `PartyRoster.followSlotOf(leaderId, id)` 扣除当前操控者后按上阵顺序重排左右（不直接读固定名册槽位，防止切换操控后主角与 0 号槽佣兵重叠）。空旷处走职责位（近战侧前、远程后方、治疗更后），放不下退至身后 24/44px 错位或队长脚边；队长转身朝近身（≤ 64px）后排伙伴走来时伙伴原地等待让路，前排同向推进时不停步。
   - **归队与安全拉回**：距队长超 192px 持续 900ms 或超 320px 持续 600ms 时当前攻击收尾后强制跟队（移速最高 ×1.25；若被定身无法移动则允许原地继续施法救援与还击），回到 112px 内 600ms 恢复协战；跨帧搜索期间若直线重归畅通或目标大幅漂移立即重算，地形彻底隔断（`!sameTerrainRegion`）免跑全图泛洪，连续 4 秒无进展且至少两次恢复失败才传送拉回队长身边（按逻辑帧缓存避开待触发剧情区域）。
 - **直线预判、共享流场与公平 A\* 预算（`pathfinding.ts`、`flow-field.ts`）**：
-  - 追击与跟随先查直线可达（缓存起终点，终点停在目标身体前），直线畅通不建寻路任务；
+  - 追击与跟随先查直线可达（缓存起终点，终点停在目标身体前且攻击追击要求落点对目标具备 `hasLineOfAttack`），直线畅通不建寻路任务；敌人、伙伴与友方召唤物的 A\* 终点谓词 `isGoal` 均同时要求进入射程且攻击视线畅通，确保隔着短墙或盘山崖壁的远程单位绕过墙角后再停步出手；
   - 200ms 需求窗口内同一目标 16px 分桶（`GOAL_BUCKET_PX = 16`）且**同碰撞盒尺寸**至少有 **3 个敌人**追击时，共享一张 **8px 网格流场**（`PATH_GRID_SIZE = 8`，只把地形与静态 `content` 机关当障碍，最多缓存 4 张，目标移出分桶或闲置 800ms 重算）；
   - 8px 八方向 A\* 按发起者公平分配每帧节点预算（佣兵单次最多 48 节点，定身敌人检查技能可达性每批 8 节点、单次上限 128 节点并保留跨帧搜索前沿），防止前排单位耗尽整帧预算饿死后续单位。
 - **佣兵战术评分（`party-ai.ts`、`party-tactics.ts`）与召唤物（`friendly-summon-ai.ts`、`summon-lifecycle.ts`）**：

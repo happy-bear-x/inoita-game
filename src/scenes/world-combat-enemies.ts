@@ -233,6 +233,7 @@ export class WorldCombatEnemyManager implements WorldCombatEnemyOwner {
       isAlive: id => host.isActorAlive(id),
       health: id => host.actorHealth(id),
       rangeBonusUnits: key => host.stats.actorAttribute(key, 'attackRangeBonusUnits'),
+      hasLineOfAttack: (from, to) => host.movement.navigation.hasLineOfAttack(from, to),
       facing: () => enemy.facing,
       home: () => home,
       navigationBounds: () => host.movement.navigation.bounds,

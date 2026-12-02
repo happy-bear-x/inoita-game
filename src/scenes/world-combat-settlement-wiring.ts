@@ -178,6 +178,7 @@ function createSettlementSubsystem(
     },
     resetActorCooldowns: hooks.resetActorCooldowns,
     recordSummonContact: hooks.recordSummonContact,
+    hasLineOfAttack: (from, to) => (host.scene.movement ? host.scene.movement.navigation.hasLineOfAttack(from, to) : true),
     navigationBounds: () => host.scene.movement?.navigation.bounds,
     combatTick: () => host.app.session.combatTick ?? 0,
     isOneHitKill: casterId => host.app.session.isOneHitKill(casterId),

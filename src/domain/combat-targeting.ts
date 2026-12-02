@@ -13,10 +13,15 @@ function resolveTargetArea(
   candidates: Combatant[],
   rangeUnits: number,
   fallbackCenter: Point = caster.position,
+  hasLineOfAttack?: (from: Point, to: Point) => boolean,
 ): { targets: Combatant[]; selectedTargetId?: string } {
-  const selection = selectAttackSplashCenter(caster, current ? [current] : candidates, rangeUnits, { currentTargetId: current?.id });
+  const validCurrent = current && (!hasLineOfAttack || hasLineOfAttack(caster.position, current.position)) ? current : undefined;
+  const selection = selectAttackSplashCenter(caster, validCurrent ? [validCurrent] : candidates, rangeUnits, {
+    currentTargetId: validCurrent?.id,
+    hasLineOfAttack,
+  });
   const center = selection.targetId ? selection.center : fallbackCenter;
-  return { targets: attackSplashTargets(caster, center, candidates, rangeUnits), selectedTargetId: selection.targetId };
+  return { targets: attackSplashTargets(caster, center, candidates, rangeUnits, hasLineOfAttack), selectedTargetId: selection.targetId };
 }
 
 export function areaShapeMaxReachPx(shape: AreaShape | undefined, fallbackPx: number): number {
@@ -120,6 +125,7 @@ export function resolveCueTargets(
   rangeBonusUnits = 0,
   healScore?: (actorId: string) => number | undefined,
   healCandidates?: readonly HealSlot<Combatant>[],
+  hasLineOfAttack?: (from: Point, to: Point) => boolean,
 ): Combatant[] {
   const bonusPx = rangeBonusUnits > 0 ? rangeBonusUnits * 8 : 0;
   if (bonusPx > 0) cue = { ...cue, targetRangePx: cue.targetRangePx + bonusPx };
@@ -138,14 +144,25 @@ export function resolveCueTargets(
     return [selectHealTarget(caster, pool, Math.floor(cue.targetRangePx / 8))];
   }
   if (cue.target === 'target-area') {
-    const splashed = resolveTargetArea(caster, selected, candidates, Math.floor(cue.targetRangePx / 8)).targets;
+    const splashed = resolveTargetArea(caster, selected, candidates, Math.floor(cue.targetRangePx / 8), caster.position, hasLineOfAttack).targets;
     return cue.maxTargets !== undefined ? splashed.slice(0, cue.maxTargets) : splashed;
   }
-  if (selected && !canTargetCombatant(caster, selected)) selected = undefined;
+  if (
+    selected &&
+    (!canTargetCombatant(caster, selected) ||
+      (selected.team !== caster.team && !!hasLineOfAttack && !hasLineOfAttack(caster.position, selected.position)))
+  ) {
+    selected = undefined;
+  }
   const center = caster.position;
   if (cue.target === 'current' || cue.target === 'enemy') return selected ? [selected] : [];
   const allies = cue.target === 'ally';
-  const eligible = candidates.filter(actor => (allies ? actor.team === caster.team : actor.team !== caster.team) && canTargetCombatant(caster, actor));
+  const eligible = candidates.filter(
+    actor =>
+      (allies ? actor.team === caster.team : actor.team !== caster.team) &&
+      canTargetCombatant(caster, actor) &&
+      (allies || !hasLineOfAttack || hasLineOfAttack(center, actor.position)),
+  );
   if (cue.areaShape && !allies) {
     const shaped = resolveShapedAreaTargets(cue.areaShape, caster, selected, eligible, bonusPx)
       .sort((a, b) => a.distance - b.distance);

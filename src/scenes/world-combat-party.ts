@@ -270,6 +270,7 @@ export class WorldCombatPartyCoordinator implements WorldCombatPartyOwner {
       partySlots: () => host.settlement.partyBuffSlots(),
       isAlive: key => host.isActorAlive(key),
       rangeBonusUnits: key => host.stats.actorAttribute(key, 'attackRangeBonusUnits'),
+      hasLineOfAttack: (from, to) => host.movement.navigation.hasLineOfAttack(from, to),
       healScore: key => host.settlement.healScoreFor(key),
       healCandidates: () => host.settlement.healCandidates(),
       leader: () => host.combatant(host.controlledId),

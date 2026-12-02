@@ -195,7 +195,7 @@ export class PartyController {
             this.follower.leaveFollow(); this.clearRoute(false); this.nextTacticsAt = 0; return;
           }
         }
-      } else if (target && attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= this.port.attackRange()) {
+      } else if (target && attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= this.port.attackRange() && this.canAttackTarget(actor, target)) {
         // 下一次战术判断前保留当前移动，避免普攻抢占刚进入射程的技能。
         return;
       }
@@ -204,7 +204,7 @@ export class PartyController {
     if (target) {
       this.follower.leaveFollow();
       if (!capabilities.canMove) {
-        if (attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= this.port.attackRange()) {
+        if (attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= this.port.attackRange() && this.canAttackTarget(actor, target)) {
           this.chaseProgress = undefined; this.clearRoute();
           this.combatController.requestTarget(target.id);
         } else this.port.stop();
@@ -235,10 +235,24 @@ export class PartyController {
     if (this.criticalAlly && retained) return retained;
     this.targetId = undefined; return undefined;
   }
+  private canAttackFrom(from: Point, to: Point): boolean {
+    return this.port.hasLineOfAttack?.(from, to) ?? true;
+  }
+  private canAttackTarget(actor: Combatant, target: Combatant): boolean {
+    return this.canAttackFrom(actor.position, target.position);
+  }
+  private canEngageFocused(actor: Combatant, leader: Combatant | undefined, target: Combatant): boolean {
+    if (this.canAttackTarget(actor, target) || (leader && this.canAttackTarget(leader, target))) return true;
+    const victim = this.port.targetOf?.(target.id);
+    const victimActor = victim ? this.port.actor(victim) : undefined;
+    return !!victimActor && victimActor.team === actor.team;
+  }
   private focusedTarget(actor: Combatant, leader: Combatant | undefined): Combatant | undefined {
     for (const id of [this.port.focusTarget(), this.port.partyTarget?.()]) {
       const target = id ? this.port.actor(id) : undefined;
-      if (target && this.validTarget(actor, target) && this.withinLeash(actor, target, leader)) return this.rememberTarget(target);
+      if (target && this.validTarget(actor, target) && this.withinLeash(actor, target, leader) && this.canEngageFocused(actor, leader, target)) {
+        return this.rememberTarget(target);
+      }
     }
     return undefined;
   }
@@ -247,7 +261,7 @@ export class PartyController {
   }
   private withinLeash(actor: Combatant, target: Combatant, leader: Combatant | undefined): boolean {
     if (!leader) return true;
-    if (attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= this.port.attackRange()) return true;
+    if (attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= this.port.attackRange() && this.canAttackTarget(actor, target)) return true;
     return targetDistance(target.position, leader.position) <= PARTY_CHASE_LEASH_PX;
   }
   /**
@@ -318,7 +332,7 @@ export class PartyController {
     if (!target || range <= PARTY_RANGED_RANGE_UNITS || !capabilities.canMove || !capabilities.canAutoApproach) return false;
     if (this.retreatTarget) {
       const next = this.nextWaypoint();
-      if (this.retreatTarget === target.id && next && attackDistance(next, actor.bounds, target.position, target.bounds) <= range) {
+      if (this.retreatTarget === target.id && next && attackDistance(next, actor.bounds, target.position, target.bounds) <= range && this.canAttackFrom(next, target.position)) {
         this.port.followPath(this.nextWaypoint); return true;
       }
       this.clearRoute();
@@ -338,7 +352,7 @@ export class PartyController {
         const angle = direction * Math.PI / 4;
         const dx = Math.round(distance * Math.cos(angle)), dy = Math.round(distance * Math.sin(angle));
         const point = { x: actor.position.x + dx, y: actor.position.y + dy };
-        if (attackDistance(point, actor.bounds, target.position, target.bounds) > range) continue;
+        if (attackDistance(point, actor.bounds, target.position, target.bounds) > range || !this.canAttackFrom(point, target.position)) continue;
         if (threats.some(enemy => attackDistance(point, actor.bounds, enemy.position, enemy.bounds) <= 4
           || dx * (actor.position.x - enemy.position.x) + dy * (actor.position.y - enemy.position.y) < 0)) continue;
         const leaderDistance = leader ? targetDistance(point, leader.position) : 0;
@@ -355,7 +369,7 @@ export class PartyController {
   }
   private chase(actor: Combatant, target: Combatant): void {
     const range = this.port.attackRange();
-    if (attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= range && !this.needsFlank(actor, target)) {
+    if (attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= range && this.canAttackTarget(actor, target) && !this.needsFlank(actor, target)) {
       this.chaseProgress = undefined; this.clearRoute();
       this.combatController.requestTarget(target.id); return;
     }
@@ -404,8 +418,8 @@ export class PartyController {
       y: target.position.y + normal.y * radius * side
     });
     let radius = Math.max(24, range * RANGE_UNIT_PX + 8);
-    while (radius > 16 && attackDistance(pointAt(radius), actor.bounds, target.position, target.bounds) > range) radius -= 4;
-    if (attackDistance(pointAt(radius), actor.bounds, target.position, target.bounds) > range) return undefined;
+    while (radius > 16 && (attackDistance(pointAt(radius), actor.bounds, target.position, target.bounds) > range || !this.canAttackFrom(pointAt(radius), target.position))) radius -= 4;
+    if (attackDistance(pointAt(radius), actor.bounds, target.position, target.bounds) > range || !this.canAttackFrom(pointAt(radius), target.position)) return undefined;
     return { side, normal, point: pointAt(radius) };
   }
   private onAssignedSide(actor: Combatant, target: Combatant,
@@ -469,6 +483,7 @@ export class PartyController {
   /** 直线能到落点时不领寻路预算；需要绕到侧翼或前方有墙时仍走 A*。 */
   private directPursuit(actor: Combatant, destination: Point, target?: Combatant): boolean {
     if (target && target.team !== actor.team && this.combatAnchor(actor, target)) return false;
+    if (target && target.team !== actor.team && !this.canAttackFrom(actor.position, destination)) return false;
     const goal = this.directGoal(actor, destination, target);
     if (!canTraverse(actor.position, goal, point => this.port.canStand(point))) return false;
     // 路径终点停在目标身体前；destination 仍记完整目标位置，用于下一次重算距离。
@@ -511,8 +526,8 @@ export class PartyController {
       : PATH_GRID_SIZE;
     this.search = createPathSearch(actor.position, {
       bounds, canStand, canStandXY: snapshot?.canStandXY,
-      isGoal: point => (inRange ? (target.team === actor.team ? rectDistance({ position: point, bounds: actor.bounds }, target) + 2
-        : attackDistance(point, actor.bounds, target.position, target.bounds)) <= range
+      isGoal: point => (inRange ? (target.team === actor.team ? rectDistance({ position: point, bounds: actor.bounds }, target) + 2 <= range
+        : attackDistance(point, actor.bounds, target.position, target.bounds) <= range && this.canAttackFrom(point, target.position))
         : targetDistance(point, goal) <= PATH_GRID_SIZE) && canStand(point),
       heuristic: point => Math.max(0, targetDistance(point, goal) - radius)
     });

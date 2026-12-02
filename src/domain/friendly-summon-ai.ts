@@ -257,10 +257,14 @@ export class FriendlySummonController {
     if (this.role === 'hell-soldier') return ownerTarget ? 1 : focus ? 2 : ownerThreat || lowAlly ? 3 : 4;
     return ownerThreat ? 1 : threatens(this.id) ? 2 : lowAlly ? 3 : ownerTarget ? 4 : focus ? 5 : 6;
   }
+  private canAttackFrom(from: Point, to: Point): boolean {
+    return this.port.hasLineOfAttack?.(from, to) ?? true;
+  }
   /** 原版发现口径：八像素量化距离除以 8 后与警戒单位比较，不用欧氏圆。 */
   private inAwareness(actor: Combatant, target: Combatant): boolean {
     const bounds = this.behavior.engagement === 'map-wide' ? this.port.navigationBounds?.() : undefined;
-    return Math.floor(targetDistance(actor.position, target.position) / 8) <= enemyAwarenessRangeUnits(this.behavior, bounds);
+    if (Math.floor(targetDistance(actor.position, target.position) / 8) > enemyAwarenessRangeUnits(this.behavior, bounds)) return false;
+    return this.behavior.engagement === 'map-wide' || this.canAttackFrom(actor.position, target.position);
   }
   /**
    * 协战查询圆：主人周围 192px 已覆盖 128px 协战和 192px 承诺目标两种范围；
@@ -364,7 +368,7 @@ export class FriendlySummonController {
           x: destination.x + bounds.x + bounds.width / 2 - actorBounds.x - actorBounds.width / 2 + Math.cos(angle) * ((bounds.width + actorBounds.width) / 2 + gap),
           y: destination.y + bounds.y + bounds.height / 2 - actorBounds.y - actorBounds.height / 2 + Math.sin(angle) * ((bounds.height + actorBounds.height) / 2 + gap)
         };
-        if (frozen.canStand(point) && (kind === 'follow' || attackDistance(point, actorBounds, destination, bounds) <= range)) { landing = point; break; }
+        if (frozen.canStand(point) && (kind === 'follow' || (attackDistance(point, actorBounds, destination, bounds) <= range && this.canAttackFrom(point, destination)))) { landing = point; break; }
       }
     }
     // 落点本身直线可达时不创建搜索任务；需要绕墙或落点被挡时才走 A*。
@@ -378,7 +382,7 @@ export class FriendlySummonController {
     }
     const isGoal = landing
       ? (point: Point) => frozen.canStand(point) && distance(point, landing!) <= PATH_GRID_SIZE && canTraverse(point, landing!, frozen.canStand)
-      : kind === 'target' ? (point: Point) => frozen.canStand(point) && attackDistance(point, actorBounds, destination, bounds) <= range
+      : kind === 'target' ? (point: Point) => frozen.canStand(point) && attackDistance(point, actorBounds, destination, bounds) <= range && this.canAttackFrom(point, destination)
         : returning ? (point: Point) => frozen.canStand(point) && distance(point, destination) <= range
           : (point: Point) => frozen.canStand(point) && edgeGap(point, { ...actor, bounds: actorBounds }, destination, { ...target, bounds }) <= range;
     const radius = kind === 'target' ? Math.hypot(actorBounds.width + bounds.width, actorBounds.height + bounds.height) + range * 8
@@ -446,7 +450,7 @@ export class FriendlySummonController {
       if (candidate.priority > current.priority) return;
       if (candidate.priority === current.priority) {
         const end = joined.at(-1) ?? actor.position;
-        const reachesCurrentTarget = attackDistance(end, actor.bounds, candidate.actor.position, candidate.actor.bounds) <= choice.range;
+        const reachesCurrentTarget = attackDistance(end, actor.bounds, candidate.actor.position, candidate.actor.bounds) <= choice.range && this.canAttackFrom(end, candidate.actor.position);
         const currentCost = this.inRange(actor, current.actor) ? 0 : this.pathTargetId === current.actor.id && this.nextWaypoint() ? routeLength(actor.position, this.path) : undefined;
         if (!reachesCurrentTarget || this.clock - this.targetSince < FRIENDLY_SUMMON_AI.holdTargetMs || currentCost === undefined || currentCost - routeLength(actor.position, joined) < FRIENDLY_SUMMON_AI.pathImprovementPx) {
           this.checkedTargets.set(candidate.actor.id, { id: candidate.actor.id, until: this.clock + FRIENDLY_SUMMON_AI.failedPathMs, position: { ...candidate.actor.position } }); return;
@@ -474,7 +478,9 @@ export class FriendlySummonController {
     return this.behavior.canMove && this.behavior.moveSpeedPxPerSecond > 0 && state.canMove && state.canAutoApproach;
   }
   private attackRange(): number { return (this.attack?.approachDistanceUnits ?? 0) + (this.port.rangeBonusUnits?.(this.id) ?? 0); }
-  private inRange(actor: Combatant, target: Combatant): boolean { return !!this.attack && attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= this.attackRange(); }
+  private inRange(actor: Combatant, target: Combatant): boolean {
+    return !!this.attack && attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= this.attackRange() && this.canAttackFrom(actor.position, target.position);
+  }
   private walk(actor: Combatant): void {
     if (this.canMove(actor) && this.nextWaypoint()) this.port.followPath(this.nextWaypoint); else this.port.stop();
   }

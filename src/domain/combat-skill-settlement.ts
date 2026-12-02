@@ -313,6 +313,7 @@ export function executeSkillUnitSequence(
       candidates: () => host.port.combatants(),
       partySlots: () => host.partyBuffSlots(),
       rangeBonusUnits: id => host.stats.actorAttribute(id, 'attackRangeBonusUnits'),
+      hasLineOfAttack: host.port.hasLineOfAttack ? (from, to) => host.port.hasLineOfAttack!(from, to) : undefined,
       healScore: id => host.healScoreFor(id),
       healCandidates: () => host.healCandidates(),
       currentTargetId: () => host.currentTargetOf(casterId),

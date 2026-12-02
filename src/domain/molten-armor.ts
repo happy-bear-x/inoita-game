@@ -25,6 +25,12 @@ export function rollMoltenSplash(reflection:number,chanceThreshold:number,random
 }
 
 /** Candidate order is actor registration order. The original attacker can occupy one of 16 slots. */
-export function moltenSplashTargets(source:Combatant,center:Point,candidates:readonly Combatant[],attackerId:string):Combatant[] {
-  return attackSplashTargets(source,center,candidates,MOLTEN_SPLASH_RANGE_UNITS).filter(target=>target.id!==attackerId);
+export function moltenSplashTargets(
+  source:Combatant,
+  center:Point,
+  candidates:readonly Combatant[],
+  attackerId:string,
+  hasLineOfAttack?:(from:Point,to:Point)=>boolean,
+):Combatant[] {
+  return attackSplashTargets(source,center,candidates,MOLTEN_SPLASH_RANGE_UNITS,hasLineOfAttack).filter(target=>target.id!==attackerId);
 }

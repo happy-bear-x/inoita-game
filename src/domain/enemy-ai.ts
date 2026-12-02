@@ -248,8 +248,17 @@ export class EnemyController {
   }
   dispose(): void { this.cancel(); this.disposed = true; this.combat?.dispose(); }
 
+  private canAttackFrom(from: Point, to: Point): boolean {
+    return this.port.hasLineOfAttack?.(from, to) ?? true;
+  }
+  private canAttackTarget(actor: Combatant, target: Combatant): boolean {
+    return this.canAttackFrom(actor.position, target.position);
+  }
   private inAwareness(actor: Combatant, target: Combatant): boolean {
-    return Math.floor(targetDistance(actor.position, target.position) / RANGE_UNIT_PX) <= enemyAwarenessRangeUnits(this.behavior, this.mapWide ? this.port.navigationBounds() : undefined);
+    if (Math.floor(targetDistance(actor.position, target.position) / RANGE_UNIT_PX) > enemyAwarenessRangeUnits(this.behavior, this.mapWide ? this.port.navigationBounds() : undefined)) {
+      return false;
+    }
+    return this.mapWide || this.canAttackTarget(actor, target);
   }
   /**
    * 需要按警戒范围扫描的候选。全图警戒必须保留全量；普通警戒按 8px 量化距离
@@ -412,7 +421,7 @@ export class EnemyController {
   ): boolean {
     const available = this.port.threat
       ? ready
-      : ready.filter(skill => !needsTarget(skill.action) || distance <= skill.action.approachDistanceUnits + rangeBonus);
+      : ready.filter(skill => !needsTarget(skill.action) || (distance <= skill.action.approachDistanceUnits + rangeBonus && this.canAttackTarget(actor, target)));
     if (!available.length) return false;
     // 多项可放时取最后一项命中绑定的技能。
     const skill = available[available.length - 1]!;
@@ -438,17 +447,19 @@ export class EnemyController {
     distance: number,
     rangeBonus: number,
   ): boolean {
-    if (!this.attack || (!this.port.threat && distance > this.attack.approachDistanceUnits + rangeBonus)) return false;
+    if (!this.attack) return false;
     const attackRange = this.attack.approachDistanceUnits + rangeBonus;
+    const inAttackPosition = distance <= attackRange && this.canAttackTarget(actor, target);
+    if (!this.port.threat && !inAttackPosition) return false;
     if (this.holdImmobileAction(actor, target, attackRange)) return true;
     if (this.combat!.isBasicLocked()) {
-      if (distance > attackRange && !capabilities.canAutoApproach) {
+      if (!inAttackPosition && !capabilities.canAutoApproach) {
         if (this.port.threat) this.returnHome();
         else this.port.stop();
         return true;
       }
       if (this.combat!.selectedTargetId() !== target.id) this.combat!.setReactionTarget(target.id);
-      if (distance <= attackRange) {
+      if (inAttackPosition) {
         this.path = []; this.destination = undefined; this.search = undefined;
         this.directView = undefined; this.flowActive = false; this.progressPosition = undefined;
         this.state = 'idle'; this.port.stop();
@@ -530,7 +541,8 @@ export class EnemyController {
   }
 
   private holdImmobileAction(actor: Combatant, target: Combatant, range: number, skill?: EnemyPlayableSkill): boolean {
-    if (!this.port.threat || attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= range || actor.states?.includes('ambush')) { this.heldSearch = undefined; return false; }
+    const canHitHere = attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= range && this.canAttackTarget(actor, target);
+    if (!this.port.threat || canHitHere || actor.states?.includes('ambush')) { this.heldSearch = undefined; return false; }
     if (this.behavior.canMove && this.behavior.moveSpeedPxPerSecond > 0 && combatStateCapabilities(actor.states ?? []).canMove) { this.heldSearch = undefined; return false; }
     const manaCost = skill ? (this.port.manaCost?.(skill) ?? skill.manaCost) : undefined;
     if (manaCost && this.port.canSpendMana?.(manaCost) === false) return false;
@@ -551,8 +563,9 @@ export class EnemyController {
       if (distance > ARRIVAL_DISTANCE_PX) break;
       // 最终路径点若处于攻击距离的 8px 截断边界上（例如 15.6 / 15.9995 -> 16），必须踏到该点才算到达。
       const keepFinal = this.path.length === 1 && target !== undefined && range !== undefined
-        && attackDistance(actor.position, actor.bounds, target.position, target.bounds) > range
-        && attackDistance(waypoint, actor.bounds, target.position, target.bounds) <= range;
+        && (attackDistance(actor.position, actor.bounds, target.position, target.bounds) > range || !this.canAttackTarget(actor, target))
+        && attackDistance(waypoint, actor.bounds, target.position, target.bounds) <= range
+        && this.canAttackFrom(waypoint, target.position);
       if (keepFinal) break;
       this.path.shift();
     }
@@ -572,7 +585,7 @@ export class EnemyController {
     // 直线能走到目标时不必再算 A*：移动交给物理层，卡住或目标绕到墙后再走搜索。
     if (!target) this.flowActive = false;
     if (this.directView && !this.search) {
-      if (!stalled && this.directWalkable(actor, this.directGoal(actor, destination, target), this.directView.canStand)) {
+      if (!stalled && this.directWalkable(actor, this.directGoal(actor, destination, target), this.directView.canStand, destination)) {
         this.path = []; this.flowActive = false; this.port.moveToward(destination); return true;
       }
       this.directView = undefined;
@@ -603,7 +616,7 @@ export class EnemyController {
     // 搜索还没出结果、手上也没有旧路线时：直线走得通就先朝目标走，被墙挡住才原地等，
     // 免得大块头 Boss 贴着墙磨、或者和迟到的路径打架。
     if (follow && this.search && !this.path.length) {
-      if (this.straightWalkable(actor.position, destination)) this.port.moveToward(destination);
+      if (this.straightWalkable(actor.position, destination) && this.canAttackFrom(actor.position, destination)) this.port.moveToward(destination);
       else this.port.stop();
       return true;
     }
@@ -654,7 +667,7 @@ export class EnemyController {
     return undefined;
   }
   private heldReachablePosition(search: NonNullable<EnemyController['heldSearch']>, actor: Combatant, target: Combatant, range: number): Point | undefined {
-    if (search.witness && attackDistance(search.witness, actor.bounds, target.position, target.bounds) <= range) return search.witness;
+    if (search.witness && attackDistance(search.witness, actor.bounds, target.position, target.bounds) <= range && this.canAttackFrom(search.witness, target.position)) return search.witness;
     search.witness = undefined;
     // 攻击距离先截断坐标，再以 8 像素量化；额外 1 像素覆盖坐标截断误差。
     const padding = Math.max(0, Math.floor(range) - 1) * RANGE_UNIT_PX + 1;
@@ -664,7 +677,7 @@ export class EnemyController {
     const bottom = Math.floor((target.position.y + target.bounds.y + target.bounds.height - actor.bounds.y + padding) / REACHABLE_CELL_SIZE);
     for (let x = left; x <= right; x++)for (let y = top; y <= bottom; y++) {
       const cell = search.reached.get(`${x},${y}`); if (!cell) continue;
-      for (const point of cell) if (attackDistance(point, actor.bounds, target.position, target.bounds) <= range) { search.witness = point; return point; }
+      for (const point of cell) if (attackDistance(point, actor.bounds, target.position, target.bounds) <= range && this.canAttackFrom(point, target.position)) { search.witness = point; return point; }
     }
     return undefined;
   }
@@ -688,7 +701,7 @@ export class EnemyController {
     const snapshot = this.port.navigationSnapshot?.();
     const canStand = snapshot ? (point: Point) => snapshot.canStand(point) : (point: Point) => this.port.canStand(point);
     const isGoal = target
-      ? (point: Point) => canStand(point) && attackDistance(point, actor.bounds, target.position, target.bounds) <= range
+      ? (point: Point) => canStand(point) && attackDistance(point, actor.bounds, target.position, target.bounds) <= range && this.canAttackFrom(point, target.position)
       : (point: Point) => Math.hypot(point.x - destination.x, point.y - destination.y) <= Math.max(PATH_GRID_SIZE, range) && canStand(point);
     // 松的距离下界覆盖双方实体范围和量化余量，保证 A* 不高估剩余路程。
     const radius = target ? Math.hypot(actor.bounds.width + target.bounds.width, actor.bounds.height + target.bounds.height) + range * RANGE_UNIT_PX : PATH_GRID_SIZE;
@@ -704,14 +717,15 @@ export class EnemyController {
     if (stalled) this.lastProgressAt = this.clock;
     const query = this.searchQuery(actor, destination, target, range);
     // 直线可走时不创建搜索任务，下次端点变化再用同一份快照复核。
-    if (!stalled && this.directWalkable(actor, this.directGoal(actor, destination, target), query.canStand)) {
+    if (!stalled && this.directWalkable(actor, this.directGoal(actor, destination, target), query.canStand, destination)) {
       this.search = undefined; this.path = []; this.nextPathAt = this.clock; this.failedPathUntil = 0; this.port.moveToward(destination); return;
     }
     this.directView = undefined;
     this.search = { task: createPathSearch(actor.position, query), target, targetId: target?.id, destination: { ...destination }, range, isGoal: query.isGoal, canStand: query.canStand };
     this.advanceSearch(actor);
   }
-  private directWalkable(actor: Combatant, destination: Point, canStand: (point: Point) => boolean): boolean {
+  private directWalkable(actor: Combatant, destination: Point, canStand: (point: Point) => boolean, lineEnd = destination): boolean {
+    if (!this.canAttackFrom(actor.position, lineEnd)) return false;
     const cached = this.directView;
     if (cached && cached.canStand === canStand && cached.fromX === actor.position.x && cached.fromY === actor.position.y && cached.toX === destination.x && cached.toY === destination.y) return cached.walkable;
     const walkable = canTraverse(actor.position, destination, canStand);

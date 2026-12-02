@@ -1,4 +1,12 @@
-import { canStandInRect, canStandOnTerrain, type CollisionMap, type GameRectangle, type Point } from './navigation.ts';
+import {
+  canStandInRect,
+  canStandOnTerrain,
+  segmentBlockedByBox,
+  segmentBlockedByTerrain,
+  type CollisionMap,
+  type GameRectangle,
+  type Point,
+} from './navigation.ts';
 import { canTraverse, createPathSearch, findPath, PATH_GRID_SIZE } from './pathfinding.ts';
 import { emitDomainDiagnostic } from './domain-diagnostics.ts';
 
@@ -263,6 +271,48 @@ export class NavigationWorld {
       }
     }
     return hit;
+  }
+  /**
+   * 攻击视线/弹道是否畅通：要求地面脚点连线既不越界、不穿过阻挡地形（含对角阶梯崖壁夹角），
+   * 也不穿过启用态的静态地图机关（门、路障、栅栏、巨石、宝箱等；敌我战斗角色与可破坏物不挡线）。
+   */
+  hasLineOfAttack(from: Point, to: Point): boolean {
+    const b = this.bounds;
+    if (
+      from.x < b.x - COLLISION_EPSILON || from.x > b.x + b.width + COLLISION_EPSILON ||
+      from.y < b.y - COLLISION_EPSILON || from.y > b.y + b.height + COLLISION_EPSILON ||
+      to.x < b.x - COLLISION_EPSILON || to.x > b.x + b.width + COLLISION_EPSILON ||
+      to.y < b.y - COLLISION_EPSILON || to.y > b.y + b.height + COLLISION_EPSILON
+    ) {
+      return false;
+    }
+    if (this.terrain && segmentBlockedByTerrain(this.terrain, b.x, b.y, from, to)) return false;
+    if (!this.contentCells.size) return true;
+    const stamp = ++this.contentQueryStamp;
+    const left = Math.floor(Math.min(from.x, to.x) / CONTENT_INDEX_CELL_SIZE);
+    const right = Math.floor(Math.max(from.x, to.x) / CONTENT_INDEX_CELL_SIZE);
+    const top = Math.floor(Math.min(from.y, to.y) / CONTENT_INDEX_CELL_SIZE);
+    const bottom = Math.floor(Math.max(from.y, to.y) / CONTENT_INDEX_CELL_SIZE);
+    for (let row = top; row <= bottom; row++) {
+      for (let column = left; column <= right; column++) {
+        const bucket = this.contentCells.get(occupancyCellKey(column, row));
+        if (!bucket) continue;
+        for (const actor of bucket) {
+          if (this.contentQueryStamps.get(actor) === stamp) continue;
+          this.contentQueryStamps.set(actor, stamp);
+          if (!actor.content?.() || !actor.enabled() || actor.ghost?.()) continue;
+          const faction = actor.faction?.();
+          if (faction === 'party' || faction === 'hostile') continue;
+          const box = actor.shape().collision;
+          if (!box) continue;
+          const pos = actor.positionInto ? actor.positionInto(actorPositionScratch) : actor.position();
+          if (segmentBlockedByBox(from.x, from.y, to.x, to.y, pos.x + box.x, pos.y + box.y, box.width, box.height)) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
   }
   /**
    * 整组落位是否都站得住，**包括没动的那些**。判定「一次挪动之后这一组是否成立」用它。

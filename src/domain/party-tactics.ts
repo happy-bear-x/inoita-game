@@ -2,6 +2,7 @@ import { attackDistance, PIXELS_PER_DISTANCE_UNIT, targetDistance } from './basi
 import type { CombatUnit, EnemyPlayableSkill, SkillAction, SkillEffectCue } from './battle.ts';
 import { areaShapeMaxReachPx, canTargetCombatant, chargeLanding, rearLanding, resolveCueTargets, type SkillMovementPort, type Combatant, type CombatController } from './combat.ts';
 import { attackRangeQueryRadius, awarenessRangeQueryRadius } from './combat-spatial-index.ts';
+import type { Point } from './navigation.ts';
 import type { PartyBuffSlot } from './party-buff-targets.ts';
 import type { PartySkillUse } from './party.ts';
 import type { PartyPort } from './party-port.ts';
@@ -53,6 +54,25 @@ function healthFraction(port: TacticsPort, id: string): number {
   return hp && hp.health > 0 && hp.maxHealth > 0 ? hp.health / hp.maxHealth : 1;
 }
 
+function canLineReach(port: TacticsPort, from: Point, to: Point): boolean {
+  return port.hasLineOfAttack?.(from, to) ?? true;
+}
+
+function lineOfAttackFor(port: TacticsPort): ((from: Point, to: Point) => boolean) | undefined {
+  return port.hasLineOfAttack ? (from, to) => port.hasLineOfAttack!(from, to) : undefined;
+}
+
+function enemySkillOutOfPosition(
+  profile: SkillProfile,
+  actor: Combatant,
+  target: Combatant | undefined,
+  distance: (enemy: Combatant) => number,
+  maxUnits: number,
+  port: TacticsPort,
+): boolean {
+  return profile.enemyRequired && (!target || distance(target) > maxUnits || !canLineReach(port, actor.position, target.position));
+}
+
 function impactCaster(actor: Combatant, target: Combatant | undefined, action: SkillAction, port: SkillMovementPort): Combatant | undefined {
   if (!action.charge && !action.rearTeleport) return actor;
   if (!target) return;
@@ -101,6 +121,7 @@ function healingValue(affected: Combatant[], port: TacticsPort, unit: CombatUnit
 }
 
 function summonCanHit(actor: Combatant, target: Combatant | undefined, port: TacticsPort): boolean {
+  const lineOfAttack = lineOfAttackFor(port);
   return port.ownedSummons?.(actor.id).some(summon => {
     if (!summon.commandAction) return false;
     const profile = skillProfile(summon.commandAction);
@@ -109,7 +130,7 @@ function summonCanHit(actor: Combatant, target: Combatant | undefined, port: Tac
     const candidates = port.nearbyCandidates?.([{ ...summon.position, radius }]) ?? port.candidates();
     const selected = port.actor(port.targetOf?.(summon.id) ?? '');
     return profile.effects.some(({ cue }) => {
-      const hits = resolveCueTargets(cue, summon, selected, candidates, [], bonus)
+      const hits = resolveCueTargets(cue, summon, selected, candidates, [], bonus, undefined, undefined, lineOfAttack)
         .slice(0, MAX_SKILL_TARGETS)
         .filter(enemy => enemy.team !== summon.team);
       if (profile.hasTaunt && port.isTank) {
@@ -153,9 +174,10 @@ function evaluateTauntPolicy(
   const peeled = new Set<string>();
   let stealsOtherTank = false;
   let stealsBossFromTank = false;
+  const lineOfAttack = lineOfAttackFor(port);
   for (const { cue, unit } of profile.effects) {
     if (unit.effect !== 'taunt') continue;
-    const hit = resolveCueTargets(cue, caster, target, nearby, slots, cue.target === 'target-area' ? 0 : bonus);
+    const hit = resolveCueTargets(cue, caster, target, nearby, slots, cue.target === 'target-area' ? 0 : bonus, undefined, undefined, lineOfAttack);
     for (const enemy of hit.slice(0, MAX_SKILL_TARGETS)) {
       if (!enemyIds.has(enemy.id)) continue;
       const victim = port.targetOf?.(enemy.id);
@@ -193,7 +215,9 @@ function evaluateAllyBuffEffect(
     if (ally.team !== actor.team || port.hasBuff?.(ally.id, unit.buff)) continue;
     if (uses.includes('buff')) {
       const foe = ally.id === actor.id ? target : port.actor(port.targetOf?.(ally.id) ?? '');
-      const inReach = (enemy: Combatant) => attackDistance(ally.position, ally.bounds, enemy.position, enemy.bounds) <= port.attackRange(ally.id);
+      const inReach = (enemy: Combatant) =>
+        attackDistance(ally.position, ally.bounds, enemy.position, enemy.bounds) <= port.attackRange(ally.id) &&
+        canLineReach(port, ally.position, enemy.position);
       const fighting = foe && foe.team !== ally.team
         ? inReach(foe) && ((distance(foe) <= range && enemyIds.has(foe.id)) || (port.attacking(ally.id) && distance(foe) <= range + 2))
         : local.some(inReach);
@@ -231,16 +255,17 @@ export function choosePartyAction(actor: Combatant, target: Combatant | undefine
     (enemy.id === target?.id || port.actor(port.targetOf?.(enemy.id) ?? '')?.team === actor.team));
   const distance = (enemy: Combatant) => attackDistance(actor.position, actor.bounds, enemy.position, enemy.bounds);
   const enemyIds = new Set(enemies.map(enemy => enemy.id));
-  const local = enemies.filter(enemy => distance(enemy) <= range);
+  const local = enemies.filter(enemy => distance(enemy) <= range && canLineReach(port, actor.position, enemy.position));
   const attackers = local.filter(enemy => port.targetOf?.(enemy.id) === actor.id);
   const boss = local.some(enemy => port.isBoss?.(enemy.id));
   const pressured = boss || local.length >= 2;
   const slots = port.partySlots?.() ?? nearby.filter(a => a.team === actor.team).map(a => ({ actor: a, active: true, hasDisplay: true }));
+  const lineOfAttack = lineOfAttackFor(port);
   let healCandidates: ReturnType<NonNullable<TacticsPort['healCandidates']>> | undefined;
   let bestScore = 5, best: PartyAction | undefined;
   for (const skill of available) {
     const uses = port.skillUses(skill.id), action = skill.action, profile = skillProfile(action);
-    if (profile.enemyRequired && (!target || distance(target) > action.approachDistanceUnits + bonus)) continue;
+    if (enemySkillOutOfPosition(profile, actor, target, distance, action.approachDistanceUnits + bonus, port)) continue;
     const high = skill.frequency === 2;
     const cost = skill.manaCost ?? 0;
     const self = port.vitals(actor.id);
@@ -259,7 +284,7 @@ export function choosePartyAction(actor: Combatant, target: Combatant | undefine
         }] : []);
       }
       const affected = resolveCueTargets(cue, caster, target, nearby, slots, cue.target === 'target-area' ? 0 : bonus,
-        port.healScore, healCandidates).slice(0, MAX_SKILL_TARGETS);
+        port.healScore, healCandidates, lineOfAttack).slice(0, MAX_SKILL_TARGETS);
       const periodicHeal = unit.effect === 'buff' && unit.ranks[(skill.level ?? 1) - 1]?.effect.periodic.some(p => p.kind === 'healing');
       if ((unit.effect === 'heal' || periodicHeal) && uses.includes('heal')) {
         const healRange = Math.floor(cue.targetRangePx / PIXELS_PER_DISTANCE_UNIT) + bonus;

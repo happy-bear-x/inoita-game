@@ -49,6 +49,7 @@ export function settleBasicAreaContact(host: CombatSettlementHost, event: BasicA
     const targeting = event.basicAttack.targeting;
     if (!caster || !targeting) return;
     const source = event.facing ? { ...caster, facing: event.facing } : caster;
+    const lineOfAttack = host.port.hasLineOfAttack ? (from: Point, to: Point) => host.port.hasLineOfAttack!(from, to) : undefined;
     const targets = resolveCueTargets(
       targeting,
       source,
@@ -56,6 +57,9 @@ export function settleBasicAreaContact(host: CombatSettlementHost, event: BasicA
       host.port.combatants(),
       [],
       host.stats.actorAttribute(event.casterId, 'attackRangeBonusUnits'),
+      undefined,
+      undefined,
+      lineOfAttack,
     ).slice(0, MAX_SKILL_TARGETS);
     for (const target of targets) {
       host.attackContact({ casterId: event.casterId, targetId: target.id, basicAttack: event.basicAttack });
@@ -76,6 +80,13 @@ export function settleAttackContact(host: CombatSettlementHost, event: AttackCon
       return;
     }
     if (!host.isActorPresent(event.casterId) || !host.isActorPresent(event.targetId)) return;
+    if (!event.skillId && host.port.hasLineOfAttack) {
+      const sourceCombatant = host.port.combatant(event.casterId);
+      const targetCombatant = host.port.combatant(event.targetId);
+      if (sourceCombatant && targetCombatant && !host.port.hasLineOfAttack(sourceCombatant.position, targetCombatant.position)) {
+        return;
+      }
+    }
     host.port.recordSummonContact?.(event.casterId, event.targetId);
     if (event.skillId) {
       const targetEnemy = host.port.enemyOf(event.targetId);
@@ -429,8 +440,9 @@ export function dispatchMoltenReflection(host: CombatSettlementHost, event: Atta
     const source = host.port.combatant(defenderId);
     if (source) {
       const targets = host.port.combatants();
+      const lineOfAttack = host.port.hasLineOfAttack ? (from: Point, to: Point) => host.port.hasLineOfAttack!(from, to) : undefined;
       const center = host.attackSplashCenter(source, targets, 4);
-      for (const target of moltenSplashTargets(source, center, targets, attackerId)) {
+      for (const target of moltenSplashTargets(source, center, targets, attackerId, lineOfAttack)) {
         if (splash <= 0 || !host.port.combatant(target.id)) continue;
         host.moltenDirectDamage({ casterId: defenderId, targetId: target.id }, splash);
       }
@@ -455,8 +467,10 @@ export function resolveAttackSplashCenter(
   targets: readonly Combatant[],
   rangeUnits: number,
 ): Point {
+  const lineOfAttack = host.port.hasLineOfAttack ? (from: Point, to: Point) => host.port.hasLineOfAttack!(from, to) : undefined;
   const selection = selectAttackSplashCenter(source, targets, rangeUnits, {
     currentTargetId: host.port.currentTargetOf(source.id),
+    hasLineOfAttack: lineOfAttack,
   });
   if (selection.targetId && selection.targetId !== host.port.currentTargetOf(source.id)) {
     host.port.setReactionTarget(source.id, selection.targetId);
@@ -482,8 +496,9 @@ export function dispatchAttackProc(host: CombatSettlementHost, event: AttackCont
       const source = host.port.combatant(event.casterId);
       if (!source) return 0;
       const candidates = host.port.combatants();
+      const lineOfAttack = host.port.hasLineOfAttack ? (from: Point, to: Point) => host.port.hasLineOfAttack!(from, to) : undefined;
       const center = host.attackSplashCenter(source, candidates, 3);
-      const targets = attackSplashTargets(source, center, candidates, 3);
+      const targets = attackSplashTargets(source, center, candidates, 3, lineOfAttack);
       for (const target of targets) attackProcDamage(host, { casterId: event.casterId, targetId: target.id }, amount);
       return targets.length;
     },

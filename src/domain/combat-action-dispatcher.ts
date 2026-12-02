@@ -14,6 +14,7 @@ interface CombatActionPort {
   catalog: BattleCatalog;
   actor(id: string): Combatant | undefined;
   candidates(): Combatant[];
+  hasLineOfAttack?(from: Point, to: Point): boolean;
   random(): number;
   /** 镜头可见范围的地图像素尺寸；与画布采样倍率无关。 */
   viewport(): { width: number; height: number };
@@ -132,7 +133,13 @@ export class CombatActionDispatcher {
         case 'caster': for (const effect of event.effects) this.visual(effect, effect.variant ?? 'default', caster); break;
         case 'swing': for (const effect of event.effects) for (const recipient of effect.recipient === 'caster' ? [caster] : target ? [target] : [])
           this.visual(effect, effect.variant ?? (effect.recipient === 'caster' ? facing : 'default'), recipient); break;
-        case 'impact': for (const recipient of resolveCueTargets({ target: event.target, targetRangePx: Infinity }, caster, target, p.candidates())) this.visual(event.effect, event.effect.variant ?? 'default', recipient); break;
+        case 'impact': {
+          const lineOfAttack = p.hasLineOfAttack ? (from: Point, to: Point) => p.hasLineOfAttack!(from, to) : undefined;
+          for (const recipient of resolveCueTargets({ target: event.target, targetRangePx: Infinity }, caster, target, p.candidates(), [], 0, undefined, undefined, lineOfAttack)) {
+            this.visual(event.effect, event.effect.variant ?? 'default', recipient);
+          }
+          break;
+        }
         case 'spawn': {
           const view = p.viewport(), x = Math.max(0, Math.floor(view.width / 2) - event.marginPx), y = Math.max(0, Math.floor(view.height / 2) - event.marginPx);
           const between = (span: number) => Math.floor(p.random() * (span * 2 + 1)) - span;

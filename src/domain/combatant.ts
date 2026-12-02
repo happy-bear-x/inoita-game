@@ -61,6 +61,7 @@ export interface SkillExecutionHost {
   candidates(): Combatant[];
   partySlots?(): readonly (PartyBuffSlot<Combatant> | undefined)[];
   rangeBonusUnits?(id: string): number;
+  hasLineOfAttack?(from: Point, to: Point): boolean;
   healScore?(id: string): number | undefined;
   healCandidates?(): readonly HealSlot<Combatant>[];
   prepareUnit?(event: SkillUnitStart): PreparedActionDamage | undefined;
