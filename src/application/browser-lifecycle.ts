@@ -66,10 +66,15 @@ export function installDisplayFramePacing(host: DisplayFramePacingHost): {
     const hz = (globalThis as { __inoitaDisplayHz?: number }).__inoitaDisplayHz;
     return typeof hz === 'number' && hz > 0;
   };
+  // rAF 测量结果只能在页面没有安卓壳注入的真实刷新率时生效；测量是异步的，
+  // 壳可能在测量途中注入 __inoitaDisplayHz，返回时必须重新确认，不能覆盖原生值。
+  const applyMeasuredFrameLimit = (): void => {
+    if (!hasNativeDisplayRate()) applyFrameLimit();
+  };
   const remeasureNow = (): void => {
     if (hasNativeDisplayRate()) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-      void detectRefreshRate().then(applyFrameLimit);
+      void detectRefreshRate().then(applyMeasuredFrameLimit);
     }
   };
 
@@ -96,7 +101,8 @@ export function installDisplayFramePacing(host: DisplayFramePacingHost): {
   window.addEventListener('inoita-display-rate', applyNativeDisplayRate);
 
   // 刷新率要等页面跑起来才量得到；量到之前按 60Hz 处理，60 档先按 90 的上限跑。
-  void detectRefreshRate().then(applyFrameLimit);
+  // 安卓壳若已在页面脚本前注入真实刷新率，就不要再让 rAF 初测覆盖它。
+  if (!hasNativeDisplayRate()) void detectRefreshRate().then(applyMeasuredFrameLimit);
   // 启动初期浏览器可能还没按高刷回调，量到的值会偏低；3 秒后补测一次。
   const settleRefreshTimer = window.setTimeout(remeasureNow, REFRESH_RECHECK_AFTER_BOOT_MS);
   // 进图/读档完成时加载压力已经结束，此时再量一次，拿到的才是屏幕真实节奏。
@@ -109,7 +115,7 @@ export function installDisplayFramePacing(host: DisplayFramePacingHost): {
   // 以便捕获 iOS 切后台开关低电量模式引起的 ProMotion 120Hz <-> 60Hz 切换。
   const remeasureWhenVisible = (): void => {
     if (hasNativeDisplayRate() || typeof document === 'undefined' || document.visibilityState !== 'visible') return;
-    if (!refreshRateKnown()) void detectRefreshRate().then(applyFrameLimit);
+    if (!refreshRateKnown()) void detectRefreshRate().then(applyMeasuredFrameLimit);
     remeasureAfterStart();
   };
   document.addEventListener('visibilitychange', remeasureWhenVisible);
