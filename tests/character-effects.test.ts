@@ -120,7 +120,7 @@ test('character-owned smoke retains loaded textures across action cancellation a
 
 test('character lifetime is specific to generated smoke and does not retain ordinary attached or in-flight action visuals',async()=>{
   const f=setup(),effects=new CombatEffects(f.scene),visual=f.character('player'),caster=f.actor('player');
-  const lease=await loadSceneAssets(f.scene,effectAssets({'smoke-puff':catalog.attackEffects['smoke-puff']}),{ progress: ()=>{} });
+  const lease=await loadSceneAssets(f.scene,effectAssets({'smoke-puff':catalog.attackEffects['smoke-puff'],'life-drain':catalog.attackEffects['life-drain']}),{ progress: ()=>{} });
   const presenter=new CombatPresenter(f.scene,catalog,()=>visual,()=>[caster],effects);
   presenter.showEffects('player',[{effect:'smoke-puff',recipient:'caster',placement:'attached'},
     {effect:'life-drain',recipient:'caster',placement:'attached'}]);

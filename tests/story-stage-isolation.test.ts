@@ -840,12 +840,12 @@ test('skipping keeps logical positions without rebuilding the stage and flush pa
   assert.equal(run.music(),'remote','补画后保持目标地图音乐');
 });
 
-test('最后的记忆1在四个铁门入口正常播放和跳过时都按实际地形落位并取景', async () => {
+test('最后的记忆1在铁门入口正常播放和跳过时都按实际地形落位并取景', async () => {
   const campaign = readGameContent<Campaign>('content/campaign.json');
   const world = readGameContent<WorldIndex>('content/world.json');
   const event = campaign.events.find(event => event.id === 'event-563')!;
-  assert.ok(event.place?.type === 'alternatives');
-  assert.equal(event.place.spots.length, 4);
+  const place = event.place;
+  if (place?.type !== 'fixed') throw new Error('event-563 应使用固定落点');
   const actions = campaign.scripts[event.script].nodes[0].presentation;
   const stage = actions.find(action => action.type === 'stage')!;
   const entrance = actions.filter(action => action.type === 'appear').find(action => action.target === 'player')!;
@@ -853,11 +853,10 @@ test('最后的记忆1在四个铁门入口正常播放和跳过时都按实际�
   const camera = actions.filter(action => action.type === 'camera').filter(action => action.target === 'player').at(-1)!;
   const hero = { ...appearance, collision: world.actors[campaign.start.actor].collision };
 
-  for (const spot of event.place.spots) {
-    const map = readGameContent<WorldMap>(world.maps.find(map => map.id === spot.map)!.file);
-    const navigation = new NavigationWorld(map);
-    const expected = map.id === 'blackhoods-stronghold-2-4dc049d1' ? { x: 100, y: 148 } : { x: 120, y: 152 };
-    for (const mode of ['开场跳过', '播放', '走到一半跳过']) {
+  const map = readGameContent<WorldMap>(world.maps.find(map => map.id === place.map)!.file);
+  const navigation = new NavigationWorld(map);
+  const expected = { x: 120, y: 152 };
+  for (const mode of ['开场跳过', '播放', '走到一半跳过']) {
       const run = harness(map, hero), skip = new AbortController();
       const playback = { signal: new AbortController().signal, skipSignal: skip.signal };
       if (mode === '开场跳过') skip.abort();
@@ -890,7 +889,6 @@ test('最后的记忆1在四个铁门入口正常播放和跳过时都按实际�
       assert.deepEqual(run.stage.movement!.position(run.stage.player!), expected);
       assert.deepEqual(run.presenter.captureStage()!.camera, expected);
       await run.presenter.release();
-    }
   }
 });
 
