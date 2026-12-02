@@ -148,9 +148,9 @@ function isValidChestOrBreakableRule(
 
 function validateQuestItemDrops(catalog: DropCatalog, items: ItemCatalog, enemyIds: readonly string[]): void {
   for (const [enemyId, rules] of Object.entries(catalog.questItems)) {
-    const invalidRule = rules.some(rule => !rule || !items.items[rule.item]
+    const invalidRule = !Array.isArray(rules) || rules.some(rule => !rule || !items.items[rule.item]
       || !Number.isSafeInteger(rule.threshold) || rule.threshold < 1 || rule.threshold > 100);
-    if (!enemyIds.includes(enemyId) || !Array.isArray(rules) || invalidRule
+    if (!enemyIds.includes(enemyId) || invalidRule
       || new Set(rules.map(rule => rule.item)).size !== rules.length) {
       throw new Error(`任务掉落无效：${enemyId}`);
     }

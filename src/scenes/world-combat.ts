@@ -633,8 +633,10 @@ export class WorldCombat {
     this.syncFocusRings(!paused, delta);
     if (paused) {
       this.syncBuffLoops();
-      if (!defeated && (this.defeatCoordinator.wipeoutPending || this.defeatCoordinator.isPartyWiped())) this.defeatCoordinator.playerDefeated();
-      if (!defeated) for (const id of this.activeParty) this.stats.syncCombatResourceLimits(id);
+      if (!this.defeatCoordinator.defeated && (this.defeatCoordinator.wipeoutPending || this.defeatCoordinator.isPartyWiped())) {
+        this.defeatCoordinator.playerDefeated();
+      }
+      if (!this.defeatCoordinator.defeated) for (const id of this.activeParty) this.stats.syncCombatResourceLimits(id);
       return;
     }
     this.partyCoordinator.partyActionsSuspended = false;
