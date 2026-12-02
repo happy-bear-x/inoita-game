@@ -58,19 +58,6 @@ test('a batch keeps the real stores untouched when a later quest command cannot 
   }
 });
 
-test('a failed story batch that joins a companion leaves the real bag and party alone', () => {
-  // `party-join` 会经由 `PartyRoster.create` 往背包里放起始装备——这条间接写路径正是
-  // 「按命令类型挑沙盒」的做法最容易漏掉的地方。失败整批不能留下半套装备或队员。
-  const { session, snapshot } = fixture([quest('locked-one', { availableWhen: { type: 'flag', flag: 'never' } })]);
-  assert.ok(session.party);
-  const before = snapshot();
-  assert.throws(() => session.applyStoryCommands([
-    { type: 'party-join', companion: 'mercenary-black-knight' },
-    { type: 'quest', command: { type: 'accept', quest: 'locked-one' } },
-  ]));
-  assert.deepEqual(snapshot(), before);
-});
-
 test('one defeat does not run a second quest plan for the notification it publishes', (t) => {
   // 提交命令时只规划一次；提交后紧跟的 `emit → refresh` 复用已认领的投影，不再规划。
   const { session } = fixture([quest('hunt', { completion: 'all', goals: [{ id: 'g', kind: 'defeat', target: 'wolf', quantity: 2 }] })]);

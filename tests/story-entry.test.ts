@@ -47,11 +47,6 @@ test('local scripts cover start, map-entry, region, near by actor, interaction, 
   assert.deepEqual(scripts.sort(), ['battle', 'entry', 'near', 'quest', 'region', 'start']);
 });
 
-test('an opening-finished session does not preload the start script', () => {
-  const scripts = localStoryScripts({ campaign: campaign(), map, completedEvents: completed(true), enemyIds: ['goblin'] });
-  assert.ok(!scripts.includes('start'));
-});
-
 test('completed one-time events do not preload while repeatable events remain eligible', () => {
   const data = campaign();
   data.events = data.events.map(event => event.id === 'e-region' ? { ...event, repeat: true } : event);

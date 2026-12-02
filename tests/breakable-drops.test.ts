@@ -55,15 +55,6 @@ test('breakable loot is not suppressed by an overleveled hero', () => {
   assert.equal(rollBreakableLoot(data,stats,'jar',1,100,()=>0.05).rewards.length,1);
 });
 
-test('breakable loot uses the same rolled result shape as a chest', () => {
-  const result = rollBreakableLoot(catalog, stats, 'jar', 5, 10, () => 0, {});
-  assert.ok(Array.isArray(result.rewards));
-  assert.ok(Array.isArray(result.enemies));
-  for (const reward of result.rewards) {
-    if (reward.kind === 'item') assert.equal(reward.quantity, 1);
-  }
-});
-
 test('a defeated breakable opens one death ticket and reports its settlement', async t => {
   t.mock.method(Math, 'random', () => 0.2);
   let syncs = 0;

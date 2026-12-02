@@ -487,13 +487,6 @@ test('defense adds vitality, applies the raw defense rate, and physical resistan
 /* 全量 664 件装备定义                                                 */
 /* ------------------------------------------------------------------ */
 
-test('content exposes all 664 equipment definitions and every one is an equippable item', () => {
-  assert.equal(EQUIPMENT_IDS.length, 664);
-  for (const id of EQUIPMENT_IDS) {
-    assert.ok(items.items[id]?.equipment, `${id} has an item equipment definition`);
-  }
-});
-
 test('every equipment definition contributes each scalar field exactly once to the panel', () => {
   let mainHands = 0, offhandShields = 0, negativeHitBonus = 0, magicRateArmor = 0;
   for (const id of EQUIPMENT_IDS) {

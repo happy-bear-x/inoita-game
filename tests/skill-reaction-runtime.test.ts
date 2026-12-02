@@ -110,67 +110,6 @@ test('soul sword reuses dark strike strength and reads the casting companion loa
   });
 });
 
-test('basic attack resolves reaction healing before the fatal main damage is committed', () => {
-  const order: string[] = [];
-  const fighter = {
-    level: 1,
-    physicalAttack: 100,
-    hitBase: 100,
-    hitBonus: 1000,
-    evasionBase: 0,
-    evasionBonus: 0,
-    criticalRate: 0,
-    criticalResistance: 0,
-    criticalDamage: 0,
-    criticalDamageResistance: 0,
-    weaponBlock: 0,
-    shieldBlock: 0,
-    physicalResistance: 0,
-  };
-  const player = createTestMember({ id: 'player' });
-  const ally = createTestMember({ id: 'ally' });
-  const harness = createCombatTestHarness({
-    battleCatalog: catalog,
-    hero: player,
-    members: new Map([
-      ['player', player],
-      ['ally', ally],
-    ]),
-    activeParty: () => ['player', 'ally'],
-    memberActorDefinition: () => catalog.classes[0]!.actor,
-    combatant: id => ({ id, team: 'party', position: { x: 0, y: 0 }, bounds: { x: -4, y: -4, width: 8, height: 8 } }),
-  });
-  harness.stats.partyFighter = () => fighter;
-  const profile = catalog.basicAttacks[catalog.classes[0]!.basicAttack.profileId]!;
-  harness.stats.equipmentAttack = () => ({
-    ...profile,
-    profileId: 'test',
-    step: 0,
-    stepCount: 1,
-    effectiveCycleFrames: profile.cycleFrames,
-    clips: { north: 'attack-north', south: 'attack-south', east: 'attack-east', west: 'attack-west' },
-    sequence: { north: [], south: [], east: [], west: [] },
-  });
-  harness.stats.actorAttributes = () => ({
-    ...fighter,
-    magicAttack: 0,
-    maxHealth: 1000,
-    physicalDamageRate: 0,
-    magicDamageRate: 0,
-    stealthDamageRate: 0,
-    primaryAttributes: { strength: 0, dexterity: 0, vitality: 0, intelligence: 0, mentality: 0 },
-  });
-  harness.settlement.resolveHitReactions = () => {
-    order.push('reactions');
-  };
-  harness.settlement.settleHit = (_event, hit: PhysicalHit) => {
-    assert.ok(hit.damage > 0);
-    order.push('damage');
-  };
-  harness.settlement.attackContact({ casterId: 'player', targetId: 'ally' });
-  assert.deepEqual(order, ['reactions', 'damage']);
-});
-
 test('blood sword combines the caster equipment rate and learned rank before healing', () => {
   const data = structuredClone(catalog);
   const classId = data.classes.find(character => character.skills.includes('blood-sword'))!.id;

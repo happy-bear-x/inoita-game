@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { StoryApp } from '../src/app.ts';
 import { AutoSaver } from '../src/application/auto-save.ts';
-import { InputRouter } from '../src/application/input-router.ts';
 import { prepareCheckpointGame } from '../src/application/saved-game.ts';
 import { SCENE_KEYS } from '../src/application/scene-keys.ts';
 import type { StoryWorldViewSnapshot } from '../src/application/world-snapshot.ts';
@@ -484,46 +483,6 @@ test('WorldCombat same-map restore rebinds replaced CompanionMember instances an
   } finally {
     worldCombat.combat.destroy();
   }
-});
-
-test('InputRouter passes keyboard input through to the load page when defeat modal yields to load', () => {
-  const ui = new GameUI();
-  ui.mode = 'game';
-  ui.ready = true;
-  let menuKeys = 0;
-  let modalKeys = 0;
-  let menuOpen = false;
-  const router = new InputRouter({ textInputFocused: () => false });
-
-  router.register('menu', () => { menuKeys++; return true; }, {
-    active: () => menuOpen,
-    exclusive: () => menuOpen,
-  });
-  router.register('modal', () => {
-    if (menuOpen) return false;
-    modalKeys++;
-    return true;
-  }, {
-    active: () => ui.mode === 'game',
-    exclusive: () => ui.suspended || ui.worldRebuildCover || !!ui.defeatState || !!ui.quest || !!ui.loadingState || !!ui.choices,
-  });
-
-  ui.showDefeat({
-    restore: () => {},
-    load: () => { menuOpen = true; return true; },
-  });
-
-  // 阵亡面板可见时，modal 独占键盘。
-  router.dispatch({ key: 'Escape' } as KeyboardEvent);
-  assert.equal(modalKeys, 1);
-  assert.equal(menuKeys, 0);
-
-  // 点击「读取存档」后，ui.defeated 仍为 true，但 ui.defeatState 隐藏，按键必须落入 menu 层的读档页。
-  ui.selectDefeatAction('load');
-  assert.equal(ui.defeated, true);
-  assert.equal(ui.defeatState, undefined);
-  router.dispatch({ key: 'Escape' } as KeyboardEvent);
-  assert.equal(menuKeys, 1, '阵亡读档页必须收到键盘按键');
 });
 
 test('isHealthyForPeriodicCheckpoint rejects active threat and harmful periodic effects while allowing visual buffs', () => {

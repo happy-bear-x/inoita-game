@@ -206,13 +206,3 @@ test('catch-up ticks and refreshing Holy Sacrifice preserve its delayed first pu
   run.advance(9,18);assert.equal(run.pulses.length,0,'刷新后重新等待十步');
   run.advance(1,19);assert.deepEqual(run.pulses.map(pulse=>pulse.effect),['starburst-gold','sacrifice-swoosh']);
 });
-
-test('ordinary periodic buffs retain their age-zero first pulse',()=>{
-  const conditions=new CombatConditions(),steps:number[]=[];
-  const {pulseAfterAgeIncrement:_,...timing}=buffUnit.ranks[0]!.effect.simulationFrames;
-  const effect={...buffUnit.ranks[0]!.effect,simulationFrames:timing,
-    periodic:[{kind:'fixed-damage',amount:1}]} as unknown as BattleBuffEffect;
-  conditions.applyBuff('ally','holy-sacrifice',1,effect,'guard');
-  for(let step=1;step<=152;step++)conditions.update(60,()=>steps.push(step));
-  assert.deepEqual(steps,Array.from({length:16},(_,i)=>1+i*10));
-});

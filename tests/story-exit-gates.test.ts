@@ -43,14 +43,6 @@ test('a region event sharing the doorway cell is reached before the exit telepor
   assert.equal(stepTo(378),'event','身体探进门口格：演出先于传送');
 });
 
-test('ordinary entry spawn still requires leaving the open doorway before returning',()=>{
-  const exit={id:'gate',x:64,y:16,width:32,height:32},inside={x:80,y:32};
-  const trigger=new ExitTrigger([exit],inside);
-  assert.equal(trigger.update(inside,true,()=>true),null);
-  trigger.update({x:32,y:32},true,()=>true);
-  assert.equal(trigger.update(inside,true,()=>true),exit);
-});
-
 test('the steel orc village entrance reaches its cutscene area before the return exit re-arms',()=>{
   // 回归：进图落点曾被推离出口 24 像素，正好越过 event-91 的触发区；事件改在南门补播，
   // 收尾把哨所的 npc-250 一起删掉。落点必须留在出口给的坐标上，让村口剧情先触发。

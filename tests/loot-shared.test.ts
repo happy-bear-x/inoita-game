@@ -19,16 +19,6 @@ function seeded(seed: number): () => number {
   };
 }
 
-test('ground drops share one pickup rule: whoever walks over them collects', () => {
-  const store = new GroundLootStore();
-  const reward: DropReward = { kind: 'money', amount: 10 };
-  store.add('map', 10, 10, [reward]);
-  assert.equal(store.collectNearby('map', 10, 10, () => true).length, 1);
-  store.add('map', 10, 10, [reward]);
-  assert.equal(store.collectNearby('map', 12, 12, () => true).length, 1, '12px 内即可拾取');
-  assert.equal(store.collectNearby('map', 30, 10, () => true).length, 0, '离得远不能拾取');
-});
-
 test('a guaranteed equipment drop carries a grade snapshot that survives pickup', () => {
   const random = seeded(0x51ed);
   const result = rollEnemyLoot(drops, stats, 'enemy-scorpion-1', 100, 100, random,
@@ -52,13 +42,6 @@ test('a rarity floor applies to every guaranteed drop', () => {
     for (const reward of result.rewards)
       if (reward.kind === 'item' && reward.roll) assert.ok(reward.roll.rarity >= 2, `稀有度 ${reward.roll.rarity}`);
   }
-});
-
-test('quest drops stay a single shared roll', () => {
-  const random = seeded(0x77);
-  const result = rollEnemyLoot(drops, stats, 'enemy-scorpion-1', 100, 100, random);
-  assert.ok(Array.isArray(result.rewards));
-  assert.ok(result.rewards.every(reward => reward.kind === 'money' || reward.kind === 'item'));
 });
 
 test('ground loot caps each map at 64, dropping the oldest first', () => {

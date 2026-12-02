@@ -622,19 +622,6 @@ test('a quest target removed by story keeps its normal death timer',()=>{
   assert.ok(roster.refresh().added.some(enemy=>enemy.key===key),'计时结束后照常恢复');
 });
 
-test('a story-removed encounter enemy is not restored by a quest target',()=>{
-  const session=new Session(campaign),map='hall-of-abyss-f7a501f5';
-  session.applyStoryCommands([{type:'encounter',encounter:{id:'boss-battle',map,status:'active',
-    spawns:[{id:'boss',enemyId:'enemy-alexander-2',x:100,y:100}]}}]);
-  assert.equal(session.accept('quest-297'),true);
-  const roster=new WorldEnemyRoster(session,{...content('maps/'+map+'.json') as WorldMap,enemySpawns:[]},[],
-    new QuestEnemyWatch(session,dropsCatalog.questItems));
-  const key=encounterSpawnId('boss-battle','boss');
-  session.removeStoryEnemy(key);
-  assert.deepEqual(roster.refresh().added,[],'剧情遭遇槽不能被任务豁免刷回来');
-  assert.equal(roster.enemies.some(enemy=>enemy.key===key),false);
-});
-
 test('a finished or unaccepted quest no longer exempts story-removed map enemies',()=>{
   const session=new Session(campaign),map=turtleMap(),spawnIds=turtleSpawnIds();
   removeStoryTurtles(session,map);

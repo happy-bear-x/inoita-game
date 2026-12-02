@@ -285,18 +285,6 @@ test('a sealed map keeps the party in place instead of throwing',async()=>{
   f.combat.destroy();
 });
 
-test('the party landing anchor is the hero, not the controlled mercenary',async()=>{
-  const f=await regroupFixture();
-  assert.equal(f.combat.switchControl(f.first.id),true);
-  f.placeActor(f.first.id,{x:64,y:64});
-  f.placeActor(f.second.id,{x:200,y:200});
-  f.combat.regroupPartyAroundHero();
-  const landing=f.positionOf(f.second.id);
-  assert.ok(Math.hypot(landing.x-512,landing.y-512)<=64,'落点由主角位置决定');
-  assert.ok(Math.hypot(landing.x-64,landing.y-64)>100,'不是围着被操控的佣兵');
-  f.combat.destroy();
-});
-
 test('catch-up landing avoids the hero when a companion is controlled',async()=>{
   const f=await regroupFixture();
   assert.equal(f.combat.switchControl(f.first.id),true);

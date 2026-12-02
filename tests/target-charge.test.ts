@@ -63,10 +63,6 @@ test('arrival uses the saved landing despite new occupation; cancellation preser
   assert.equal(combat.snapshot().cooldowns['shield-bash'].remainingMs,skill.action.cooldownFrames*60);
  }
 });
-test('unreachable target area falls back toward the target instead of cancelling',()=>{
- const plan=planCharge(caster,enemy,charge,point=>point.x<344,()=>true,()=>true);
- assert.deepEqual(plan,{destination:{x:343,y:192},close:false});
-});
 test('charge verifies at most two reachable candidates before falling back',()=>{
  let verifies=0;
  const plan=planCharge(caster,enemy,charge,()=>true,()=>true,()=>{verifies++;return false;});

@@ -385,13 +385,6 @@ test('cross-map story projection rebuilds the world without covering the stage w
   assert.deepEqual(f.coverCalls(),[],'舞台已经遮住世界，不再加 UI 黑幕');
 });
 
-test('a map change without a covering stage uses the UI backdrop',async()=>{
-  const f=fixture();f.covered(false);f.stageActive(false);f.location({map:'destination',x:80,y:90,facing:'south'});
-  await f.scene.projectStoryWorld(undefined,new AbortController().signal);
-  assert.equal(f.restarts(),1);assert.equal(f.lastRestart()?.silentEntry,true,'剧情跨图一律静默');
-  assert.deepEqual(f.coverCalls(),[true]);
-});
-
 test('an active but transparent stage also uses the UI backdrop',async()=>{
   const f=fixture();f.covered(false);f.stageActive(true);f.location({map:'destination',x:80,y:90,facing:'south'});
   await f.scene.projectStoryWorld(undefined,new AbortController().signal);

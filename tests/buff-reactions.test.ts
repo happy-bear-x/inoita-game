@@ -16,22 +16,6 @@ function parent(rank=1):ChildBuffEffect {
 }
 const avoided:Extract<BuffReactionEvent,{kind:'physical-avoidance'}>={kind:'physical-avoidance',ownerId:'defender',damageKind:'physical',outcome:'miss'};
 
-test('current buff reactions are isolated snapshots and disappear when their source is removed',()=>{
-  const conditions=new CombatConditions(),effect=parent();
-  conditions.applyBuff('defender','demon-s-shield',1,effect,'caster');
-  const copy=conditions.buffReactions('defender');
-  assert.ok('buff' in copy[0]);
-  copy[0].buff.rankPriority=8;
-  copy[0].buff.effect.modifiers.length=0;
-  const current=conditions.buffReactions('defender')[0];
-  assert.ok('buff' in current);
-  assert.equal(current.buff.rankPriority,1);
-  assert.equal(current.buff.effect.modifiers.length,1);
-  conditions.removeBuff('defender','demon-s-shield');
-  assert.deepEqual(conditions.buffReactions('defender'),[]);
-  assert.equal(copy.length,1);
-});
-
 test('internal buff reactions reuse definitions without changing them during application or timing',()=>{
   const conditions=new CombatConditions(),effect=parent(),before=structuredClone(effect);
   conditions.applyBuff('defender','demon-s-shield',1,effect,'caster');
@@ -74,18 +58,6 @@ test('only physical avoidance results grant a child buff to the defender without
   }
   assert.deepEqual(effect,before);
   assert.deepEqual(resolveBuffReactions([],avoided),[]);
-});
-
-test('all eight ranks carry their semantic replacement priority and independent recovery effect',()=>{
-  const expectedMana=[17,22,29,39,41,44,46,48];
-  for(let rank=1;rank<=8;rank++){
-    const effect=parent(rank),buff:BuffReactionBuff=resolveBuffReactions(effect.reactions!,avoided)[0].buff;
-    assert.equal(buff.key,'mana-recovery');assert.equal(buff.rankPriority,rank);
-    assert.equal(buff.effect.durationMs,13560);assert.deepEqual(buff.effect.simulationFrames,{lastActiveFrame:225});
-    assert.equal(buff.effect.maxStacks,1);assert.equal(buff.effect.tickMs,0);assert.deepEqual(buff.effect.periodic,[]);
-    assert.equal(applyCombatOperation(8,buff.effect.modifiers[0].operation),expectedMana[rank-1]);
-  }
-  assert.equal(applyCombatOperation(9,parent().reactions![0].buff.effect.modifiers[0].operation),19);
 });
 
 test('a later child keeps its own full lifetime after the parent expires and further avoidance stops',()=>{

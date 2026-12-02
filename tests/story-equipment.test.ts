@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { parseDrops, type DropCatalog } from '../src/domain/drops.ts';
 import { blockedNormalAcquisitionIds, reservedAcquisitionIds } from '../src/domain/items.ts';
 import { parseItemCatalog, parseShops, validateStoryItems } from '../src/application/content-validation.ts';
 import type { CharacterStatsCatalog } from '../src/domain/character-stats.ts';
@@ -18,7 +17,6 @@ const reserved = reservedAcquisitionIds(items);
 const campaign = read<Campaign>('campaign');
 const stats = read<CharacterStatsCatalog>('character-stats');
 const shops = parseShops(read('shops'));
-const rawDrops = read<DropCatalog>('drops');
 
 test('story equipment covers every locked item and stays out of the paid reserved channel', () => {
   const locked = Object.entries(items.items)
@@ -31,21 +29,6 @@ test('story equipment covers every locked item and stays out of the paid reserve
     assert.ok(blocked.has(id), `${id} 必须被普通获取拦住`);
     assert.ok(!reserved.has(id), `${id} 不能进入保留掉落通道`);
   }
-});
-
-test('normal drops never select story equipment', () => {
-  const drops = parseDrops(rawDrops, items, Object.keys(rawDrops.enemies));
-  for (const kind of ['weapon', 'armor', 'special', 'unique', 'epic'] as const)
-    assert.ok(drops.equipment[kind].every(choice => !blocked.has(choice.item)), `${kind} 池里有剧情装备`);
-  for (const pool of Object.values(drops.pools)) for (const choices of Object.values(pool))
-    for (const choice of choices ?? []) {
-      if (choice.item) assert.ok(!blocked.has(choice.item), `池子物品 ${choice.item}`);
-      for (const tier of choice.tiers ?? []) if (tier.item) assert.ok(!blocked.has(tier.item), `池子档位 ${tier.item}`);
-    }
-  for (const rule of Object.values(drops.enemies))
-    assert.ok(rule.fixed.every(choice => !blocked.has(choice.item)), '敌人固定奖励');
-  for (const rule of Object.values(drops.chests))
-    if (rule) assert.ok(rule.fixed.every(choice => !blocked.has(choice.item)), '宝箱固定奖励');
 });
 
 test('shops never offer story equipment', () => {

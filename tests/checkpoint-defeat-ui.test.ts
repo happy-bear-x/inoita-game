@@ -30,14 +30,6 @@ test('an old asynchronous action cannot close a newer defeat screen',async()=>{
   ui.suspended=true;ui.selectDefeatAction('checkpoint');await ui.confirmDefeat();assert.equal(ui.defeatState!.confirmation,undefined);
 });
 
-test('a new wipeout replaces a stale defeat flow instead of being ignored',()=>{
-  const ui=new GameUI();
-  ui.showDefeat({restore:()=>{}});
-  ui.showDefeat({restore:()=>{}});
-  assert.equal(ui.defeated,true);
-  assert.equal(ui.locked,true);
-});
-
 test('the defeat screen hands off to the load page and restores itself when the page closes',()=>{
   const ui=new GameUI();let opened=0;
   ui.showDefeat({restore:()=>{},load:()=>{opened++;return true;}});

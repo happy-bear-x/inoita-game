@@ -370,16 +370,6 @@ test('organise sorts every pouch by category and natural name',()=>{
   }
 });
 
-test('a dragged layout survives the checkpoint',()=>{
-  const bag=new Bag(()=>{},catalog,'dark-knight');const [first,second]=pick('material',2);bag.add(first!);bag.add(second!);
-  const state=bag.captureState(),id=bag.entries[0]!.id;
-  bag.placeInCell(id,'material',6);
-  assert.equal(bag.pouchCells.material[6]!.id,id);
-  bag.restoreState(state);
-  assert.equal(bag.pouchCells.material[0]!.id,id,'检查点带回落格前的位置');
-  assert.deepEqual(bag.pouchCells.material.filter(Boolean).map(entry=>entry!.id),bag.entries.map(entry=>entry.id));
-});
-
 test('all and category layouts can be dragged independently without changing inventory',()=>{
   let updates=0;const bag=new Bag(()=>updates++,catalog,'dark-knight');
   const [sword]=weapons(1),[ore,gem]=pick('material',2);

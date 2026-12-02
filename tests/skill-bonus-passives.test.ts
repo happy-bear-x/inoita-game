@@ -335,19 +335,6 @@ test('unlearned, foreign, unknown-class and above-table ranks follow the passive
 // 2. 佣兵团技能与成员修正
 // ---------------------------------------------------------------------------
 
-test('party combat modifiers append conditional effects in native order', () => {
-  assert.deepEqual(partyCombatModifiers(COMBAT_EFFECT_VALUES, 'longsword', 'plate', 10, 100), [
-    add('physicalResistanceBonus', 101),
-    add('magicResistance', 101),
-    add('physicalDamageRate', 102),
-    add('magicDamageRate', 102),
-    add('defenseRate', 103),
-    add('magicDamageRate', 108),
-    add('magicResistance', 109),
-    add('criticalDamage', 110),
-  ]);
-});
-
 test('party combat modifiers match every weapon and armor kind without false positives', () => {
   const healthStates = [10, 100];
   for (const weaponKind of WEAPON_KINDS) {

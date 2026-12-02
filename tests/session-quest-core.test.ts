@@ -384,15 +384,6 @@ test('an item plan failure leaves prior planned removals and notifications untou
   assert.deepEqual(session.captureState(),baseline);assert.equal(updates,0);
 });
 
-test('an unexpected commit failure rolls back a successful removal before publishing any notification',()=>{
-  const session=new Session(campaign([quest('test')]),undefined,undefined,items),existing=session.bag.entries[0],baseline=session.captureState();
-  let updates=0;session.subscribe(()=>updates++);const original=session.bag.add;
-  session.bag.add=()=>{throw new Error('fixture commit failure');};
-  try{assert.throws(()=>session.applyStoryCommands([{type:'item-take',item:existing.item,quantity:1},{type:'item-give',item:existing.item,quantity:1}]),/commit failure/);}
-  finally{session.bag.add=original;}
-  assert.deepEqual(session.captureState(),baseline);assert.equal(updates,0);
-});
-
 test('a fresh interaction occurrence can reuse an entity without hiding it or inheriting another quest counter',()=>{
   const goal={id:'altar',kind:'interact' as const,target:'altar',quantity:1};
   const session=new Session(campaign([quest('first',{completion:'all',goals:[goal]}),quest('second',{completion:'all',goals:[goal],

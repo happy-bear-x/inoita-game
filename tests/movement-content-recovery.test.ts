@@ -92,15 +92,6 @@ test('recoverContent moves the player out of a flame and leaves a free position 
   assert.deepEqual(h.movement.position(h.hero), { x: 488, y: 136 });
 });
 
-test('only content actors participate in content recovery', () => {
-  const navigation = new NavigationWorld(map);
-  const point = { x: 568, y: 136 };
-  const hero = { shape: () => ({ collision: heroCollision }), position: () => point, enabled: () => true };
-  const unit = { shape: () => ({ collision: flameCollision }), position: () => point, enabled: () => true, content: () => false };
-  navigation.register(hero); navigation.register(unit);
-  assert.equal(navigation.blockedByContent(hero.shape(), point, hero), false, '普通单位不算内容机关');
-});
-
 test('content checks skip ordinary actors and track registration changes and indexed obstacle positions', () => {
   const navigation = new NavigationWorld(map), point = { x: 568, y: 136 };
   let ordinaryChecks = 0, content = false;

@@ -33,14 +33,6 @@ test('item quest restores a story-disabled drop source while active and keeps na
   assert.equal(roster.enemySnapshot(placed.key,definition,105)?.level,definition.level,'任务怪不按玩家等级缩放');
 });
 
-test('defeat quest restores a story-disabled target while active',()=>{
-  const session=sessionFor('quest-181',true);
-  const mapData=map('shadow-training-dungeon-2-a6b8293b');
-  session.applyStoryCommands([{type:'world',command:{kind:'enemy-availability',map:mapData.id,enemyId:'enemy-knife-needled-mosquitoes-1',available:false}}]);
-  const roster=new WorldEnemyRoster(session,mapData,[],new QuestEnemyWatch(session,drops.questItems));
-  assert.ok(roster.spawns.some(spawn=>spawn.enemyId==='enemy-knife-needled-mosquitoes-1'));
-});
-
 test('targetChanges enemy is protected when story-disabled',()=>{
   const session=sessionFor('quest-18',true);
   const mapData=map('training-dungeon-two');

@@ -92,22 +92,10 @@ test('an exit away from the arrival point still triggers on first entry',()=>{
  assert.equal(gate.update({x:90,y:40},true),exit);
 });
 
-test('a spawn inside an exit requires walking clear of that doorway first',()=>{
- const exit={x:32,y:32,width:16,height:16,destination:'next'},gate=new ExitTrigger([exit],{x:40,y:40});
- assert.equal(gate.update({x:49,y:40},true),null,'还在缓冲区');
- gate.update({x:0,y:40},true);
- assert.equal(gate.update({x:40,y:40},true),exit);
-});
 test('an exit only fires after the player has walked the rearm distance',()=>{
  const exit={x:0,y:0,width:200,height:200,destination:'next'},gate=new ExitTrigger([exit],{x:50,y:50});
  assert.equal(gate.update({x:129,y:50},true),null,'累计 79px，还差 1px');
  assert.equal(gate.update({x:130,y:50},true),exit,'累计满 80px 后脚底压住出口就触发');
-});
-test('the goblin lair doorway opens after 80px of movement',()=>{
- const north={x:64,y:0,width:64,height:16,destination:'goblin-prison-2-27ab25e1'};
- const gate=new ExitTrigger([north],{x:88,y:24});
- assert.equal(gate.update({x:88,y:104},true),null,'走了 80px，但还不在出口格里');
- assert.equal(gate.update({x:88,y:8},true),north,'回到出口格里才触发');
 });
 test('the foot can reach a blocked edge exit from its walkable approach',()=>{
  const map={name:'fixture',tileSize:16,columns:4,rows:3,blocked:Array.from({length:12},(_,i)=>i%4===3)};

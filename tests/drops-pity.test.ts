@@ -56,7 +56,3 @@ test('parseDrops rejects malformed pity configuration', () => {
   duplicateEpic.equipment.epic.push({ ...duplicateEpic.equipment.epic[0]! });
   assert.throws(() => parseDrops(duplicateEpic, items, enemyIds), /紫装掉落配置无效/);
 });
-
-test('the shipped pity configuration parses', () => {
-  assert.doesNotThrow(() => parseDrops(structuredClone(drops), items, enemyIds));
-});

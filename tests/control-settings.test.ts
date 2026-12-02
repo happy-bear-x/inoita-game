@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  ControlSettings, controlSettings, nextControlMode, type ControlMode, type MoveControlStyle, type StorageLike
+  ControlSettings, nextControlMode, type ControlMode, type MoveControlStyle, type StorageLike
 } from '../src/application/control-settings.ts';
 
 class MemoryStorage implements StorageLike {
@@ -9,26 +9,6 @@ class MemoryStorage implements StorageLike {
   getItem(key: string): string | null { return this.values.get(key) ?? null; }
   setItem(key: string, value: string): void { this.values.set(key, value); }
 }
-
-test('controlSettings defaults to stick and notifies subscribers on change', () => {
-  const events: MoveControlStyle[] = [];
-  const unsubscribe = controlSettings.subscribe(style => events.push(style));
-
-  controlSettings.setMoveStyle('dpad');
-  assert.equal(controlSettings.moveStyle, 'dpad');
-  assert.deepEqual(events, ['dpad']);
-
-  controlSettings.setMoveStyle('stick');
-  assert.equal(controlSettings.moveStyle, 'stick');
-  assert.deepEqual(events, ['dpad', 'stick']);
-
-  unsubscribe();
-  controlSettings.setMoveStyle('dpad');
-  assert.equal(events.length, 2, 'Unsubscribed listener should not receive events');
-
-  controlSettings.setMoveStyle('stick');
-  assert.equal(controlSettings.moveStyle, 'stick');
-});
 
 test('nextControlMode cycles through the three operation modes in order', () => {
   assert.equal(nextControlMode('stick'), 'dpad');

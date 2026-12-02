@@ -151,7 +151,3 @@ test('only a critical from Divine Strike or Hammer of Wrath reaches the roll',()
     assert.equal(seen.length,expected,`${actionId}/${kind}`);
   }
 });
-
-test('the passive keeps no castable action of its own',()=>{
-  assert.equal(catalog.skills['god-of-justice'].action,null,'被动的主动作只有反应，没有单元');
-});

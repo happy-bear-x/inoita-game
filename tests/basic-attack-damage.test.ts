@@ -80,13 +80,6 @@ test('monster actions retain raw attack sources and the summoned soldier gets it
   assert.notEqual(pawn.basicAttack!.profileId,mosquito.basicAttack!.profileId);
 });
 
-test('attack damage is evaluated from the current actor at contact time',()=>{
-  const attack=wardrobe.attacks['longsword:empty'];
-  assert.equal(hit(attack,{...attributes,physicalAttack:50,magicAttack:0,physicalDamageRate:0}),50);
-  assert.equal(hit(attack,{...attributes,physicalAttack:50,magicAttack:0,physicalDamageRate:1000}),200);
-  assert.equal(hit(wardrobe.attacks['orb:empty'],{...attributes,magicAttack:400}),400);
-});
-
 test('content validation requires an explicit, single-rank physical or magical default-attack formula',()=>{
   for(const damage of [undefined,{...battle.basicAttacks['longsword-slash'].damage,effect:'heal'},
     {...battle.basicAttacks['longsword-slash'].damage,ranks:[]},

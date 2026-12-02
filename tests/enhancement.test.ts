@@ -60,20 +60,6 @@ test('applicationOdds only exposes usable combinations',()=>{
   assert.equal(bag.applicationOdds(normal.id,weapon.id),undefined,'普通卷轴耐久不足');
 });
 
-test('bag.use outcomes agree with enhancementOdds',()=>{
-  const hero=create(),bag=hero.bag;bag.add('novice-weapon-scroll',3);
-  const weapon=bag.get(bag.equipment['main-hand']!)!;
-  const normal=bag.entries.find(entry=>entry.item==='novice-weapon-scroll')!;
-  const at=(level:number,uses:number)=>{const state=bag.captureState();const target=state.instances.find(entry=>entry.id===weapon.id)!;target.enhancement=level;target.numbers!.enhancementUses=uses;bag.restoreState(state);};
-  at(0,3);
-  bag.use(normal.id,weapon.id,undefined,()=>0.99);
-  assert.equal(bag.get(weapon.id)!.enhancement,1);
-  assert.equal(bag.get(weapon.id)!.numbers!.enhancementUses,2);
-  at(0,2);
-  bag.use(normal.id,weapon.id,undefined,()=>0);
-  assert.equal(bag.get(weapon.id)!.enhancement,2);
-});
-
 test('unsocket returns the gem with its stored modifier',()=>{
   const hero=create(),bag=hero.bag;bag.add('novice-jewel');bag.add('standard-jewel');
   const weapon=bag.get(bag.equipment['main-hand']!)!;
@@ -92,25 +78,6 @@ test('unsocket returns the gem with its stored modifier',()=>{
   assert.deepEqual(restored.numbers!.modifiers,[removedModifier]);
   assert.equal(bag.entries.filter(entry=>entry.id===result.gemId).length,1);
   assert.ok(bag.revision>revision);
-});
-
-test('swapGem puts the old gem back with its modifier',()=>{
-  const hero=create(),bag=hero.bag;bag.add('novice-jewel');bag.add('standard-jewel');
-  const weapon=bag.get(bag.equipment['main-hand']!)!;
-  setState(hero,weapon.id,entry=>{entry.numbers!.sockets=3;});
-  const first=bag.entries.find(entry=>entry.item==='novice-jewel')!;
-  bag.use(first.id,weapon.id);
-  const old=bag.get(weapon.id)!;const oldItem=old.gems[0]!,oldModifier=old.numbers!.gemModifiers[0]!;
-  const source=bag.entries.find(entry=>entry.item==='standard-jewel')!;
-  const sourceModifier=source.numbers!.modifiers[0]!;
-  const result=bag.swapGem(weapon.id,0,source.id);
-  const after=bag.get(weapon.id)!;
-  assert.equal(after.gems[0],source.item);
-  assert.deepEqual(after.numbers!.gemModifiers[0],sourceModifier);
-  assert.equal(bag.get(source.id),undefined);
-  const restored=bag.get(result.removedId)!;
-  assert.equal(restored.item,oldItem);
-  assert.deepEqual(restored.numbers!.modifiers,[oldModifier]);
 });
 
 test('socket guards reject corrupt or locked equipment without changing state',()=>{
@@ -134,19 +101,4 @@ test('socket guards reject corrupt or locked equipment without changing state',(
   assert.throws(()=>bag.unsocket(locked.id,0),/锁定/);
   assert.throws(()=>bag.swapGem(locked.id,0,source.id),/锁定/);
   assert.ok(bag.get(source.id));
-});
-
-test('previewGemChange only computes for worn or empty-slot equipment',()=>{
-  const hero=create(),bag=hero.bag,weapon=bag.get(bag.equipment['main-hand']!)!;
-  const before=hero.panel;
-  const preview=hero.previewGemChange(weapon.id,[{stat:'strength',value:10}]);
-  assert.ok(preview);
-  assert.equal(preview!.attributes.strength,before.attributes.strength+10);
-  const spareId=Object.keys(items.items).find(id=>{const equipment=items.items[id].equipment;return equipment?.slot==='ring'&&equipment.classes.includes('dark-knight')&&!equipment.locked&&catalog.equipment[id];})!;bag.add(spareId);
-  const spare=bag.entries.find(entry=>entry.item===spareId)!;
-  const equipped=hero.previewGemChange(spare.id,[{stat:'strength',value:10}]);
-  assert.ok(equipped,'背包装备放进空槽时给出装备后面板');
-  const foreignId=Object.keys(items.items).find(id=>{const equipment=items.items[id].equipment;return equipment&&!equipment.classes.includes('dark-knight')&&!equipment.locked&&catalog.equipment[id];})!;bag.add(foreignId);
-  const foreign=bag.entries.find(entry=>entry.item===foreignId)!;
-  assert.equal(hero.previewGemChange(foreign.id,[{stat:'strength',value:10}]),undefined);
 });

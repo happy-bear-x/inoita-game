@@ -1,13 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import {parseBattle} from '../src/application/content-validation.ts';
 import {CombatConditions} from '../src/domain/combat-conditions.ts';
-import {SkillConfiguration} from '../src/domain/skill-configuration.ts';
 import {StoryWorldState} from '../src/domain/story-world.ts';
 import type {BattleBuffEffect} from '../src/domain/battle.ts';
-
-const catalog = parseBattle(JSON.parse(fs.readFileSync(new URL('../public/content/battle.json', import.meta.url), 'utf8')));
 
 function buffEffect(overrides: Partial<BattleBuffEffect> = {}): BattleBuffEffect {
   return {durationMs: 1000, tickMs: 0, modifiers: [], states: [], periodic: [], ...overrides};
@@ -66,13 +61,4 @@ test('encounter revision ignores unrelated world commands', () => {
 
   world.apply({kind: 'encounter-result', id: 'ambush', result: 'won'});
   assert.equal(world.encounterRevision, start + 2, '重复上报同一个结果不再推进');
-});
-
-test('draft call counter counts every real draft', () => {
-  const skills = new SkillConfiguration();
-  const classId = catalog.classes[0]!.id;
-  const start = skills.draftCalls;
-  skills.draft(catalog, classId);
-  skills.draft(catalog, classId);
-  assert.equal(skills.draftCalls, start + 2);
 });

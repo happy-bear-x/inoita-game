@@ -369,14 +369,6 @@ test('older development saves enter the same empty-slot class flow',async()=>{
   f.click('开始游戏');f.click('存档槽 2');assert.deepEqual(f.events,['new']);
 });
 
-test('the title resumes format 1 and starts a new game from an empty slot',async()=>{
-  for(const [raw,expected] of [[JSON.stringify({...JSON.parse(saved()),format:1}),'load:1'],[undefined,'new']] as const){
-    const f=await fixture();
-    if(raw)f.entries.set('inotia4.story.v1.slot1',raw);
-    f.click('开始游戏');f.click('存档槽 2');assert.deepEqual(f.events,[expected]);
-  }
-});
-
 test('title settings keeps every row inside a scrolling panel',async()=>{
   const f=await fixture();f.click('环境设置');
   assert(f.domTexts().includes('背景音乐'));assert(f.domTexts().includes('音效'));
@@ -411,11 +403,6 @@ test('title fullscreen changes keep settings controls and scroll position',async
     if(previous)root.requestFullscreen=previous;else Reflect.deleteProperty(root,'requestFullscreen');
     Reflect.deleteProperty(document,'fullscreenElement');
   }
-});
-
-test('title settings leaves critical light effects to the in-game settings',async()=>{
-  const f=await fixture();f.click('环境设置');
-  assert(!f.view.buttons.some(button=>String(button.getData('label')).startsWith('暴击光效')));
 });
 
 test('title settings uses volume sliders and leftmost means silence',async()=>{

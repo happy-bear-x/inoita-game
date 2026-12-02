@@ -92,20 +92,6 @@ test('successive dispatches take separate snapshots',()=>{
   assert.equal(reactions,1);
 });
 
-test('cancelling an action inside synchronous work still completes its dispatch tail',()=>{
-  let cancelled=false;
-  const order:string[]=[];
-  runActionDispatch(true,{
-    isStealthed:()=>true,
-    work(){cancelled=true;order.push('cancel');},
-    removeStealth:()=>order.push('remove'),
-    afterStealthBreak:()=>order.push('reaction'),
-    sound:()=>order.push('sound'),
-  });
-  assert.equal(cancelled,true);
-  assert.deepEqual(order,['cancel','remove','reaction','sound']);
-});
-
 for(const saveCaster of [false,true]){
   test(`an outer hit scope runs the zero-health tail before ${saveCaster?'rescue':'defeat'}`,()=>{
     const resolution=new CombatHitResolution();

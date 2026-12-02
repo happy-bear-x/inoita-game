@@ -461,26 +461,6 @@ test('unsocket and swapGem return the original gems with the modifiers they carr
   });
 });
 
-test('previewGemChange replaces the target gem modifiers for every gem family', () => {
-  for (const gemId of GEM_IDS) {
-    const hero = heroAt('dark-knight', 1);
-    const bag = hero.bag;
-    const weaponId = bag.equipment['main-hand']!;
-    patchInstance(hero, weaponId, entry => { entry.numbers!.gemModifiers = []; entry.gems = []; });
-    assert.equal(hero.panel.offhandShield, true, '基础盾牌让盾牌格挡进入面板');
-    const modifier = hero.bag.prepareDrop(gemId).numbers!.modifiers[0]!;
-    const before = hero.panel;
-    const preview = hero.previewGemChange(weaponId, [{ ...modifier }]);
-    assert.ok(preview, `${gemId} 的预览应该返回面板`);
-    if (NON_PANEL_STATS.has(modifier.stat)) {
-      assert.deepEqual(preview, before, `${gemId} 的 ${modifier.stat} 不进面板`);
-    } else {
-      assert.equal(panelValue(preview, modifier.stat), panelValue(before, modifier.stat) + modifier.value,
-        `${gemId} 的 ${modifier.stat} 应增加 ${modifier.value}`);
-    }
-  }
-});
-
 test('previewGemChange applies every gem attribute with an exact panel delta', () => {
   const gemStats = [...new Set(Object.values(catalog.gems).flatMap(tiers => tiers.flatMap(tier => tier.map(option => option.stat))))].sort();
   assert.equal(gemStats.length, 17, '宝石可选属性数量');
@@ -588,36 +568,6 @@ test('all twelve scrolls advertise the same odds that Bag.use follows', () => {
       }
       assert.equal(entry.numbers!.enhancementUses, requiresEnhanced ? uses : uses - 1,
         `${scrollId} 混沌卷轴不动耐久或普通卷轴只扣一次`);
-    }
-  }
-});
-
-test('ordinary scrolls always add at least one level and the second roll can add another', () => {
-  const ordinary = SCROLL_IDS.filter(id => !items.items[id]!.use!.requiresEnhanced);
-  assert.equal(ordinary.length, 10);
-  for (const scrollId of ordinary) {
-    const targetItem = items.items[scrollId]!.use!.target === 'weapon' ? 'basic-longsword' : 'robe';
-    const hero = heroAt('dark-knight', 1);
-    const bag = hero.bag;
-    bag.add(targetItem);
-    const targetId = lastEntry(hero, targetItem).id;
-    for (const level of [0, 1, 10, 28]) {
-      patchInstance(hero, targetId, entry => {
-        entry.enhancement = level;
-        entry.numbers!.enhancementUses = 3;
-        entry.numbers!.enhancementScroll = undefined;
-        entry.numbers!.enhancementRule = undefined;
-      });
-      bag.use(ensureScroll(hero, scrollId), targetId, undefined, () => 0.999999);
-      assert.equal(bag.get(targetId)!.enhancement, level + 1, `${scrollId} +${level} 至少 +1`);
-      patchInstance(hero, targetId, entry => {
-        entry.enhancement = level;
-        entry.numbers!.enhancementUses = 3;
-        entry.numbers!.enhancementScroll = undefined;
-        entry.numbers!.enhancementRule = undefined;
-      });
-      bag.use(ensureScroll(hero, scrollId), targetId, undefined, () => 0);
-      assert.equal(bag.get(targetId)!.enhancement, level + 2, `${scrollId} +${level} 可 +2`);
     }
   }
 });

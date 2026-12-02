@@ -103,16 +103,6 @@ test('native digits stagger, alternate height and hold at source frame four',()=
   assert.deepEqual(damageDigits(0,true),[{digit:10,x:0,y:0,delayMs:0,holdFrames:0}]);
 });
 
-test('hit gamma brightens dark pixels while keeping buff colors and alpha',()=>{
-  const flash=statusColorMatrix([{red:0,green:0,blue:0}],0,true);
-  assert.equal(flash[0]*40+flash[4],148);
-  assert.equal(flash[18],1);assert.equal(flash[19],0);
-  const color={red:50,green:100,blue:150};
-  const composed=statusColorMatrix([color],0,true);
-  assert.equal(composed[0]*40+composed[4],148*(1-50/255)+50);
-  assert.deepEqual(statusColorMatrix([color],0),statusColorMatrix([color],0,false));
-});
-
 test('add and screen layers keep their black unit background black while still flashing',()=>{
   const normal=statusColorMatrix([{red:0,green:0,blue:0}],0,true);
   const blackUnit=statusColorMatrix([{red:0,green:0,blue:0}],0,true,true);

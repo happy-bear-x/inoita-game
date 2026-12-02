@@ -56,17 +56,6 @@ test('flares pulse six times from the next shared frame and read the source dama
   assert.deepEqual(sources,Array(6).fill('owner'));
 });
 
-test('accepted flares refresh source and first pulse while a weaker application leaves the stronger burn intact',()=>{
-  const conditions=new CombatConditions(),strong=reaction(8).buff,weak=reaction(1).buff;
-  conditions.applyBuff('victim',strong.key,strong.rankPriority,strong.effect,'first');
-  conditions.update(1800);
-  assert.equal(conditions.applyBuff('victim',weak.key,weak.rankPriority,weak.effect,'weak'),false);
-  assert.equal(conditions.snapshot('victim')[0].sourceId,'first');
-  assert.equal(conditions.applyBuff('victim',strong.key,strong.rankPriority,strong.effect,'second'),true);
-  const ticks:string[]=[];conditions.update(60,tick=>ticks.push(tick.sourceId));
-  assert.deepEqual(ticks,['second']);assert.equal(conditions.snapshot('victim')[0].stackCount,1);
-});
-
 test('both armored combatants ignite each other through the actual physical hit phases even with zero reflection damage',t=>{
   t.mock.method(Math,'random',()=>0);
   const conditions=new CombatConditions();

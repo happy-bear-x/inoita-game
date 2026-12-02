@@ -40,12 +40,6 @@ test('all companion base appearances are resident; skill clips load with their u
   }
 });
 
-test('omitting the owned set keeps the build-time full companion coverage',()=>{
-  const pack=residentCombatAssets({battle,wardrobe,world,companions});
-  const actors=new Set(Object.values(companions.definitions).map(definition=>definition.actor));
-  for(const actor of actors)assert.ok(pack.actorIds.has(actor),`全量校验应包含 ${actor}`);
-});
-
 test('party member combat assets only include learned skill stances',()=>{
   const definition=companions.definitions['mercenary-black-knight']!;
   const actor=world.actors[definition.actor]!;

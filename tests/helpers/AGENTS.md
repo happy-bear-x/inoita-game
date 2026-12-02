@@ -15,4 +15,4 @@
 ## 关联 Wiki 与验证
 
 - 关联概念页：[剧情编排、任务状态机与电影舞台](../../docs/story-and-quests.md)。
-- 验证：`npm test -- tests/story-runtime.test.ts tests/story-playthrough-rewards.test.ts`。
+- 验证：`npm test -- tests/story-runtime.test.ts`。

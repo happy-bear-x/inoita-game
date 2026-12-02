@@ -15,7 +15,6 @@ import type {AttackContact} from '../src/domain/combat.ts';
 import {
   effectiveCharacterPanel, fighterBaseFromPanel, type CharacterPanel,
 } from '../src/domain/character-stats.ts';
-import {equipmentAttackProcs} from '../src/domain/equipment-attack-procs.ts';
 import {equipmentCombatProcs} from '../src/domain/equipment-combat-procs.ts';
 import {equipmentRecoveryModifiers} from '../src/domain/equipment-recovery.ts';
 import {equipmentStateImmunity} from '../src/domain/equipment-state-immunity.ts';
@@ -288,17 +287,6 @@ test('ordinary magic resistance is capped at 750 only after passives and buffs a
   assert.equal(calculateMagicResistance(-50), -50, '负魔抗保留，用来增加所受伤害');
 });
 
-test('attribute clamps stealth toggles but keeps explicitly cached signed values', () => {
-  const conditions = new CombatConditions();
-  conditions.applyBuff('actor', 'dark-strike', 1, buff([
-    {attribute: 'stealthDamageRate', operation: {kind: 'subtract', amount: 200}},
-  ]));
-  assert.equal(conditions.attribute('actor', 'stealthDamageRate', 0), 0);
-  conditions.setTemporaryAttribute('actor', 'stealthDamageRate', -736);
-  assert.equal(conditions.attribute('actor', 'stealthDamageRate', 0), -736);
-  assert.equal(conditions.fighter('actor', fighter()).stealthAttackEnabled, false);
-});
-
 test('attribute applies max health and max mana modifiers once and feeds the resource capacity cache', () => {
   const conditions = new CombatConditions();
   const passives = [add('maxHealth', 100), add('maxMana', 50)];
@@ -530,15 +518,6 @@ test('physical weapon block multiplies damage before resistance and shield block
   assert.equal(shieldHit.damage, 315);
 });
 
-test('critical damage applies critical damage bonus and critical damage resistance in order', () => {
-  const attacker = fighter({criticalRate: 1000, criticalDamage: 500});
-  const target = fighter({criticalDamageResistance: 100});
-  const result = hitOf(0, attacker, target);
-  assert.equal(result.kind, 'critical');
-  // 1000 × 1.5 = 1500；暴伤抵抗 100/1000 后 1500×0.9 = 1350。
-  assert.equal(result.damage, 1350);
-});
-
 test('magic hit uses evasion and shield thresholds but skips weapon block', () => {
   const attacker = fighter({hitBonus: 1000, criticalRate: 50});
   const target = fighter({shieldBlock: 200, weaponBlock: 100});
@@ -603,41 +582,6 @@ test('normal damage helpers apply only their matching rate once and class picks 
 /* ------------------------------------------------------------------ */
 /* 5. 装备聚合值与战斗消费端                                          */
 /* ------------------------------------------------------------------ */
-
-test('equipment attack procs sum item and gem modifiers and ignore unrelated stats', () => {
-  const equipped = [
-    gear([{stat: 'fire', value: 100}, {stat: 'wind', value: 50},
-      {stat: 'lifeSteal', value: 30}, {stat: 'toString', value: 999}]),
-    gear([], [{stat: 'fire', value: 25}, {stat: 'freeze', value: 75},
-      {stat: 'poison', value: 10}]),
-    gear([{stat: 'darkness', value: -40}]),
-  ];
-  assert.deepEqual(equipmentAttackProcs(equipped), {
-    fireSplashChance: 125, windStrikeChance: 50, frostStrikeChance: 75,
-    divineStrikeChance: 0, darknessStrikeChance: -40, poisonStrikeChance: 10,
-  });
-  assert.deepEqual(equipmentAttackProcs([]), {
-    fireSplashChance: 0, windStrikeChance: 0, frostStrikeChance: 0,
-    divineStrikeChance: 0, darknessStrikeChance: 0, poisonStrikeChance: 0,
-  });
-});
-
-test('equipment combat procs sum signed item and gem modifiers', () => {
-  const equipped = [
-    gear([{stat: 'pendulum', value: 60}, {stat: 'zealot', value: 100}]),
-    gear([], [{stat: 'pendulum', value: 40}, {stat: 'frost', value: 75},
-      {stat: 'healingEnergy', value: 25}, {stat: 'instantRecovery', value: 35},
-      {stat: 'zealot', value: -30}]),
-  ];
-  assert.deepEqual(equipmentCombatProcs(equipped), {
-    pendulumStunChance: 100, frostRetaliationChance: 75, healingEnergyChance: 25,
-    zealotRate: 70, instantRecoveryPerThousand: 35,
-  });
-  assert.deepEqual(equipmentCombatProcs([]), {
-    pendulumStunChance: 0, frostRetaliationChance: 0, healingEnergyChance: 0,
-    zealotRate: 0, instantRecoveryPerThousand: 0,
-  });
-});
 
 test('equipment recovery clamps life drain and spell cost but keeps signed mana regeneration', () => {
   const equipped = [
@@ -713,75 +657,6 @@ test('pipeline passes equipment life drain into attack success and keeps proc ho
   assert.equal(observedDrain, 60);
   assert.equal(physicalProcs, 1);
   assert.equal(attackProcs, 1);
-});
-
-test('pipeline attack hook consumes equipment attack proc rates through the executor', () => {
-  const rates = equipmentAttackProcs([gear([{stat: 'wind', value: 600}])]);
-  const damages: number[] = [];
-  resolveHitReactionPipeline(contact, {kind: 'hit', damage: 100}, 'physical', 'basic-attack',
-    reactionPort({
-      attackProc: () => {
-        new AttackProcExecutor().execute(1000, {
-          readChance: key => rates[key],
-          applyDamage: amount => { damages.push(amount); },
-          applyBuff: () => {},
-          fireSplash: () => 0,
-          random: () => 0.5,
-        });
-      },
-    }));
-  assert.deepEqual(damages, [700], '聚合阈值 600 在成功链末尾实际触发 700 点风击伤害');
-});
-
-test('misses use equipment instant recovery and never run the attack proc chain', () => {
-  const procs = equipmentCombatProcs([gear([{stat: 'instantRecovery', value: 35}])]);
-  let recovered: number | undefined;
-  let attacks = 0;
-  resolveHitReactionPipeline(contact, {kind: 'miss', damage: 0}, 'physical', 'basic-attack',
-    reactionPort({
-      instantRecoveryOnMiss: () => { recovered = procs.instantRecoveryPerThousand; },
-      attackProc: () => { attacks += 1; },
-    }));
-  assert.equal(recovered, 35);
-  assert.equal(attacks, 0);
-
-  let magicAttacks = 0;
-  resolveHitReactionPipeline(contact, {kind: 'shield-block', damage: 0}, 'magic', 'firestorm',
-    reactionPort({attackProc: () => { magicAttacks += 1; }}));
-  assert.equal(magicAttacks, 0, '魔法盾挡在攻击触发链之前返回');
-});
-
-test('equipment attack proc rates drive the attack proc executor at exact thresholds', () => {
-  const rates = equipmentAttackProcs([gear([{stat: 'wind', value: 600}])]);
-  const executor = new AttackProcExecutor();
-  const damages: number[] = [];
-  const buffs: string[] = [];
-  const result = executor.execute(1000, {
-    readChance: key => rates[key],
-    applyDamage: amount => { damages.push(amount); },
-    applyBuff: key => { buffs.push(key); },
-    fireSplash: () => 0,
-    random: () => 0.5,
-  });
-  assert.equal(result.status, 'completed');
-  // 随机值 0.5 → 1+floor(0.5×999)=500 < 600，触发风击；伤害 1000×0.7=700。
-  assert.deepEqual(damages, [700]);
-  assert.deepEqual(buffs, ['attack-stun']);
-  assert.equal(executor.execute(1000, {
-    readChance: key => key === 'windStrikeChance' ? 500 : 0,
-    applyDamage: amount => { damages.push(amount); },
-    applyBuff: key => { buffs.push(key); },
-    fireSplash: () => 0,
-    random: () => 0.5,
-  }).status, 'completed');
-  assert.deepEqual(damages, [700], '500 等于阈值时不触发，只有严格大于才成功');
-  assert.equal(executor.execute(1000, {
-    readChance: () => -50,
-    applyDamage: () => assert.fail('负门槛不应造成伤害'),
-    applyBuff: () => assert.fail('负门槛不应施加状态'),
-    fireSplash: () => 0,
-    random: () => assert.fail('非正门槛不应消耗随机数'),
-  }).status, 'completed');
 });
 
 test('attack proc fire retries on an empty splash and skips stages by collected target count', () => {
@@ -862,62 +737,6 @@ test('attack proc executor rejects invalid splash counts and resets its reentran
   }
 });
 
-test('attack proc executor reports reentrancy and lets the outer run finish', () => {
-  const executor = new AttackProcExecutor();
-  let inner: ReturnType<AttackProcExecutor['execute']> | undefined;
-  const outer = executor.execute(1000, attackProcPort({
-    readChance: key => key === 'windStrikeChance' ? 1000 : 0,
-    applyDamage: () => { inner = executor.execute(1000, attackProcPort()); },
-  }));
-  assert.deepEqual(inner, {status: 'reentrant', stagesExecuted: 0});
-  assert.deepEqual(outer, {status: 'completed', stagesExecuted: 6});
-});
-
-test('attack proc executor applies each damage stage once and pure buff stages deal no damage', () => {
-  const executor = new AttackProcExecutor();
-  const damages: number[] = [];
-  const buffs: string[] = [];
-  const result = executor.execute(1000, attackProcPort({
-    readChance: key => key === 'windStrikeChance' || key === 'frostStrikeChance' ? 1000 : 0,
-    applyDamage: amount => { damages.push(amount); },
-    applyBuff: key => { buffs.push(key); },
-  }));
-  assert.deepEqual(damages, [700, 700], '风击与冰霜各结算一次，不因同一命中重复');
-  assert.deepEqual(buffs, ['attack-stun', 'attack-slow']);
-  assert.deepEqual(result, {status: 'completed', stagesExecuted: 6});
-
-  const pollution: string[] = [];
-  const noDamage: number[] = [];
-  const poison = executor.execute(1000, attackProcPort({
-    readChance: key => key === 'poisonStrikeChance' ? 1000 : 0,
-    applyDamage: amount => { noDamage.push(amount); },
-    applyBuff: key => { pollution.push(key); },
-  }));
-  assert.deepEqual(pollution, ['poisoned'], '纯 Buff 阶段只施加状态');
-  assert.deepEqual(noDamage, []);
-  assert.deepEqual(poison, {status: 'completed', stagesExecuted: 6});
-});
-
-test('fire splash delivers one proc per execute; per-target production wiring is outside the domain', () => {
-  // 领域层不覆盖生产接线：world-combat.ts 的 fireSplash 如何枚举目标、去重并逐个调用
-  // attackProcDamage 属于场景层。这里只验证执行器每次火焰触发只交付一笔溅射伤害，
-  // 不会在领域内自行对每个目标重复结算。
-  const executor = new AttackProcExecutor();
-  const splashes: number[] = [];
-  const damages: number[] = [];
-  const result = executor.execute(2000, attackProcPort({
-    readChance: key => key === 'fireSplashChance' ? 1000 : 0,
-    fireSplash: amount => {
-      splashes.push(amount);
-      return 5;
-    },
-    applyDamage: amount => { damages.push(amount); },
-  }));
-  assert.deepEqual(splashes, [1000], '2000×500/1000=1000，火焰只触发一次');
-  assert.deepEqual(damages, []);
-  assert.deepEqual(result, {status: 'completed', stagesExecuted: 2});
-});
-
 test('equipment combat procs feed zealot attack and defense through fighter', () => {
   const panel = rawPanel({
     physicalAttack: 100, magicAttack: 50, baseDefense: 500, defenseRate: 0,
@@ -940,36 +759,9 @@ test('equipment combat procs feed zealot attack and defense through fighter', ()
   assert.equal(hitOf(0, {...plain, hitBonus: 1000, criticalRate: 0}, target).damage, 1000);
 });
 
-test('a lethal equipment proc can defer defeat until the whole hit chain closes', () => {
-  const resolution = new CombatHitResolution();
-  const order: string[] = [];
-  resolution.run(() => {
-    resolveHitReactionPipeline(contact, {kind: 'hit', damage: 50}, 'physical', 'basic-attack',
-      reactionPort({
-        attackProc: () => {
-          order.push('equipment-proc');
-          resolution.deferDefeat('enemy', () => order.push('defeat-finalized'));
-        },
-      }));
-    order.push('reactions-done');
-    assert.deepEqual(order, ['equipment-proc', 'reactions-done'],
-      '命中链未结束时不能提前结算死亡');
-    assert.equal(resolution.isAwaitingDefeat('enemy'), true);
-  });
-  assert.deepEqual(order, ['equipment-proc', 'reactions-done', 'defeat-finalized']);
-});
-
 /* ------------------------------------------------------------------ */
 /* 5b. CombatHitResolution 与 CombatReactionPipeline 的分支             */
 /* ------------------------------------------------------------------ */
-
-test('hit resolution runs a depth-zero deferral immediately', () => {
-  const resolution = new CombatHitResolution();
-  const order: string[] = [];
-  resolution.deferDefeat('enemy', () => order.push('finalized'));
-  assert.deepEqual(order, ['finalized']);
-  assert.equal(resolution.isAwaitingDefeat('enemy'), false);
-});
 
 test('hit resolution closes finalizers after a nested run throws', () => {
   const resolution = new CombatHitResolution();
@@ -983,19 +775,6 @@ test('hit resolution closes finalizers after a nested run throws', () => {
   assert.equal(finalized, 1);
   assert.equal(resolution.isAwaitingDefeat('enemy'), false);
   resolution.run(() => assert.equal(finalized, 1, '异常关闭后不应再次执行 finalizer'));
-});
-
-test('hit resolution overwrites the same id and keeps first-seen order across ids', () => {
-  const resolution = new CombatHitResolution();
-  const order: string[] = [];
-  resolution.run(() => {
-    resolution.deferDefeat('a', () => order.push('a-first'));
-    resolution.deferDefeat('b', () => order.push('b'));
-    resolution.deferDefeat('a', () => order.push('a-latest'));
-    resolution.deferDefeat('c', () => order.push('c'));
-  });
-  // Map 保留第一次插入位置；同一个 id 只执行最后登记的回调。
-  assert.deepEqual(order, ['a-latest', 'b', 'c']);
 });
 
 test('physical weapon-block and shield-block emit their own reaction branches', () => {

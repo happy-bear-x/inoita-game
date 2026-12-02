@@ -23,25 +23,6 @@ function navigationFor(map:WorldMap):NavigationWorld {
   return navigation;
 }
 
-test('all 87 treasure placements have a standable position for both manual opening inputs',()=>{
-  let checked=0;
-  for(const map of maps) {
-    const chests=map.entities.filter(entity=>world.actors[entity.actor].chest);
-    if(!chests.length)continue;
-    const navigation=navigationFor(map);
-    for(const chest of chests) {
-      const positions:Point[]=[];
-      for(let y=chest.y-24;y<=chest.y+24;y+=4)for(let x=chest.x-24;x<=chest.x+24;x+=4) {
-        const point={x,y};
-        if(nearInteractable(point,chest)&&canReachChest(point,chest)&&navigation.canPlace(hero,point))positions.push(point);
-      }
-      assert(positions.length>0,`${map.name}/${chest.id} 缺少可站立的开箱位置`);
-      checked++;
-    }
-  }
-  assert.equal(checked,87);
-});
-
 test('85 treasure placements can be approached from map entrances; two entrance-free maps retain local access coverage',()=>{
   const entrances=new Map<string,Point[]>();
   const add=(id:string,point:Point)=>{

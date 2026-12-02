@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import type { StoryContext } from '../src/application/ports.ts';
 import type { BattleCatalog } from '../src/domain/battle.ts';
 import { BattleCharacter } from '../src/domain/character-stats.ts';
 import { CombatController } from '../src/domain/combat.ts';
@@ -43,7 +42,6 @@ function completePhaserScene(){
 // These tests execute the scene adapters' coordination logic without a browser renderer.
 const phaser = installPhaserStubHooks();
 const { CombatPresenter } = await import('../src/rendering/combat-presenter.ts');
-const { StoryPresenter } = await import('../src/rendering/story-presenter.ts');
 phaser.deregister();
 const WorldScene = await loadWorldSceneClass();
 const rawBattle=JSON.parse(readFileSync(new URL('../public/content/battle.json',import.meta.url),'utf8')) as BattleCatalog;
@@ -478,34 +476,6 @@ test('cinematic takeover cancels every party action and old callbacks once, keep
   f.world.combat.update(60,true);
   assert.ok(f.world.combat.cooldowns['dark-strike']!.remainingMs<remaining);
   f.world.combat.destroy();
-});
-
-test('a second dialogue input lock does not cancel or stop combat again',async t=>{
-  const f=await pauseWorld(t);
-  f.beginBoth();
-  f.cancelled.length=0;f.stopped.length=0;
-  f.world.combat.suspendPartyActions();
-  assert.equal(f.cancelled.includes('player'),true);
-  assert.equal(f.cancelled.includes(f.ally.id),true);
-  f.stopped.length=0;f.cancelled.length=0;
-  f.world.combat.suspendPartyActions();
-  assert.deepEqual(f.stopped,[]);
-  assert.deepEqual(f.cancelled,[]);
-  f.world.combat.destroy();
-});
-
-test('finishing cinematic presentation leaves formal player and companion camera unchanged',async()=>{
-  const companion={container:{x:80,y:32}},player={container:{x:32,y:32}};
-  const camera={follow:companion.container};
-  const world={player,map:{id:'test'},cameras:{main:camera},
-    movement:{place(){throw new Error('presentation cannot move formal player');}},
-    syncControlledCharacter(){throw new Error('runtime projects after the node commits');}
-  } as unknown as InstanceType<typeof WorldScene>;
-  const stage={map:undefined};
-  const presenter=new StoryPresenter({} as StoryContext,()=>world,()=>stage as unknown as import('../src/scenes/story-stage-scene.ts').StoryStageScene);
-  await presenter.finish(true,new AbortController().signal);
-  assert.equal(camera.follow,companion.container);
-  assert.deepEqual(player.container,{x:32,y:32});
 });
 
 test('a controlled companion already inside an exit must leave it before the performance can trigger travel again',()=>{

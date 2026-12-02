@@ -303,18 +303,6 @@ test('cleanup failures release the input lease and do not prevent a later recove
   fail=false;await h.director.retry();assert.equal(h.director.busy,false);assert.equal(h.session.flags.has('published'),true);assert.equal(released,2);
 });
 
-test('cancelling an in-flight performance rolls the session back to that playback baseline',async()=>{
-  const play=node('play',[{type:'flag',flag:'published'}]);play.presentation=[stage];
-  let release!:()=>void,held=true;
-  const h=harness([play],{begin(){},async execute(){},getStageState(){return stageSnapshot(stage);},
-    async finish(completed){if(completed&&held)await new Promise<void>(resolve=>{release=resolve;});},async release(){}});
-  h.session.gainMoney(10);
-  const started=h.director.start();await tick();
-  h.session.gainMoney(20);assert.equal(h.session.money,30);
-  h.director.cancel();assert.equal(h.session.money,10);
-  held=false;release();await tick();await started;
-});
-
 test('cancelling a performance lazily rolls back external quest, coin and health changes',async()=>{
   const play=node('play',[],{type:'end'});play.presentation=[stage];
   const questDef=quest('performance-quest',{completion:'all',

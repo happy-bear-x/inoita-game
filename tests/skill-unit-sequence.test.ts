@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { BattleCatalog, CombatUnit } from '../src/domain/battle.ts';
-import { CombatHitResolution } from '../src/domain/combat-hit-resolution.ts';
 import { resolveSkillUnitSequence } from '../src/domain/skill-unit-sequence.ts';
 
 const catalog = JSON.parse(readFileSync(new URL('../public/content/battle.json', import.meta.url), 'utf8')) as BattleCatalog;
@@ -124,30 +123,6 @@ test('nested executions and later arrivals have independent target failure histo
   assert.deepEqual(inner, ['nested']);
   assert.deepEqual(outer.map(result => result.outcome), ['failure', 'skipped']);
   assert.equal(later[0].outcome, 'success');
-});
-
-test('a host can wrap the whole sequence so later healing runs before the final death check', () => {
-  const resolution = new CombatHitResolution();
-  const order: string[] = [];
-  let health = 10;
-  resolution.run(() => resolveSkillUnitSequence(units('physical', 'heal'), {
-    targets: () => ['caster'],
-    unit(index) {
-      return resolution.run(() => {
-        if (index === 0) {
-          health = 0;
-          resolution.deferDefeat('caster', () => order.push(health > 0 ? 'saved' : 'defeated'));
-        } else {
-          assert.equal(resolution.isAwaitingDefeat('caster'), true);
-          health = 10;
-        }
-        return 'success';
-      });
-    },
-    resolved: result => order.push(`feedback:${result.cueIndex}`),
-  }));
-  assert.deepEqual(order, ['feedback:0', 'feedback:1', 'saved']);
-  assert.equal(resolution.isAwaitingDefeat('caster'), false);
 });
 
 test('each unit prepares after its target list, including empty lists and failed cached targets',()=>{

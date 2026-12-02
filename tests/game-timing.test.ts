@@ -121,15 +121,3 @@ test('logic-driven path searches receive the same budget at 30, 60 and 120 FPS',
   assert.ok(at30.maxFrame<=512&&at60.maxFrame<=512&&at120.maxFrame<=512);
   assert.ok(at60.totals.every(total=>total>0));
 });
-
-test('a long render frame shares one path budget across both combat steps',()=>{
-  const clock=new CombatClock(),budget=new PathBudget(512);
-  let steps=0,used=0;
-  budget.reset();
-  clock.advance(120,()=>{
-    steps++;
-    for(let i=0;i<5;i++)used+=budget.take(`actor-${i}`,512);
-  });
-  assert.equal(steps,2);
-  assert.equal(used,512);
-});

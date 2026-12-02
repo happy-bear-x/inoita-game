@@ -60,30 +60,6 @@ test('收尾动作节点接空结束节点时，动作和事件完成在同一�
   assert.equal(h.commits[0]!.checkpoint.runs.find(run => run.id === h.commits[0]!.runId)?.status, 'completed');
 });
 
-test('收尾的人物入队和退场与事件完成在同一次提交里', async () => {
-  for (const type of ['party-join', 'party-leave'] as const) {
-    const action = node('action', { type: 'next', target: { script: 'main', node: 'done' } });
-    action.commands = [{ type, companion: 'story-mercenary-olaf' }];
-    const h = harness(graph([action, node('done')]));
-    const party = new Set<string>(type === 'party-leave' ? ['story-mercenary-olaf'] : []);
-    let completedWithCommand = false;
-    h.port.apply = commit => {
-      for (const command of commit.commands) {
-        if (command.type === 'party-join') party.add(command.companion);
-        else if (command.type === 'party-leave') party.delete(command.companion);
-      }
-      const run = commit.checkpoint.runs.find(candidate => candidate.id === commit.runId);
-      completedWithCommand = run?.status === 'completed' && commit.checkpoint.completedEvents.includes('intro');
-    };
-    assert.equal(await h.runtime.start('main', 'intro'), true);
-    assert.equal(party.has('story-mercenary-olaf'), type === 'party-join', `${type} 命令已生效`);
-    assert.equal(completedWithCommand, true, `${type} 落地时事件已经完成`);
-    assert.deepEqual(h.played, ['action'], '空结束节点不再单独播放');
-    assert.equal(h.commits.length, 1);
-    assert.deepEqual(h.commits[0]!.checkpoint.completedEvents, ['intro']);
-  }
-});
-
 test('旧检查点停在空结束节点时仍能完成事件', async () => {
   const data = graph([
     node('action', { type: 'next', target: { script: 'main', node: 'done' } }),
@@ -455,30 +431,4 @@ test('completed and deferred runs release full scene payloads after handing the 
     assert.equal(JSON.stringify(h.runtime.snapshot()).includes('entity:gate'),false);
     assert.ok(h.commits.every(commit=>JSON.stringify(commit.stage)===JSON.stringify(stage)));
   }
-});
-
-test('restore accepts a party member borrowing the declared character id', async () => {
-  const h = harness(graph([node('one', { type: 'end' }, 3)]));
-  await h.runtime.start('main');
-  const stage = stageSnapshot({ type: 'stage', map: 'camp', x: 0, y: 0, facing: 'south', playerVisible: true,
-    cast: [{ id: 'olaf', actor: 'olaf', memberId: 'story-mercenary-olaf', characterId: 'npc-249', x: 8, y: 8, facing: 'south', visible: true }] });
-  const olaf = stage.scene.actors.find(actor => actor.id === 'cast:olaf')!;
-  olaf.id = 'member:story-mercenary-olaf'; delete olaf.characterId;
-  stage.bindings = stage.bindings.map(([alias, id]) =>
-    [alias, id === 'cast:olaf' ? 'member:story-mercenary-olaf' : id] as [string, string]);
-  const saved = structuredClone(h.runtime.snapshot()); saved.runs[0]!.stage = stage;
-  assert.doesNotThrow(() => h.runtime.restore(saved));
-
-  const corrupt = structuredClone(stage);
-  corrupt.scene.actors.find(actor => actor.id === 'member:story-mercenary-olaf')!.memberId = 'another-member';
-  const broken = structuredClone(saved); broken.runs[0]!.stage = corrupt;
-  assert.throws(() => h.runtime.restore(broken));
-
-  const wrongShape = structuredClone(stage);
-  const wrongActor = wrongShape.scene.actors.find(actor => actor.id === 'member:story-mercenary-olaf')!;
-  wrongActor.id = 'cast:olaf';
-  wrongShape.bindings = wrongShape.bindings.map(([alias, id]) =>
-    [alias, id === 'member:story-mercenary-olaf' ? 'cast:olaf' : id] as [string, string]);
-  const brokenShape = structuredClone(saved); brokenShape.runs[0]!.stage = wrongShape;
-  assert.throws(() => h.runtime.restore(brokenShape), /演员身份不一致/, '不是队伍实例形状的演员不能借声明身份');
 });

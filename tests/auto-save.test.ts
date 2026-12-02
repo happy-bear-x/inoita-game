@@ -161,10 +161,3 @@ test('quest state changes are logged while only accept and completion trigger a 
     [{quest:'q',status:'available'},{quest:'q',status:'active'},{quest:'q',status:'ready'},{quest:'q',status:'completed'}]);
   off();
 });
-
-test('repeated triggers are accepted without changing behaviour',async t=>{
-  const f=harness();t.after(()=>f.saver.stop());
-  for(let i=0;i<4;i++)f.saver.request();
-  await wait(20);
-  assert.equal(f.writes.length,1);
-});

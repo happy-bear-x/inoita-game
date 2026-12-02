@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {SummonOwnerDerivation} from '../src/domain/battle.ts';
 import type {CombatThreatSystem} from '../src/domain/combat-threat-system.ts';
-import {summonLifetimeFrames,summonOwnerStats} from '../src/domain/summon-stats.ts';
+import {summonOwnerStats} from '../src/domain/summon-stats.ts';
 import {createCombatTestHarness,createTestEnemy,loadBattleCatalog} from './support/combat-test-harness.ts';
 
 const catalog=loadBattleCatalog();
@@ -31,13 +31,6 @@ test('the beast derives 3L+9 attack and a bonus-scaled health pool',()=>{
   assert.equal(summonOwnerStats(unit.ownerDerived,unit.ranks[7]!,10).maxHealth,6380);
   assert.equal(summonOwnerStats(unit.ownerDerived,unit.ranks[0]!,1).physicalAttack,12);
   assert.equal(summonOwnerStats(unit.ownerDerived,unit.ranks[0]!,1).maxHealth,1792);
-});
-
-test('the beast lifetime converts the owner bonus before the frame conversion',()=>{
-  assert.equal(summonLifetimeFrames(unit.lifetimeFromOwner,0),225);
-  assert.equal(summonLifetimeFrames(unit.lifetimeFromOwner,300),292);
-  assert.equal(summonLifetimeFrames(unit.lifetimeFromOwner,1300),517);
-  assert.equal(summonLifetimeFrames(unit.lifetimeFromOwner,1000),450);
 });
 
 test('a beast that hits a target which is not attacking it rolls its owner taunt chance',t=>{

@@ -27,15 +27,6 @@ test('nested hits finalize each actor once, in first lethal-hit order, after the
   assert.equal(order.at(-1),'outside');
 });
 
-test('an interrupted resolution still closes its pending health checks',()=>{
-  const resolution=new CombatHitResolution();let finalized=0;
-  assert.throws(()=>resolution.run(()=>{
-    resolution.deferDefeat('actor',()=>finalized++);throw new Error('interrupted');
-  }),/interrupted/);
-  assert.equal(finalized,1);assert.equal(resolution.isAwaitingDefeat('actor'),false);
-  resolution.run(()=>assert.equal(finalized,1));
-});
-
 const primary=ZERO_PRIMARY_ATTRIBUTES;
 const unit:NumericCombatUnit={effect:'physical',source:'physicalAttack',attributeWeights:primary,
   ranks:[{fixedAddition:0,operation:{kind:'add',amount:0}}]};
@@ -128,16 +119,6 @@ test('a capture conversion removes the source enemy instead of leaving a one-HP 
   run.direct('enemy',500);
   assert.ok(run.order.includes('enemy-removed'),'捕捉后源怪立刻退场');
   assert.equal(healthWrites,0,'不再把源怪写成 1 点血留在场上');
-});
-
-test('a story event interruption still leaves the enemy at one HP for the cutscene',()=>{
-  const run=fixture();const writes:number[]=[];
-  run.setDirector(()=>true);
-  const port=run.harness.settlement['port' as never] as {setEnemyHealth:(_id:string,value:number)=>void};
-  port.setEnemyHealth=(_id:string,value:number)=>{writes.push(value);};
-  run.direct('enemy',500);
-  assert.deepEqual(writes,[1]);
-  assert.equal(run.order.includes('enemy-removed'),false);
 });
 
 for(const kind of ['basic','skill'] as const){

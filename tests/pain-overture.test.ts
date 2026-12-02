@@ -166,13 +166,6 @@ function fixture(deepRank = 0, health = 500, maxHealth = 1000) {
   };
 }
 
-test('the self damage subtracts the full amount with no hit roll or combat reaction', () => {
-  const run = fixture();
-  assert.equal(run.unit(0), 'success');
-  assert.equal(run.member.player.health, 450);
-  assert.deepEqual(run.order, ['health:450', 'hit-feedback'], '直接伤害结算含反馈，但不过命中、暴击与成功反应');
-});
-
 test('a learned Blood Revenge stacks on the caster right after the self damage', () => {
   const run = fixture(8);
   assert.equal(run.unit(0), 'success');

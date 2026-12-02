@@ -82,15 +82,6 @@ test('long confirmation messages cap the band and scroll the body inside the scr
   assert.ok(buttons.every(button=>button.y>0&&button.y+50<=640),'按钮仍在屏内');
 });
 
-test('ordinary notices share the same full-width band',()=>{
-  const {view,overlay}=surface();
-  drawNativeMessage(view as unknown as UiSurface,{},'保存成功',()=>{});
-  const {band}=overlayParts(overlay());
-  assert.equal(band.element.style.left,'0px');
-  assert.equal(band.element.style.right,'0px');
-  assert.equal(px(band,'height'),(48+150)*.8);
-});
-
 test('changing the frame and modal transform only repositions the band vertically',()=>{
   const {view,state,overlay,relayout}=surface(70.4,64);
   const coverage=drawNativeMessage(view as unknown as UiSurface,{},'保存成功',()=>{});

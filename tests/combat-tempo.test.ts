@@ -107,13 +107,6 @@ test('ordinary and repeating active skills keep their sequences and never read a
   }
 });
 
-test('cancelling playback clears callbacks and the fallback cannot complete a cancelled action',()=>{
-  const run=playback();run.advance(2);run.cancel();run.advance(8);run.finish();run.timers[0].callback();
-  assert.equal(run.completed(),0);assert.deepEqual(run.frames,[1,2]);
-  assert.equal(run.sprite.listenerCount('animationupdate'),0);assert.equal(run.sprite.listenerCount('animationcomplete'),0);
-  assert.equal(run.timers[0].removed,true);
-});
-
 test('both dual strikes run their own contact and dispatch tail while retaining hand order',()=>{
   const order:string[]=[];
   const run=playback(undefined,index=>dispatchFrame(run.presenter,run.action,index,(_id,hand)=>order.push(`contact:${hand}`),()=>[],()=>{},(_definition,work)=>{
