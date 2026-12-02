@@ -6,7 +6,7 @@ export type { CompanionGroupEffect } from './companion-progression.ts';
 const MERCENARY_SLOT_COUNT=18;
 /** 普通复活卷轴只恢复一成生命和法力。 */
 const REVIVE_RECOVERY_RATE=0.1;
-import type { ItemCatalog, ItemResult } from './items.ts';
+import type { EquipmentSlot, ItemCatalog, ItemResult } from './items.ts';
 import type { Bag } from './bag.ts';
 import type { BattleCatalog } from './battle.ts';
 import { emptyShortcutRow } from './shortcut-bar.ts';
@@ -368,14 +368,15 @@ export class PartyRoster {
       // 剧情伙伴离队时装备退回背包并留下实例记录；归队先穿回同一批，避免再造一套同样的装备。
       for(const [slot,instanceId] of Object.entries(retired??{})) {
         if(!instanceId||!this.bag.get(instanceId))continue;
-        try{this.bag.equip(instanceId,slot as import('./items.ts').EquipmentSlot,id,definition.classId,generated.level);}
+        const slotName=slot as EquipmentSlot;
+        try{this.bag.equip(instanceId,slotName,id,definition.classId,generated.level);}
         catch{
           // 角色自己的初始装备穿不上就丢掉；玩家给的其它装备留在背包里。
-          if(gear[slot as import('./items.ts').EquipmentSlot])this.bag.take(instanceId,1);
+          if(gear[slotName])this.bag.take(instanceId,1);
         }
       }
       for(const [slot,item] of Object.entries(gear)) {
-        const slotName=slot as import('./items.ts').EquipmentSlot,
+        const slotName=slot as EquipmentSlot,
           previous=retired?.[slotName];
         if(previous&&this.bag.equipmentFor(id)[slotName]===previous)continue;
         this.bag.addEquipped(item!,slotName,id,definition.classId,generated.level);

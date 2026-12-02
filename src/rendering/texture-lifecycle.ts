@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { releaseEffectAnimations } from './effect-animations.ts';
+import { sceneDisplayList, textureManagerGame } from './phaser-internals.ts';
 
 /**
  * 纹理退役：画面里还有对象在用这张图时先不删。
@@ -66,8 +67,8 @@ function drawnIndex(game: Phaser.Game | undefined, textures: Phaser.Textures.Tex
   if (Array.isArray(scenes)) for (const scene of scenes) {
     const sys = scene?.sys;
     if (!sys || typeof sys.isVisible !== 'function' || !sys.isVisible()) continue;
-    const list = (scene.children as unknown as { list?: unknown[] } | undefined)?.list;
-    if (Array.isArray(list) && list.length) collectIndex(list, index, sys.settings.key, 0);
+    const list = sceneDisplayList(scene);
+    if (list?.length) collectIndex(list, index, sys.settings.key, 0);
   }
   const record = { textures, index };
   scanned = record;
@@ -90,7 +91,7 @@ function removeNow(anims: Phaser.Animations.AnimationManager, textures: Phaser.T
 function detachWatcher(textures: Phaser.Textures.TextureManager): void {
   const handler = watchers.get(textures);
   if (!handler) return;
-  const game = (textures as unknown as { game?: Phaser.Game }).game;
+  const game = textureManagerGame(textures);
   game?.events?.off('postrender', handler);
   watchers.delete(textures);
 }
@@ -104,7 +105,7 @@ function queue(anims: Phaser.Animations.AnimationManager, textures: Phaser.Textu
     globalThis.storyDiagnostics?.record('texture-retained',
       holder ? { key, scene: holder.scene, object: holder.type } : { key });
   }
-  const game = (textures as unknown as { game?: Phaser.Game }).game;
+  const game = textureManagerGame(textures);
   if (!game?.events || watchers.has(textures)) return;
   const handler = () => flush(textures);
   watchers.set(textures, handler);
@@ -114,7 +115,7 @@ function queue(anims: Phaser.Animations.AnimationManager, textures: Phaser.Textu
 function flush(textures: Phaser.Textures.TextureManager): void {
   const entries = pending.get(textures);
   if (!entries?.size) { pending.delete(textures); detachWatcher(textures); return; }
-  const game = (textures as unknown as { game?: Phaser.Game }).game;
+  const game = textureManagerGame(textures);
   const now = Date.now();
   // 队列里的项来自不同时间点，必须重新扫描；扫描结果在本次同步块内共享。
   scanned = undefined;
@@ -143,7 +144,7 @@ export function cancelPendingTextureRemoval(textures: Phaser.Textures.TextureMan
 export function releaseTextureWhenUnused(textures: Phaser.Textures.TextureManager,
   anims: Phaser.Animations.AnimationManager, key: string): boolean {
   if (!textures.exists(key)) return true;
-  const game = (textures as unknown as { game?: Phaser.Game }).game;
+  const game = textureManagerGame(textures);
   const index = drawnIndex(game, textures);
   if (index.keys.has(key)) {
     queue(anims, textures, key, textures.get(key), index.holders.get(key));

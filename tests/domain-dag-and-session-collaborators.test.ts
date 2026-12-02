@@ -39,7 +39,7 @@ test('src/ maintains 0 multi-node SCCs (AST graph including dynamic/re-export/ty
   const fileSet = new Set(files);
   const edges = new Map<string, Set<string>>(files.map(file => [file, new Set()]));
 
-  const rootOrchestratorPattern = '(?:app|main|session-lifecycle|session-handover|pressure-lifecycle|session-lifecycle-types)';
+  const rootOrchestratorPattern = '(?:app|main|session-lifecycle|session-handover|pressure-lifecycle|session-lifecycle-types|gm-session-bridge)';
   const forbiddenDomainTargets = new RegExp(`^src/(application|rendering|scenes|ui|debug|generated)/|^src/${rootOrchestratorPattern}\\.ts$`);
   const forbiddenRenderingTargets = new RegExp(`^src/(scenes|ui)/|^src/${rootOrchestratorPattern}\\.ts$`);
   const allowedRenderingUiExceptions = new Set([
@@ -49,9 +49,6 @@ test('src/ maintains 0 multi-node SCCs (AST graph including dynamic/re-export/ty
   const allowedApplicationRenderingRuntimeExceptions = new Set([
     'src/application/entry-plan.ts -> src/rendering/map-assets.ts',
     'src/application/entry-plan.ts -> src/rendering/resident-combat-assets.ts',
-  ]);
-  const allowedApplicationDebugRuntimeExceptions = new Set([
-    'src/application/gm-session-bridge.ts -> src/debug/gm-actions.ts',
   ]);
   const forbiddenSceneTargets = new RegExp(`^src/${rootOrchestratorPattern}\\.ts$`);
   const zeroPhaserDir = /^src\/(domain|debug|ui)\//;
@@ -64,6 +61,7 @@ test('src/ maintains 0 multi-node SCCs (AST graph including dynamic/re-export/ty
     'src/session-handover.ts',
     'src/pressure-lifecycle.ts',
     'src/session-lifecycle-types.ts',
+    'src/gm-session-bridge.ts',
   ]);
   const domainForbiddenGlobals = new Set(['console', 'localStorage', 'sessionStorage', 'window', 'document', 'navigator', 'indexedDB']);
   const layerViolations: string[] = [];
@@ -149,7 +147,7 @@ test('src/ maintains 0 multi-node SCCs (AST graph including dynamic/re-export/ty
         if (target.startsWith('src/rendering/') && !typeOnly && !allowedApplicationRenderingRuntimeExceptions.has(edge)) {
           layerViolations.push(`${edge} (runtime rendering import)`);
         }
-        if (target.startsWith('src/debug/') && !typeOnly && !allowedApplicationDebugRuntimeExceptions.has(edge)) {
+        if (target.startsWith('src/debug/') && !typeOnly) {
           layerViolations.push(`${edge} (runtime debug import)`);
         }
       }

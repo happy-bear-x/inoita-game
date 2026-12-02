@@ -25,6 +25,7 @@ test('lintCode detects explicit any, empty catch, stale work refs, non-erasable 
       '// legacy bug documented at work/findings/old-note.md',
       '// @ts-expect-error bypass type error',
       'export const leak = (value: any): unknown => value;',
+      'export type InlineRef = import("./other.ts").Thing;',
       'export enum LegacyMode { Off, On }',
       'export const directRead = (): string | null => localStorage.getItem("k");',
       'export function silent() {',
@@ -42,6 +43,7 @@ test('lintCode detects explicit any, empty catch, stale work refs, non-erasable 
   assert.ok(rules.has('no-stale-work-ref'), 'detects stale work/findings comment');
   assert.ok(rules.has('no-ts-suppression'), 'detects @ts-expect-error / @ts-ignore directives');
   assert.ok(rules.has('no-explicit-any'), 'detects explicit any');
+  assert.ok(rules.has('no-inline-import-type'), 'detects inline import(...) type expressions');
   assert.ok(rules.has('no-non-erasable-syntax'), 'detects enum declaration');
   assert.ok(rules.has('no-direct-web-storage'), 'detects direct localStorage/sessionStorage access');
   assert.ok(rules.has('no-empty-catch'), 'detects empty catch block without comment');

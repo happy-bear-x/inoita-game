@@ -142,6 +142,10 @@ export function lintCode(rootDir: string): LintViolation[] {
         violations.push({ file: rel, line, rule: 'no-explicit-any', message: 'Explicit `any` is forbidden' });
       }
 
+      if (ts.isImportTypeNode(node)) {
+        violations.push({ file: rel, line, rule: 'no-inline-import-type', message: 'Use top-level `import type` instead of inline `import(...)` type expressions' });
+      }
+
       if (
         ts.isEnumDeclaration(node) ||
         (ts.isModuleDeclaration(node) && node.body && !(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Ambient)) ||

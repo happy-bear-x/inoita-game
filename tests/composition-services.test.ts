@@ -17,7 +17,7 @@ import {
   parseStoryInterface,
   parseWardrobe,
 } from '../src/application/content-validation.ts';
-import { attachGmSessionBridge, detachGmSessionBridge } from '../src/application/gm-session-bridge.ts';
+import { attachGmSessionBridge, detachGmSessionBridge } from '../src/gm-session-bridge.ts';
 import { RuntimeDiagnosticsController } from '../src/application/runtime-diagnostics.ts';
 import { SessionAutoSaveController } from '../src/application/session-auto-save.ts';
 import type { StoryWorldViewSnapshot } from '../src/application/world-snapshot.ts';

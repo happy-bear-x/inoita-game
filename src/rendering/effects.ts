@@ -4,6 +4,7 @@ import { EFFECT_ATLAS_BY_FILE, EFFECT_ATLAS_PAGES } from '../generated/effect-at
 import { backdropApproximation, layerDraw } from '../domain/effect-colors.ts';
 import { blendModeOf } from './blend-modes.ts';
 import { currentAnimationFrame, rememberEffectAnimation } from './effect-animations.ts';
+import { hasStaleAnimationFrames } from './phaser-internals.ts';
 import { EFFECT_DEPTH_OFFSET } from './depths.ts';
 import {retainLoadedSceneAssets} from './scene-assets.ts';
 import type {AssetLease} from '../application/assets.ts';
@@ -98,11 +99,7 @@ function buildEffectLayers(
     // 页纹理可能在上一次地图关闭时被释放，而动画还留在全局表里；帧已失效就重建，不能直接播放。
     const existing = typeof scene.anims?.get === 'function' && scene.anims.exists(animationKey)
       ? scene.anims.get(animationKey) : undefined;
-    const stale = !!existing?.frames.some(frame => {
-      const textureFrame = (frame as unknown as { frame?: { texture?: unknown } }).frame;
-      return !!textureFrame && typeof textureFrame === 'object' && !textureFrame.texture;
-    });
-    if (existing && (!existing.frames.length || stale)) {
+    if (existing && hasStaleAnimationFrames(existing)) {
       globalThis.storyDiagnostics?.record('stale-effect-animation', { key: animationKey, texture: textureKey });
       scene.anims.remove(animationKey);
     }

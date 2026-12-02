@@ -1,6 +1,6 @@
 import type { StoryApp } from './app.ts';
 import { createScenePauseCoordinator } from './application/browser-lifecycle.ts';
-import { detachGmSessionBridge } from './application/gm-session-bridge.ts';
+import { detachGmSessionBridge } from './gm-session-bridge.ts';
 import { SavedGameLoader } from './application/saved-game-loader.ts';
 import { SCENE_KEYS } from './application/scene-keys.ts';
 import type { StoryWorldViewSnapshot } from './application/world-snapshot.ts';

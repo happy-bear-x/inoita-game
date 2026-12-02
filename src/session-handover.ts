@@ -1,6 +1,6 @@
 import type { StoryApp } from './app.ts';
 import { installStorySkipDiagnostics, startLoadResourceMeter } from './application/game-diagnostics.ts';
-import { attachGmSessionBridge, detachGmSessionBridge } from './application/gm-session-bridge.ts';
+import { attachGmSessionBridge, detachGmSessionBridge } from './gm-session-bridge.ts';
 import { prepareCheckpointGame, prepareSavedGame } from './application/saved-game.ts';
 import { SCENE_KEYS } from './application/scene-keys.ts';
 import type { StoryWorldViewSnapshot } from './application/world-snapshot.ts';

@@ -9,13 +9,14 @@ import type { SceneActorState, SceneSnapshot } from '../domain/scene-snapshot.ts
 import type { SpringCatalog } from '../domain/springs.ts';
 import type { StoryStageSnapshot } from '../domain/story-performance.ts';
 import type { BasicAttackRepeat } from '../domain/basic-attack-repeat.ts';
-import { characterAnimationState } from '../rendering/characters.ts';
+import { characterAnimationState, type CharacterVisual } from '../rendering/characters.ts';
 import { characterAssets, characterSceneClips } from '../rendering/combat-asset-descriptors.ts';
 import type { MovementWorld } from '../rendering/movement-world.ts';
 import type { PendingAsset } from '../rendering/scene-assets.ts';
 import type { PickupMessages } from '../rendering/pickup-messages.ts';
 import type { MinimapInteraction, MinimapTask } from '../ui/hud/story-minimap.ts';
 import type { WorldHud } from '../ui/world-hud.ts';
+import type { CheckpointCaptureReason } from './world-checkpoint.ts';
 import type { WorldCombat, WorldCombatState } from './world-combat.ts';
 import { hasQuestIcon, type WorldCharacter, type WorldInteractionCoordinator } from './world-interactions.ts';
 import type { WorldLootCoordinator } from './world-loot.ts';
@@ -46,7 +47,7 @@ export interface WorldStoryProjectionHost {
   readonly autoAttack: BasicAttackRepeat;
   readonly outfits: WorldOutfits;
   readonly triggers: WorldTriggerCoordinator;
-  readonly loot: WorldLootCoordinator<import('../rendering/characters.ts').CharacterVisual>;
+  readonly loot: WorldLootCoordinator<CharacterVisual>;
   readonly interactions: WorldInteractionCoordinator;
   readonly storyEntityAssets: AssetLease[];
   readonly projectedActorIds: Set<string>;
@@ -62,7 +63,7 @@ export interface WorldStoryProjectionHost {
   interactionRevision: number;
   lastProjectedLocation?: string;
   checkpointPending: boolean;
-  pendingCheckpointReason: import('./world-checkpoint.ts').CheckpointCaptureReason;
+  pendingCheckpointReason: CheckpointCaptureReason;
   stageWorldCovered(): boolean;
   worldReady(): boolean;
   recoverWorld(signal?: AbortSignal): Promise<void>;

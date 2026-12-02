@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { WeatherKind } from '../domain/content.ts';
 import { WEATHER_SPECS } from '../domain/weather.ts';
+import { phaserRendererInternals } from './phaser-internals.ts';
 
 /** 纯代码程序化天气纹理的全局键前缀；每个 Phaser 会话按需生成一次并跨图复用。 */
 const WEATHER_TEXTURE_PREFIX = 'weather-proc:';
@@ -293,12 +294,6 @@ export function ensureWeatherTexture(scene: Phaser.Scene, kind: WeatherKind): st
   }
 }
 
-interface CustomBlendRenderer {
-  gl?: { DST_COLOR?: number; ONE?: number; FUNC_ADD?: number };
-  blendModes?: { func?: number[]; equation?: number | number[] }[];
-  addBlendMode?(func: number[], equation: number): number;
-}
-
 /**
  * 解析硬件颜色减淡混合模式（`gl.blendFunc(gl.DST_COLOR, gl.ONE)`，`out = dst * (1 + src)`）。
  *
@@ -306,7 +301,7 @@ interface CustomBlendRenderer {
  * 这里直接取新压入的 `blendModes.length - 1` 并严格核验 `func` 与 `equation`，避免误用前一个或空槽位。
  */
 export function resolveColorDodgeBlendMode(scene: Phaser.Scene): Phaser.BlendModes | number {
-  const renderer = scene.game?.renderer as unknown as CustomBlendRenderer | undefined;
+  const renderer = phaserRendererInternals(scene);
   if (!renderer || typeof renderer.addBlendMode !== 'function' || !Array.isArray(renderer.blendModes)) {
     return Phaser.BlendModes.ADD;
   }

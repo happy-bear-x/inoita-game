@@ -3,6 +3,7 @@ import { AssetPool } from '../application/assets.ts';
 import type { AssetLease } from '../application/assets.ts';
 import { versionedAsset } from '../application/asset-version.ts';
 import { releaseEffectAnimations } from './effect-animations.ts';
+import { loaderFileState, loaderMultiFile, unrefOptionalTimer } from './phaser-internals.ts';
 import { cancelPendingTextureRemoval, releaseTextureWhenUnused } from './texture-lifecycle.ts';
 
 const textureLoaders = new WeakMap<Phaser.Textures.TextureManager, Phaser.Scene>();
@@ -77,7 +78,7 @@ interface TextureLedger {
 const ledgers = new WeakMap<Phaser.Textures.TextureManager, TextureLedger>();
 
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
-  (timer as unknown as { unref?: () => void }).unref?.();
+  unrefOptionalTimer(timer);
 }
 
 function pageHidden(): boolean {
@@ -134,16 +135,16 @@ function retireUnclaimedTexture(ledger: TextureLedger, key: string): void {
 const FILE_PENDING = 10;
 const FILE_FAILED = 13;
 function fileActive(file: Phaser.Loader.File | undefined): boolean {
-  const state = (file as unknown as { state?: number }).state ?? FILE_PENDING;
+  const state = loaderFileState(file) ?? FILE_PENDING;
   return state === 11 || state === 12 || state === 14;
 }
 /** 图集父对象 state 在收尾前恒为 10，需检查子文件是否均不在加载态。 */
 function fileFinished(file: Phaser.Loader.File | undefined): boolean {
   if (!file) return true;
-  const parent = (file as unknown as { multiFile?: Phaser.Loader.File & { files?: Phaser.Loader.File[] } }).multiFile;
+  const parent = loaderMultiFile(file);
   const children = parent?.files;
   if (parent && Array.isArray(children)) {
-    const state = (parent as unknown as { state?: number }).state ?? FILE_PENDING;
+    const state = loaderFileState(parent) ?? FILE_PENDING;
     if (state >= FILE_FAILED) return true;
     return !children.some(child => fileActive(child));
   }

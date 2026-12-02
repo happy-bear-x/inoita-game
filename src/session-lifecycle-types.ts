@@ -1,6 +1,6 @@
 import type { StoryApp } from './app.ts';
 import type { AutoSaver } from './application/auto-save.ts';
-import type { GmWorldScenePort } from './application/gm-session-bridge.ts';
+import type { GmWorldScenePort } from './gm-session-bridge.ts';
 import type { SavedGameLoader } from './application/saved-game-loader.ts';
 import type { StoryWorldViewSnapshot } from './application/world-snapshot.ts';
 import type { BattleStatKey } from './domain/battle-semantics.ts';

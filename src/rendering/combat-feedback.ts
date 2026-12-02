@@ -5,6 +5,7 @@ import { damageDigits, digitSequence, feedbackImpactEffects, feedbackPlan, type 
 import type { CharacterVisual } from './characters.ts';
 import { EffectPool, effectLayerBlendMode } from './effects.ts';
 import { rememberEffectAnimation } from './effect-animations.ts';
+import { hasStaleAnimationFrames } from './phaser-internals.ts';
 import { EFFECT_ATLAS_BY_FILE, EFFECT_ATLAS_PAGES } from '../generated/effect-atlas.ts';
 
 /**
@@ -55,14 +56,7 @@ export function playDigitAnimation(sprite:Phaser.GameObjects.Sprite,layer:Effect
   const animation=digitAnimationFor(sprite,layer,sequence,frameRate),anims=sprite.scene.anims;
   const existing=anims.exists(animation.key)?anims.get(animation.key):undefined;
   // 贴图在上一次地图关闭时被释放后，帧会失效；重建而不是播旧动画。
-  if(existing){
-    let stale=!existing.frames.length;
-    for(const frame of existing.frames){
-      const textureFrame=(frame as unknown as {frame?:{texture?:unknown}}).frame;
-      if(textureFrame&&typeof textureFrame==='object'&&!textureFrame.texture){stale=true;break;}
-    }
-    if(stale)anims.remove(animation.key);
-  }
+  if(existing && hasStaleAnimationFrames(existing)) anims.remove(animation.key);
   if(!anims.exists(animation.key)){
     anims.create({key:animation.key,frames:animation.frames,frameRate});
     rememberEffectAnimation(sprite.scene,animation.key,animation.textureKeys);

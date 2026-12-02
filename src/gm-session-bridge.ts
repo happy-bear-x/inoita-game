@@ -1,19 +1,19 @@
-import type { Campaign } from '../domain/campaign.ts';
-import type { TravelDestination } from '../domain/content.ts';
-import type { Session } from '../domain/session.ts';
-import type { CheckpointSnapshot, SessionCheckpoint } from '../domain/session-checkpoint.ts';
-import type { StoryDirector } from '../domain/story-director.ts';
-import type { StoryStageSnapshot } from '../domain/story-performance.ts';
-import type { QuestAcceptCandidate } from '../debug/quest-jump.ts';
+import type { Campaign } from './domain/campaign.ts';
+import type { TravelDestination } from './domain/content.ts';
+import type { Session } from './domain/session.ts';
+import type { CheckpointSnapshot, SessionCheckpoint } from './domain/session-checkpoint.ts';
+import type { StoryDirector } from './domain/story-director.ts';
+import type { StoryStageSnapshot } from './domain/story-performance.ts';
+import type { QuestAcceptCandidate } from './debug/quest-jump.ts';
 import {
   createGmActions,
   type GmActions,
   type GmStoryJumpPort,
   type GmStoryJumpSnapshot,
-} from '../debug/gm-actions.ts';
+} from './debug/gm-actions.ts';
+import type { StoryWorldViewSnapshot } from './application/world-snapshot.ts';
 
 type GmResult = { ok: boolean; reason?: string };
-import type { StoryWorldViewSnapshot } from './world-snapshot.ts';
 
 declare global {
   /** GM 打开时才挂上的调试动作层，agent 经 CDP 驱动它（与游戏内面板同一份实现）。 */

@@ -6,6 +6,7 @@ import { idlePoseFrame } from '../domain/basic-attack.ts';
 import { blendModeOf } from './blend-modes.ts';
 import { applyCharacterVisibility } from './character-visibility.ts';
 import { currentAnimationFrame, rememberEffectAnimation } from './effect-animations.ts';
+import { hasStaleAnimationFrames } from './phaser-internals.ts';
 import { characterAtlasEntry, characterFrame, characterFrameList } from './character-atlas.ts';
 import { CHARACTER_FOOT_DEPTH_OFFSET } from './depths.ts';
 
@@ -234,11 +235,7 @@ export function setCharacterClip(scene: Phaser.Scene, character: CharacterVisual
       // 页纹理可能在上一次地图关闭时被释放，而动画还留在全局表里；帧已失效就重建，不能直接播放。
       const existing = typeof scene.anims?.get === 'function' && scene.anims.exists(animationKey)
         ? scene.anims.get(animationKey) : undefined;
-      const stale = !!existing?.frames.some(frame => {
-        const textureFrame = (frame as unknown as { frame?: { texture?: unknown } }).frame;
-        return !!textureFrame && typeof textureFrame === 'object' && !textureFrame.texture;
-      });
-      if (existing && (!existing.frames.length || stale)) scene.anims.remove(animationKey);
+      if (existing && hasStaleAnimationFrames(existing)) scene.anims.remove(animationKey);
       if (!scene.anims.exists(animationKey)) {
         const frames = useAtlas ? atlasFrames
           : scene.anims.generateFrameNumbers(layer.key, { start: 0, end: clip.frames - 1 });

@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { phaserRendererInternals } from './phaser-internals.ts';
 
 /**
  * Phaser 的 WebGL 恢复事件名。
@@ -8,15 +9,8 @@ import type Phaser from 'phaser';
  */
 const RESTORE_WEBGL_EVENT = 'restorewebgl';
 
-interface RendererEvents {
-  on?(event: string, listener: () => void): unknown;
-  off?(event: string, listener: () => void): unknown;
-  contextLost?: boolean;
-  gl?: Pick<WebGLRenderingContext, 'isContextLost' | 'getParameter' | 'MAX_TEXTURE_SIZE' | 'MAX_RENDERBUFFER_SIZE'>;
-}
-
 export function isWebGLContextLost(scene: Phaser.Scene): boolean {
-  const renderer = scene.game?.renderer as unknown as RendererEvents | undefined;
+  const renderer = phaserRendererInternals(scene);
   return renderer?.contextLost === true || renderer?.gl?.isContextLost() === true;
 }
 
@@ -39,7 +33,7 @@ export function waitForWebGLRestore(scene: Phaser.Scene, signal: AbortSignal): P
 
 /** 合成纹理同时受纹理和绘图缓冲的边长限制。 */
 export function webGLTextureLimit(scene: Phaser.Scene): number {
-  const renderer = scene.game?.renderer as unknown as RendererEvents | undefined;
+  const renderer = phaserRendererInternals(scene);
   const gl = renderer?.gl;
   if (!gl) return 2048;
   const limits = [gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)]
@@ -55,7 +49,7 @@ export function webGLTextureLimit(scene: Phaser.Scene): number {
  * 事件名集中在 `RESTORE_WEBGL_EVENT`，别在调用处手写字符串。
  */
 export function onWebGLRestore(scene: Phaser.Scene, listener: () => void): () => void {
-  const renderer = scene.game?.renderer as unknown as RendererEvents | undefined;
+  const renderer = phaserRendererInternals(scene);
   if (typeof renderer?.on !== 'function') return () => {};
   renderer.on(RESTORE_WEBGL_EVENT, listener);
   return () => renderer.off?.(RESTORE_WEBGL_EVENT, listener);
