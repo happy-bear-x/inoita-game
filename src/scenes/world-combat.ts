@@ -235,6 +235,7 @@ export class WorldCombat {
     }
   }
   get attackState() { return this.combat?.actionState() ?? 'idle'; }
+  get basicLocked(): boolean { return !!this.combat?.isBasicLocked(); }
   get castingSkill(): boolean { return !!this.combat?.activeAction()?.skill; }
   get targetId() { return this.combat?.selectedTargetId(); }
   get cooldowns() { return this.combat?.snapshot().cooldowns ?? {}; }

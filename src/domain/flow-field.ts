@@ -6,6 +6,7 @@ import { PathBudget } from './path-budget.ts';
 export interface FlowFieldQuery {
   bounds: GameRectangle;
   canStand(position: Point): boolean;
+  hasLineOfAttack?(from: Point, to: Point): boolean;
 }
 
 export interface FlowRoute {
@@ -104,6 +105,8 @@ export function createFlowField(goal: Point, query: FlowFieldQuery, seedRadius =
       if (!free(cell)) continue;
       const point = cellPoint(cell);
       if (Math.hypot(point.x - goal.x, point.y - goal.y) > seedRadius + PATH_GRID_SIZE) continue;
+      // 种子环必须对目标有视线；一个都没有时留空场，让调用方回退到带 isGoal 复核的 A*。
+      if (query.hasLineOfAttack && !query.hasLineOfAttack(point, goal)) continue;
       if (Number.isFinite(distance[cell])) continue;
       distance[cell] = 0;
       push(cell);

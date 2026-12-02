@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { NavigationWorld, blocksActor, mirroredCollision, type NavigationFaction, type NavigationShape, type Placement } from '../domain/navigation-world.ts';
-import type { GameRectangle, Point } from '../domain/navigation.ts';
+import { actorBlocksLineOfAttack, type GameRectangle, type Point } from '../domain/navigation.ts';
 import type { CharacterVisual } from './characters.ts';
 import { CHARACTER_FOOT_DEPTH_OFFSET } from './depths.ts';
 import { DEFAULT_FOOT_COLLISION, movementBodyClass, type MovementBody } from './arcade-movement.ts';
@@ -109,7 +109,8 @@ export class MovementWorld {
       ghost: () => ghost.value,
       // 主角、佣兵与友方召唤物在落位时要求整盒合法；内容实体保持可信的内容坐标。
       strictTerrain: () => body.recoversTerrain,
-      content: () => body.contentActor
+      content: () => body.contentActor,
+      blocksLineOfAttack: () => body.contentActor && actorBlocksLineOfAttack(visual.actor),
     };
     body.initialize(this.navigation, actor, movable, terrainRecovery);
     // 构造时容器坐标已经是脚点，先同步再设置实体偏移。

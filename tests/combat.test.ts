@@ -532,10 +532,19 @@ test('a cleared selection does not keep attacking, and with nothing in reach the
 test('clearing the selection while an action runs lets that action finish on its own target',()=>{
  const run=setup(),contacts:AttackContact[]=[];
  run.combat.selectTarget(enemy.id);run.port.contact=event=>contacts.push(event);
- run.combat.request();assert.ok(['approaching','attacking'].includes(run.combat.snapshot().state));
- run.combat.clearSelection();assert.equal(run.combat.snapshot().targetId,undefined);
+ assert.equal(run.combat.request(),'started');
+ assert.equal(run.combat.snapshot().state,'attacking');
+ run.combat.clearSelection();
+ assert.equal(run.combat.snapshot().targetId,undefined);
+ assert.equal(run.combat.snapshot().state,'attacking');
+ assert.equal(run.combat.activeAction()?.targetId,enemy.id);
+ assert.equal(run.plays[0].cancelled,false);
+ run.frame(run.plays[0].action.basicAttack!.strikeFrame);
+ assert.deepEqual(contacts.map(event=>event.targetId),[enemy.id]);
  run.finish();
- assert.equal(run.combat.snapshot().state,'idle');assert.ok(contacts.length>=0);
+ assert.equal(run.combat.snapshot().state,'idle');
+ assert.equal(run.combat.activeAction(),undefined);
+ assert.equal(run.combat.snapshot().targetId,undefined);
  run.combat.dispose();
 });
 

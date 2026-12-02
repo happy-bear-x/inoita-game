@@ -218,6 +218,14 @@ export class PartyController {
   /** 软集火优先；否则保留黏性目标，再看正在打队友的敌人。附近没交战的敌人不主动接。 */
   private selectTarget(actor: Combatant): Combatant | undefined {
     const leader = this.port.leader();
+    const immobile = !combatStateCapabilities(actor.states ?? []).canMove;
+    const primary = this.selectPrimaryTarget(actor, leader);
+    if (!immobile) return primary;
+    if (primary && this.canHitWhileImmobile(actor, primary)) return primary;
+    const fallback = this.immobileThreatFallback(actor, leader);
+    return fallback ? this.rememberTarget(fallback) : primary;
+  }
+  private selectPrimaryTarget(actor: Combatant, leader: Combatant | undefined): Combatant | undefined {
     const focused = this.focusedTarget(actor, leader);
     if (focused) return focused;
     if (this.clock < this.chaseRecoveryUntil) { this.targetId = undefined; return undefined; }
@@ -234,6 +242,33 @@ export class PartyController {
     if (threat) return this.rememberTarget(threat);
     if (this.criticalAlly && retained) return retained;
     this.targetId = undefined; return undefined;
+  }
+  private maxOffenseRange(): number {
+    const bonus = this.port.rangeBonusUnits?.(this.id) ?? 0;
+    let maxRange = this.port.attackRange();
+    for (const skill of this.port.skills()) {
+      if (skill.frequency === 0 || !this.combatController.skillReady(skill.id) || !this.combatController.canSelectSkill(skill)) continue;
+      if (this.port.canSpendMana?.(skill.manaCost ?? 0) === false) continue;
+      if (this.port.skillUses(skill.id).includes('damage')) maxRange = Math.max(maxRange, skill.action.approachDistanceUnits + bonus);
+    }
+    return maxRange;
+  }
+  private canHitWhileImmobile(actor: Combatant, target: Combatant): boolean {
+    return attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= this.maxOffenseRange()
+      && this.canAttackTarget(actor, target);
+  }
+  private immobileThreatFallback(actor: Combatant, leader: Combatant | undefined): Combatant | undefined {
+    const candidates = this.port.candidates(), partyIds = this.partyIds(candidates, actor.team);
+    let best: Combatant | undefined, bestDist = Infinity;
+    for (const candidate of this.threatCandidates(actor, leader, candidates)) {
+      if (candidate.team === actor.team || !canTargetCombatant(actor, candidate) || !this.canHitWhileImmobile(actor, candidate)) continue;
+      const victim = this.port.targetOf?.(candidate.id);
+      const engaged = (!!victim && partyIds.has(victim)) || candidate.id === this.port.focusTarget() || candidate.id === this.port.partyTarget?.();
+      if (!engaged) continue;
+      const dist = targetDistance(actor.position, candidate.position);
+      if (dist < bestDist) { best = candidate; bestDist = dist; }
+    }
+    return best;
   }
   private canAttackFrom(from: Point, to: Point): boolean {
     return this.port.hasLineOfAttack?.(from, to) ?? true;
@@ -315,6 +350,7 @@ export class PartyController {
 
   private failedRescue?: { ally: string; until: number };
   private retreatTarget?: string;
+  private flankAnchor?: Point;
   private nextRetreatAt = 0;
   /** 走到治疗边界即可施放；绕墙时沿用同一份分帧寻路预算。 */
   private approachForRescue(actor: Combatant, ally: Combatant, range: number): boolean {
@@ -519,6 +555,7 @@ export class PartyController {
       anchor = undefined;
     }
     this.flanking = !!anchor;
+    this.flankAnchor = anchor ? { ...anchor.point } : undefined;
     // 绕侧时搜索的是具体站位。朝敌人中心搜索并减去整个攻击半径，会白查身体另一侧的格子。
     const goal = anchor?.point ?? destination;
     const inRange = target && !anchor;
@@ -528,7 +565,7 @@ export class PartyController {
       bounds, canStand, canStandXY: snapshot?.canStandXY,
       isGoal: point => (inRange ? (target.team === actor.team ? rectDistance({ position: point, bounds: actor.bounds }, target) + 2 <= range
         : attackDistance(point, actor.bounds, target.position, target.bounds) <= range && this.canAttackFrom(point, target.position))
-        : targetDistance(point, goal) <= PATH_GRID_SIZE) && canStand(point),
+        : targetDistance(point, goal) <= PATH_GRID_SIZE && (!anchor || canTraverse(point, anchor.point, canStand))) && canStand(point),
       heuristic: point => Math.max(0, targetDistance(point, goal) - radius)
     });
     this.stepSearch(actor, granted);
@@ -550,22 +587,29 @@ export class PartyController {
       if (target?.team === actor.team) this.failedRescue = { ally: target.id, until: this.clock + PARTY_FAILED_PATH_MS };
       if (this.flanking && target && destination && range !== undefined) {
         this.flanking = false;
+        this.flankAnchor = undefined;
         this.flankFailedUntil = this.clock + PARTY_FLANK_RETRY_MS;
         // 这一帧的预算已经花在失败的侧翼搜索上；普通退路从下一帧继续领预算。
         this.beginSearch(actor, destination, range, 0, target, false);
         return;
       }
       this.flanking = false;
+      this.flankAnchor = undefined;
       this.nextPathAt = this.clock + PARTY_FAILED_PATH_MS; return;
     }
+    const planned = this.flankAnchor ? [...result.path, { ...this.flankAnchor }] : result.path;
     // 搜索跨了几帧，角色可能被其他系统挪过；从离当前位置最近的点继续。
     let start = 0, nearest = Infinity;
-    for (let index = 0; index < result.path.length; index++) {
-      const point = result.path[index]!, distance = Math.hypot(point.x - actor.position.x, point.y - actor.position.y);
+    for (let index = 0; index < planned.length; index++) {
+      const point = planned[index]!, distance = Math.hypot(point.x - actor.position.x, point.y - actor.position.y);
       if (distance >= nearest) break;
       start = index; nearest = distance;
     }
-    this.path = result.path.slice(start);
+    this.path = planned.slice(start);
+  }
+  private goalReachedAt(actor: Combatant, target: Combatant, range: number): boolean {
+    if (target.team === actor.team) return rectDistance(actor, target) + 2 <= range;
+    return attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= range && this.canAttackTarget(actor, target);
   }
   private readonly nextWaypoint = (): Point | undefined => {
     const actor = this.port.actor(this.id); if (!actor || this.disposed) return;
@@ -573,16 +617,18 @@ export class PartyController {
     const capabilities = combatStateCapabilities(actor.states ?? []);
     if (!capabilities.canMove || (target && actor.team !== target.team && (!capabilities.canAutoApproach || !canTargetCombatant(actor, target)))) return;
     while (this.path.length) {
-      const point = this.path[0];
-      if (Math.hypot(actor.position.x - point.x, actor.position.y - point.y) > .5) break;
+      const point = this.path[0]!;
+      const dist = Math.hypot(actor.position.x - point.x, actor.position.y - point.y);
+      if (dist > .5) break;
+      if (this.path.length === 1 && dist > 1e-3 && target && this.destinationRange !== undefined && !this.goalReachedAt(actor, target, this.destinationRange)) break;
       const following = this.path[1];
-      if (following && !canTraverse(actor.position, following, point => this.port.canStand(point))) break;
+      if (following && !canTraverse(actor.position, following, p => this.port.canStand(p))) break;
       this.path.shift();
     }
     const next = this.path[0]; return next && canTraverse(actor.position, next, point => this.port.canStand(point)) ? next : undefined;
   };
   private clearRoute(stop = true): void {
-    this.retreatTarget = undefined;
+    this.retreatTarget = undefined; this.flankAnchor = undefined;
     this.path = []; this.search = undefined; this.flanking = false; this.destination = undefined;
     this.destinationTarget = undefined; this.destinationRange = undefined; this.nextPathAt = 0;
     if (stop) this.port.stop();

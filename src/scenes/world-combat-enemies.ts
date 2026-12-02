@@ -252,6 +252,7 @@ export class WorldCombatEnemyManager implements WorldCombatEnemyOwner {
           () => ({
             bounds: navigation.bounds,
             canStand: point => navigation.terrainFree(point) && !navigation.blockedByContent(shape, point, mover),
+            hasLineOfAttack: (from, to) => navigation.hasLineOfAttack(from, to),
           }),
           Math.max(
             FLOW_FIELD_MIN_BODY_RADIUS_PX,

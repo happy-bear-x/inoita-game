@@ -3,7 +3,7 @@ import type { BasicAttackSelection, BasicAttackWait, ResolvedBasicAttack, SkillA
 import type { ClipName, Facing } from './content.ts';
 import type { GameRectangle, Point } from './navigation.ts';
 import { BASIC_COMBO_WINDOW_FRAMES, attackDistance, faceTarget, targetScore, type BasicAttackHand } from './basic-attack.ts';
-import { needsTarget, settleSkillRepeat, skillPlaybackEvents, type SkillRepeatState } from './skill-action.ts';
+import { isPureSummonAction, needsTarget, settleSkillRepeat, skillPlaybackEvents, type SkillRepeatState } from './skill-action.ts';
 import { planCharge } from './target-charge.ts';
 import { planRearTeleport } from './rear-teleport.ts';
 import { basicSelectionFrames, FULL_ATTACK_SPEED_RATE } from './combat-tempo.ts';
@@ -34,6 +34,8 @@ export { areaShapeMaxReachPx, resolveCueTargets } from './combat-targeting.ts';
 export interface SkillUnitsArrival {
   event: Extract<SkillEvent, { kind: 'units' }>;
   impactCenter?: Point;
+  launchOrigin?: Point;
+  transitionKind?: 'trace' | 'position' | 'stationary';
   selectedTargetId?: string;
   facing?: Facing;
 }
@@ -88,7 +90,7 @@ export interface CombatPort extends SkillExecutionHost {
   face?(direction: Facing): void;
   play(action: ActionPlayback, frame: (index: number) => void, complete: () => void): () => void;
   /** 单目标普攻调用 contact，范围普攻调用 areaContact，技能派发调用 unitsReady。 */
-  frame(action: ActionPlayback, index: number, contact: (targetId: string, hand?: BasicAttackHand) => void, unitsReady: SkillUnitsReady, areaContact?: () => void): void;
+  frame(action: ActionPlayback, index: number, contact: (targetId: string, hand?: BasicAttackHand, launchOrigin?: Point) => void, unitsReady: SkillUnitsReady, areaContact?: () => void): void;
   contact?(event: AttackContact): void;
   areaContact?(event: BasicAreaContact): void;
   manaCost?(skill: NonNullable<ActionPlayback['skill']>): number | undefined;
@@ -101,7 +103,8 @@ export type SkillMovementPort = Pick<CombatPort, 'canPlaceBody' | 'canRelocateRe
 
 export function chargeLanding(caster: Combatant, target: Combatant, charge: NonNullable<SkillAction['charge']>, port: SkillMovementPort) {
   return planCharge(caster, target, charge, point => port.canPlaceBody?.(point) ?? false,
-    point => port.canRelocateReach?.(point) ?? true, point => port.canRelocateVerify?.(point) ?? true);
+    point => port.canRelocateReach?.(point) ?? true, point => port.canRelocateVerify?.(point) ?? true,
+    point => port.hasLineOfAttack?.(point, target.position) ?? true);
 }
 
 export function rearLanding(caster: Combatant, target: Combatant, port: SkillMovementPort) {
@@ -129,7 +132,7 @@ export class CombatController {
   private readonly casterId: string;
   private basic: ResolvedBasicAttack | null;
   private state: CombatSnapshot['state'] = 'idle';
-  private active?: { skill?: ActionPlayback['skill']; basicAttack?: ResolvedBasicAttack | null; basicAttackWait?: BasicAttackWait; targetId?: string; turnToTarget: boolean; approached?: boolean };
+  private active?: { skill?: ActionPlayback['skill']; basicAttack?: ResolvedBasicAttack | null; basicAttackWait?: BasicAttackWait; targetId?: string; turnToTarget: boolean; approached?: boolean; obstructedFrames?: number; lastApproachX?: number; lastApproachY?: number };
   private selectedId?: string;
   private cancelPlayback?: () => void;
   private generation = 0;
@@ -217,6 +220,35 @@ export class CombatController {
   private canReachLine(from: Point, to: Point): boolean {
     return this.port.hasLineOfAttack?.(from, to) ?? true;
   }
+  private isPureSummon(skill: ActionPlayback['skill']): boolean {
+    return !!skill && isPureSummonAction(skill.action);
+  }
+  private stepOutOfPosition(caster: Combatant, target: Combatant, effectiveRange: number): 'no-target' | undefined {
+    const active = this.active!;
+    if (!combatStateCapabilities(caster.states ?? []).canAutoApproach) { this.cancel(false, false); return; }
+    if (!this.port.approachTarget) {
+      if (!this.canReachLine(caster.position, target.position)) {
+        const prevX = active.lastApproachX, prevY = active.lastApproachY;
+        const stalled = !active.approached || (prevX !== undefined && prevY !== undefined
+          && Math.hypot(caster.position.x - prevX, caster.position.y - prevY) < 0.5);
+        const obstructed = (active.obstructedFrames ?? 0) + 1;
+        active.obstructedFrames = obstructed;
+        if (stalled || obstructed > 3) {
+          this.cancel(false, false);
+          return 'no-target';
+        }
+      } else {
+        active.obstructedFrames = 0;
+      }
+    }
+    active.approached = true;
+    active.lastApproachX = caster.position.x; active.lastApproachY = caster.position.y;
+    if (this.port.approachTarget) {
+      if (this.port.approachTarget(target, effectiveRange) === false) this.cancel();
+    } else {
+      this.port.moveToward(target.position);
+    }
+  }
   private requestAction(skill: ActionPlayback['skill'], targetId: string | undefined, turnToTarget: boolean, interruptBasic = false, triggered = false): 'started' | 'busy' | 'cooldown' | 'no-target' | 'no-mana' | 'unavailable' {
     if (this.port.isPaused?.()) return 'busy';
     // 主动技能可以中途接管，但普攻必须等上一轮节奏走完；取消动作不会提前放行。
@@ -232,25 +264,25 @@ export class CombatController {
     const profile = skill?.action ?? this.basic;
     if (!profile) return 'no-target';
     const wanted = !skill || needsTarget(skill.action);
+    const pureSummon = this.isPureSummon(skill);
     const previousId = targetId ?? this.selectedId;
     const previous = previousId ? this.port.actor(previousId) : undefined;
+    const previousTargetable = !!previous && previous.team !== caster.team && canTargetCombatant(caster, previous);
     const validPrevious =
-      previous &&
-      previous.team !== caster.team &&
-      canTargetCombatant(caster, previous) &&
-      (!!this.port.approachTarget || this.canReachLine(caster.position, previous.position))
+      previousTargetable && (!!this.port.approachTarget || pureSummon || this.canReachLine(caster.position, previous.position))
         ? previous
         : undefined;
+    const keepLockedSelection = !!targetId || (previousTargetable && !this.port.approachTarget);
     const enemies = this.port.candidates().filter(
-      actor => actor.team !== caster.team && canTargetCombatant(caster, actor) && this.canReachLine(caster.position, actor.position),
+      actor => actor.team !== caster.team && canTargetCombatant(caster, actor) && (pureSummon || this.canReachLine(caster.position, actor.position)),
     );
     // 狙击这类被动的射程加成同时放宽起手搜索与追近距离；单元范围另由 cue 自己的加成处理。
     const rangeBonus = this.port.rangeBonusUnits?.(this.casterId) ?? 0;
-    const target = wanted ? validPrevious ?? (targetId ? undefined : enemies.map(actor => ({ actor, score: targetScore(caster.position, actor.position, this.port.facing(), profile.searchRadiusPx + rangeBonus * 8) }))
+    const target = wanted ? validPrevious ?? (keepLockedSelection ? undefined : enemies.map(actor => ({ actor, score: targetScore(caster.position, actor.position, this.port.facing(), profile.searchRadiusPx + rangeBonus * 8) }))
       .filter(item => item.score > 0).sort((a, b) => b.score - a.score)[0]?.actor) : undefined;
     const needsMove = !!target && (
       attackDistance(caster.position, caster.bounds, target.position, target.bounds) > profile.approachDistanceUnits + rangeBonus ||
-      !this.canReachLine(caster.position, target.position)
+      (!pureSummon && !this.canReachLine(caster.position, target.position))
     );
     if (needsMove && !combatStateCapabilities(caster.states ?? []).canAutoApproach) return 'busy';
     if (replaceBasic) this.cancel(false, false);
@@ -289,24 +321,13 @@ export class CombatController {
     if (!caster || !combatStateCapabilities(caster.states ?? []).canAct || (this.active.targetId && (!target || !canTargetCombatant(caster, target)))) { this.cancel(); return; }
     const { skill } = this.active, profile = skill?.action ?? this.basic;
     if (!profile) { this.cancel(); return; }
+    const pureSummon = this.isPureSummon(skill);
     const effectiveRange = profile.approachDistanceUnits + (this.port.rangeBonusUnits?.(this.casterId) ?? 0);
     const outOfPosition = !!target && (
       attackDistance(caster.position, caster.bounds, target.position, target.bounds) > effectiveRange ||
-      !this.canReachLine(caster.position, target.position)
+      (!pureSummon && !this.canReachLine(caster.position, target.position))
     );
-    if (outOfPosition) {
-      if (!combatStateCapabilities(caster.states ?? []).canAutoApproach) { this.cancel(false, false); return; }
-      if (!this.port.approachTarget && !this.canReachLine(caster.position, target.position)) {
-        this.cancel(false, false);
-        return 'no-target';
-      }
-      this.active.approached = true;
-      if (this.port.approachTarget) {
-        if (this.port.approachTarget(target, effectiveRange) === false) this.cancel();
-      }
-      else this.port.moveToward(target.position);
-      return;
-    }
+    if (outOfPosition) return this.stepOutOfPosition(caster, target, effectiveRange);
     if (target && this.active.approached && this.port.canFinishApproach?.(target.id) === false) { this.cancel(); return; }
     const charge = skill?.action.charge && target ? chargeLanding(caster, target, skill.action.charge, this.port) : undefined;
     if (skill?.action.charge && !charge) { this.cancel(); return 'no-target'; }
@@ -384,15 +405,16 @@ export class CombatController {
             .slice(0, event.limit).map(target => ({ id: target.id, position: { ...target.position } }));
         }
         const contacted = new Set<string>();
-        const contact = (targetId: string, hand?: BasicAttackHand) => {
+        const contact = (targetId: string, hand?: BasicAttackHand, launchOrigin?: Point) => {
           const contactKey = JSON.stringify([targetId, hand ?? 'main-hand']);
           if (action.basicAttack?.strikes && generation !== this.generation || skill || action.basicAttackWait || action.basicAttack?.targeting || contacted.has(contactKey)) return;
           const source = this.port.actor(this.casterId), recipient = this.port.actor(targetId);
-          if (!source || !recipient || !canTargetCombatant(source, recipient) || !this.canReachLine(source.position, recipient.position)) return;
+          if (!source || !recipient || !canTargetCombatant(source, recipient) || !this.canReachLine(launchOrigin ?? source.position, recipient.position)) return;
           contacted.add(contactKey);
           if (source.id === recipient.id || source.team === recipient.team) return;
           this.port.contact?.({
             casterId: source.id, targetId: recipient.id,
+            ...(launchOrigin ? { launchOrigin } : {}),
             ...(action.basicAttack?.strikes ? { hand: hand ?? 'main-hand', basicAttack: action.basicAttack } : {})
           });
         };
@@ -414,7 +436,8 @@ export class CombatController {
           arrivals.set(arrival, results);
           results = executeSkillUnits({
             casterId: this.casterId, skill, cues: arrival.event.cues,
-            origin: arrival.impactCenter, selectedTargetId: arrival.selectedTargetId, facing: arrival.facing ?? action.facing
+            origin: arrival.impactCenter, launchOrigin: arrival.launchOrigin, transitionKind: arrival.transitionKind,
+            selectedTargetId: arrival.selectedTargetId, facing: arrival.facing ?? action.facing
           }, {
             ...this.port,
             currentTargetId: () => this.selectedId,

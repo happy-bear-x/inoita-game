@@ -489,7 +489,16 @@ export class FriendlySummonController {
     if (this.pathTargetId && this.pathTargetId !== this.ownerId) {
       const target = this.port.actor(this.pathTargetId); if (!target || !canTargetCombatant(actor, target)) return;
     }
-    while (this.path.length && distance(actor.position, this.path[0]) <= .5) this.path.shift();
+    while (this.path.length) {
+      const wp = this.path[0]!;
+      const dist = distance(actor.position, wp);
+      if (dist > .5) break;
+      if (this.path.length === 1 && dist > 1e-3 && this.pathTargetId && this.pathTargetId !== this.ownerId) {
+        const target = this.port.actor(this.pathTargetId);
+        if (target && !this.inRange(actor, target)) break;
+      }
+      this.path.shift();
+    }
     const next = this.path[0];
     if (next && !canTraverse(actor.position, next, point => this.port.canStand(point))) { this.path = []; this.nextDecisionAt = this.clock; return; }
     return next;

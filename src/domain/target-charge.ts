@@ -15,8 +15,9 @@ export interface ChargePlan { destination: Point; close: boolean }
 export function planCharge(caster: Combatant, target: Combatant, charge: SkillCharge,
   canStand: (point: Point) => boolean,
   canReach: (point: Point) => boolean = () => true,
-  verify: (point: Point) => boolean = () => true): ChargePlan | undefined {
-  if (attackDistance(caster.position, caster.bounds, target.position, target.bounds) - 2 < charge.closeDistanceUnits) {
+  verify: (point: Point) => boolean = () => true,
+  canHit: (point: Point) => boolean = () => true): ChargePlan | undefined {
+  if (attackDistance(caster.position, caster.bounds, target.position, target.bounds) - 2 < charge.closeDistanceUnits && canHit(caster.position)) {
     return { destination: { ...caster.position }, close: true };
   }
   const size = charge.gridSizePx;
@@ -74,7 +75,7 @@ export function planCharge(caster: Combatant, target: Combatant, charge: SkillCh
     const current = pop();
     if (current.cost !== costs.get(key(current.x, current.y))) continue;
     const destination = { x: current.x * size, y: current.y * size };
-    if (distance(current) <= charge.stoppingDistanceUnits && canStandCell(current.x, current.y) && canReachCell(current.x, current.y)) {
+    if (distance(current) <= charge.stoppingDistanceUnits && canStandCell(current.x, current.y) && canReachCell(current.x, current.y) && canHit(destination)) {
       // 搜索中即时复核：通过就用这个点，不通过就继续找下一个。
       if (verifyAttempts >= MAX_VERIFY_ATTEMPTS) break;
       verifyAttempts++;
@@ -89,17 +90,17 @@ export function planCharge(caster: Combatant, target: Combatant, charge: SkillCh
       push({ x: nextX, y: nextY, cost, order: nextOrder++ });
     }
   }
-  return forwardFallback(caster, target, canStand, canReach, verify);
+  return forwardFallback(caster, target, canStand, canReach, verify, canHit);
 }
 
-/** 朝目标方向逐格退到最远的可站点；原地也站不住时返回 undefined。 */
+/** 朝目标方向逐格退到最远的可站点；原地也站不住或最终落点仍无攻击视线时返回 undefined。 */
 function forwardFallback(caster: Combatant, target: Combatant,
   canStand: (point: Point) => boolean, canReach: (point: Point) => boolean,
-  verify: (point: Point) => boolean): ChargePlan | undefined {
+  verify: (point: Point) => boolean, canHit: (point: Point) => boolean): ChargePlan | undefined {
   if (!canStand(caster.position)) return undefined;
   const dx = target.position.x - caster.position.x, dy = target.position.y - caster.position.y;
   const distance = Math.hypot(dx, dy);
-  if (distance <= 0) return { destination: { ...caster.position }, close: false };
+  if (distance <= 0) return canHit(caster.position) ? { destination: { ...caster.position }, close: false } : undefined;
   const steps = Math.floor(distance);
   let landing = { ...caster.position };
   for (let index = 1; index <= steps; index++) {
@@ -107,5 +108,5 @@ function forwardFallback(caster: Combatant, target: Combatant,
     if (!canStand(point) || !canReach(point) || !verify(point)) break;
     landing = point;
   }
-  return { destination: landing, close: false };
+  return canHit(landing) ? { destination: landing, close: false } : undefined;
 }

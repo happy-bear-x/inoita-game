@@ -15,7 +15,7 @@ import type { MovementWorld } from '../../src/rendering/movement-world.ts';
 import type { WorldCombat } from '../../src/scenes/world-combat.ts';
 import type { CombatWorldHost } from '../../src/scenes/world-combat-host.ts';
 import { NavigationWorld, type NavigationActor, type NavigationFaction } from '../../src/domain/navigation-world.ts';
-import type { Point } from '../../src/domain/navigation.ts';
+import { actorBlocksLineOfAttack, type Point } from '../../src/domain/navigation.ts';
 import {
   loadBattleCatalog,
   loadCampaignCatalog,
@@ -314,6 +314,7 @@ export function createFakeMovementWorld(navigation: NavigationWorld): MovementWo
       enabled: () => visual.container.visible && body.enable,
       faction: () => faction,
       content: () => !_canMove && faction === 'neutral',
+      blocksLineOfAttack: () => !_canMove && faction === 'neutral' && actorBlocksLineOfAttack(visual.actor),
     };
     actors.set(visual, navActor);
     unregisters.set(visual, navigation.register(navActor));

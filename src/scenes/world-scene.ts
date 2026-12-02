@@ -447,6 +447,7 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
   startBasicAttack(): void {
     this.autoAttack.engage();
     this.combat?.attack();
+    if (this.combat && this.combat.attackState === 'idle' && !this.combat.basicLocked) this.autoAttack.release();
   }
 
   offensiveSkillCompleted(actorId: string): void {
@@ -797,6 +798,7 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     if (this.combat?.attackState !== 'idle') return;
     if (length === 0 && this.autoAttack.next({ targetId: this.combat?.targetId, attackState: this.combat?.attackState ?? 'idle' })) {
       this.combat?.attack();
+      if (this.combat && this.combat.attackState === 'idle' && !this.combat.basicLocked) this.autoAttack.release();
     }
     this.movement.drive(controlled, axis, this.combat?.movementSpeedForPlayer() ?? PLAYER_MOVE_SPEED);
     if (length > 0 && this.combat) {

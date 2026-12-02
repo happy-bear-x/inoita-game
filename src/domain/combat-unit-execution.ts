@@ -12,6 +12,8 @@ import type { Facing } from './content.ts';
 interface SkillExecution extends SkillUnitStart {
   cues: readonly SkillEffectCue[];
   origin?: Point;
+  launchOrigin?: Point;
+  transitionKind?: 'trace' | 'position' | 'stationary';
   selectedTargetId?: string;
   facing?: Facing;
 }
@@ -38,8 +40,10 @@ export function executeSkillUnits(request: Omit<SkillExecution, 'cueIndex'>, por
         const caster = port.actor(casterId);
         if (!caster || !origin) return targets = [];
         const lineOfAttack = port.hasLineOfAttack ? (from: Point, to: Point) => port.hasLineOfAttack!(from, to) : undefined;
-        const originMoved = origin.x !== caster.position.x || origin.y !== caster.position.y;
-        const originBlocked = !!(lineOfAttack && originMoved && !lineOfAttack(caster.position, origin));
+        const detachedGroundEffect = request.transitionKind === 'stationary' || request.transitionKind === 'position';
+        const referenceOrigin = request.launchOrigin ?? caster.position;
+        const originMoved = origin.x !== referenceOrigin.x || origin.y !== referenceOrigin.y;
+        const originBlocked = !!(lineOfAttack && !detachedGroundEffect && originMoved && !lineOfAttack(referenceOrigin, origin));
         const source = { ...caster, position: origin, ...(request.facing ? { facing: request.facing } : {}) };
         if (cue.target === 'target-area') {
           if (originBlocked) return targets = [];

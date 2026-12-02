@@ -131,9 +131,55 @@ export function segmentBlockedByBox(
   return tMax - tMin > TILE_EDGE_EPSILON;
 }
 
+const LINE_OF_ATTACK_BARRIER_ID =
+  /(?:^|-)(?:door|gate|gateway|fence|barricade|barrier|boulder\d*|spider-web|prison|treasure-box|treasure-chest|old-box|bookshelf|bloody-den|grave|spiritual-tree|wrecked-guardian|story-flame|story-pit)(?:-|$)/i;
+
+/** 静态世界实体是否充当攻击视线屏障（门、栅栏、路障、巨石、宝箱等）；人物 NPC、泉水、火堆与地面开关不挡攻击。 */
+export function actorBlocksLineOfAttack(actor: {
+  id: string;
+  chest?: string;
+  service?: string;
+  portrait?: string | null;
+  collision?: GameRectangle;
+}): boolean {
+  if (!actor.collision || actor.portrait || actor.service || actor.id.startsWith('enemy-')) return false;
+  return !!actor.chest || LINE_OF_ATTACK_BARRIER_ID.test(actor.id) || actor.id.startsWith('box-');
+}
+
+function pointTouchesOpenTile(map: CollisionMap, originX: number, originY: number, point: Point): boolean {
+  const relX = (point.x - originX) / map.tileSize, relY = (point.y - originY) / map.tileSize;
+  const nearCol = Math.round(relX), nearRow = Math.round(relY);
+  const c0 = Math.abs(relX - nearCol) <= TILE_EDGE_EPSILON ? nearCol - 1 : Math.floor(relX);
+  const c1 = Math.abs(relX - nearCol) <= TILE_EDGE_EPSILON ? nearCol : Math.floor(relX);
+  const r0 = Math.abs(relY - nearRow) <= TILE_EDGE_EPSILON ? nearRow - 1 : Math.floor(relY);
+  const r1 = Math.abs(relY - nearRow) <= TILE_EDGE_EPSILON ? nearRow : Math.floor(relY);
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      if (c >= 0 && c < map.columns && r >= 0 && r < map.rows && !tileBlocked(map, c, r)) return true;
+    }
+  }
+  return false;
+}
+
+function seamCellBlocked(
+  map: CollisionMap,
+  col: number,
+  row: number,
+  seamCol: number | undefined,
+  seamRow: number | undefined,
+): boolean {
+  if (seamCol !== undefined) {
+    return !((seamCol > 0 && !tileBlocked(map, seamCol - 1, row)) || (seamCol < map.columns && !tileBlocked(map, seamCol, row)));
+  }
+  if (seamRow !== undefined) {
+    return !((seamRow > 0 && !tileBlocked(map, col, seamRow - 1)) || (seamRow < map.rows && !tileBlocked(map, col, seamRow)));
+  }
+  return tileBlocked(map, col, row);
+}
+
 /**
  * 地面脚点线段 `from -> to` 是否被 `CollisionMap` 越界、阻挡格或对角线阶梯崖壁夹角（`# .` / `. #`）截断。
- * 采用精确 2D 网格步进遍历，零临时对象分配且不漏采薄角。
+ * 采用精确 2D 网格步进遍历，零临时对象分配且四向边界对称。
  */
 export function segmentBlockedByTerrain(
   map: CollisionMap,
@@ -154,10 +200,17 @@ export function segmentBlockedByTerrain(
   }
   const rawDx = to.x - from.x, rawDy = to.y - from.y;
   if (Math.abs(rawDx) <= TILE_EDGE_EPSILON && Math.abs(rawDy) <= TILE_EDGE_EPSILON) {
-    const col = Math.min(cols - 1, Math.max(0, Math.floor((from.x - originX) / tileSize)));
-    const row = Math.min(rows - 1, Math.max(0, Math.floor((from.y - originY) / tileSize)));
-    return tileBlocked(map, col, row);
+    return !pointTouchesOpenTile(map, originX, originY, from);
   }
+  const relFromX = (from.x - originX) / tileSize, relFromY = (from.y - originY) / tileSize;
+  const relToX = (to.x - originX) / tileSize, relToY = (to.y - originY) / tileSize;
+  const roundCol = Math.round(relFromX), roundRow = Math.round(relFromY);
+  // 贴缝只适用于整条线都落在同一条格边上；起点与终点若被亚阈值抖动分到缝两侧，
+  // 实际已经切入其中一格的内部，必须按普通格步进检查，不能当成平行贴墙放行。
+  const sameColumnBand = Math.floor(relFromX) === Math.floor(relToX);
+  const sameRowBand = Math.floor(relFromY) === Math.floor(relToY);
+  const seamCol = sameColumnBand && Math.abs(rawDx) <= TILE_EDGE_EPSILON && Math.abs(relFromX - roundCol) <= TILE_EDGE_EPSILON ? roundCol : undefined;
+  const seamRow = sameRowBand && Math.abs(rawDy) <= TILE_EDGE_EPSILON && Math.abs(relFromY - roundRow) <= TILE_EDGE_EPSILON ? roundRow : undefined;
   const shrink = 1e-6;
   const x0 = Math.min(maxX - TILE_EDGE_EPSILON, Math.max(originX + TILE_EDGE_EPSILON, from.x + rawDx * shrink));
   const y0 = Math.min(maxY - TILE_EDGE_EPSILON, Math.max(originY + TILE_EDGE_EPSILON, from.y + rawDy * shrink));
@@ -165,11 +218,11 @@ export function segmentBlockedByTerrain(
   const y1 = Math.min(maxY - TILE_EDGE_EPSILON, Math.max(originY + TILE_EDGE_EPSILON, from.y + rawDy * (1 - shrink)));
   let col = Math.floor((x0 - originX) / tileSize), row = Math.floor((y0 - originY) / tileSize);
   const endCol = Math.floor((x1 - originX) / tileSize), endRow = Math.floor((y1 - originY) / tileSize);
-  if (tileBlocked(map, col, row) || tileBlocked(map, endCol, endRow)) return true;
+  if (seamCellBlocked(map, col, row, seamCol, seamRow) || seamCellBlocked(map, endCol, endRow, seamCol, seamRow)) return true;
   if (col === endCol && row === endRow) return false;
   const dx = x1 - x0, dy = y1 - y0;
-  const stepX = dx > TILE_EDGE_EPSILON ? 1 : dx < -TILE_EDGE_EPSILON ? -1 : 0;
-  const stepY = dy > TILE_EDGE_EPSILON ? 1 : dy < -TILE_EDGE_EPSILON ? -1 : 0;
+  const stepX = endCol > col ? 1 : endCol < col ? -1 : 0;
+  const stepY = endRow > row ? 1 : endRow < row ? -1 : 0;
   const tDeltaX = stepX !== 0 ? tileSize / Math.abs(dx) : Number.POSITIVE_INFINITY;
   const tDeltaY = stepY !== 0 ? tileSize / Math.abs(dy) : Number.POSITIVE_INFINITY;
   const nextX = originX + (stepX > 0 ? col + 1 : col) * tileSize;
@@ -185,17 +238,17 @@ export function segmentBlockedByTerrain(
       row += stepY;
       tMaxX += tDeltaX;
       tMaxY += tDeltaY;
-      if (tileBlocked(map, col, row)) return true;
+      if (seamCellBlocked(map, col, row, seamCol, seamRow)) return true;
     } else if (tMaxX < tMaxY) {
       if (tMaxX > 1 + 1e-9) break;
       col += stepX;
       tMaxX += tDeltaX;
-      if (tileBlocked(map, col, row)) return true;
+      if (seamCellBlocked(map, col, row, seamCol, seamRow)) return true;
     } else {
       if (tMaxY > 1 + 1e-9) break;
       row += stepY;
       tMaxY += tDeltaY;
-      if (tileBlocked(map, col, row)) return true;
+      if (seamCellBlocked(map, col, row, seamCol, seamRow)) return true;
     }
   }
   return false;

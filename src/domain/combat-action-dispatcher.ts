@@ -55,7 +55,7 @@ export class CombatActionDispatcher {
       if (index === 0) strike(); else this.port.runtime.schedule(casterId, index, strike);
     });
   }
-  frame(action: ActionPlayback, index: number, contact: (id: string, hand?: BasicAttackHand) => void = () => { }, ready: SkillUnitsReady = () => [],
+  frame(action: ActionPlayback, index: number, contact: (id: string, hand?: BasicAttackHand, launchOrigin?: Point) => void = () => { }, ready: SkillUnitsReady = () => [],
     feedback: (event: SkillFeedbackEvent) => void = () => { }, dispatch: ActionDispatchRunner = (_definition, work, after) => { work(); after?.(); }, area: () => void = () => { }): void {
     const p = this.port, { caster, target, skill, basicAttack, facing } = action;
     p.pose(action, index);
@@ -74,10 +74,12 @@ export class CombatActionDispatcher {
         const work = () => {
           if (basicAttack.targeting) area();
           else if (target) {
+            const launchOrigin = { ...caster.position };
             const arrive = () => {
               const live = p.actor(target.id); if (!live) return;
+              if (p.hasLineOfAttack && !p.hasLineOfAttack(launchOrigin, live.position)) return;
               for (const effect of basicAttack.targetEffects ?? []) { const recipient = effect.recipient === 'caster' ? p.actor(caster.id) : live; if (recipient) this.visual(effect, effect.variant ?? 'default', recipient); }
-              p.notify('basic-attack-impact', { casterId: caster.id, targetId: target.id, ...detail }); contact(target.id, hand);
+              p.notify('basic-attack-impact', { casterId: caster.id, targetId: target.id, ...detail }); contact(target.id, hand, launchOrigin);
             };
             if (basicAttack.projectile) {
               const flight = basicAttack.projectile;
@@ -103,9 +105,11 @@ export class CombatActionDispatcher {
         case 'feedback': feedback(event); break;
         case 'cast': this.visual(event.effect, event.effect.variant ?? 'default', caster); break;
         case 'units': {
+          const launchOrigin = { ...caster.position };
+          const transitionKind = skill.action.transition?.kind;
           const work = () => {
             const executeAt = (selectedTargetId?: string) => {
-              const arrival = { event, selectedTargetId, impactCenter: undefined as Point | undefined }; let executed = false;
+              const arrival = { event, selectedTargetId, impactCenter: undefined as Point | undefined, launchOrigin, transitionKind }; let executed = false;
               return (center?: Point) => {
                 if (executed) return; executed = true; arrival.impactCenter = center;
                 const results = ready(arrival);

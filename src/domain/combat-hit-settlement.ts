@@ -83,7 +83,8 @@ export function settleAttackContact(host: CombatSettlementHost, event: AttackCon
     if (!event.skillId && host.port.hasLineOfAttack) {
       const sourceCombatant = host.port.combatant(event.casterId);
       const targetCombatant = host.port.combatant(event.targetId);
-      if (sourceCombatant && targetCombatant && !host.port.hasLineOfAttack(sourceCombatant.position, targetCombatant.position)) {
+      const origin = event.launchOrigin ?? sourceCombatant?.position;
+      if (origin && targetCombatant && !host.port.hasLineOfAttack(origin, targetCombatant.position)) {
         return;
       }
     }

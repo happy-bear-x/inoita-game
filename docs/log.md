@@ -118,3 +118,11 @@
 
 - **衣柜内容契约与全部件覆盖（`public/content/wardrobe.json`、`public/assets/wardrobe/parts-1.png`、`domain/wardrobe.ts`、`item-catalog-validation.ts`）**：从原版 `i_player` 导出全部 11 类四向人形剧情姿态（44 个动作映射、新增 33 条帧序列与 `lie-side` 6×4 辅助图块 `cast-prop-2`）写入 `wardrobe.storyPoses` 并纳入 `parseWardrobe` 校验。
 - **阻断隐式裸装回退与舞台按需单条补合（`outfit-pool.ts`、`wardrobe.ts`、`appearance-ownership.ts`、`story-stage-scene.ts`、`story-presenter.ts`）**：`OutfitPool` 合成穿戴外观时从 `base.clips` 剥离 `storyPoses` 静态原图（局部 `clipNames` 外观仅保留请求剪辑），杜绝播放未合动作时切回初始无装扮序列图；`StoryStageScene` 在 `showStage`、`refreshActorAppearance` 与 `prepareActorClip`（承接 `pose` 及保持姿态 `face` 转向）中按实时穿戴单条补合所需剧情姿态并经 `mergeAppearances` 组合不可变外观，保持日常战斗零额外显存占用并兼容 WebGL 上下文恢复。同步更新 [ui-and-rendering.md](ui-and-rendering.md) 与 [story-and-quests.md](story-and-quests.md)。
+
+---
+
+## [2026-12-02] update | 收紧攻击视线边界对称、发射起点复核与固定单位转火
+
+- **贴墙平行射击与亚阈值穿格（`src/domain/navigation.ts`）**：`segmentBlockedByTerrain` 仅在起终点落在同一条格边时启用贴缝放行；起点与终点被亚阈值抖动分到缝两侧时按普通格步进检查，保留贴墙平行射击同时拦下斜擦薄墙的漏判。
+- **静态机关分类与飞弹发射起点（`src/domain/navigation.ts`、`navigation-world.ts`、`movement-world.ts`、`combat.ts`、`combat-action-dispatcher.ts`、`combat-hit-settlement.ts`、`combat-unit-execution.ts`）**：新增 `actorBlocksLineOfAttack`，只让门、栅栏、路障、巨石、蛛网与未开宝箱等静态机关挡线，人物 NPC、泉水与地面开关放行；普攻与技能 `units` 记录出手瞬间 `launchOrigin`，目标躲入掩体后零伤害零受击特效，射手射后退入掩体仍正常命中，`stationary` / `position` 地面效果在落点按径向视线结算；纯召唤技不受目标视线阻挡，手动锁定的受阻目标不被静默改打，受阻接近用帧计数防止原地无限追击。
+- **固定单位、伙伴与寻路（`enemy-ai.ts`、`party-ai.ts`、`party-tactics.ts`、`friendly-summon-ai.ts`、`flow-field.ts`、`target-charge.ts`、`skill-action.ts`）**：不可移动首领与定身伙伴在主仇恨目标进掩体时保留仇恨账本并转打可命中的次威胁（硬嘲讽期间保持嘲讽目标）；流场 0 距离种子环要求对目标具备 `hasLineOfAttack`，侧翼锚点追加精确末航点并用 0.5px 末航点保护避免墙角死锁；冲锋落点必须对目标可命中，队友增益按受术者自身视线评估，治疗不再要求施法者与敌人有视线。扩展 `tests/combat-line-of-attack.test.ts` 覆盖并同步 [combat-and-ai.md](combat-and-ai.md)。

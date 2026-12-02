@@ -4,7 +4,7 @@ import { ATTACK_DISTANCE_BASE_UNITS, attackDistance, targetDistance } from './ba
 import { CombatController, canTargetCombatant } from './combat.ts';
 import { combatStateCapabilities } from './combat-state.ts';
 import type { AttackContact, Combatant, CombatPort, CombatSnapshot, Cooldown } from './combat.ts';
-import { needsTarget } from './skill-action.ts';
+import { isPureSummonAction, needsTarget } from './skill-action.ts';
 import type { GameRectangle, Point } from './navigation.ts';
 import { canTraverse, createPathSearch, PATH_GRID_SIZE, type PathSearch } from './pathfinding.ts';
 import { enemyAwarenessRangeUnits } from './enemy-engagement.ts';
@@ -412,6 +412,37 @@ export class EnemyController {
     return false;
   }
 
+  private isPureSummonSkill(skill?: EnemyPlayableSkill): boolean {
+    return !!skill && isPureSummonAction(skill.action);
+  }
+
+  private immobileFallbackTarget(actor: Combatant, primary: Combatant, maxRange: number): Combatant | undefined {
+    const canMove = this.behavior.canMove && this.behavior.moveSpeedPxPerSecond > 0 && combatStateCapabilities(actor.states ?? []).canMove;
+    if (canMove) return undefined;
+    // 硬嘲讽期间保持嘲讽目标；够不着就原地等待，不能借「转打次威胁」绕过嘲讽。
+    // 嘲讽者倒地或潜行后仇恨门控已释放，允许正常转火。
+    const taunter = this.port.threat?.tauntedBy?.();
+    const taunterActor = taunter !== undefined ? this.port.actor(taunter) : undefined;
+    if (taunter !== undefined && taunterActor && this.port.isAlive?.(taunter) !== false && canTargetCombatant(actor, taunterActor)) return undefined;
+    if (attackDistance(actor.position, actor.bounds, primary.position, primary.bounds) <= maxRange && this.canAttackTarget(actor, primary)) {
+      return undefined;
+    }
+    let best: Combatant | undefined, bestDist = Infinity;
+    for (const candidate of this.port.candidates()) {
+      if (candidate.id === primary.id || candidate.team === actor.team || !canTargetCombatant(actor, candidate)) continue;
+      if (this.port.isAlive?.(candidate.id) === false) continue;
+      const engaged = this.port.threat ? this.port.threat.has(candidate.id) : this.inAwareness(actor, candidate);
+      if (!engaged) continue;
+      const dist = attackDistance(actor.position, actor.bounds, candidate.position, candidate.bounds);
+      if (dist > maxRange || !this.canAttackTarget(actor, candidate)) continue;
+      const px = targetDistance(actor.position, candidate.position);
+      if (px < bestDist || (px === bestDist && (!best || candidate.id.localeCompare(best.id) < 0))) {
+        best = candidate; bestDist = px;
+      }
+    }
+    return best;
+  }
+
   private tryCastReadySkill(
     actor: Combatant,
     target: Combatant,
@@ -421,16 +452,18 @@ export class EnemyController {
   ): boolean {
     const available = this.port.threat
       ? ready
-      : ready.filter(skill => !needsTarget(skill.action) || (distance <= skill.action.approachDistanceUnits + rangeBonus && this.canAttackTarget(actor, target)));
+      : ready.filter(skill => !needsTarget(skill.action) || (distance <= skill.action.approachDistanceUnits + rangeBonus && (this.isPureSummonSkill(skill) || this.canAttackTarget(actor, target))));
     if (!available.length) return false;
     // 多项可放时取最后一项命中绑定的技能。
     const skill = available[available.length - 1]!;
-    if (needsTarget(skill.action) && this.holdImmobileAction(actor, target, skill.action.approachDistanceUnits + rangeBonus, skill)) {
+    const skillRange = skill.action.approachDistanceUnits + rangeBonus;
+    const effectiveTarget = needsTarget(skill.action) ? (this.immobileFallbackTarget(actor, target, skillRange) ?? target) : target;
+    if (needsTarget(skill.action) && this.holdImmobileAction(actor, effectiveTarget, skillRange, skill)) {
       return true;
     }
     this.path = []; this.destination = undefined; this.search = undefined;
     if (this.port.threat && !this.mapWide) { this.nextPathAt = 0; this.failedPathUntil = 0; }
-    const result = this.combat!.request({ ...skill, level: skill.level, manaCost: skill.manaCost }, target.id, this.behavior.canTurn);
+    const result = this.combat!.request({ ...skill, level: skill.level, manaCost: skill.manaCost }, effectiveTarget.id, this.behavior.canTurn);
     if (this.port.threat && (result !== 'started' || this.combat!.actionState() === 'idle')) {
       this.returnHome();
       return true;
@@ -449,16 +482,18 @@ export class EnemyController {
   ): boolean {
     if (!this.attack) return false;
     const attackRange = this.attack.approachDistanceUnits + rangeBonus;
-    const inAttackPosition = distance <= attackRange && this.canAttackTarget(actor, target);
+    const effectiveTarget = this.immobileFallbackTarget(actor, target, attackRange) ?? target;
+    const effectiveDistance = effectiveTarget === target ? distance : attackDistance(actor.position, actor.bounds, effectiveTarget.position, effectiveTarget.bounds);
+    const inAttackPosition = effectiveDistance <= attackRange && this.canAttackTarget(actor, effectiveTarget);
     if (!this.port.threat && !inAttackPosition) return false;
-    if (this.holdImmobileAction(actor, target, attackRange)) return true;
+    if (this.holdImmobileAction(actor, effectiveTarget, attackRange)) return true;
     if (this.combat!.isBasicLocked()) {
       if (!inAttackPosition && !capabilities.canAutoApproach) {
         if (this.port.threat) this.returnHome();
         else this.port.stop();
         return true;
       }
-      if (this.combat!.selectedTargetId() !== target.id) this.combat!.setReactionTarget(target.id);
+      if (this.combat!.selectedTargetId() !== effectiveTarget.id) this.combat!.setReactionTarget(effectiveTarget.id);
       if (inAttackPosition) {
         this.path = []; this.destination = undefined; this.search = undefined;
         this.directView = undefined; this.flowActive = false; this.progressPosition = undefined;
@@ -467,13 +502,13 @@ export class EnemyController {
       }
       this.state = 'chasing';
       if (this.behavior.canMove && this.behavior.moveSpeedPxPerSecond > 0) {
-        if (!this.navigate(actor, target.position, target, attackRange) && this.port.threat) this.returnHome();
+        if (!this.navigate(actor, effectiveTarget.position, effectiveTarget, attackRange) && this.port.threat) this.returnHome();
       } else this.port.stop();
       return true;
     }
     this.path = []; this.destination = undefined; this.search = undefined;
     if (this.port.threat && !this.mapWide) { this.nextPathAt = 0; this.failedPathUntil = 0; }
-    const result = this.combat!.requestTarget(target.id, this.behavior.canTurn);
+    const result = this.combat!.requestTarget(effectiveTarget.id, this.behavior.canTurn);
     if (this.port.threat && (result !== 'started' || this.combat!.actionState() === 'idle')) {
       this.returnHome();
       return true;
@@ -541,7 +576,8 @@ export class EnemyController {
   }
 
   private holdImmobileAction(actor: Combatant, target: Combatant, range: number, skill?: EnemyPlayableSkill): boolean {
-    const canHitHere = attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= range && this.canAttackTarget(actor, target);
+    const canHitHere = attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= range
+      && (this.isPureSummonSkill(skill) || this.canAttackTarget(actor, target));
     if (!this.port.threat || canHitHere || actor.states?.includes('ambush')) { this.heldSearch = undefined; return false; }
     if (this.behavior.canMove && this.behavior.moveSpeedPxPerSecond > 0 && combatStateCapabilities(actor.states ?? []).canMove) { this.heldSearch = undefined; return false; }
     const manaCost = skill ? (this.port.manaCost?.(skill) ?? skill.manaCost) : undefined;

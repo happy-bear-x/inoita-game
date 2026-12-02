@@ -29,6 +29,7 @@ export interface AttackContact {
   skillId?: string;
   hand?: BasicAttackHand;
   basicAttack?: ResolvedBasicAttack;
+  launchOrigin?: Point;
 }
 
 export interface BasicAreaContact {

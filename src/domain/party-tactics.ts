@@ -203,6 +203,7 @@ function evaluateAllyBuffEffect(
   unit: Extract<CombatUnit, { effect: 'buff' }>,
   affected: readonly Combatant[],
   target: Combatant | undefined,
+  enemies: readonly Combatant[],
   local: readonly Combatant[],
   enemyIds: ReadonlySet<string>,
   range: number,
@@ -218,16 +219,30 @@ function evaluateAllyBuffEffect(
       const inReach = (enemy: Combatant) =>
         attackDistance(ally.position, ally.bounds, enemy.position, enemy.bounds) <= port.attackRange(ally.id) &&
         canLineReach(port, ally.position, enemy.position);
+      const pool = ally.id === actor.id ? local : enemies;
       const fighting = foe && foe.team !== ally.team
-        ? inReach(foe) && ((distance(foe) <= range && enemyIds.has(foe.id)) || (port.attacking(ally.id) && distance(foe) <= range + 2))
-        : local.some(inReach);
+        ? inReach(foe) && ((ally.id !== actor.id || distance(foe) <= range) && enemyIds.has(foe.id) || (port.attacking(ally.id) && distance(foe) <= range + 2))
+        : pool.some(inReach);
       if (fighting) support = Math.max(support, profile.costsHealth ? 10 : pressured ? 8 : 3);
     }
-    if (uses.includes('defend') && local.some(enemy => port.targetOf?.(enemy.id) === ally.id)) {
+    if (uses.includes('defend') && enemies.some(enemy => (ally.id !== actor.id || distance(enemy) <= range) && port.targetOf?.(enemy.id) === ally.id)) {
       defense = Math.max(defense, 12 + (healthFraction(port, ally.id) < 0.5 ? 5 : 0));
     }
   }
   return { support, defense };
+}
+
+function isEngagedForHeal(
+  periodicHeal: boolean,
+  caster: Combatant,
+  healRange: number,
+  enemies: readonly Combatant[],
+  distance: (enemy: Combatant) => number,
+  range: number,
+): boolean {
+  return periodicHeal
+    ? enemies.some(enemy => Math.floor(targetDistance(caster.position, enemy.position) / PIXELS_PER_DISTANCE_UNIT) <= healRange)
+    : enemies.some(enemy => distance(enemy) <= range);
 }
 
 /** 普攻的基准收益为 5。多个动作同分时保留技能表中靠前的一项。 */
@@ -288,8 +303,7 @@ export function choosePartyAction(actor: Combatant, target: Combatant | undefine
       const periodicHeal = unit.effect === 'buff' && unit.ranks[(skill.level ?? 1) - 1]?.effect.periodic.some(p => p.kind === 'healing');
       if ((unit.effect === 'heal' || periodicHeal) && uses.includes('heal')) {
         const healRange = Math.floor(cue.targetRangePx / PIXELS_PER_DISTANCE_UNIT) + bonus;
-        const engaged = periodicHeal ? enemies.some(enemy =>
-          Math.floor(targetDistance(caster.position, enemy.position) / PIXELS_PER_DISTANCE_UNIT) <= healRange) : local.length > 0;
+        const engaged = isEngagedForHeal(periodicHeal === true, caster, healRange, enemies, distance, range);
         healing = Math.max(healing, healingValue(affected, port, unit, high ? 0.7 : 0.5, engaged, periodicHeal === true, uses.includes('buff')));
         if (cue.target === 'ally-heal') {
           const reach = Math.floor(cue.targetRangePx / PIXELS_PER_DISTANCE_UNIT) + bonus;
@@ -305,7 +319,7 @@ export function choosePartyAction(actor: Combatant, target: Combatant | undefine
       }
       if (target) offense = Math.max(offense, attackValue(actor.id, uses, { cue, unit }, affected.filter(a => enemyIds.has(a.id)), port, boss, skill.level ?? 1));
       if (unit.effect === 'buff') {
-        const buffGain = evaluateAllyBuffEffect(actor, uses, profile, unit, affected, target, local, enemyIds, range, pressured, distance, port);
+        const buffGain = evaluateAllyBuffEffect(actor, uses, profile, unit, affected, target, enemies, local, enemyIds, range, pressured, distance, port);
         support = Math.max(support, buffGain.support);
         defense = Math.max(defense, buffGain.defense);
       }

@@ -29,6 +29,7 @@ export interface NavigationActor {
   ghost?(): boolean;
   strictTerrain?(): boolean;
   content?(): boolean;
+  blocksLineOfAttack?(): boolean;
 }
 export interface Placement { actor: NavigationActor; position: Point; enabled?: boolean }
 
@@ -303,6 +304,7 @@ export class NavigationWorld {
           if (!actor.content?.() || !actor.enabled() || actor.ghost?.()) continue;
           const faction = actor.faction?.();
           if (faction === 'party' || faction === 'hostile') continue;
+          if (actor.blocksLineOfAttack && !actor.blocksLineOfAttack()) continue;
           const box = actor.shape().collision;
           if (!box) continue;
           const pos = actor.positionInto ? actor.positionInto(actorPositionScratch) : actor.position();
