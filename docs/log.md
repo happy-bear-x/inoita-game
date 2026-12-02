@@ -126,3 +126,9 @@
 - **贴墙平行射击与亚阈值穿格（`src/domain/navigation.ts`）**：`segmentBlockedByTerrain` 仅在起终点落在同一条格边时启用贴缝放行；起点与终点被亚阈值抖动分到缝两侧时按普通格步进检查，保留贴墙平行射击同时拦下斜擦薄墙的漏判。
 - **静态机关分类与飞弹发射起点（`src/domain/navigation.ts`、`navigation-world.ts`、`movement-world.ts`、`combat.ts`、`combat-action-dispatcher.ts`、`combat-hit-settlement.ts`、`combat-unit-execution.ts`）**：新增 `actorBlocksLineOfAttack`，只让门、栅栏、路障、巨石、蛛网与未开宝箱等静态机关挡线，人物 NPC、泉水与地面开关放行；普攻与技能 `units` 记录出手瞬间 `launchOrigin`，目标躲入掩体后零伤害零受击特效，射手射后退入掩体仍正常命中，`stationary` / `position` 地面效果在落点按径向视线结算；纯召唤技不受目标视线阻挡，手动锁定的受阻目标不被静默改打，受阻接近用帧计数防止原地无限追击。
 - **固定单位、伙伴与寻路（`enemy-ai.ts`、`party-ai.ts`、`party-tactics.ts`、`friendly-summon-ai.ts`、`flow-field.ts`、`target-charge.ts`、`skill-action.ts`）**：不可移动首领与定身伙伴在主仇恨目标进掩体时保留仇恨账本并转打可命中的次威胁（硬嘲讽期间保持嘲讽目标）；流场 0 距离种子环要求对目标具备 `hasLineOfAttack`，侧翼锚点追加精确末航点并用 0.5px 末航点保护避免墙角死锁；冲锋落点必须对目标可命中，队友增益按受术者自身视线评估，治疗不再要求施法者与敌人有视线。扩展 `tests/combat-line-of-attack.test.ts` 覆盖并同步 [combat-and-ai.md](combat-and-ai.md)。
+
+---
+
+## [2026-12-03] update | 舞台中段入队队员补合成实时外观
+
+- **中段入队外观（`src/rendering/story-presenter.ts`、`src/scenes/story-stage-scene.ts`）**：`StoryPresenter.execute` 在每次非跳过动作前检查尚未合成外观的队员，经 `StoryStageScene.refreshPendingMemberAppearances` 复用 `refreshActorAppearance` 按当前穿戴补合成并替换裸装 `CharacterVisual`；新增剧情衣柜测试覆盖开场未入队、入队后第一次姿态即恢复面具与纸娃娃装扮。同步更新 [story-and-quests.md](story-and-quests.md) 与 [ui-and-rendering.md](ui-and-rendering.md)。

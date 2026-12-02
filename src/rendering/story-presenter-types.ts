@@ -35,6 +35,9 @@ export interface StoryStageHost extends Phaser.Scene {
   prepareActorAssets(actorId: string, signal: AbortSignal): Promise<void>;
   prepareClipAssets(actor: ActorDefinition, clip: ClipName, signal: AbortSignal): Promise<void>;
   prepareActorClip?(actorId: string, clip: ClipName, signal: AbortSignal): Promise<void>;
+  /** 舞台开场后才入队/换装的队员：下一次动作前补合成实时外观。 */
+  hasPendingMemberAppearances?(stage: StoryStageSnapshot): boolean;
+  refreshPendingMemberAppearances?(stage: StoryStageSnapshot, playerAppearance: ActorDefinition | undefined, signal: AbortSignal): Promise<Map<string, CharacterVisual>>;
   prepareEffectAssets(name: string, signal: AbortSignal): Promise<void>;
   releaseStage(preserveEarlyCurtain?: boolean): void;
 }

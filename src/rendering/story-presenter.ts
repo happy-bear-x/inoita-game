@@ -669,8 +669,31 @@ export class StoryPresenter implements StoryPresentationPort {
       if (current) this.applyLogicalStage(current); else this.skipping = true;
     } else if (!playback.skipSignal.aborted) this.skipping = false;
     const host = this.actionHost();
-    if (this.skipping) await executeSkippingStoryAction(host, action, playback, pendingEntrances);
-    else await executeLiveStoryAction(host, action, playback, pendingEntrances);
+    if (this.skipping) { await executeSkippingStoryAction(host, action, playback, pendingEntrances); return; }
+    const stage = this.state;
+    const scene = this.scene();
+    // 开场后才入队的队员在舞台里还是基础外观；在下一次动作前补合成，避免整个中段都裸装。
+    if (stage && scene.hasPendingMemberAppearances?.(stage)) {
+      try {
+        const ready = await this.prepareVisual(playback.signal, playback.skipSignal, async signal => {
+          const refreshed = await scene.refreshPendingMemberAppearances?.(stage, this.appearance, signal);
+          if (!refreshed) return;
+          // 换掉旧的裸装 CharacterVisual，动作分发器下次取 performer 时才会拿到合成外观。
+          for (const [id, visual] of refreshed) {
+            const performer = this.actors.get(id);
+            if (performer) performer.visual = visual;
+          }
+        });
+        if (!ready && playback.skipSignal.aborted) {
+          await executeSkippingStoryAction(host, action, playback, pendingEntrances);
+          return;
+        }
+      } catch {
+        // 外观补合成失败不该让整段演出停住；保持基础外观继续播，后续舞台刷新会再试。
+        playback.signal.throwIfAborted();
+      }
+    }
+    await executeLiveStoryAction(host, action, playback, pendingEntrances);
   }
   private preparePerformerClip(target: string, performer: Performer, clip: ClipName, signal: AbortSignal): Promise<void> {
     const scene = this.scene();

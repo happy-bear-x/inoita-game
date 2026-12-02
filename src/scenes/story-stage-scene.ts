@@ -433,6 +433,30 @@ export class StoryStageScene extends Phaser.Scene {
     movement.setEnabled(next, actor.visible && !actor.unpositioned);
     return next;
   }
+  /** 开场后才入队（或刚换装）的队员在舞台里仍是基础外观；下一次动作前补合成。 */
+  hasPendingMemberAppearances(stage: StoryStageSnapshot): boolean {
+    if (!this.movement || this.map?.id !== stage.map) return false;
+    for (const actor of stage.scene.actors) {
+      const memberId = actor.id === 'player' ? 'player' : actor.memberId;
+      if (!memberId || this.actorMembers.has(actor.id) || !this.characters.has(actor.id)) continue;
+      if (resolveMemberWardrobeInput(this.app, memberId)) return true;
+    }
+    return false;
+  }
+  async refreshPendingMemberAppearances(stage: StoryStageSnapshot, playerAppearance: ActorDefinition | undefined,
+    signal: AbortSignal): Promise<Map<string, CharacterVisual>> {
+    const refreshed = new Map<string, CharacterVisual>();
+    if (!this.movement || this.map?.id !== stage.map) return refreshed;
+    for (const actor of stage.scene.actors) {
+      const memberId = actor.id === 'player' ? 'player' : actor.memberId;
+      if (!memberId || this.actorMembers.has(actor.id) || !this.characters.has(actor.id)) continue;
+      if (!resolveMemberWardrobeInput(this.app, memberId)) continue;
+      const visual = await this.refreshActorAppearance(actor, stage, playerAppearance, signal);
+      if (visual) refreshed.set(actor.id, visual);
+      signal.throwIfAborted();
+    }
+    return refreshed;
+  }
   releaseStage(preserveEarlyCurtain = false): void {
     // 最终释放时先恢复世界渲染，再到场景 stop 之间露出下面已经切换好的世界，避免黑帧。
     // 换幕重建（preserveEarlyCurtain）仍由旧舞台盖着，不能中途解除遮挡。
