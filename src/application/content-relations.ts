@@ -76,7 +76,6 @@ export function validateContentRelations(input: ContentRelations): void {
   };
   checkUnitSounds(battle);
   checkUnitSounds(wardrobe);
-  ensure(audio.ui.enchant === 'UI_Enchant' && audio.ui.craft === 'UI_Craft', '装备加工音效缺失');
   ensure(audio.effects[audio.ui.chestOpen], '宝箱开启音效缺失');
   for (const cue of Object.values(audio.ui)) ensure(audio.effects[cue], '界面音效缺失 ' + cue);
 

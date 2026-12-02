@@ -12,6 +12,16 @@ const ITEM_CHANCE_PER_MILLE = 1_000;
 const NATIVE_PERCENT_ROLL_MAX = 999;
 const FORTUNATE_BOX_MAX_ROLL = 49;
 const UNIQUE_BONUS_WEIGHT = 1_000;
+/** 物品等级上限与原版角色等级上限一致。 */
+const MAX_ITEM_LEVEL = 105;
+/** 装备掉落先按 100 份权重抽类别：武器 20%、防具 50%、特殊 30%。 */
+const EQUIPMENT_CLASS_ROLL_SIZE = 100;
+const WEAPON_CLASS_THRESHOLD = 20;
+const ARMOR_CLASS_THRESHOLD = 70;
+/** 装备候选只取等级上限以下 15 级；最近 5 级权重提高 3 倍。 */
+const ITEM_LEVEL_WINDOW = 15;
+const RECENT_ITEM_LEVEL_WINDOW = 5;
+const RECENT_ITEM_LEVEL_WEIGHT = 3;
 
 type DropCategory = 'consumable' | 'upgrade' | 'crafting' | 'misc';
 type DropChance = 'money' | 'equipment' | DropCategory | 'unique' | 'fixed';
@@ -337,8 +347,8 @@ function validateReservedDrops(config: ReservedDropConfig, items: ItemCatalog): 
       throw new Error(`保留掉落物品无效：${String(entry?.item)}`);
     if (seen.has(entry.item)) throw new Error(`保留掉落物品重复：${entry.item}`);
     seen.add(entry.item);
-    if (!Number.isSafeInteger(entry.minPlayerLevel) || entry.minPlayerLevel < 1 || entry.minPlayerLevel > 105 ||
-      !Number.isSafeInteger(entry.maxPlayerLevel) || entry.maxPlayerLevel < entry.minPlayerLevel || entry.maxPlayerLevel > 105)
+    if (!Number.isSafeInteger(entry.minPlayerLevel) || entry.minPlayerLevel < 1 || entry.minPlayerLevel > MAX_ITEM_LEVEL ||
+      !Number.isSafeInteger(entry.maxPlayerLevel) || entry.maxPlayerLevel < entry.minPlayerLevel || entry.maxPlayerLevel > MAX_ITEM_LEVEL)
       throw new Error(`保留掉落等级无效：${entry.item}`);
     if (!Array.isArray(entry.sources) || !entry.sources.length || new Set(entry.sources).size !== entry.sources.length ||
       entry.sources.some(source => source !== 'elite' && source !== 'boss'))
@@ -406,17 +416,17 @@ function pickPool(choices: readonly DropChoice[], level: number, random: () => n
 }
 
 function pickEquipment(catalog: DropCatalog, level: number, random: () => number): string | undefined {
-  const classRoll = draw(random, 100);
-  const kind = classRoll < 20 ? 'weapon' : classRoll < 70 ? 'armor' : 'special';
+  const classRoll = draw(random, EQUIPMENT_CLASS_ROLL_SIZE);
+  const kind = classRoll < WEAPON_CLASS_THRESHOLD ? 'weapon' : classRoll < ARMOR_CLASS_THRESHOLD ? 'armor' : 'special';
   return pickFromPool(catalog.equipment[kind], level, random)
     ?? pickFromPool([...catalog.equipment.weapon, ...catalog.equipment.armor, ...catalog.equipment.special], level, random);
 }
 
 function pickFromPool(pool: readonly { item: string; dropLevel: number }[], cap: number, random: () => number): string | undefined {
-  cap = Math.max(1, Math.min(105, cap));
-  const options = pool.filter(choice => choice.dropLevel >= Math.max(1, cap - 15) && choice.dropLevel <= cap);
+  cap = Math.max(1, Math.min(MAX_ITEM_LEVEL, cap));
+  const options = pool.filter(choice => choice.dropLevel >= Math.max(1, cap - ITEM_LEVEL_WINDOW) && choice.dropLevel <= cap);
   if (!options.length) return;
-  return options[weightedIndex(options.map(choice => choice.dropLevel > cap - 5 ? 3 : 1), random)]?.item;
+  return options[weightedIndex(options.map(choice => choice.dropLevel > cap - RECENT_ITEM_LEVEL_WINDOW ? RECENT_ITEM_LEVEL_WEIGHT : 1), random)]?.item;
 }
 
 function pickUnique(catalog: DropCatalog, cap: number, random: () => number): string | undefined {
@@ -453,14 +463,24 @@ function uniqueLegendaryReward(catalog: DropCatalog, stats: CharacterStatsCatalo
   return { item, grade: rolled, sockets: false, unique: true };
 }
 
+/**
+ * 传说武器先按权重抽档位，再抽档内品级。前三档各自对应一段品级区间，
+ * 最后一档没有品级权重，抽中它表示本次不产出传说武器。
+ */
+const LEGENDARY_GRADE_TIERS = [
+  { weight: 95, gradeBase: 0, gradeWeights: [383, 233, 134, 250] },
+  { weight: 570, gradeBase: 4, gradeWeights: [300, 500, 200] },
+  { weight: 285, gradeBase: 7, gradeWeights: [300, 500, 200] },
+  { weight: 50, gradeBase: 0, gradeWeights: [] },
+] as const;
+/** 第 0 档的第 4 个品级固定是唯一武器。 */
+const UNIQUE_LEGENDARY_GRADE = 3;
+
 function baseLegendaryReward(catalog: DropCatalog, stats: CharacterStatsCatalog, mapLevel: number, random: () => number): LegendaryReward | undefined {
-  const tier = weightedIndex([95, 570, 285, 50], random);
-  if (tier >= 3) return undefined;
-  const grade = tier === 0 ? weightedIndex([383, 233, 134, 250], random) :
-    tier === 1 ? 4 + weightedIndex([300, 500, 200], random) :
-      7 + weightedIndex([300, 500, 200], random);
-  if (grade >= 10) return undefined;
-  if (grade === 3) return uniqueLegendaryReward(catalog, stats, mapLevel, random);
+  const tier = LEGENDARY_GRADE_TIERS[weightedIndex(LEGENDARY_GRADE_TIERS.map(entry => entry.weight), random)];
+  if (!tier || !tier.gradeWeights.length) return undefined;
+  const grade = tier.gradeBase + weightedIndex(tier.gradeWeights, random);
+  if (grade === UNIQUE_LEGENDARY_GRADE) return uniqueLegendaryReward(catalog, stats, mapLevel, random);
   const item = pickLegendaryWeapon(catalog, mapLevel, random);
   if (!item) return undefined;
   const equipment = stats.equipment[item];
@@ -487,7 +507,7 @@ function pickEpic(catalog: DropCatalog, cap: number, random: () => number): stri
 }
 
 function itemLevelCap(level: number, _playerLevel: number, _maxItemLevel?: number): number {
-  return Math.max(1, Math.min(level, 105));
+  return Math.max(1, Math.min(level, MAX_ITEM_LEVEL));
 }
 
 interface ReservedDropRollOptions {
@@ -515,7 +535,7 @@ export function rollReservedDrops(catalog: DropCatalog, stats: CharacterStatsCat
   if (!Number.isSafeInteger(options.heroLevel) || options.heroLevel < 1) throw new Error('保留掉落玩家等级无效');
   const pending = options.pending ?? new Set<string>();
   const claimed = options.claimed ?? new Set<string>();
-  const level = Math.min(105, options.sourceLevel ?? options.heroLevel);
+  const level = Math.min(MAX_ITEM_LEVEL, options.sourceLevel ?? options.heroLevel);
   const entryLevel = (entry: ReservedDropEntry) => {
     const item = catalog.itemCatalog?.items[entry.item];
     const equipmentPack = item?.use?.kind === 'pack' && item.use.rewards?.some(reward => catalog.itemCatalog?.items[reward.item]?.equipment);
@@ -661,7 +681,7 @@ function rollDropRule(catalog: DropCatalog, rule: EnemyDropRule, playerLevel: nu
   };
   const level = rule.level, pool = catalog.pools[rule.pool];
   const epicCap = loot?.epicCap ?? itemLevelCap(level, playerLevel, loot?.maxItemLevel);
-  const uniqueCap = loot?.uniqueCap ?? Math.min(level, 105);
+  const uniqueCap = loot?.uniqueCap ?? Math.min(level, MAX_ITEM_LEVEL);
   const uniqueOnce = loot?.uniqueOncePerKill ?? false;
   for (let repeat = 0; repeat < rule.rolls; repeat++)for (const kind of chanceKinds) {
     if (repeat > 0 && (kind === 'equipment' || kind === 'unique')) continue;
@@ -727,7 +747,7 @@ interface EnemyLootOptions {
 export function rollEnemyLoot(catalog: DropCatalog, stats: CharacterStatsCatalog, enemyId: string, playerLevel: number, chapterLevel: number, random: () => number = Math.random, modifiers: DropModifiers = {}, options: EnemyLootOptions = {}): ChestOpenResult {
   const original = catalog.enemies[enemyId]; if (!original || original.noNormalDrops) return { rewards: [], enemies: [] };
   const rule = { ...original, level: options.sourceLevel ?? original.level };
-  const band = chapterBand(catalog, Math.min(rule.level, 105));
+  const band = chapterBand(catalog, Math.min(rule.level, MAX_ITEM_LEVEL));
   const eligibility = specialDropEligibility(catalog, playerLevel, rule.level, chapterLevel);
   const epic = eligibility.epic && catalog.epicDrops
     ? { chance: catalog.epicDrops.enemyChance, bonus: options.epicBonus, guaranteed: options.epicGuarantee }

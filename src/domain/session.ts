@@ -503,7 +503,7 @@ export class Session {
   seedReservedClaims(items: Iterable<string>): void { for (const item of items) this.claimedReservedDrops.add(item); }
   private noteReservedGrant(item: string): void {
     const definition = this.bag.catalog.items[item];
-    if (definition?.use?.kind === 'recipe' || definition?.use?.kind === 'box' || item.startsWith('sealed-skillbook')) {
+    if (definition?.use?.kind === 'recipe' || definition?.use?.kind === 'box' || definition?.use?.kind === 'unseal') {
       this.seedReservedClaims([item]);
     }
   }

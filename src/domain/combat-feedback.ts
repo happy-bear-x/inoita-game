@@ -65,12 +65,21 @@ export function selectFeedbackAssets(event: CombatHitFeedback, definition: Comba
   if (plan.digits) selection.digitEffect = choose(definition.digits[plan.digitStyle]);
   return selection;
 }
+/** 数字图集第 0–9 帧是数字，紧接着的那一帧是 MISS 标记。 */
+export const DIGIT_FRAME_COUNT = 10;
+const MISS_DIGIT_FRAME = DIGIT_FRAME_COUNT;
+/** 每位数字向右推进 8 像素；偶数位下移 2 像素；整串再向左平移半个步长，对齐原版数字美术中心。 */
+const DIGIT_ADVANCE_PX = 8;
+const DIGIT_ALTERNATE_Y_PX = 2;
+const DIGIT_STAGGER_MS = 60;
+
 /** 数字使用固定世界落点，后续不跟随受击者移动。 */
 export function damageDigits(damage: number, miss = false) {
-  const digits = miss ? [10] : String(Math.max(0, Math.trunc(damage))).split('').map(Number);
+  const digits = miss ? [MISS_DIGIT_FRAME] : String(Math.max(0, Math.trunc(damage))).split('').map(Number);
   return digits.map((digit, index) => ({
-    digit, x: miss ? 0 : -digits.length * 4 + index * 8, y: miss ? 0 : (index % 2) * 2,
-    delayMs: index * 60, holdFrames: digits.length - 1 - index
+    digit, x: miss ? 0 : -digits.length * DIGIT_ADVANCE_PX / 2 + index * DIGIT_ADVANCE_PX,
+    y: miss ? 0 : (index % 2) * DIGIT_ALTERNATE_Y_PX,
+    delayMs: index * DIGIT_STAGGER_MS, holdFrames: digits.length - 1 - index
   }));
 }
 /** 数字素材的第 5 帧（下标 4）是保持帧，重复 holdFrames 次。 */

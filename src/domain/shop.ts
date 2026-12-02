@@ -1,5 +1,6 @@
 import { equipmentPower, rollEquipmentNumbers, type CharacterStatsCatalog } from './character-stats.ts';
 import { blockedNormalAcquisitionIds, type ItemCatalog, type ItemInstance } from './items.ts';
+import { RARITY_UNIQUE } from './loot-pity.ts';
 
 /** 商店交易与货架状态所需的最小会话端口；由 `Session` 结构兼容，保持零双向导入。 */
 export interface ShopSessionHost {
@@ -193,10 +194,16 @@ export class Storefront {
     if (!candidates.length) return;
     return this.createOffer(candidates[this.roll(0, candidates.length - 1)], true, grade, concealed);
   }
+  /** 唯一商店货固定使用品级表里「唯一」稀有度那一档的名字。 */
+  private uniqueGrade(): number {
+    return this.catalog.grades.findIndex(grade => grade.rarity === RARITY_UNIQUE);
+  }
   private uniqueOffer(level: number, concealed = false): ShopOffer | undefined {
+    const grade = this.uniqueGrade();
+    if (grade < 0) return;
     const candidates = Object.keys(this.catalog.equipment).filter(id => !this.blocked.has(id) && this.catalog.equipment[id].uniqueListed && this.items.items[id].level <= level);
     if (!candidates.length) return;
-    return this.createOffer(candidates[this.roll(0, candidates.length - 1)], true, 10, concealed, false);
+    return this.createOffer(candidates[this.roll(0, candidates.length - 1)], true, grade, concealed, false);
   }
   private rareRange(): [number, number] {
     const level = this.session.player?.level ?? 1, lower = Math.max(level, 6) - 5;
@@ -206,7 +213,7 @@ export class Storefront {
   }
   private rareOffer([minimum, maximum]: [number, number]): ShopOffer | undefined {
     const grade = this.grade('rare');
-    return grade === 10 ? this.uniqueOffer(maximum, true) : this.equipmentOffer(minimum, maximum, grade, true);
+    return grade === this.uniqueGrade() ? this.uniqueOffer(maximum, true) : this.equipmentOffer(minimum, maximum, grade, true);
   }
   private randomOffer(rule: Extract<StockRule, { kind: 'random-stock' }>): ShopOffer | undefined {
     const profile = this.catalog.profiles[rule.profile];

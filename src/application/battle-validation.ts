@@ -9,7 +9,7 @@ import {
   type SkillAction,
 } from '../domain/battle.ts';
 import { buffEffectNames } from '../domain/buff-effects.ts';
-import { feedbackEffects } from '../domain/combat-feedback.ts';
+import { DIGIT_FRAME_COUNT, feedbackEffects } from '../domain/combat-feedback.ts';
 import { COMBAT_OUTCOME_EFFECTS } from '../domain/combat-outcomes.ts';
 import type { ActorDefinition, AnimationClip } from '../domain/content.ts';
 import { effectProblems } from '../domain/effect-colors.ts';
@@ -291,7 +291,7 @@ export function parseBattle(value: unknown, wardrobe?: WardrobeCatalog): BattleC
   }
   for (const [style, names] of Object.entries(result.feedback.digits)) {
     requireValue(names.length > 0, `feedback.digits.${style}`, '数字动画不能为空');
-    for (const name of names) checkEffectVariants(result, name, style === 'miss' ? ['10'] : Array.from({ length: 10 }, (_, i) => String(i)));
+    for (const name of names) checkEffectVariants(result, name, style === 'miss' ? [String(DIGIT_FRAME_COUNT)] : Array.from({ length: DIGIT_FRAME_COUNT }, (_, i) => String(i)));
   }
   requireValue(result.feedback.normalImpacts.length > 0 && result.feedback.criticalBursts.length > 0 && result.feedback.shakeOffsets.length === 6, 'feedback', '命中特效或六步震屏缺失');
   const attachedPlacements: EffectPlacement[] = [];

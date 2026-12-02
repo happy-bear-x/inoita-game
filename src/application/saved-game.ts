@@ -79,7 +79,7 @@ function finalizeRestoredCandidate(
   const seeded = new Set<string>();
   for (const entry of session.bag.entries) {
     const definition = content.items.items[entry.item];
-    if (definition?.use?.kind === 'recipe' || definition?.use?.kind === 'box' || entry.item.startsWith('sealed-skillbook'))
+    if (definition?.use?.kind === 'recipe' || definition?.use?.kind === 'box' || definition?.use?.kind === 'unseal')
       seeded.add(entry.item);
   }
   for (const [id, definition] of Object.entries(content.items.items)) {
