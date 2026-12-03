@@ -27,7 +27,7 @@ export interface ContinuousPlaythroughReport {
 /**
  * 新开局一镜到底连贯通关驱动器（零任务编号硬编码、零调试跳转、零清包、零反推补条件）：
  * 从 campaign.start 全新会话出发，沿真实解锁的跨图出口并发接取并交付全部 487 个正式任务，
- * 并在跨章关口执行正式格式 1 存读档接力（直接用读档恢复的新实例跑完后续章节）。
+ * 并在跨章关口执行正式存档格式存读档接力（直接用读档恢复的新实例跑完后续章节）。
  */
 export async function runContinuousCampaignPlaythrough(
   content: QuestHarnessContent,

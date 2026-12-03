@@ -1,7 +1,7 @@
 import type { Session, SessionState } from './session.ts';
 
 export const MANUAL_SAVE_SLOT_COUNT = 10;
-export const SAVE_FORMAT = 1;
+export const SAVE_FORMAT = 2;
 export function isReadableSaveFormat(format: unknown): format is number {
   return format === SAVE_FORMAT;
 }

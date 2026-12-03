@@ -5,7 +5,7 @@ import {AutoSaver} from '../src/application/auto-save.ts';
 import {captureSessionSave,prepareSavedGame,type SavedGameContent} from '../src/application/saved-game.ts';
 import type {MenuPanels} from '../src/domain/menu-panels.ts';
 import {newStorySession} from '../src/domain/story-class.ts';
-import {captureSaveGame,saveSummary} from '../src/domain/save-game.ts';
+import {SAVE_FORMAT,captureSaveGame,saveSummary} from '../src/domain/save-game.ts';
 import type {StoryWorldViewSnapshot} from '../src/application/world-snapshot.ts';
 const read=<T>(name:string):T=>JSON.parse(readFileSync(new URL(`../public/content/${name}.json`,import.meta.url),'utf8')) as T;
 const content:SavedGameContent={campaign:read('campaign'),world:read('world'),storyClasses:read('story-classes'),
@@ -123,10 +123,10 @@ test('current saves retain explicit hero posture', () => {
   assert.equal(prepareSavedGame(current, content).world.scene!.actors[0].townPose, false);
 });
 
-test('only format 1 is installed',()=>{
+test('only the current save format is installed',()=>{
   const saved=record();
-  assert.equal(saved.format,1);
-  for(const format of [0,2,3])
+  assert.equal(saved.format,SAVE_FORMAT);
+  for(const format of [SAVE_FORMAT-2,SAVE_FORMAT-1,SAVE_FORMAT+1])
     assert.throws(()=>prepareSavedGame({...saved,format},content),/存档版本不受支持/);
 });
 

@@ -330,7 +330,7 @@ test('跳过剧情在选项和任务弹窗前停下，未提交前取消演出�
   }
 });
 
-test('触发区占用记录与已完成任务经正式格式 1 存读档恢复后不重播、不重复结算', async () => {
+test('触发区占用记录与已完成任务经正式存档格式存读档恢复后不重播、不重复结算', async () => {
   const h = createQuestE2EHarness(miniContent);
   try {
     const campChars = h.visibleEntities('camp').map(entity => ({

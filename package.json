@@ -22,7 +22,6 @@
     "predev": "npm run patch:phaser",
     "prebuild": "npm run atlas:all && npm run patch:phaser",
     "serve": "node tools/serve-built.ts",
-    "cloud:migrate": "node tools/cloud-save-migrate.ts",
     "deploy": "node tools/deploy.ts",
     "build": "node tools/build.ts",
     "typecheck": "tsc --noEmit",

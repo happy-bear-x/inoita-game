@@ -77,7 +77,7 @@ const flushTurn = () => new Promise<void>(resolve => setImmediate(resolve));
 
 /**
  * 纯状态机任务闭环底座：不加载 Phaser、不模拟小人寻路跑图，
- * 直接连接真实 Session + StoryDirector + GameUI + 正式格式 1 存读档。
+ * 直接连接真实 Session + StoryDirector + GameUI + 正式存档格式存读档。
  */
 export function createQuestE2EHarness(content: QuestHarnessContent, options: QuestHarnessOptions = {}) {
   const indexes = buildCampaignIndexes(content.campaign);

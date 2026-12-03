@@ -20,7 +20,7 @@
 | 改背包堆叠、掉落保底、原版付费保留道具、剧情装备或商店合成 | [物品、掉落保底、保留道具与经济系统](items-and-economy.md) | [domain/AGENTS.md](../src/domain/AGENTS.md) | `npm test -- tests/loot-redesign.test.ts tests/reserved-drop-system.test.ts` |
 | 改菜单面板、HUD、键盘作用域、提示文案、纸娃娃换装或贴图回收 | [DOM/Phaser 双层界面、衣柜合成与渲染生命周期](ui-and-rendering.md) | [ui/AGENTS.md](../src/ui/AGENTS.md)、[rendering/AGENTS.md](../src/rendering/AGENTS.md) | `npm test -- tests/dom-surface.test.ts tests/wardrobe.test.ts tests/texture-lifecycle.test.ts` |
 | 改音乐音效、五类 WebP 图集、素材裁剪、内容编译或角色像素动画 | [音频管理、五类无损 WebP 图集与内容构建管线](audio-and-assets.md) | [tools/AGENTS.md](../tools/AGENTS.md)、[generated/AGENTS.md](../src/generated/AGENTS.md) | `npm run validate:content`、`npm run audit:assets`、`npm run test:content-build` |
-| 改格式 1 存档、IndexedDB 落盘、检查点、自动存档或 `/__cloud` 云存档 | [本地存档、检查点与云存档服务](save-and-cloud.md) | [application/AGENTS.md](../src/application/AGENTS.md)、[domain/AGENTS.md](../src/domain/AGENTS.md) | `npm test -- tests/save-game.test.ts tests/saved-game.test.ts tests/cloud-save-sync.test.ts` |
+| 改存档格式、IndexedDB 落盘、检查点、自动存档或 `/__cloud` 云存档 | [本地存档、检查点与云存档服务](save-and-cloud.md) | [application/AGENTS.md](../src/application/AGENTS.md)、[domain/AGENTS.md](../src/domain/AGENTS.md) | `npm test -- tests/save-game.test.ts tests/saved-game.test.ts tests/cloud-save-sync.test.ts` |
 | 查 443/4014/4004/4003 端口、服务地址注入、静态缓存或线上部署 | [本地端口、服务地址注入、静态服务与部署缓存](deployment-and-endpoints.md) | [config/AGENTS.md](../config/AGENTS.md)、[tools/AGENTS.md](../tools/AGENTS.md) | `npm test -- tests/endpoints.test.ts tests/serve-built.test.ts` |
 | 改 Android Cefrium 壳、刷新率同步、热更新签名清单或看门狗回退 | [Android Cefrium 宿主壳与增量热更新](android-and-update.md) | [android/AGENTS.md](../android/AGENTS.md) | `npm test -- tests/update-manifest.test.ts`、`npm run verify:apk` |
 | 用 GM 调现场、改因果任务跳转推导，或查手机端 `.diagnostics` 报错 | [GM 调试、因果任务跳转与手机诊断日志](debugging-and-diagnostics.md) | [debug/AGENTS.md](../src/debug/AGENTS.md)、[application/AGENTS.md](../src/application/AGENTS.md) | `npm test -- tests/gm-actions.test.ts tests/gm-quest-jump.test.ts`、`npm run diag:list` |
@@ -41,7 +41,7 @@
 - [items-and-economy.md](items-and-economy.md) — 背包合并键与锁定、等级掉落窗与全队黄紫保底、原版付费保留道具（`reservedDrops`）与 6 项免费化、剧情专属装备（`storyEquipment`）与离队退役表、世界设施与 10× 经济倍率。
 - [ui-and-rendering.md](ui-and-rendering.md) — DOM/Phaser 双层界面职责、`#game-frame` CSS 坐标与安全区、`InputRouter` 5 级键盘路由、显式签名重绘、8 类提示通道铁律、`OutfitPool` 动态外观合成/WebGL 自愈与 `loadSceneAssets` 贴图回收。
 - [audio-and-assets.md](audio-and-assets.md) — `AudioScene` 生命周期与 iOS 音频恢复、`asset-source/` 与五类无损 WebP 图集紧凑编码、运行时保留集裁剪、`content-build` 编译拆包与生产哨兵、标题后台预载与进图素材边界。
-- [save-and-cloud.md](save-and-cloud.md) — `SAVE_FORMAT = 1` 不兼容旧档契约、`IndexedDbSaveStorage` 内存镜像与落盘、检查点 vs 自动存档合并去抖、候选读档准备，以及 `/__cloud` scrypt 鉴权与 30/90 天单会话云同步。
+- [save-and-cloud.md](save-and-cloud.md) — `SAVE_FORMAT = 2` 不兼容旧档契约、`IndexedDbSaveStorage` 内存镜像与落盘、检查点 vs 自动存档合并去抖、候选读档准备，以及 `/__cloud` scrypt 鉴权与 30/90 天单会话云同步。
 
 ### 平台运维与调试（`operations`）
 - [deployment-and-endpoints.md](deployment-and-endpoints.md) — 443→4014 / 4004 / 4003 端口拓扑、`endpoints.json` 与 `__inoitaEndpoints` 同源/宿主注入契约、`serve-built.ts` 版本化缓存与 `npm run deploy` 核验。

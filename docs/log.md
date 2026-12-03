@@ -153,12 +153,11 @@
 
 - **身份单源（`src/domain/actor-ref.ts`、`scene-snapshot.ts`、`scene-plan.ts`、`scene-delta.ts`、`actor-census.ts`）**：场景演员直接保存 `ref`，非 `world` 身份的写回目标另存 `placement`；计划/差量直接读 `ref`，重复检测按 `world`/`placement` 或 `ref` 计算占用键，删除运行时 `actorRefFromState` 适配器。
 - **authority 编译期固化（`src/application/world-campaign-validation.ts`、`placement-authority.ts`、`domain/story-{world,commit,scene}.ts`、`scene-visit.ts`）**：`parseCampaign()` 为 `world`、`world-object`（含 `parallel` 嵌套）与舞台 cast 一次性写入 authority；运行时只读字段，不再按 ID 前缀兜底。
-- **存档形状**：`SAVE_FORMAT` 仍为 1；旧形状场景演员缺少 `ref`，读档校验判为不可读，不做运行时兼容。
-- **云存档迁移（`tools/cloud-save-migrate.ts`）**：迁移追加 `ref`/`placement` 并保留旧字段，先备份 `saves/`、逐场景用新读档校验器验收、重算 `bytes`，可重复执行；已在生产 `.cloud-save` 的 11 个槽位、173 个演员上完成。同步更新 [story-and-quests.md](story-and-quests.md) 与 [save-and-cloud.md](save-and-cloud.md)。
+- **存档形状**：`SAVE_FORMAT` 递增为 2；格式 1（含旧形状场景演员）不再读取，不写迁移代码。同步更新 [story-and-quests.md](story-and-quests.md) 与 [save-and-cloud.md](save-and-cloud.md)。
 
 ---
 
 ## [2026-12-03] update | 收口背包回滚通道并拆分敌人名册坐标
 
 - **背包回滚闭包（`src/domain/bag.ts`、`session-state-snapshot.ts`、`session-transactions.ts`、`session.ts`）**：删除 `Bag.restoreUnchecked` 与会话级 `restoreUnchecked`；事务基线和读档失败回滚改为捕获闭包，只能原样回放已校验状态。相关测试改走 `restoreState` 并新增回滚可重复调用用例。
-- **敌人名册坐标所有权（`battle.ts`、`enemy-roster.ts`、`world-combat-enemies.ts`、`world-combat-snapshot.ts`、`scene-visit.ts`）**：`PlacedEnemy` 改为只持有 `spawn` 落位点，删除 `moveEnemy` 与快照覆盖循环；捕获经 `positionOf` 读取实时坐标，存档 `x/y` 恢复时成为落位点。存档 JSON 形状不变，`SAVE_FORMAT` 保持 1。同步更新 [combat-and-ai.md](combat-and-ai.md) 与 [save-and-cloud.md](save-and-cloud.md)。
+- **敌人名册坐标所有权（`battle.ts`、`enemy-roster.ts`、`world-combat-enemies.ts`、`world-combat-snapshot.ts`、`scene-visit.ts`）**：`PlacedEnemy` 改为只持有 `spawn` 落位点，删除 `moveEnemy` 与快照覆盖循环；捕获经 `positionOf` 读取实时坐标，存档 `x/y` 恢复时成为落位点。存档 JSON 形状不变。同步更新 [combat-and-ai.md](combat-and-ai.md) 与 [save-and-cloud.md](save-and-cloud.md)。

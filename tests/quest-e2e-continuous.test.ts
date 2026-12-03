@@ -37,6 +37,6 @@ test('新开局一镜到底跨地图并发持单、同人连续交接与跨章�
   );
   assert.ok(
     report.saveLoadRelays >= 10,
-    `跨章节正式格式 1 存读档实例接力次数不足：${report.saveLoadRelays}`,
+    `跨章节正式存档格式存读档实例接力次数不足：${report.saveLoadRelays}`,
   );
 });

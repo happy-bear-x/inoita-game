@@ -123,7 +123,7 @@ domain/        纯 TypeScript 规则层：零 Phaser 依赖，不反向引入任
 |---|---|---|
 | 存档外层结构与格式号判定 | 本机槽列表、读档、云存档上传/恢复 | `readSaveRecord`（`src/domain/save-game.ts`） |
 | 地面掉落物实例化与品级/孔位保留 | 怪物击杀、开宝箱（剧情 `item-drop` 与地图 `questItemSpawns` 直接调 `GroundLootStore.add`） | `Session.placeGroundRewards`（`src/domain/session.ts`） |
-| 对话/击杀事件计数去重 | 剧情命令、交互、回滚与格式 1 读写 | `QuestBook`（`src/domain/quest-book.ts`） |
+| 对话/击杀事件计数去重 | 剧情命令、交互、回滚与存档格式读写 | `QuestBook`（`src/domain/quest-book.ts`） |
 | 有效防御换算物理减伤率 | 人物面板、战斗结算、怪物、盾牌格挡 | `physicalResistanceFor`（`src/domain/physical-hit.ts`） |
 | 装备本体与镶嵌宝石词条汇总 | 面板、宝石预览、触发特效、抗性、仇恨 | `equipmentModifierTotals`（`src/domain/equipment-modifiers.ts`） |
 | 获得经验后的升级与余数换算 | 主角与伙伴升级结算 | `experienceAfterReward`（`src/domain/character-stats.ts`） |
