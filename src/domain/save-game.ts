@@ -1,7 +1,8 @@
 import type { Session, SessionState } from './session.ts';
 
 export const MANUAL_SAVE_SLOT_COUNT = 10;
-export const SAVE_FORMAT = 2;
+/** 开发阶段保持 1：演员仍必须带 ref/placement，形状由候选读档校验把关，版本号只区分新旧。 */
+export const SAVE_FORMAT = 1;
 export function isReadableSaveFormat(format: unknown): format is number {
   return format === SAVE_FORMAT;
 }

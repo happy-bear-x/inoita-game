@@ -43,9 +43,9 @@ related:
 
 ## 1. 当前存档格式契约与不兼容旧档政策
 
-- **外层结构（`src/domain/save-game.ts`）**：存档记录为 `{ format, summary, session, world }`，当前 `SAVE_FORMAT = 2`：
-  - **场景演员身份形状**：`world.scene` 与 `session.runtime.runs[].stage.scene/scenes[]` 的演员直接存 `ref`（可选 `placement`）。`worldEntityId`/`memberId`/`enemyKey` 属于格式 1 的旧形状，升格式后不再读取。
-  - 本地与云端统一读写格式 2；格式 1 及更早的记录按空槽（EMPTY）显示，更新或结构损坏的格式在绘制 `EMPTY` 底图的同时**叠画槽位标题与具体不可读原因**（如版本号过新或 JSON 损坏，不可仅显示无字空槽图；内部详细领域校验句仅写入 `load-validation-failed` 诊断，给玩家统一提示“游戏存档出错”）。
+- **外层结构（`src/domain/save-game.ts`）**：存档记录为 `{ format, summary, session, world }`，当前 `SAVE_FORMAT = 1（开发期）`：
+  - **场景演员身份形状**：`world.scene` 与 `session.runtime.runs[].stage.scene/scenes[]` 的演员直接存 `ref`（可选 `placement`）。`worldEntityId`/`memberId`/`enemyKey` 是旧实现留下的可忽略字段，不参与读取，也不承担形状区分；缺 `ref` 的记录由候选读档校验拒绝。
+  - 本地与云端统一读写版本 1；版本 0 及更早按空槽（EMPTY）显示，版本 2 及更新显示「版本过新」，更新或结构损坏的记录在绘制 `EMPTY` 底图的同时**叠画槽位标题与具体不可读原因**（如版本号过新或 JSON 损坏，不可仅显示无字空槽图；内部详细领域校验句仅写入 `load-validation-failed` 诊断，给玩家统一提示“游戏存档出错”）。
   - **正式版升格式不写迁移**：已有正式存档后，一旦存档结构、内容恢复引用或校验口径发生变更，直接将 `SAVE_FORMAT` 加一；旧格式不再读取，不维护迁移链或旧档兼容分支（上线后同格式内的已知坏状态修补按 [补丁管理](patches.md) 的存档修补标准管理）。
   - **敌人名册坐标语义**：`world.world.roster.enemies[].x/y` 与 `world.scene.visit.roster.enemies[].x/y` 是捕获瞬间的场上坐标，恢复时作为敌人落位点；运行期名册只持有 `spawn` 落位点。该语义不改变存档 JSON 形状。
 - **有效存档前提与体积裁剪**：
@@ -78,4 +78,4 @@ related:
   - 路由位于 `/__cloud/{register,login,password,refresh,logout,saves,saves/:slot}`，全部响应 `Cache-Control: no-store`。
   - 限流与配额：按 IP 对 `login`/`password`/`refresh` 共用 10 次/5 分钟限流、对 `register` 限 3 次/小时；账号请求体上限 8 KiB，单槽上限 **2 MiB**，单账号最多 11 槽、总配额 **16 MiB**（nginx 须配 `client_max_body_size 4m`）。
   - 数据落盘于项目根 `.cloud-save/`（开发服为 `.cloud-save-dev/`，Vite `server.fs.deny` 屏蔽访问）：含 `accounts/`、`saves/` 与 `sessions.json`，权限 `0700/0600`，同目录临时文件 + `rename` 原子写入，整目录可直接冷备恢复（不支持多进程并发写同一目录）。
-- **逐槽安全恢复（`application/cloud-save-sync.ts`）**：点击「下载云存档」确认覆盖后，每个云端槽位都必须先走正式读档候选准备（校验格式、会话不变量并成功预加载目标地图），通过后才覆盖本机同号槽；单槽损坏保留本机原档并继续处理其余槽位。
+- **逐槽安全恢复（`application/cloud-save-sync.ts`）**：点击「下载云存档」确认覆盖后，每个云端槽位都必须先走正式读档候选准备（校验格式、会话不变量并成功预加载目标地图），通过后才覆盖本机同号槽；单槽损坏保留本机原档并继续处理其余槽位。失败结果在云页状态行按原因分组、连续槽位压成区间，状态行随内容展开并自动滚到完整可见的位置。

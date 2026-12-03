@@ -19,7 +19,7 @@
 - **敌人名册坐标所有权**：`PlacedEnemy.spawn` 只表示落位点，AI 移动不回写；快照捕获在边界用 `positionOf` 读取实时坐标，存档 `x/y` 恢复时再成为落位点。
 - **单调修订号缓存契约**：新增写入入口必须同步递增只读修订号；严格区分 `QuestBook.version`（UI/交互复用）与 `QuestBook.stateVersion`（存档/检查点复用），以及 `enemyRevision` 与 `enemySpawnRevision`。
 - **不可变与确定性**：`StoryRuntime` 快照只替换引用不原地改写（开发/测试态冻结）；时钟与随机源经参数注入；领域层只返回结果数据，不发任何界面提示（已彻底移除 `QuestGoal.feedbackText` 与 `toast`）。
-- **核心业务铁律**：金额按铜币整数存储并经 `money.ts` 展示；`SAVE_FORMAT = 2` 不兼容旧档、全灭禁存档、散装格严禁混入 `storyEquipment`；演员身份认 `ActorRef` 与 `authority`，不把 `characterId` 当唯一实例键。
+- **核心业务铁律**：金额按铜币整数存储并经 `money.ts` 展示；`SAVE_FORMAT = 1（开发期）` 不兼容旧档、全灭禁存档、散装格严禁混入 `storyEquipment`；演员身份认 `ActorRef` 与 `authority`，不把 `characterId` 当唯一实例键。
 
 ## 关联 Wiki 与验证
 

@@ -161,3 +161,12 @@
 
 - **背包回滚闭包（`src/domain/bag.ts`、`session-state-snapshot.ts`、`session-transactions.ts`、`session.ts`）**：删除 `Bag.restoreUnchecked` 与会话级 `restoreUnchecked`；事务基线和读档失败回滚改为捕获闭包，只能原样回放已校验状态。相关测试改走 `restoreState` 并新增回滚可重复调用用例。
 - **敌人名册坐标所有权（`battle.ts`、`enemy-roster.ts`、`world-combat-enemies.ts`、`world-combat-snapshot.ts`、`scene-visit.ts`）**：`PlacedEnemy` 改为只持有 `spawn` 落位点，删除 `moveEnemy` 与快照覆盖循环；捕获经 `positionOf` 读取实时坐标，存档 `x/y` 恢复时成为落位点。存档 JSON 形状不变。同步更新 [combat-and-ai.md](combat-and-ai.md) 与 [save-and-cloud.md](save-and-cloud.md)。
+
+---
+
+## [2026-12-03] fix | 云存档版本回退到 1 并修复状态行截断
+
+- **存档格式（`src/domain/save-game.ts`）**：开发阶段 `SAVE_FORMAT` 回退为 1；演员仍按当前 `ref`/`placement` 形状读写，缺 `ref` 的旧记录由候选读档校验拒绝，版本号不再区分形状。
+- **云存档数据**：`.cloud-save` 的 11 个槽位外层与内部版本都已是 1、内容已是当前形状，逐槽通过 `prepareSavedGame` 校验，无需改写文件。
+- **云页状态行（`src/ui/cloud-save-layout.ts`、`src/ui/panels/cloud-save-panel.ts`、`src/ui/title-cloud-controller.ts`）**：失败原因按相同文案分组、连续槽位压成区间；状态行按滚动区视口高度展开并自动滚到可见位置，避免最后一行被裁掉一半。
+- 同步更新 [save-and-cloud.md](save-and-cloud.md) 与 [index.md](index.md)。
