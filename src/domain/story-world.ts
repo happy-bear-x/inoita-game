@@ -164,8 +164,6 @@ export class StoryWorldState {
    * 「角色不在场」有两种寿命：
    * - `absent-actor`：原版 `0x26`/`0x27` 的地图清除名单，离开再回来也不生成；
    * - `absent-actor-visit`：原版 `0x28` 的 leave 只撤下当前地图实例，新一次进图静态人物会重新生成。
-   * 之前的实现把两种都写成永久标记，导致剧情清场时被撤下的任务 NPC 再也回不来
-   * （quest-351 的阿诺德被雪之精灵村的战斗移除后无法交付）。
    */
   private absentKey(map: string, actor: string, characterId?: string): string {
     return JSON.stringify(['absent-actor', map, characterId ?? actor]);

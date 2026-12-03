@@ -217,14 +217,8 @@ export class StoryRuntime {
   private controller = new AbortController();
   private epoch = 0;
   private draining = false;
-  /**
-   * 「这次 drain 真的接过游戏」——只有确认要执行节点时才为真。
-   *
-   * 入队的通知大多筛不到事件（每只普通怪死亡都会报一次 `defeat:`，而内容里只有十几条
-   * 击败事件），队列非空并不等于剧情要接管。上锁会重置输入、停移动、把主角切回待机并隐藏
-   * 操作界面，所以它必须跟着「要播」走，而不是跟着「有活干」走。
-   */
-  private playing = false;
+  /** 这次 drain 是否真的接管了游戏；队列非空不等于需要播放，只有确认要执行节点时才为真。 */
+  private tookOverGame = false;
   private active?: { baseline: unknown; context: StoryPlaybackContext };
   private pending?: { work: PendingWork; epoch: number };
   private static nodeKey(ref: StoryNodeRef): string { return JSON.stringify([ref.script, ref.node]); }
@@ -234,10 +228,10 @@ export class StoryRuntime {
     this.eventIndex = prepared.eventIndex; this.eventIds = prepared.eventIds;
     this.port = port;
   }
-  get busy(): boolean { return this.playing; }
+  get busy(): boolean { return this.tookOverGame; }
   private enterPlayback(): void {
-    if (this.playing) return;
-    this.playing = true;
+    if (this.tookOverGame) return;
+    this.tookOverGame = true;
     this.port.onBusy?.(true);
   }
   /**
@@ -245,8 +239,8 @@ export class StoryRuntime {
    * 会读 `runtime.busy` 决定要不要真的解锁，顺序反了锁就永远放不掉。
    */
   private leavePlayback(): void {
-    if (!this.playing) return;
-    this.playing = false;
+    if (!this.tookOverGame) return;
+    this.tookOverGame = false;
     this.port.onBusy?.(false);
   }
   eventStatus(id: string): 'completed' | 'running' | 'waiting' | 'idle' {

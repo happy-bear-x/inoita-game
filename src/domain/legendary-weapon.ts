@@ -1,7 +1,7 @@
 import type { CharacterStatsCatalog, PrimaryAttributes, PrimaryStat } from './character-stats.ts';
 import { rollLegendaryWeapon } from './drops.ts';
 import type { DropCatalog } from './drops.ts';
-import { groundLootFor, type GroundLootSessionHost } from './ground-loot.ts';
+import type { GroundLootSessionHost } from './ground-loot.ts';
 import type { EquipmentGradeSeed } from './item-stats.ts';
 import type { ItemInstance } from './items.ts';
 
@@ -48,24 +48,19 @@ export function legendaryStatGate(attributes: PrimaryAttributes, mapLevel: numbe
   return { stat, value, success: mapLevel > 0 && value >= 2 * mapLevel };
 }
 
-export function pullLegendaryWeapon(session: LegendaryWeaponSessionHost, stats: CharacterStatsCatalog, catalog: DropCatalog, mapId: string, entityId: string, mapLevel: number, random: () => number, position: { x: number; y: number }, uniqueBonus = 0): LegendaryPullResult {
+export function pullLegendaryWeapon(session: LegendaryWeaponSessionHost, stats: CharacterStatsCatalog, catalog: DropCatalog, mapId: string, entityId: string, mapLevel: number, random: () => number, _position: { x: number; y: number }, uniqueBonus = 0): LegendaryPullResult {
   session.legendaryWeapons.markPulled(mapId, entityId);
   const hero = session.hero;
   if (!hero) return { success: false, message: '能力不足，无法获得武器。' };
-  // 体验版兜底：地图等级 0 按 1 处理，避免原版除零让这把剑永远拔不出。
-  const level = Math.max(1, mapLevel);
-  const gate = legendaryStatGate(hero.panel.attributes, level, random);
+  const gate = legendaryStatGate(hero.panel.attributes, mapLevel, random);
   if (!gate.success) return { success: false, message: '能力不足，无法获得武器。' };
-  const reward = rollLegendaryWeapon(catalog, stats, level, random, uniqueBonus);
+  const reward = rollLegendaryWeapon(catalog, stats, mapLevel, random, uniqueBonus);
   if (!reward) return { success: false, message: '能力不足，无法获得武器。' };
-  let prepared: ItemInstance | undefined;
   try {
-    prepared = session.bag.prepareDrop(reward.item, { grade: reward.grade, sockets: reward.sockets });
+    const prepared = session.bag.prepareDrop(reward.item, { grade: reward.grade, sockets: reward.sockets });
     session.bag.receiveDrop(prepared);
   } catch {
-    // 体验版背包无限，正常走不到这里；保留原版“掉在剑的位置”的兜底。
-    if (prepared) groundLootFor(session).add(mapId, position.x, position.y, [{ kind: 'item', item: reward.item, quantity: 1, instance: prepared }]);
-    else return { success: false, message: '能力不足，无法获得武器。' };
+    return { success: false, message: '能力不足，无法获得武器。' };
   }
   return { success: true, message: reward.unique ? '获得了传说中的武器。' : '成功获得武器。', unique: reward.unique };
 }

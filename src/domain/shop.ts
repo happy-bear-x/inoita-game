@@ -168,13 +168,12 @@ export class Storefront {
     const template = this.catalog.equipment[item];
     if (template) {
       const selectedGrade = grade ?? (limited && template.randomGrade ? this.grade('ordinary') : template.defaultGrade);
-      const variant = template.variants[selectedGrade],
-        // 选中的品级要写进 definition 本身：商店模板的变体只带 `gradeName`，不带 `defaultGrade`，
-        // 而 `rollEquipmentNumbers` 是按 `defaultGrade` 写实例品级的。不写的话它会用主模板的原生
-        // 品级，然后这里再覆盖一次——品级因此有两个写入点，改一处不影响另一处，也没有报错。
-        definition = { ...this.stats.equipment[item], ...variant, defaultGrade: selectedGrade, optionCount: limited ? variant.optionCount : 0 };
+      const variant = template.variants[selectedGrade];
+      const definition = { ...this.stats.equipment[item], ...variant };
       instance.numbers = {
-        ...rollEquipmentNumbers(definition, (min, max) => this.roll(min, max), limited && withSockets),
+        ...rollEquipmentNumbers(definition, (min, max) => this.roll(min, max), limited && withSockets, {
+          ...variant, grade: selectedGrade, optionCount: limited ? variant.optionCount : 0
+        }),
         baseAttack: variant.attack, baseDefense: variant.defense
       };
     } else {
