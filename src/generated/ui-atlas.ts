@@ -1,3 +1,4 @@
+// 由 npm run atlas:ui 生成，勿手改。
 export interface UiAtlasPage { key: string; file: string; data: string; frame: string; width: number; height: number; group: string }
 export const UI_ATLAS_PAGES: readonly UiAtlasPage[] = ([
   ["assets/ui/shop/category-divider.png",2048,1722,"menu/core"],
@@ -16,6 +17,7 @@ const eachRow = (groups: readonly string[], visit: (file: string, fields: string
     }
   }
 };
+// 每行：目录|名字,页号[,帧名]；省略帧名时帧名就是文件路径，纹理键取该页的 key
 const FRAME_ROWS: readonly string[] = [
   "assets/characters/battle-assassin|preview,0",
   "assets/characters/battle-dark-knight|preview,0",
