@@ -138,3 +138,11 @@
 ## [2026-12-03] update | 攻击视线屏障改为内容显式标记
 
 - **去掉按实体 id 猜语义（`src/domain/navigation.ts`、`src/domain/content.ts`、`src/application/validation-primitives.ts`、`public/content/world.json`）**：`actorBlocksLineOfAttack` 不再用门/栅栏/巨石等 id 正则和 `enemy-`/`box-` 前缀推断，演员定义新增可选布尔字段 `lineOfAttackBarrier`，由内容为 62 个静态机关显式标记；校验器接受该字段，视线判定与原行为逐 id 等价。同步更新 [combat-and-ai.md](combat-and-ai.md)。
+
+---
+
+## [2026-12-03] update | 拆分 487 任务 E2E 为两条独立命令
+
+- `tests/quest-e2e-campaign.test.ts` 拆为 `quest-e2e-quests.test.ts`（487 任务逐一独立闭环）与 `quest-e2e-continuous.test.ts`（一镜到底连续通关）。
+- `tools/test.ts --all` 默认排除两条 487 E2E；新增 `npm run test:e2e:quests` 与 `npm run test:e2e:continuous`，`npm run audit:story:full` 串行调用两者。
+- 同步更新 `tests/AGENTS.md`、根 `AGENTS.md`（`CLAUDE.md` 软链）与 [story-and-quests.md](story-and-quests.md) 的源锚点和命令。

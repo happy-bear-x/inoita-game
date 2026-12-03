@@ -37,7 +37,8 @@ sources:
   - src/application/content-relations.ts
   - src/application/story-reference-validation.ts
   - src/application/story-performance-validation.ts
-  - tests/quest-e2e-campaign.test.ts
+  - tests/quest-e2e-quests.test.ts
+  - tests/quest-e2e-continuous.test.ts
   - tests/quest-e2e-mechanisms.test.ts
   - tests/story-wardrobe-poses.test.ts
 related:
@@ -143,6 +144,8 @@ StoryDirector.project → WorldScene.projectStoryWorld()（委托 world-story-pr
 ```bash
 npm run validate:content                          # 静态三层内容与引用校验
 npm run audit:story                               # 演员身份台账、舞台 cast 与全部舞台动作审计
-npm run audit:story:full                          # 审计 + 487 任务三层零硬编码全闭环通关（quest-e2e-campaign / mechanisms）
+npm run test:e2e:quests                           # 487 任务逐一独立闭环 E2E
+npm run test:e2e:continuous                       # 487 任务一镜到底连续通关 E2E
+npm run audit:story:full                          # 审计 + 上述两条 E2E 与 mechanisms 串行回归
 npm run release:story                             # 发版门禁：校验 + 全闭环审计 + 存读档回归 + 生产构建
 ```

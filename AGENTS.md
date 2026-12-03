@@ -69,7 +69,7 @@ npm test -- tests/combat.test.ts
 - 素材引用或图集映射变化时运行 `npm run audit:assets`（只检查保留集，不移动文件）。
 - 内容构建链路（`tools/content-build.ts`、`tools/content-manifest.ts`、`tools/build.ts`）变化时运行 `npm run test:content-build`。
 - 文档、`AGENTS.md` 或被引用源码路径变化时运行 `npm run lint:wiki`（`npm run deploy` 与 `npm run release:story` 自动串行拦截）。
-- 相关检查通过后继续完成任务；只有新改动、新失败或尚未解决的疑点才扩大测试。全量单测 `npm run test:all` 仅在用户明确要求时运行；独立安装验收用 `npm run test:standalone`。
+- 相关检查通过后继续完成任务；只有新改动、新失败或尚未解决的疑点才扩大测试。全量单测 `npm run test:all`（不含两条 487 任务 E2E）仅在用户明确要求时运行；487 E2E 分别用 `npm run test:e2e:quests` / `npm run test:e2e:continuous` 单独运行；独立安装验收用 `npm run test:standalone`。
 
 **验证不主动调用浏览器。** Playwright、headless Chrome 及等价手段都不自行启动；界面与真机运行效果交给用户验收，只有用户明确要求时才用浏览器。
 
@@ -130,11 +130,13 @@ npm run atlas:all                  # 重新生成图标/物件/界面/特效/角
 npm run test:content-build         # 真实内容编译后跑最小战斗与剧情节点
 npm run report:assets              # 素材源重复与生产构建口径报告
 npm run audit:story                # 剧情角色台账与舞台演出内容审计
-npm run audit:story:full           # 剧情审计 + 487 任务全闭环 E2E 回归
+npm run audit:story:full           # 剧情审计 + 两条 487 E2E 串行回归
 npm run release:story              # 剧情发版门禁：工具类型 + 代码/Wiki 巡检 + 内容校验 + 全闭环审计 + 存档测试 + 构建
 npm run diag:list                  # 查看最近的手机端/客户端诊断会话
 npm run diag:session -- <会话 id>   # 查看单个诊断会话完整时间线
-npm run test:all                   # 用户明确要求全量单元测试时
+npm run test:all                   # 用户明确要求全量单元测试时（不含 487 E2E）
+npm run test:e2e:quests            # 487 任务逐一独立闭环 E2E（单独运行）
+npm run test:e2e:continuous        # 487 任务一镜到底连续通关 E2E（单独运行）
 npm run test:standalone            # 独立安装、类型检查与构建验收
 npm run build                      # 校验、编译替换 dist/，并将未引用素材移入 asset-archive/
 npm run build -- --no-prune        # 保留全部素材，仅执行引用检查
