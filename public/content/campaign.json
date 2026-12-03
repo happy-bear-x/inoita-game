@@ -160216,7 +160216,7 @@
             {
               "type": "appear",
               "target": "enemy-forest-spider-1",
-              "mode": "create",
+              "mode": "reuse",
               "x": 232,
               "y": 184,
               "facing": "south"
@@ -160224,7 +160224,7 @@
             {
               "type": "appear",
               "target": "enemy-forest-spider-1",
-              "mode": "create",
+              "mode": "reuse",
               "x": 328,
               "y": 184,
               "facing": "south"
