@@ -6,7 +6,7 @@
 
 - **构建、校验与巡检**：`build.ts`、`content-build.ts`、`content-manifest.ts`（生产哨兵）、`validate-content.ts`、`build-version.ts`、`deploy.ts`、`patch-phaser.ts`（Phaser P-001 补丁）、`lint-wiki.ts`（Wiki 与 `AGENTS.md` 巡检）、`lint-code.ts`（AST 代码门禁）、`test.ts`、`audit-story-actors.ts`。
 - **图集与素材裁剪**：`build-*-atlas.ts`（五类无损 WebP 图集）、`atlas-{pack,codegen,image}.ts`、`asset-source.ts`、`asset-keep.ts`、`prune-assets.ts`、`asset-report.ts`、`build-spear-class.ts`、`character-atlas-aliases.ts`。
-- **服务端与 Android 分发**：`serve-built.ts`、`cloud-save-{store,service}.ts`、`diagnostic-collector.mjs`、`diagnostics-report.ts`、`update-{key,manifest}.ts`、`verify-update.ts`、`build-apk.ts`、`verify-apk.ts`；子目录 `warrior-viewer/` 为动作工作台。
+- **服务端与 Android 分发**：`serve-built.ts`、`cloud-save-{store,service,migrate}.ts`、`diagnostic-collector.mjs`、`diagnostics-report.ts`、`update-{key,manifest}.ts`、`verify-update.ts`、`build-apk.ts`、`verify-apk.ts`；子目录 `warrior-viewer/` 为动作工作台。
 
 ## 红线与不变量
 
@@ -18,4 +18,4 @@
 ## 关联 Wiki 与验证
 
 - 关联概念页：[音频与资产管线](../docs/audio-and-assets.md)、[端口与部署](../docs/deployment-and-endpoints.md)、[Android 与热更新](../docs/android-and-update.md)、[补丁管理](../docs/patches.md)。
-- 验证：`npm run lint:wiki`；`npm run validate:content`；`npm run audit:assets`；`npm run test:content-build`；`npm test -- tests/cloud-save-service.test.ts tests/serve-built.test.ts tests/update-manifest.test.ts`。
+- 验证：`npm run lint:wiki`；`npm run validate:content`；`npm run audit:assets`；`npm run test:content-build`；`npm test -- tests/cloud-save-service.test.ts tests/cloud-save-migrate.test.ts tests/serve-built.test.ts tests/update-manifest.test.ts`。

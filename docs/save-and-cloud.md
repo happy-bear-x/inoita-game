@@ -20,6 +20,7 @@ sources:
   - src/ui/save-page.ts
   - tools/cloud-save-store.ts
   - tools/cloud-save-service.ts
+  - tools/cloud-save-migrate.ts
   - tests/save-game.test.ts
   - tests/saved-game.test.ts
   - tests/save-page.test.ts
@@ -28,6 +29,7 @@ sources:
   - tests/save-storage-idb.test.ts
   - tests/cloud-save-service.test.ts
   - tests/cloud-save-sync.test.ts
+  - tests/cloud-save-migrate.test.ts
 related:
   - architecture.md
   - story-and-quests.md
@@ -42,7 +44,8 @@ related:
 ## 1. 格式 1 契约与不兼容旧档政策
 
 - **外层结构（`src/domain/save-game.ts`）**：存档记录为 `{ format, summary, session, world }`，当前 `SAVE_FORMAT = 1`：
-  - **场景演员身份形状**：`world.scene` 与 `session.runtime.runs[].stage.scene/scenes[]` 的演员直接存 `ref`（可选 `placement`）。旧形状（`worldEntityId`/`memberId`/`enemyKey`）没有 `ref`，读档校验直接判为不可读，不做运行时兼容。
+  - **场景演员身份形状**：`world.scene` 与 `session.runtime.runs[].stage.scene/scenes[]` 的演员直接存 `ref`（可选 `placement`）。旧形状（`worldEntityId`/`memberId`/`enemyKey`）在云存档里由 `npm run cloud:migrate -- --data-dir .cloud-save` 追加新字段并保留旧字段，切换期新旧客户端都能读；未迁移且缺少 `ref` 的快照，读档校验直接判为不可读。
+  - **云存档迁移**：迁移脚本先备份 `saves/`，再为每个演员补 `ref`/`placement`、补缺失的 `authority`、重算 `bytes`，并用新读档校验器逐场景验收；格式号保持 1，可重复执行。
   - 首次发行初始槽位全空，本地与云端统一读写格式 1；比 1 更早的记录按空槽（EMPTY）显示，更新或结构损坏的格式在绘制 `EMPTY` 底图的同时**叠画槽位标题与具体不可读原因**（如版本号过新或 JSON 损坏，不可仅显示无字空槽图；内部详细领域校验句仅写入 `load-validation-failed` 诊断，给玩家统一提示“游戏存档出错”）。
   - **正式版升格式不写迁移**：已有正式存档后，一旦存档结构、内容恢复引用或校验口径发生变更，直接将 `SAVE_FORMAT` 加一；旧格式不再读取，不维护迁移链或旧档兼容分支（上线后同格式内的已知坏状态修补按 [补丁管理](patches.md) 的存档修补标准管理）。
 - **有效存档前提与体积裁剪**：

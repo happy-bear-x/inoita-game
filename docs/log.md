@@ -153,4 +153,5 @@
 
 - **身份单源（`src/domain/actor-ref.ts`、`scene-snapshot.ts`、`scene-plan.ts`、`scene-delta.ts`、`actor-census.ts`）**：场景演员直接保存 `ref`，非 `world` 身份的写回目标另存 `placement`；计划/差量直接读 `ref`，重复检测按 `world`/`placement` 或 `ref` 计算占用键，删除运行时 `actorRefFromState` 适配器。
 - **authority 编译期固化（`src/application/world-campaign-validation.ts`、`placement-authority.ts`、`domain/story-{world,commit,scene}.ts`、`scene-visit.ts`）**：`parseCampaign()` 为 `world`、`world-object`（含 `parallel` 嵌套）与舞台 cast 一次性写入 authority；运行时只读字段，不再按 ID 前缀兜底。
-- **存档形状**：`SAVE_FORMAT` 仍为 1；旧形状场景演员缺少 `ref`，读档校验判为不可读，不做兼容。同步更新 [story-and-quests.md](story-and-quests.md) 与 [save-and-cloud.md](save-and-cloud.md)。
+- **存档形状**：`SAVE_FORMAT` 仍为 1；旧形状场景演员缺少 `ref`，读档校验判为不可读，不做运行时兼容。
+- **云存档迁移（`tools/cloud-save-migrate.ts`）**：迁移追加 `ref`/`placement` 并保留旧字段，先备份 `saves/`、逐场景用新读档校验器验收、重算 `bytes`，可重复执行；已在生产 `.cloud-save` 的 11 个槽位、173 个演员上完成。同步更新 [story-and-quests.md](story-and-quests.md) 与 [save-and-cloud.md](save-and-cloud.md)。
