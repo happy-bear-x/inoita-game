@@ -45,15 +45,11 @@ const GRADLE_VERSION = '9.7.1';
 const CMDLINE_TOOLS_VERSION = '15859902';
 const CMDLINE_TOOLS_URL = `https://dl.google.com/android/repository/commandlinetools-${cmdlineToolsPlatform()}-${CMDLINE_TOOLS_VERSION}_latest.zip`;
 const GRADLE_URL = `https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip`;
-/** 热更清单 buildId 是 16 位小写十六进制。 */
 const BUILD_ID_PATTERN = /^[0-9a-f]{16}$/;
-/** SDK/Gradle 下载失败时的重试次数。 */
 const DOWNLOAD_RETRY_COUNT = 3;
-/** 首次生成 release keystore 的密钥参数。 */
 const KEYSTORE_KEY_SIZE_BITS = 2048;
 const KEYSTORE_VALIDITY_DAYS = 10000;
 const KEYSTORE_PASSWORD_BYTES = 18;
-/** sdkmanager 许可交互最多预输入多少个 y。 */
 const SDK_LICENSE_PROMPT_ANSWERS = 64;
 
 /** 官方只放平台定制包，没有通用包：darwin 还分 arm64 和 x86_64。 */

@@ -8,7 +8,6 @@ import type { ItemCatalog } from '../src/domain/items.ts';
 import { Bag } from '../src/domain/bag.ts';
 
 const items={items:{scale:{category:'material',level:1},cloak:{category:'equipment',level:20},amulet:{category:'equipment',level:25},potion:{category:'consumable',level:1}}} as unknown as ItemCatalog;
-/** 掉落规则用例不生成装备实例：属性目录里没有任何装备品级快照。 */
 const stats={equipment:{}} as unknown as CharacterStatsCatalog;
 const enemyDrops=(data:DropCatalog,enemyId:string,playerLevel:number,random:()=>number)=>
   rollEnemyLoot(data,stats,enemyId,playerLevel,playerLevel,random).rewards;

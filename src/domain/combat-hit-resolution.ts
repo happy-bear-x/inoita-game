@@ -1,4 +1,3 @@
-/** One synchronous hit and its nested reactions share a final health check. */
 export class CombatHitResolution {
   private depth = 0;
   private readonly finalizers = new Map<string, () => void>();
@@ -16,7 +15,6 @@ export class CombatHitResolution {
     }
   }
 
-  /** The callback checks current HP before beginning the normal defeat lifecycle. */
   deferDefeat(id: string, finalizeIfStillZero: () => void): void {
     if (this.depth === 0) { finalizeIfStillZero(); return; }
     this.finalizers.set(id, finalizeIfStillZero);

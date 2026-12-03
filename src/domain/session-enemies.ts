@@ -31,7 +31,6 @@ export class SessionEnemyStore {
     if (previous?.deadUntil !== state.deadUntil || previous?.offscreenRespawnAt !== state.offscreenRespawnAt) {
       this.spawnRevisionValue++;
     }
-    // 存档快照按 `revision` 复用；每次 set 都视为一次新写入。
     this.states.set(id, state);
     this.revisionValue++;
   }
@@ -98,7 +97,6 @@ export class SessionEnemyStore {
     }
     if (previousChestMap !== map) {
       for (const spawn of chestSpawns) this.deleteState(spawn.id);
-      // 永久死亡的 breakable 记录只属于上一次地图访问，换图后不会再生成，直接清掉。
       for (const [id, enemy] of this.states) {
         if (id.startsWith('breakable:') && enemy.deadUntil === 'permanent') this.deleteState(id);
       }

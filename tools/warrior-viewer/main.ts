@@ -241,7 +241,6 @@ async function ensureTimelineEffectsLoaded(tl: ActionTimeline): Promise<void> {
   if (files.size) await ensureEffectPages(files, true);
 }
 
-/** 原图集里的切片按像素原样裁出；缩放只交给 CSS 的整数倍显示。 */
 function thumbnail(key: string): string {
   const existing = thumbnailCache.get(key);
   if (existing) return existing;
@@ -439,14 +438,12 @@ class CharacterScene extends Phaser.Scene {
     this.groundEffects.setPosition(originX, originY).setScale(zoom, zoom);
     this.topEffects.setPosition(originX, originY).setScale(zoom, zoom);
 
-    // 绘制突进残影（与主游戏 SkillAfterimages 机制同源，仅在残影帧且非单切片模式下显示）
     const trail = showEffects ? currentTimeline.afterimages : undefined;
     let usedGhosts = 0;
     if (trail && trail.frames.includes(playback.frame)) {
       const dir = facingVector(facing);
       const localStepX = pose.mirrorX ? dir.x : -dir.x;
       const localStepY = -dir.y;
-      // 从远到近绘制残影，靠近本体的残影透明度更高
       const orderedDistances = [...trail.distancesPx].sort((a, b) => b - a);
       for (const [ghostIdx, dist] of orderedDistances.entries()) {
         const ghostAlpha = trail.opacity * (orderedDistances.length > 1

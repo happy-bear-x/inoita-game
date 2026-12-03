@@ -146,7 +146,6 @@ function setup(skills:EnemyPlayableSkill[]=[],aggression:EnemyBehavior['aggressi
 }
 
 test('uncontested A* approach routes around an obstacle, while mid-chase threat overtake switches at 300ms and hard taunt turns in 60ms',()=>{
-  // 1) 无超车时保持完整绕障接近并挥刀，挥砍动画播放中不中途打断
   const run=setup();run.ai.update(60);
   assert.deepEqual(run.notices,['first','second'],'同一决策点里视距内每个合法候选各 notice 一次');
   assert.equal(run.ai.combatController!.snapshot().state,'approaching');assert.ok(run.waypoint());assert.equal(run.directMoves(),0);
@@ -159,7 +158,6 @@ test('uncontested A* approach routes around an obstacle, while mid-chase threat 
   assert.equal(run.selections(),selectionsWhileAttacking,'playing keeps the current swing target without glitching');
   run.finish();run.ai.update(60);assert.equal(run.ai.snapshot().targetId,'second');
 
-  // 2) 风筝追赶途中常规仇恨超车：300ms 节流内不抖动，满 300ms 立刻放弃旧风筝目标转头打 second
   const kited=setup();kited.ai.update(60);
   assert.equal(kited.ai.snapshot().targetId,'first');
   const beforeRetarget=kited.selections();
@@ -170,7 +168,6 @@ test('uncontested A* approach routes around an obstacle, while mid-chase threat 
   kited.first.position.x+=8;kited.ai.update(60);
   assert.equal(kited.ai.snapshot().targetId,'second','满 300ms 后即使原目标仍在风筝跑远，怪物也立即改追新仇恨目标');
 
-  // 3) 风筝追赶途中硬嘲讽：无需等 300ms，下一帧（60ms）立刻回头；但若嘲讽者已潜行或退场则不击穿 300ms 节流
   const taunted=setup();taunted.ai.update(60);
   assert.equal(taunted.ai.snapshot().targetId,'first');
   taunted.second.states=['stealthed'];taunted.setTaunter('second');
@@ -207,13 +204,11 @@ test('an immediate forced cast does not require a ledger entry or repeat selecti
 
 test('hidden targets retain their ledger entries, fallen targets hand off to surviving teammates, and last inactive target clears owner',()=>{
   const run=setup();run.scores.set('first',10);run.scores.set('second',5);run.ai.update(60);
-  // first 倒地退场但 second 仍存活在榜：不清空整张仇恨表，下一拍无缝交接给 second
   run.actors.splice(run.actors.indexOf(run.first),1);
   run.ai.targetRemoved('first','inactive');
   assert.equal(run.clears(),0,'仍有存活队友持有仇恨时不应清空仇恨返程');
   run.ai.update(60);
   assert.equal(run.ai.snapshot().targetId,'second');
-  // 最后一个可见存活目标也倒地后才清空自身仇恨表
   run.actors.splice(run.actors.indexOf(run.second),1);
   run.ai.targetRemoved('second','inactive');
   assert.equal(run.clears(),1);
@@ -269,7 +264,6 @@ test('an unengaged enemy still wanders, whereas losing all visible combat candid
   const idle=setup([],'passive',{wander:{idleDurationMs:60}});idle.ai.update(60);
   assert.equal(idle.ai.snapshot().state,'wandering');assert.equal(idle.clears(),0);
   const run=setup();run.scores.set('first',10);run.ai.update(60);
-  // 现在同一决策点会 notice 视距内所有候选；把两个候选都藏起来，才走「无可见目标就清账回家」。
   run.first.states=['stealthed'];run.second.states=['stealthed'];run.ai.targetRemoved('first');
   assert.equal(run.scores.size,2);assert.equal(run.clears(),0);
   run.ai.update(60);assert.equal(run.ai.snapshot().state,'returning');assert.equal(run.scores.size,0);assert.equal(run.clears(),1);
@@ -369,7 +363,6 @@ test('targeted skills below minimum reach (2 units) are skipped in threat mode u
     assert.ok(plays.length>0,`${scenario.enemyId}@${scenario.hpRatio} 应回落到普攻并出手`);
     assert.equal(plays[0].skill,undefined,'无射程增益时应跳过有效距离为 1 的目标技能');
     finish();
-    // 放回墙后迫使 A* 实际用 effectiveRange（approachDistanceUnits + rangeBonus = 2）求解终点。
     actor.position={x:16,y:32};wall=true;bonus=1;
     step(60);
     assert.equal(clears,0,'有射程增益绕墙走 A* 时不应清仇恨');
@@ -388,7 +381,6 @@ test('basic attack rhythm lock after stun preserves threat and resumes attacking
     const tick=()=>{frame++;ai.step();};
     return {...run,ai,tick,frame:()=>frame};
   };
-  // 子场景 1：目标留在攻击范围内，Boss 被 7 帧眩晕打断后仍在普攻节奏锁期间醒来。
   const stationary=makeRun();
   stationary.first.position={x:32,y:32};stationary.scores.set('first',10);
   stationary.tick();
@@ -405,7 +397,6 @@ test('basic attack rhythm lock after stun preserves threat and resumes attacking
   assert.equal(stationary.plays.length,2,'节奏锁到期后应立即继续普攻');
   assert.equal(stationary.clears(),0);
 
-  // 子场景 2：眩晕期间目标拉开距离，醒来时仍在节奏锁中应保持仇恨并继续追击。
   const kited=makeRun();
   kited.first.position={x:32,y:32};kited.scores.set('first',10);
   kited.tick();assert.equal(kited.plays.length,1);
@@ -425,7 +416,6 @@ test('basic attack rhythm lock after stun preserves threat and resumes attacking
   assert.equal(kited.plays.length,2,'追回距离且解锁后应正常出刀');
   assert.equal(kited.clears(),0);
 
-  // 子场景 3：ambush 状态下目标在射程外，即使处于节奏锁仍保持既有回退语义。
   const ambush=makeRun();
   ambush.first.position={x:32,y:32};ambush.scores.set('first',10);
   ambush.tick();assert.equal(ambush.plays.length,1);
@@ -441,13 +431,11 @@ test('completing a short A* path within the repath interval replans immediately 
   run.actor.position={x:56,y:64};
   run.first.position={x:80,y:40};
   run.scores.set('first',10);
-  // 墙在 x=48..56, y<64：从 (56,64) 到 (80,40) 只需 2 步短路径 [(64,64),(64,56)]，可在 180ms 内走完。
   run.ai.update(60);
   const firstPlan=run.ai.captureState();
   assert.equal(run.ai.snapshot().state,'chasing');
   assert.ok(firstPlan.path.length>0&&firstPlan.path.length<=2,`应为 1～2 步短路径，实际 ${firstPlan.path.length}`);
   assert.equal(run.clears(),0);
-  // 在 initialNextPathAt(240ms) 到期前走完这条短路径，同时玩家拉开保持在攻击距离外。
   for(let step=0;step<firstPlan.path.length;step++){
     const next=run.waypoint();
     assert.ok(next,`第 ${step+1} 步应有路径点`);
@@ -474,14 +462,12 @@ test('a fractional position within 0.5px (including sub-millipixel) of a truncat
     const run=setup();
     run.actor.position={x:startX,y:32};
     run.first.position={x:55,y:32};
-    // 阻挡 x=28..36 让直线检查走 A*，(16,32) 可站且跨过 Math.trunc 边界进入 attackDistance=4。
     run.port.canStand=point=>point.x>=0&&point.y>=0&&!(point.x>=28&&point.x<=36);
     const ai=new EnemyController(run.actor.id,{aggression:'active',awarenessRangeUnits:12,canMove:true,canTurn:true,moveSpeedPxPerSecond:100},range4Basic,run.port,[],()=>0);
     run.scores.set('first',10);
     ai.update(60);
     assert.equal(run.clears(),0,`startX=${startX}: 跨截断边界的最终路径点不应被提前丢弃导致清仇恨`);
     assert.deepEqual(run.waypoint(),{x:16,y:32},`startX=${startX}: 应保留边界路径点`);
-    // 途中 reaction 切目标也不应导致正在逼近的边界路径点被按新目标误裁掉。
     run.second.position={x:120,y:96};
     ai.combatController!.setReactionTarget('second');
     ai.update(60);
@@ -504,7 +490,6 @@ test('arriving home clears stale unreachable backoff so immediate basic-locked r
   const ai=new EnemyController(run.actor.id,{aggression:'active',awarenessRangeUnits:12,canMove:true,canTurn:true,moveSpeedPxPerSecond:100},slowBasic,run.port,[],()=>0);
   ai.combatController!.useClock(()=>frame);
   const tick=()=>{frame++;ai.step();};
-  // 发起 15 帧普攻后进入 returning；返家途中遇到一次 unreachable 写入 600ms failedPathUntil。
   run.actor.position={x:24,y:32};run.first.position={x:40,y:32};run.scores.set('first',10);
   tick();assert.equal(run.plays.length,1);
   run.actor.states=['stun'];tick();
@@ -512,7 +497,6 @@ test('arriving home clears stale unreachable backoff so immediate basic-locked r
   assert.equal(ai.snapshot().state,'returning');
   homeBlocked=true;tick();
   assert.ok((ai.captureState().failedPathUntil??0)>ai.captureState().clock,'返家不可达会写入退避截止时间');
-  // 抵达出生点后恢复空闲并立刻重新接战（此时仍在 15 帧普攻节奏锁中，且距离上次退避不到 600ms）。
   homeBlocked=false;run.actor.states=[];run.actor.position={x:16,y:32};
   tick();
   assert.equal(ai.snapshot().state,'idle');

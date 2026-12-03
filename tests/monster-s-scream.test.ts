@@ -91,7 +91,6 @@ test('命令动作的伤害按主人读原魔攻与五维，命中仍归召唤�
     skill: { id: 'monster-hell-scream', level: 1, action: { ...order, combatUnits: [magic] } },
   });
   assert.equal(prepared!.weightedAddition, 160, '主人 INT100×10 + MEN50×12 合计 1600 再除十');
-  // 原魔攻 200 + 五维 160 = 360，乘 1980‰ 得 712。
   assert.equal(harness.stats.actorAttribute('companion-warlock', 'magicAttack') + prepared!.weightedAddition, 360);
   assert.equal(Math.trunc(((200 + 160) * 1980) / 1000), 712);
   assert.equal(harness.settlement.unitValueSourceId('pawn', magic), 'companion-warlock', '数值来源是主人');

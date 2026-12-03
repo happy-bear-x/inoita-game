@@ -27,7 +27,6 @@ test('eight ranks carry the lifetime increment and the child definitions with th
     assert.deepEqual(child.buff.effect.simulationFrames,{lastActiveFrame:childCaps[rank-1]},`rank ${rank}`);
     assert.equal(child.buff.effect.maxStacks,1);
   }
-  // 十五之十换算：属性值是原值，帧是它乘 1.5 截断。
   for(let rank=1;rank<=8;rank++)
     assert.equal(Math.trunc(increments[rank-1]!*15/10),incrementFrames[rank-1],`rank ${rank}`);
 });
@@ -50,7 +49,6 @@ function fixture(bodhiRank=1,deepRank=8,increment:number|null=null){
     activeParty:()=>['player'],
     settlementOverrides:{onStateConsequences:undefined,onBuffApplication:undefined},
   });
-  // 压力取自属性；本用例直接用参数给出，避免依赖面板换算。
   harness.stats.actorAttribute=(_id,key)=>key==='deepBreathDurationBonus'?(increment??increments[deepRank-1]??0):0;
   const baseAccepted=harness.settlement.applyAcceptedEffects.bind(harness.settlement);
   harness.settlement.applyAcceptedEffects=(sourceId,targetId,effect)=>{
@@ -67,13 +65,10 @@ function fixture(bodhiRank=1,deepRank=8,increment:number|null=null){
 test('the accepted bodhi extends its own cap and hands the target the child',()=>{
   const self=fixture(1,8);
   assert.equal(self.apply('player'),true);
-  // 基础 120 帧 + 八级增量 trunc(80×15/10)=120 → 240。
   assert.equal(self.cap('player','energy-bodhi'),240);
-  // 增益挂在施法者自己身上，子增益也落在原目标（也就是他自己），复制到 240。
   assert.equal(self.cap('player','deep-breath'),240);
   assert.equal(self.conditions.attribute('player','evasionBonus',0),170);
   assert.deepEqual(self.log,['accepted']);
-  // 打给别人时子增益跟着原目标走，但上限只认施法者自己身上的父增益（他没有，所以用子的公式 165）。
   const other=fixture(1,8);
   assert.equal(other.apply('ally'),true);
   assert.equal(other.cap('ally','energy-bodhi'),240);
@@ -92,7 +87,6 @@ test('without the passive the bodhi keeps its base cap and no child appears',()=
 test('the child copies the aged parent cap, not what is left of it',()=>{
   const run=fixture(1,8);
   assert.equal(run.apply('player'),true);
-  // 父增益老化 100 帧后（上限 240 还剩 140）再刷新一次：上限仍是 240，子增益也复制 240。
   run.conditions.update(100*60);
   assert.equal(run.cap('player','energy-bodhi'),240,'上限不随年龄变小');
   assert.equal(run.apply('player'),true);
@@ -102,7 +96,6 @@ test('the child copies the aged parent cap, not what is left of it',()=>{
 test('an untouched source keeps the child at its own formula cap',()=>{
   const run=fixture(1,8);
   assert.equal(run.apply('player'),true);
-  // 把施法者身上的父增益清掉，再对另一个目标施放：这时没有父上限可复制。
   run.conditions.removeBuff('player','energy-bodhi');
   assert.equal(run.apply('other'),true);
   assert.equal(run.cap('other','deep-breath'),165,'八级子自己的公式上限');

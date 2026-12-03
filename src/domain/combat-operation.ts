@@ -1,4 +1,3 @@
-/** 每种运算只携带实际使用的参数。 */
 export type CombatOperation =
   | { kind: 'keep' }
   | { kind: 'set' | 'add' | 'subtract'; amount: number }
@@ -6,10 +5,8 @@ export type CombatOperation =
   | { kind: 'divide'; divisor: number }
   | { kind: 'multiply-thousandth' | 'increase-thousandth' | 'decrease-thousandth'; ratePerThousand: number };
 
-/** 整数除法向零截断，与原版整数运算一致。 */
 export interface AttributeModifier { attribute: string; operation: CombatOperation }
 
-/** 按顺序叠加同一条属性的常驻修正；战斗和面板共用这一份运算顺序。 */
 export function applyAttributeModifiers(attribute: string, base: number, modifiers: readonly AttributeModifier[]): number {
   let value = base;
   for (const modifier of modifiers) if (modifier.attribute === attribute) value = applyCombatOperation(value, modifier.operation);

@@ -14,7 +14,6 @@ const CONTENT = path.join(PUBLIC, 'content');
 const ATLAS_DIR = 'assets/props/atlas';
 const GENERATED = path.join(ROOT, 'src', 'generated', 'prop-atlas.ts');
 const PAGE_KEY_PREFIX = 'props-atlas:';
-/** pngjs 的 colorType 6 = RGBA，图集必须保留透明通道。 */
 const MAX_SIZE = 2048;
 const PADDING = 2;
 const PACKER_VERSION = 1;
@@ -27,7 +26,6 @@ interface PropPage {
   frame: string;
   width: number;
   height: number;
-  /** 页的原始 RGBA 像素，写文件时编码成无损 WebP；不进入 generated TS。 */
   pixels: Buffer;
   json: string;
   frames: Record<string, unknown>;
@@ -62,7 +60,6 @@ export function propFiles(): PropDefinition[] {
 
 export function propSourceDigest(): string {
   const hash = createHash('sha256').update(`packer:${PACKER_VERSION}\0`);
-  // 装箱代码本身也纳入摘要：改 PADDING/排序/拷贝逻辑但忘了 bump 版本号时仍会失效。
   hash.update(fs.readFileSync(new URL(import.meta.url)));
   hash.update('\0');
   for (const prop of [...propFiles()].sort((a, b) => compareText(a.key, b.key))) {
@@ -113,7 +110,6 @@ export function packPropAtlas(): PropAtlas {
       const png = PNG.sync.read(bytes);
       unique.set(hash, { file: prop.file, hash, png, width: png.width, height: png.height });
     } else {
-      // 同一内容只保留一个 frame；选字典序最小的路径，避免 world.props 顺序影响映射。
       const existing = unique.get(hash)!;
       if (compareText(prop.file, existing.file) < 0) existing.file = prop.file;
     }
@@ -155,7 +151,6 @@ export function packPropAtlas(): PropAtlas {
     const frames: Record<string, unknown> = {};
     let sample = '';
     for (const { entry, x, y } of page.entries) {
-      // 同一份 RGBA 直接拷贝，不做颜色混合；padding 区域保持透明。
       for (let row = 0; row < entry.height; row++) {
         const from = row * entry.width * 4;
         const to = ((y + row) * width + x) * 4;
@@ -197,7 +192,6 @@ export function packPropAtlas(): PropAtlas {
 
 const FRAME_DIR = 'assets/props';
 
-/** 按 prop 原顺序编码成 `键,页号[,帧名]|...`；帧名与键相同的省略。 */
 function propRows(atlas: { pages: readonly { key: string }[]; byKey: Record<string, { key: string; frame: string }> }): string {
   return Object.entries(atlas.byKey).map(([key, entry]) => {
     const page = atlas.pages.findIndex(candidate => candidate.key === entry.key);

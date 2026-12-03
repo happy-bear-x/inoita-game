@@ -55,7 +55,6 @@ export class WorldReadiness<TOptions extends WorldReadinessOptions = WorldReadin
 
   /** 世界切换已经排队：占住 openTask，等 create 结算并换成真正的进图任务。 */
   beginSwitch(): void {
-    // 连续排队时先叫醒上一批等待者，让它们重新读取新的占位，而不是等满超时。
     this.settleOpenStarted?.();
     this.openTask = new Promise<void>(resolve => { this.settleOpenStarted = resolve; });
   }
@@ -70,7 +69,6 @@ export class WorldReadiness<TOptions extends WorldReadinessOptions = WorldReadin
     const pending = this.pendingRestart;
     this.pendingRestart = undefined;
     if (pending && pending.options === options) {
-      // 这次 init 就是排队中的重建：基础参数已在 restartWorld 里更新。
     } else {
       pending?.controller.abort(new Error('正式地图已经重新加载'));
       pending?.settle(new Error('正式地图已经重新加载'));
@@ -101,8 +99,6 @@ export class WorldReadiness<TOptions extends WorldReadinessOptions = WorldReadin
   ): void {
     this.openTask = openTask;
     void openTask.catch(error => {
-      // 取消也要把结果交给等待者：`restartStoryWorld` 靠 onError 结算 Promise；
-      // 结算必须用发起本次加载的 options——不能错算到新一代场景头上。
       options.onError?.(error);
       if (!signal.aborted && isCurrentOptions()) onFailure(error);
     }).finally(() => {
@@ -121,8 +117,6 @@ export class WorldReadiness<TOptions extends WorldReadinessOptions = WorldReadin
     this.baseOptions = undefined;
     const pendingRestart = this.pendingRestart;
     if (pendingRestart) {
-      // 场景重启也会触发 shutdown，紧接着同一帧的 init 会认领 pendingRestart；
-      // 推到微任务再检查：仍未被认领说明场景已关闭，结算并释放闭包。
       queueMicrotask(() => {
         if (this.pendingRestart !== pendingRestart) return;
         this.pendingRestart = undefined;
@@ -148,7 +142,6 @@ export class WorldReadiness<TOptions extends WorldReadinessOptions = WorldReadin
   private ensureReady(rebuild: boolean, signal?: AbortSignal): Promise<void> {
     if (this.host.worldReady()) return Promise.resolve();
     if (this.readyTask) {
-      // 复用已有任务；但「只等待」的任务不能满足重建请求，先等它结束再重建。
       if (!rebuild || this.readyRebuild) return waitForAbort(this.readyTask, signal);
       const current = this.readyTask;
       return waitForAbort(current, signal).catch(() => {}).then(() => {
@@ -169,7 +162,6 @@ export class WorldReadiness<TOptions extends WorldReadinessOptions = WorldReadin
         this.readyRebuild = false;
       }
     }).catch(() => {});
-    // 调用方只取消自己的等待；共享任务跟随场景换代或关闭。
     return waitForAbort(task, signal);
   }
 
@@ -177,7 +169,6 @@ export class WorldReadiness<TOptions extends WorldReadinessOptions = WorldReadin
     const signal = this.readyAbort.signal;
     signal.throwIfAborted();
     let lastError: unknown;
-    // 先等在途进图；等待期间若又换了新一代，继续等新的那一次。
     for (let attempts = 0; attempts < 3; attempts++) {
       if (this.host.worldReady()) return;
       const task = this.openTask;
@@ -259,7 +250,6 @@ export class WorldReadiness<TOptions extends WorldReadinessOptions = WorldReadin
     return new Promise<void>((resolve, reject) => {
       let finished = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      // 子控制器：取消/超时真正中止新场景的加载。只 reject 的话，晚到的 open() 仍会跑完并盖掉错误页。
       const controller = new AbortController();
       const forwardAbort = () => controller.abort(signal.reason);
       if (signal.aborted) controller.abort(signal.reason);

@@ -30,7 +30,6 @@ test('the armour blocks hostile damage without touching targeting, movement or f
   conditions.applyBuff('ally','celestial-armor',3003,unit.ranks[0]!.effect,'caster');
   assert.equal(conditions.canReceiveDamage('ally'),false);
   assert.equal(conditions.canTarget('ally'),true);assert.equal(conditions.canMove('ally'),true);assert.equal(conditions.canAct('ally'),true);
-  // 直接加血（AddLife 一路）不看免伤标记，友方治疗照常生效。
   harness.settlement.restoreHealth('ally',40);
   assert.equal(member.player.health,140);
 });

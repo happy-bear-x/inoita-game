@@ -131,7 +131,6 @@ function contentActor(id: string, point: { x: number; y: number }, collision: { 
   };
 }
 
-/** 未建索引时的全表扫描；查询结果必须与它一致。 */
 function fullContentScan(actors: readonly NavigationActor[], shape: NavigationShape, point: { x: number; y: number },
   ignore?: NavigationActor): boolean {
   const box = collisionAt(shape, point);
@@ -191,7 +190,6 @@ test('nested content queries keep their own dedup marks', () => {
   const query = { collision: { x: -4, y: -4, width: 8, height: 8 } };
   const nested: boolean[] = [];
   const trigger: NavigationActor = {
-    // 形状读取里再查同一位置，模拟热路径上的重入；忽略自己，避免无限递归。
     shape: () => { nested.push(navigation.blockedByContent(query, point, trigger)); return { collision: box }; },
     position: () => point, enabled: () => true, content: () => true,
   };

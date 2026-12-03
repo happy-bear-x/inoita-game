@@ -6,7 +6,6 @@ import { validateStoryPerformance } from '../src/application/story-performance-v
 import { layoutMarkupText } from '../src/ui/dialogue-text.ts';
 import { plainText } from './support/story-fixtures.ts';
 
-/** 选项面板的基础色（`src/ui/widgets.ts` 的 GOLD），$B 回到这里。 */
 const CHOICE_GOLD = '#f3deb0';
 const measure = (value: string): number => Array.from(value).length * 10;
 
@@ -15,7 +14,6 @@ test('native color codes map to the libgame palette and $B restores the window b
   assert.equal(TEXT_COLOR_CODES.A, '#bf0000'); assert.equal(TEXT_COLOR_CODES.R, '#ff0000');
   assert.equal(TEXT_COLOR_CODES.S, '#00b4ff'); assert.equal(TEXT_COLOR_CODES.G, '#808080');
   assert.deepEqual(textRuns('$R红$B普通'), [{ text: '红', color: '#ff0000' }, { text: '普通', color: '#ffffff' }]);
-  // $B 回到调用方给的基础色，而不是色表里的黑色——对白框的字色不是白的。
   assert.deepEqual(textRuns('$R红$B普通', '#f5eedf'),
     [{ text: '红', color: '#ff0000' }, { text: '普通', color: '#f5eedf' }]);
 });
@@ -23,10 +21,8 @@ test('native color codes map to the libgame palette and $B restores the window b
 test('explicit breaks and the $C color lock follow the native branches', () => {
   assert.deepEqual(textRuns('上&N下'), [{ text: '上\n下', color: '#ffffff' }]);
   assert.deepEqual(textRuns('上&P下'), [{ text: '上\n下', color: '#ffffff' }]);
-  // &C 锁住紧接的那个颜色：后面的色码不再生效，第二个 &C 解锁并回到基础色。
   assert.deepEqual(textRuns('&C$R一直红$G还是红&C$G正常'),
     [{ text: '一直红还是红', color: '#ff0000' }, { text: '正常', color: '#808080' }]);
-  // 相邻同色的片段合并成一段，免得画成一堆单字节点。
   assert.deepEqual(textRuns('$R甲乙$R丙'), [{ text: '甲乙丙', color: '#ff0000' }]);
 });
 
@@ -37,7 +33,6 @@ test('visible text drops every control code and keeps the breaks', () => {
 });
 
 test('choice prompts keep native colors and never draw their control codes', () => {
-  // 贝恩的付款选项：$S 蓝、$R 红，$B 回到选项面板的金色，控制码本身不进绘制文本。
   const prompt = '是否向$S贝恩$B支付$R钱$B来打听进入警卫哨所的方法吗？';
   const runs = layoutMarkupText(prompt, CHOICE_GOLD, 1000, measure).lines.flatMap(line => line.runs);
   assert.equal(runs.map(run => run.text).join(''), '是否向贝恩支付钱来打听进入警卫哨所的方法吗？');
@@ -53,15 +48,12 @@ test('choice prompt breaks from &N stay inside their own colored line', () => {
   assert.deepEqual(lines.map(line => line.runs.map(run => run.text).join('')), ['第一行', '第二行']);
   assert.equal(lines[0]!.runs[0]!.key, '#ff0000');
   assert.equal(lines[1]!.runs[0]!.key, CHOICE_GOLD);
-  // 控制码不占宽度：同样的可见文字在窄宽度下仍按字符正常换行。
   const wrapped = layoutMarkupText('$R甲乙丙丁$B', CHOICE_GOLD, 15, measure);
   assert.equal(wrapped.lines.map(line => line.runs.map(run => run.text).join('')).join(''), '甲乙丙丁');
   assert.ok(wrapped.lines.length > 1);
 });
 
 test('visible offsets round-trip on every marked line of the real campaign', () => {
-  // 逐字显示与分页都按可见字符推进，再换算回原文下标取子串。这条不变量一旦破了，
-  // 打字机会停在半个控制码上、或者把 $ 显示出来。
   const campaign = JSON.parse(readFileSync(new URL('../public/content/campaign.json', import.meta.url), 'utf8'));
   const texts: string[] = [];
   const walk = (value: unknown): void => {
@@ -75,14 +67,12 @@ test('visible offsets round-trip on every marked line of the real campaign', () 
   const marked = texts.filter(text => /[$&][A-Z]/.test(text));
   assert.ok(marked.length > 1000, `带控制码的对白只有 ${marked.length} 条，内容可能没加载对`);
   for (const text of marked) {
-    // 分页口径：可见文本连换行一起，和去掉控制码的结果逐字相同。
     const { text: visible, offsets } = visibleIndex(text);
     assert.equal(offsets.length, visible.length + 1, text);
     assert.equal(offsets.at(-1), text.length, text);
     assert.equal(plainText(text), visible, text);
     for (let index = 1; index < offsets.length; index++) assert.ok(offsets[index]! >= offsets[index - 1]!, text);
 
-    // 逐字口径：换行不占进度。按「打出来的字数」取原文前缀，再数一遍必须还是这个数。
     const typed = typedIndex(text);
     assert.equal(typed.text, visible.replace(/\n/g, ''), text);
     assert.equal(typedLength(text), typed.text.length, text);
@@ -101,7 +91,6 @@ test('findUnexpectedMarkup catches malformed $ and & tokens while allowing valid
   assert.deepEqual(findUnexpectedMarkup('休息了）&B'), ['&B']);
   assert.deepEqual(findUnexpectedMarkup('小写&b和&r与数字&1与尾随&'), ['&b', '&r', '&1', '&']);
   assert.deepEqual(findUnexpectedMarkup('越界$Z小写$a数字$1尾随$'), ['$Z', '$a', '$1', '$']);
-  // 控制码不能先剥离导致拼出白名单词组：先删白名单再删 $R 后，残留 &G 会被检出
   assert.deepEqual(findUnexpectedMarkup('scenario&$RGame Design'), ['&G']);
 });
 
@@ -149,7 +138,6 @@ test('campaign dialogue, choices, instant messages, and quests contain no unreso
   }
   assert.deepEqual(offenders, [], `存在未解析文本控制码：\n${offenders.join('\n')}`);
 
-  // 回归：序章 event-0 与孤立的训练兵前置 event-158 原版笔误已修正为 $R / $B，职员表字面 & 保持原样。
   const ev0Line = campaign.scripts['event-0'].nodes[2].presentation.find(
     (a: any) => a.type === 'dialogue' && a.text.includes('影子丛林'),
   )?.text;

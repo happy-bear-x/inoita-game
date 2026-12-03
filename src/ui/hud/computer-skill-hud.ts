@@ -5,7 +5,6 @@ import { DomComputerSkillHud } from '../dom/computer-skill-hud.ts';
 import { controlViewport } from '../viewport.ts';
 import type { SceneActivity } from './scene-activity.ts';
 
-/** 电脑技能行的场景显隐接线。 */
 export class ComputerSkillHud {
   private readonly view: DomComputerSkillHud;
   private readonly unwatch: () => void;

@@ -131,7 +131,6 @@ export class StoryPresenter implements StoryPresentationPort {
     signal.throwIfAborted();
     const stage = this.scene();
     if (stage.sys.isActive()) { if (initialCurtain) stage.showInitialCurtain?.(initialCurtain); return; }
-    // CREATE 仅登记一次，供跳过取消等待后的补画与收尾复用同一启动 Promise。
     const opening = new Promise<void>((resolve, reject) => {
       try {
         this.requireWorld().scene.launch(SCENE_KEYS.storyStage, { signal, onReady: resolve, onError: reject, initialCurtain });
@@ -224,7 +223,6 @@ export class StoryPresenter implements StoryPresentationPort {
       for (const change of diffSceneActors(before, scene).changes) {
         if (change.kind === 'remove' || !change.after) continue;
         const actor = change.after;
-        // 舞台为了不画重复演员而临时隐藏的副本不属于正式世界改动。
         if (!actor.worldEntityId || actor.unpositioned || actor.stageHidden) continue;
         if (change.before && change.before.worldEntityId === actor.worldEntityId
           && change.before.characterId === actor.characterId && change.before.authority === actor.authority
@@ -296,7 +294,6 @@ export class StoryPresenter implements StoryPresentationPort {
     if (ground) this.groundEffects = layer; else this.topEffects = layer;
     return layer;
   }
-  /** 地图色调滤镜仅在剧情结束释放舞台相机时销毁，切幕时不复位。 */
   private applyMapEffect(enabled: boolean): void {
     this.mapEffect = enabled;
     const filters = this.scene().cameras.main.filters;
@@ -349,8 +346,6 @@ export class StoryPresenter implements StoryPresentationPort {
     const shape = { collision: mirroredCollision(appearance?.collision, actor.flip) };
     const navigation = await this.navigationForWalk(stage.map, signal);
     signal.throwIfAborted();
-    // 正常播放读画面上的实际坐标；跳过没有画面，按同一套落位修正还原逻辑坐标，
-    // 两边才能从同一个可站点解析落点。
     const from = visual ? scene.movement!.position(visual)
       : navigation.storyWalkOrigin(shape, { x: actor.x, y: actor.y });
     const destination = navigation.storyWalkDestination(shape, from, action, this.dynamicStage);
@@ -400,7 +395,6 @@ export class StoryPresenter implements StoryPresentationPort {
       snapshot = resolveStoryScene({ ...declaration, map }, source);
     }
     snapshot = hideUnboundStageActors(snapshot);
-    // 顺序不能反：hideUnboundStageActors 会按本幕绑定重算 stageHidden，先藏会被它放回来。
     if (!('scene' in declaration) && pendingEntrances?.length)
       snapshot = hidePendingEntrances(snapshot, declaration, pendingEntrances);
     assertScenePlan(planScene(snapshot.scene, snapshot.bindings));
@@ -561,7 +555,6 @@ export class StoryPresenter implements StoryPresentationPort {
     const flat = actions.flatMap(flatten);
     await Promise.all(flat.map(action => this.executeAction(action, playback)));
     if (playback.skipSignal.aborted) return;
-    // 子动作单独落位后，按最终站位整组重新校验一次，避免按到达先后互相阻挡。
     const movement = this.scene().movement;
     if (!movement) return;
     const placements = flat.flatMap(action => {
@@ -582,7 +575,6 @@ export class StoryPresenter implements StoryPresentationPort {
     const scene = this.scene();
     scene.ensureActors(next);
     this.state = next;
-    // appear 在朝向不变时也需重设待机；这里直接查新 bindings，因刚创建的实例尚未进 this.actors。
     const appearing = action.type === 'appear'
       ? next.bindings.find(([alias]) => alias === action.target)?.[1] : undefined;
     const placements: {visual: CharacterVisual; position: {x:number;y:number}; enabled: boolean}[] = [];
@@ -672,13 +664,11 @@ export class StoryPresenter implements StoryPresentationPort {
     if (this.skipping) { await executeSkippingStoryAction(host, action, playback, pendingEntrances); return; }
     const stage = this.state;
     const scene = this.scene();
-    // 开场后才入队的队员在舞台里还是基础外观；在下一次动作前补合成，避免整个中段都裸装。
     if (stage && scene.hasPendingMemberAppearances?.(stage)) {
       try {
         const ready = await this.prepareVisual(playback.signal, playback.skipSignal, async signal => {
           const refreshed = await scene.refreshPendingMemberAppearances?.(stage, this.appearance, signal);
           if (!refreshed) return;
-          // 换掉旧的裸装 CharacterVisual，动作分发器下次取 performer 时才会拿到合成外观。
           for (const [id, visual] of refreshed) {
             const performer = this.actors.get(id);
             if (performer) performer.visual = visual;
@@ -689,7 +679,6 @@ export class StoryPresenter implements StoryPresentationPort {
           return;
         }
       } catch {
-        // 外观补合成失败不该让整段演出停住；保持基础外观继续播，后续舞台刷新会再试。
         playback.signal.throwIfAborted();
       }
     }
@@ -705,7 +694,6 @@ export class StoryPresenter implements StoryPresentationPort {
   private async poseAction(action: Extract<VisualAction, { type: 'pose' }>, playback: PerformancePlayback): Promise<void> {
     const actor = this.present(action.target);
     if (!actor) {
-      // 逻辑舞台还没画出演员时，姿态仍要写进快照，之后补画才不会退回待机。
       if (this.skipping && this.state?.scene) this.applyLogicalAction(action);
       return;
     }

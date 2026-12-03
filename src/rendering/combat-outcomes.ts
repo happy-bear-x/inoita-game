@@ -78,7 +78,6 @@ export class CombatOutcomes {
   destroy(): void {
     for (const tween of this.deaths.values()) tween.stop();
     this.deaths.clear();
-    // 先归还正在播放的特效，再统一销毁池里的空闲容器；池会释放图集租约。
     for (const effect of [...this.effects]) this.pool.release(effect);
     this.effects.clear();
     this.pool.destroy();

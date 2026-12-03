@@ -16,7 +16,6 @@ import type { UiSurface, ScrollArea } from '../widgets.ts';
 import { GOLD } from '../widgets.ts';
 import type { MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
 
-/** 强化台文字落点：滚动区由宿主登记，刷新只重算 DOM 位置。 */
 interface ForgeTextTarget {
   scroll(name: string, x: number, y: number, width: number, height: number, surface?: UiSurface): ScrollArea;
   refresh(): void;
@@ -26,12 +25,6 @@ export type ForgeTab = 'enchant' | 'socket' | 'purify';
 type Confirmation = { kind: 'unsocket'; index: number } | { kind: 'swap'; index: number; gem: string };
 const OUTCOME_COLORS: Record<EnhancementOutcomeTone, string> = { loss: TEXT_COLORS.danger, single: TEXT_COLORS.secondary, double: '#ffd75e' };
 
-/**
- * 装备强化台：和合成台同级的菜单页。
- *
- * 左框是装备摘要和当前选中项的详情，右框复用背包的四列格子；所有结算都走 `Bag` 的
- * 领域方法。页面本身不铺黑色遮罩，确认框才借用 `modal` 画一条原版提示横带。
- */
 export class ForgePanel {
   readonly bag: Bag; readonly panels: MenuPanels; readonly stats: CharacterStatsCatalog;
   private readonly changed: () => void; private readonly sound: () => void; private readonly notify: (message: string) => void;
@@ -48,7 +41,6 @@ export class ForgePanel {
   private tabHighlight?: UiNode;
   private detailKeys = new Set<string>();
   private summaryBottom = 0;
-  /** 左框可滚动区从 (0,0) 开始，正文坐标就是内容坐标。 */
   private static readonly LEFT_CLIP = { top: 0, bottom: 431 };
   constructor(bag: Bag, panels: MenuPanels, stats: CharacterStatsCatalog,
     changed: () => void, sound: () => void, notify: (message: string) => void,
@@ -57,9 +49,7 @@ export class ForgePanel {
     this.changed = changed; this.sound = sound; this.notify = notify; this.preview = preview; this.modalChanged = modalChanged;
   }
   get confirming(): boolean { return !!this.confirmation; }
-  /** 原生提示横带在弹层本地坐标里的上下边界；页面文字按它让位。 */
   get messageBand(): NativeMessageBand | undefined { return this.band; }
-  /** 强化台自己的显式状态，供页面签名使用。 */
   get viewModel(): { targetId?: string; tab: ForgeTab; confirming: boolean } { return { targetId: this.targetId, tab: this.tab, confirming: this.confirming }; }
   open(targetId: string, tab: ForgeTab = 'enchant'): void {
     this.targetId = targetId; this.tab = tab;
@@ -82,7 +72,6 @@ export class ForgePanel {
   private buttonText(key: string, label: string, x: number, y: number, width: number, height: number, size = Math.min(22, height * .42)): void {
     this.addText(key, label, x + width / 2, y + height / 2, size, GOLD, .5, .5);
   }
-  /** 右栏格子的滚动视口；每次画格子前更新。 */
   private gridClip = { top: 0, bottom: 0 };
   private static readonly LEFT_EXTRAS = { scroll: 'forge-left', clip: ForgePanel.LEFT_CLIP } as const;
   private scrollAt(name: string, x: number, y: number, width: number, height: number): ScrollArea {
@@ -100,7 +89,6 @@ export class ForgePanel {
       drawBagRail(v, assets, 496, v.staticRoot);
     });
     this.scroll = undefined; this.leftScroll = undefined;
-    // 左框内容可能随强化概率、宝石孔和属性条数变长，统一放进可滚动区。
     const left = this.scrollAt('forge-left', 0, 0, 458, 431); this.leftScroll = left;
     left.onScroll = () => this.text?.refresh();
     const target = this.targetId ? this.bag.get(this.targetId) : undefined, item = target ? this.bag.catalog.items[target.item] : undefined;
@@ -280,7 +268,6 @@ export class ForgePanel {
         this.addText(`forge-enchant-chance-${index}`, row.chance, 440, y, 18, color, 1, 0, {}, { scroll: 'forge-left', clip: ForgePanel.LEFT_CLIP });
       });
       this.addText('forge-enchant-cost', view.cost, 40, view.costY, 18, TEXT_COLORS.secondary, 0, 0, { width: 400, wrap: 'word' });
-      // 概率行多时费用会往下走，按钮必须跟着下移，不能压住费用。
       buttonY = Math.max(342, view.costY + 28);
     }
     v.button('', 139, buttonY, 205, 55, () => this.useScroll(selected.id), { fontSize: 20, disabled: !!problem, parent: left.content, guard: left.guard }).setData('label', '确定强化');
@@ -304,7 +291,6 @@ export class ForgePanel {
       if (activeIndex === index) v.image(this.panels.assets['inventory-selected'], -5, -5, 64, 64, button).setData('forge-highlight', 'socket');
     }
     if (!valid) { this.addText('forge-socket-invalid', '宝石数据不完整，无法修改宝石。', 40, 252, 18, TEXT_COLORS.danger, 0, 0, { width: 400, wrap: 'word' }); return 270; }
-    // 每个孔固定占一行，任何时候都能看到已镶宝石带来的属性。
     for (let index = 0; index < sockets; index++) {
       const y = 252 + index * 22, filled = index < target.gems.length;
       this.addText(`forge-socket-label-${index}`, `孔${index + 1}`, 40, y, 18, TEXT_COLORS.secondary, 0, 0, { width: 40, wrap: 'word' });
@@ -316,7 +302,6 @@ export class ForgePanel {
         { width: 242, wrap: 'word' });
     }
     const canAdd = target.gems.length < sockets;
-    // 孔位越多，属性行越长；提示和操作按钮跟着属性行下移，避免和内容叠在一起。
     const rowsBottom = 252 + sockets * 22;
     const hintY = Math.max(318, rowsBottom + 4);
     const actionY = Math.max(342, hintY + 24);
@@ -334,7 +319,6 @@ export class ForgePanel {
     if (!canAdd && this.replaceIndex === undefined) this.socketHint('宝石孔已满', TEXT_COLORS.danger, hintY);
     else if (this.replaceIndex !== undefined && !this.selectedItem) this.socketHint('从右侧选择要替换的宝石', TEXT_COLORS.secondary, hintY);
     else if (!this.selectedItem) this.socketHint('从右侧选择一颗宝石', TEXT_COLORS.secondary, hintY);
-    // 宝石名称和效果放回左栏，右栏底部整块留给背包格子。
     let selectionBottom = hintY;
     if (this.selectedItem) {
       const gem = this.bag.get(this.selectedItem), definition = gem ? this.bag.catalog.items[gem.item] : undefined, modifier = gem?.numbers?.modifiers?.[0];
@@ -359,19 +343,16 @@ export class ForgePanel {
     return buttonY + 55;
   }
 
-  /** 左栏只留一句状态或结果，放在孔位效果列表下面。 */
   private socketHint(text: string, color: string, y: number): void {
     this.addText('forge-socket-hint', text, 40, y, 14, color, 0, 0, { width: 400, wrap: 'word' });
   }
 
-  /** 宝石词条的短写法：`暴击率 +2.5%`，用于孔位效果列表和镶嵌预览。 */
   private gemEffectText(modifier: Modifier): string {
     const descriptor = this.stats.modifiers[modifier.stat];
     const value = descriptor?.percent ? `${(modifier.value / THOUSANDTHS_PER_PERCENT).toFixed(1)}%` : `${modifier.value}`;
     return `${descriptor?.label ?? modifier.stat} ${modifier.value >= 0 ? '+' : ''}${value}`;
   }
 
-  /** 把一组宝石词条换成角色面板差值；目标未穿戴且没有空槽时不显示。 */
   private socketOutcome(targetId: string, current: Modifier[], next: Modifier[], label: string): string | undefined {
     const before = this.preview(targetId, current.map(value => ({ ...value })));
     const after = this.preview(targetId, next.map(value => ({ ...value })));

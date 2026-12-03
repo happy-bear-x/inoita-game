@@ -25,8 +25,6 @@ test('a scene the native script never places the player in keeps them off stage'
 });
 
 test('a lead-in that only fades out before a map change is not generated', () => {
-  // 进图或走到触发点的演出不再先演一段「淡出当前画面」的空场景；素材在入口计划里加载，
-  // 加载完直接从正式演出的第一幕开始，玩家不会先看到空舞台或黑幕。
   assert.equal(stagesOf('event-2')[0]!.stage.map, 'silent-cave-depths');
   assert.equal(stagesOf('event-3')[0]!.stage.map, 'silent-cave-entrance');
   assert.equal(stagesOf('event-7')[0]!.stage.map, 'sanctus-church');

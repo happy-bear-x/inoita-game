@@ -9,13 +9,9 @@ interface DiagnosticCollector {
 }
 declare global { var storyDiagnostics: DiagnosticCollector | undefined; }
 
-/** 超过这个耗时的帧记一次长帧。 */
 const LONG_FRAME_MS = 50;
-/** 最近保留的帧间隔样本数。 */
 const INTERVAL_SAMPLES = 120;
-/** 最近保留的每秒帧率样本数；60 条约一分钟。 */
 const SECOND_SAMPLES = 60;
-/** 暂停、切后台或长演出造成的空档不当作掉帧，重置当前窗口。 */
 const IDLE_RESET_MS = 2000;
 
 export interface FrameSnapshot {
@@ -67,7 +63,6 @@ export class FrameStats {
     const interval = now - previous;
     if (interval <= 0) return;
     if (interval > IDLE_RESET_MS) {
-      // 挂起、切后台或长演出之后的第一次回调不参与统计，避免把停顿算成超低帧率。
       this.resetWindow(now);
       return;
     }

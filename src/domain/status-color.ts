@@ -1,6 +1,5 @@
 export interface StatusColor { red: number; green: number; blue: number }
 
-/** 受击闪白时把颜色通道整体提亮 1.5 倍。 */
 const HIT_FLASH_BRIGHTNESS = 1.5;
 /** 原版 GRP_SetGamma(50) 的权重：偏移项取 128，主项保留一半。 */
 const GAMMA_OFFSET_WEIGHT = 128;

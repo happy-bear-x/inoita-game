@@ -4,7 +4,6 @@ import test from 'node:test';
 import type {BattleCatalog,SkillAction} from '../src/domain/battle.ts';
 import {parseBattle} from '../src/application/content-validation.ts';
 const catalog=JSON.parse(readFileSync(new URL('../public/content/battle.json',import.meta.url),'utf8')) as BattleCatalog;
-// Independently checked native table durations; skill ranks do not change this action field.
 const expectedFrames:Record<string,number>={
   "dark-strike": 90,
   "phantom-clash": 60,

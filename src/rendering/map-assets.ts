@@ -61,19 +61,15 @@ export function mapSurfaceAssets(
     { kind: 'image', key: map.id + '-canopy', file: map.canopy }
   ];
   const propKeys = new Set(map.features.map(feature => feature.texture));
-  // 图集页每页只出现一次；未映射的 prop 仍按单图加载。
   assets.push(...propAtlasAssets(propKeys, props));
   return assets;
 }
 
 interface MapVisualOptions {
-  /** 当前图已经投影出来的实体；省略时按静态摆放 + 随机结果的超集。 */
   entities?: readonly EntityPlacement[];
-  /** 只扫描本次入口闭包里的脚本；省略时扫描全部脚本（单元测试/兜底）。 */
   scripts?: Iterable<string>;
 }
 
-/** 所有脚本里在这张地图上开演的舞台角色（含 `node.stage` 与 parallel 里的舞台）。 */
 function stageActorsForMap(campaign: Pick<Campaign, 'scripts'>, mapId: string, scriptNames: readonly string[]): string[] {
   const actors = new Set<string>();
   const addStage = (stage: StoryStage | undefined) => {
@@ -115,7 +111,6 @@ export function planMapVisuals(map: WorldMap, input: WorldAssetInputs, options: 
   add(campaign.start.actor);
   add(input.playerBase.id);
   for (const entity of options.entities ?? map.entities) add(entity.actor);
-  // 任务定位 NPC 等由剧情世界投影出来的人物，不一定在静态摆放里。
   for (const entity of storyWorld.projectEntities(map.id, map.entities, campaign.placements)) add(entity.actor);
   for (const entity of map.entities) {
     add(entity.actor);
@@ -131,7 +126,6 @@ export function planMapVisuals(map: WorldMap, input: WorldAssetInputs, options: 
   }
   const scriptNames = options.scripts ? [...options.scripts] : Object.keys(campaign.scripts);
   for (const actor of stageActorsForMap(campaign, map.id, scriptNames)) add(actor);
-  // 剧情命令写入本图的人物，以及外观替换。只扫描本次闭包脚本，避免把整部剧情的人物都装进每张图。
   for (const name of scriptNames) {
     const script = campaign.scripts[name];
     if (!script) continue;
@@ -153,9 +147,7 @@ export function planMapVisuals(map: WorldMap, input: WorldAssetInputs, options: 
 }
 
 interface EnemyPlanOptions {
-  /** 本次入口闭包里的脚本；省略时扫描全部脚本（入口进图一次，成本可接受）。 */
   scripts?: Iterable<string>;
-  /** 当前图已经投影出来的实体；宝箱怪可能来自剧情生成。 */
   entities?: readonly EntityPlacement[];
   checkpointEnemies?: Iterable<string>;
 }
@@ -163,7 +155,6 @@ interface EnemyPlanOptions {
 /** 目标图可能出现的敌人 id 超集；不构造 `WorldEnemyRoster`，避免 `session.enterMap` 的副作用。 */
 export function potentialMapEnemyIds(map: WorldMap, input: WorldAssetInputs, options: EnemyPlanOptions = {}): string[] {
   const ids = new Set<string>();
-  // 直接收集本图全部静态刷怪点（以及可能触发的可破坏景物替换怪）作为预取超集。
   for (const spawn of map.enemySpawns ?? []) ids.add(spawn.enemyId);
   if ((map.enemySpawns ?? []).some(spawn => spawn.breakableEligible)) {
     for (const enemyId of Object.values(BREAKABLE_ENEMY_IDS)) ids.add(enemyId);
@@ -220,7 +211,6 @@ type MapCombatOptions = EnemyPlanOptions;
 
 /** 目标图的完整战斗素材：主角、当前队伍、剧情会加入的伙伴、可能出现的敌人。 */
 export function planMapCombat(map: WorldMap, input: WorldAssetInputs, options: MapCombatOptions = {}): PendingAsset[] {
-  // 主角和已入队伙伴只装已学技能；尚未入队/只声明加入的伙伴仍用全套，避免剧情加入时缺素材。
   const heroLearned = input.heroSkills ? learnedSkillIds(input.battle, input.hero.classId, input.heroSkills) : undefined;
   const assets: PendingAsset[] = [
     ...playerCombatAssets({ catalog: input.battle, wardrobe: input.wardrobe, items: input.items, hero: input.hero, actor: input.playerBase,

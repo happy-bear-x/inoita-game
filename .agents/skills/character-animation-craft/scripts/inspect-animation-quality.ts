@@ -173,7 +173,6 @@ function main(): void {
   const mergedVariants: Record<string, (string | null)[]> = { ...wardrobe.variants, ...proto.variants };
   const mergedPoses: Record<string, CostumePose> = { ...wardrobe.poses, ...proto.poses };
 
-  // 加载纹理
   const textures = new Map<string, PngType>();
   for (const tex of wardrobe.textures) {
     const abs = path.join(repoRoot, 'public', tex.file);
@@ -183,7 +182,6 @@ function main(): void {
   const partsPng = PNG.sync.read(fs.readFileSync(partsFile));
   textures.set(proto.texture.key, partsPng);
 
-  // 1. 武器切片越界与正向顶光检查（严禁 scaleY < 0）
   if (partsPng.width > MAX_WEBGL_TEXTURE || partsPng.height > MAX_WEBGL_TEXTURE) {
     fail('纹理尺寸', `武器切片图 ${partsPng.width}x${partsPng.height} 超出 WebGL ${MAX_WEBGL_TEXTURE}px 上限`);
   }
@@ -202,7 +200,6 @@ function main(): void {
     });
   }
 
-  // 2. 肢体干净度（零旋转手臂 / 零猫背胸甲 / 零头顶悬空手 / 非行走零走路腿）
   for (const [clip, poseId] of Object.entries(proto.stancePoses)) {
     const pose = mergedPoses[poseId];
     if (!pose || !pose.frames.length) {
@@ -234,7 +231,6 @@ function main(): void {
     });
   }
 
-  // 3. 多套盔甲 / 头饰 / 无披风佣兵兼容抽样
   const coatFrontVariants = Object.keys(wardrobe.variants).filter(k => k.startsWith('coat-front-style-')).slice(0, 4);
   const headFrontVariants = Object.keys(wardrobe.variants).filter(k => k.startsWith('head-front-style-')).slice(0, 3);
   const baseVariants: Record<string, string | undefined> = { ...wardrobe.defaults, cloak: 'cloak-style-1', [proto.partName]: proto.variantId };
@@ -269,7 +265,6 @@ function main(): void {
     }
   }
 
-  // 4. 头脸同步、非旋转定姿与防抖头检查
   const seenPoseHeadChecked = new Set<string>();
   for (const [clip, poseId] of Object.entries(proto.stancePoses)) {
     const facing = facingFromClip(clip);
@@ -322,7 +317,6 @@ function main(): void {
     }
   }
 
-  // 5. 北向战斗帧双腿裆部零漏武器像素检查（含默认与无披风外观）
   for (const [clip, poseId] of Object.entries(proto.stancePoses)) {
     const facing = facingFromClip(clip);
     const actionKey = actionKeyFromClip(clip);
@@ -370,7 +364,6 @@ function main(): void {
     });
   }
 
-  // 6. 战斗招式手臂与武器像素级贴合度检测（捕捉手与武器分离）
   let detachedWarnings = 0;
   for (const [clip, poseId] of Object.entries(proto.stancePoses)) {
     const facing = facingFromClip(clip);
@@ -408,7 +401,6 @@ function main(): void {
     });
   }
 
-  // 7. 特效纹理 WebGL 安全尺寸与双层帧完整检查
   let effectInfo = '无特效包';
   if (proto.effectSheet) {
     const effFile = resolveTextureFile(repoRoot, protoDir, proto.effectSheet.texture.file);
@@ -438,7 +430,6 @@ function main(): void {
     }
   }
 
-  // 8. 震屏克制统计
   const shakeSummary: Record<string, number[]> = {};
   let totalShakes = 0;
   for (const [actionKey, tl] of Object.entries(proto.actionTimelines ?? {})) {
@@ -452,7 +443,6 @@ function main(): void {
     warn('震屏过多', `当前共有 ${totalShakes} 处强制震屏（推荐全职业克制保留 1~2 处核心重击/大招爆发帧）`);
   }
 
-  // 输出体检报告
   const fails = findings.filter(f => f.level === 'fail');
   const warns = findings.filter(f => f.level === 'warn');
 

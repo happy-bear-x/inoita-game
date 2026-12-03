@@ -8,7 +8,6 @@ import {
 interface PasswordChangePromptOptions {
   onConfirm(currentPassword: string, newPassword: string): void;
   onCancel(): void;
-  /** 当前菜单画布的屏幕倍率；确认/取消据此和同屏菜单按钮同尺寸。 */
   scale?:()=>number;
 }
 
@@ -26,12 +25,6 @@ function field(labelText: string, autocomplete: string): { wrap: HTMLLabelElemen
   return { wrap, input };
 }
 
-/**
- * 修改云存档密码：当前密码、新密码、确认新密码三个字段。
- *
- * 为什么不用三次单字段输入框：玩家要在一个卡片里核对三个值，分开弹会把“确认密码”
- * 和“当前密码”割裂；密码校验和两次输入是否一致也在这里一次说清。
- */
 export class PasswordChangePrompt {
   private root?: HTMLDivElement;
   private form?: HTMLFormElement;

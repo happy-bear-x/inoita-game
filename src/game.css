@@ -2,16 +2,13 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#080d12;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#f5f0df;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}img{-webkit-user-drag:none}button{font:inherit;color:inherit;cursor:pointer;touch-action:none}button:focus-visible{outline:2px solid var(--gold);outline-offset:4px}[hidden]{display:none!important}
 #safe-area{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}#game-frame{position:fixed;overflow:hidden;background:var(--ink)}#game{position:absolute;inset:0}#game canvas{display:block;margin:0}
 
-/* 屏幕图片与控件按场景分层；独立文字位于同层图片之上。 */
 #ui-root{position:absolute;inset:0;z-index:4;pointer-events:none;contain:layout style paint;isolation:isolate;overflow:hidden;font-family:var(--font-game);-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .dom-ui-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 #ui-world{z-index:1}#ui-hud{z-index:2}#ui-screen{z-index:3}#ui-overlay{z-index:4}
 .dom-label{position:absolute;z-index:1;left:0;top:0;white-space:nowrap;pointer-events:none;line-height:1.2;color:#f5f0df}
-/* 压在游戏画面上的文字使用柔和阴影；菜单文字按底色设置对比样式。 */
 #ui-world .dom-label,#ui-hud .dom-label{text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .dom-menu-clip{position:absolute;left:0;top:0;overflow:hidden;pointer-events:none}
 .dom-label[hidden],.dom-ui-layer[hidden]{display:none!important}
-/* 全屏遮罩期间，挂在 DOM 顶层之外的输入框和表单也一起收起。 */
 body.ui-occluded .text-prompt,body.ui-occluded .cloud-credentials,body.ui-occluded .gm-quest-search{display:none!important}
 
 /* 手机系统键盘只能由真实 input 唤起：存档改名和修改密码用居中表单，云存档登录和 GM 任务搜索用面板内嵌输入框。 */
@@ -46,18 +43,15 @@ body.ui-occluded .text-prompt,body.ui-occluded .cloud-credentials,body.ui-occlud
 .text-prompt form.text-prompt-scroll{display:block;overflow-y:auto;overscroll-behavior:contain}
 .text-prompt-scroll .text-prompt-body{overflow:visible;min-height:0;margin:6px 0}
 
-/* 云存档登录：账号/密码输入框直接盖在面板对应行上，并和画布共用 #game-frame 的坐标。 */
 .cloud-credentials{position:absolute;inset:0;z-index:5;display:none;pointer-events:none;touch-action:auto}
 .cloud-credentials input{position:absolute;box-sizing:border-box;padding:0 12px;border:1px solid #6b5a37;border-radius:6px;background:#0e171c;color:#f5f0df;outline:none;pointer-events:auto;touch-action:auto;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;-webkit-appearance:none;appearance:none}
 .cloud-credentials input::placeholder{color:#7d7462}
 .cloud-credentials input:focus{border-color:var(--gold);box-shadow:0 0 0 2px rgba(226,200,141,.18)}
 
-/* GM 任务页搜索：输入框在左栏上方，和画布共用 #game-frame 的坐标。 */
 .gm-quest-search{position:absolute;inset:0;z-index:5;display:none;pointer-events:none;touch-action:auto}
 .gm-quest-search .gm-quest-search-field{position:absolute;box-sizing:border-box;padding:0 10px;border:1px solid #6b5a37;border-radius:6px;background:#0e171c;color:#f5f0df;outline:none;pointer-events:auto;touch-action:auto;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;-webkit-appearance:none;appearance:none}
 .gm-quest-search .gm-quest-search-field::placeholder{color:#7d7462;font-size:.875em}
 .gm-quest-search .gm-quest-search-field:focus{border-color:var(--gold);box-shadow:0 0 0 2px rgba(226,200,141,.18)}
 
-/* 动作控件的按下图片跟随原生指针状态。 */
 .dom-control-pressed{display:none;opacity:.85}
 [data-pressed="true"] .dom-control-pressed{display:block}

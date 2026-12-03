@@ -8,10 +8,8 @@ import { GOLD, UiSurface, type ScrollArea } from '../widgets.ts';
 import type { MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
 import type { UiImage, UiNode } from '../dom/node.ts';
 
-/** 面板借宿主的滚动区登记文字位置；未注入时退回本画布自己的滚动区。 */
 type ScrollFactory = (view: UiSurface, name: string, x: number, y: number, width: number, height: number) => ScrollArea;
 
-/** 任务组列表与同组进展；只负责阅读，不改变会话中的任务状态。 */
 export class QuestPanel {
   private selectedGroup?: string;
   private detailVisible = false;
@@ -28,9 +26,7 @@ export class QuestPanel {
   private readonly scrollArea: ScrollFactory;
   private readonly refreshText: () => void;
   private readonly rerenderText: () => void;
-  /** 这一页要显示的文字；图框、按钮和滚动仍由 Phaser 画。 */
   private textSpecs: MenuTextSpec[] = [];
-  /** 面板开着时每次 `emit` 都会重画，但任务只在版本变化时才变；按版本记住上一次的分组结果。 */
   private groups?: { questVersion: number; value: ReturnType<typeof questJournal> };
 
   constructor(session: Session, world: WorldIndex, panels: MenuPanels, changed: () => void,
@@ -67,12 +63,10 @@ export class QuestPanel {
     this.rerenderText();
   }
 
-  /** 页面文字交给菜单 DOM 层；滚动由宿主 `refresh` 跟随。 */
   renderText(writer: MenuTextWriter): void {
     for (const spec of this.textSpecs) writer.add(spec);
   }
 
-  /** 列表滚动只收起详情；已经写出的详情文字要同时撤掉，不能浮在收起后的列表上。 */
   private hideDetail(): void {
     if (!this.detailVisible) return;
     this.detailVisible = false;
@@ -89,7 +83,6 @@ export class QuestPanel {
     const groups = cached?.questVersion === questVersion ? cached.value
       : (this.groups = { questVersion, value: questJournal(this.session.campaign, this.session.quests) }).value;
     const assets = this.panels.assets;
-    // 打开任务页时默认选中第一个任务组并展示详情；滚动列表只暂时收起详情，不改变选中项。
     if (!groups.some(group => group.definition.id === this.selectedGroup)) {
       const first = groups[0];
       this.selectedGroup = first?.definition.id;
@@ -97,8 +90,6 @@ export class QuestPanel {
       this.detailOffset = 0;
     }
     this.detail = undefined;
-    // 原版任务页两栏都只调 `UI_DrawBorderRect`（`UIQuestMenu_Draw @0x15fd84`，无任何填充），
-    // 面板里露出的是黑色 65% 遮罩下的世界画面。
     view.border(assets, 14, 0, 556, 431);
     view.border(assets, 572, 0, 374, 431);
     const list = this.list = this.scrollArea(view, 'quest-list', 35, 27, 514, 376);

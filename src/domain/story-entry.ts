@@ -5,10 +5,8 @@ import { storyExitTargets } from './story-graph.ts';
 import type { StoryCondition } from './story-condition.ts';
 import { storyReachableMaps } from './story-script.ts';
 
-/** 收集可达脚本时最多遍历的节点数，防止脚本出口成环时无限展开。 */
 const MAX_TRAVERSED_NODES = 4000;
 
-/** 条件里引用的任务 id（递归展开 all/any/not）。 */
 function conditionQuestIds(condition: StoryCondition | undefined): string[] {
   if (!condition) return [];
   if (condition.type === 'quest') return [condition.quest];
@@ -60,10 +58,6 @@ export function localStoryScripts({ campaign, map, entities = [], completedEvent
   const placeHere = (place: { type: string; map?: string; spots?: readonly { map: string }[] } | undefined): boolean =>
     place?.type === 'fixed' ? place.map === map.id
       : place?.type === 'alternatives' ? (place.spots ?? []).some(spot => spot.map === map.id) : false;
-  /**
-   * 这个任务能不能在这张图上接取、推进或交付。任务事件的条件写的是任务状态，
-   * 变化就发生在这里；刷新后事件可能演到别的地图，所以不能只看事件自己到达哪张图。
-   */
   const questPlaysHere = (id: string): boolean => {
     const quest = quests.get(id);
     if (!quest) return false;
@@ -95,8 +89,6 @@ export function localStoryScripts({ campaign, map, entities = [], completedEvent
         const status = questStatus(id);
         return status === 'active' || status === 'ready';
       });
-      // 两种都算本图可能出现：剧情会演到这张图；或任务能在这张图上变化（交付/接取/推进），
-      // 即使演出会跑到别的地图，也要在进图时把那条链一起装好。
       const reachable = pending && storyReachableMaps(campaign, [event.script]).includes(map.id);
       const relevant = ids.some(id => questStatus(id) !== 'locked' && questPlaysHere(id));
       if (reachable || relevant) scripts.add(event.script);

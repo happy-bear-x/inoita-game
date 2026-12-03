@@ -19,7 +19,6 @@ const catalog:BattleCatalog=JSON.parse(readFileSync(new URL('content/battle.json
 const wardrobe:WardrobeCatalog=JSON.parse(readFileSync(new URL('content/wardrobe.json',publicRoot),'utf8'));
 const items:ItemCatalog=JSON.parse(readFileSync(new URL('content/items.json',publicRoot),'utf8'));
 const FACINGS=['north','south','east','west'] as const;
-/** 原版六套初始武器的基线：源动画帧数、周期、出手帧、挥击帧、接近距离、搜索半径。 */
 const baseline = {
   'dark-knight':{source:8,cycle:10,strike:4,swing:3,approach:4,search:64},
   'assassin':{source:5,cycle:8,strike:2,swing:2,approach:4,search:64},
@@ -42,7 +41,6 @@ test('six initial weapons keep their verified source frames, cycles, events and 
     assert.equal(attack.effectiveCycleFrames,want.cycle,id);
     for(const facing of FACINGS){
       const clip=character.actor.clips[attack.clips[facing]]!;
-      // 图集只保留源动画帧；周期由配置决定，末帧停留由序列展开。
       assert.equal(clip.frames,want.source,`${id}/${facing}`);
       assert.equal(attack.sequence[facing].length,want.cycle,`${id}/${facing}`);
       assert.deepEqual(attack.sequence[facing],Array.from({length:want.cycle},(_,i)=>Math.min(i,want.source-1)),`${id}/${facing}`);
@@ -109,30 +107,23 @@ test('combo swing effects are collected with the basic attack profile',()=>{
 
 test('extending, shortening and outrunning the source frames all keep events reachable',()=>{
   const knight=classOf('dark-knight');
-  // 延长：素材播完重复引用末帧。
   assert.deepEqual(resolveBasicAttack(catalog,knight,14).sequence.south,[0,1,2,3,4,5,6,7,7,7,7,7,7,7]);
-  // 缩短：截取源序列的前几帧。
   assert.deepEqual(resolveBasicAttack(catalog,knight,6).sequence.south,[0,1,2,3,4,5]);
-  // 周期短于出手帧时按出手帧补足，弓箭第 10 帧仍然发射。
   const ranger=resolveBasicAttack(catalog,classOf('ranger'),3);
   assert.equal(ranger.effectiveCycleFrames,11);
   assert.equal(ranger.sequence.south.length,11);
   assert.equal(ranger.sequence.south[10],9);
   assert.equal(basicAttackEvents(ranger,10).strike,true);
-  // 出手帧超出源图片帧数时，末帧停留在周期内继续占位。
   assert.deepEqual(attackSequence(3,5),[0,1,2,2,2]);
   assert.throws(()=>attackSequence(0,5),/源动画帧数无效/);
   assert.throws(()=>attackSequence(3,0),/周期帧数无效/);
 });
 
 test('素材播完后画待机，帧号按计数对待机源帧数取模',()=>{
-  // 计数还在素材范围内：照常画当前动作。
   assert.equal(idlePoseFrame(3,4,15),null);
-  // 计数达到源帧数时原版改画待机，仙人掌这类 20 帧周期只有 4 帧素材。
   assert.equal(idlePoseFrame(4,4,15),4);
   assert.equal(idlePoseFrame(19,4,15),4);
   assert.equal(idlePoseFrame(16,4,10),6);
-  // 没有待机素材时保持当前动作（原版找不到待机动作也一样）。
   assert.equal(idlePoseFrame(9,4,0),null);
 });
 
@@ -141,7 +132,6 @@ test('swing and strike events land on logical frames, swing first on the same fr
   assert.deepEqual(basicAttackEvents(assassin,2),{swing:true,strike:true});
   assert.deepEqual(basicAttackEvents(assassin,1),{swing:false,strike:false});
   assert.deepEqual(basicAttackEvents({swingFrame:0,strikeFrame:0},0),{swing:true,strike:true});
-  // 出手帧可以落在素材播完后的末帧停留期间。
   assert.deepEqual(basicAttackEvents(resolveBasicAttack(catalog,classOf('ranger')),10),{swing:false,strike:true});
   assert.deepEqual(basicAttackEvents(resolveBasicAttack(catalog,classOf('warlock')),10),{swing:false,strike:false});
 });
@@ -175,7 +165,6 @@ test('two characters sharing a profile keep their own images and cycles',()=>{
   assert.deepEqual(first.sequence.south,[0,1,2,3,4,5,6,7,7,7]);
   assert.deepEqual(second.sequence.south,[0,1,2,3,4,4]);
   assert.equal(first.effectiveCycleFrames,10);assert.equal(second.effectiveCycleFrames,6);
-  // 解析结果各自独立，配置本身也不被改写。
   assert.notEqual(first.sequence.south,second.sequence.south);
   assert.equal(shared.basicAttacks['longsword-slash'].cycleFrames,10);
   assert.notEqual(resolveBasicAttack(shared,shared.classes[0],4).sequence.south,first.sequence.south);
@@ -190,7 +179,6 @@ test('every basic attack starts a fresh playback, including repeats in one direc
     play:(_action,onFrame,onComplete)=>{played.push(0);frame=onFrame;complete=onComplete;return ()=>{};},
     frame:()=>{},clearEffects:()=>{}};
   const combat=new CombatController('player',resolveBasicAttack(catalog,classOf('dark-knight')),port);
-  // 两次同方向攻击都要重新起手，而不是接着上一次的进度。
   assert.equal(combat.request(),'started');frame!(3);complete!();
   assert.equal(combat.request(),'started');frame!(0);
   assert.deepEqual(played,[0,0]);
@@ -215,9 +203,7 @@ test('basic attack references are resolved at load time and follow the binding',
   assert.ok(target);delete target.actor.effectAnchor;
   assert.throws(()=>parseBattle(missing),/跟随特效需要人物锚点/);
   for(const character of missing.classes)delete missing.basicAttacks[character.basicAttack.profileId].impactPlacement;
-  // 怪物自己的附着效果也需要目标锚点，去掉职业命中方式并不会解除这一要求。
   assert.throws(()=>parseBattle(missing),/跟随特效需要人物锚点/);
-  // 只留下不会攻击的靶子后，独立核对职业普攻的锚点要求。
   missing.enemies=[target];
   assert.doesNotThrow(()=>parseBattle(missing));
   for(const field of ['swingPlacement','impactPlacement','projectilePlacement']){
@@ -227,15 +213,12 @@ test('basic attack references are resolved at load time and follow the binding',
 });
 
 test('resources are collected from the same resolved binding, so rebinding changes what must load',()=>{
-  // 挥击特效可由职业和人形怪物共用，缺了必须按实际绑定报错。
   const rebound=structuredClone(catalog);delete rebound.attackEffects['sword-swing'];
   assert.throws(()=>parseBattle(rebound),/sword-swing/);
-  // 改绑职业后，人形怪物仍引用剑挥击，缺失资源仍必须失败。
   for(const character of rebound.classes)
     if(rebound.basicAttacks[character.basicAttack.profileId].swings.includes('sword-swing'))
       character.basicAttack={profileId:'dagger-slash',clips:structuredClone(character.basicAttack.clips)};
   assert.throws(()=>parseBattle(rebound),/sword-swing/);
-  // 隔离职业资源收集，只保留无攻击的靶子，再检查新绑定的匕首挥击。
   const target=rebound.enemies.find(enemy=>enemy.basicAttack===null)!;
   assert.ok(target);rebound.enemies=[target,...catalog.enemies.filter(enemy=>['enemy-hell-s-pawn-1','enemy-beast-companion-1'].includes(enemy.id))];
   assert.doesNotThrow(()=>parseBattle(rebound));
@@ -246,7 +229,6 @@ test('resources are collected from the same resolved binding, so rebinding chang
 test('missing profiles, animations and illegal timing are rejected at load time',()=>{
   const unknown=structuredClone(catalog);unknown.classes[0].basicAttack.profileId='unlisted';
   assert.throws(()=>parseBattle(unknown),/普攻规则缺失/);
-  // 绑到黑暗骑士没有的动画（这个技能属于黑魔导）。
   const clip=structuredClone(catalog);clip.classes[0].basicAttack.clips.west='skill-touch-of-agony-west';
   assert.throws(()=>parseBattle(clip),/普攻动画缺失/);
   for(const [field,value] of [['frameDurationMs',0],['cycleFrames',0],['cycleFrames',9.5],['strikeFrame',-1]] as const){
@@ -257,7 +239,6 @@ test('missing profiles, animations and illegal timing are rejected at load time'
   assert.throws(()=>parseBattle(late),/挥击帧超出有效周期/);
   const empty=structuredClone(catalog);empty.basicAttacks['longsword-slash'].impacts=[];
   assert.throws(()=>parseBattle(empty),/命中特效不能为空/);
-  // 出手帧超出配置周期时自动延长有效周期，属于合法配置。
   const long=structuredClone(catalog);long.basicAttacks['longsword-slash'].strikeFrame=14;
   assert.equal(resolveBasicAttack(parseBattle(long),classOf('dark-knight')).effectiveCycleFrames,15);
 });

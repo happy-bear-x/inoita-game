@@ -38,7 +38,6 @@ test('bulk sale validates the whole batch before mutating and settles with one n
   s.bag.add('shadow-mercenary-emblem');
   const quest=s.bag.entries.find(value=>value.item==='shadow-mercenary-emblem')!;
   const money=s.money,count=s.bag.count('healing-potion-s');
-  // 批里只要有一件卖不掉，整批都不落地。
   assert.throws(()=>store.sellMany([{id:potion.id,quantity:1},{id:quest.id,quantity:1}]),/无法出售/);
   assert.equal(s.money,money);assert.equal(s.bag.count('healing-potion-s'),count);
   assert.throws(()=>store.sellMany([]),/请选择/);

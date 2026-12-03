@@ -24,7 +24,6 @@ export interface MoveStickOwner {
   };
 }
 
-/** 移动控件的场景与键盘接线。 */
 export class MoveStick {
   readonly axis: { x: number; y: number };
   private readonly view: DomMoveStick;

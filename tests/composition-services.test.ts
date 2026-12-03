@@ -105,19 +105,17 @@ test('SessionAutoSaveController discards stale async screenshot writes and allow
   assert.equal(writes.length, 1);
   assert.equal(writes[0]!.summary.screenshot, 'data:image/jpeg;base64,PREVIOUS');
 
-  // Stop mid-flight async capture: late screenshot resolution must not write to auto slot.
   nowValue = 4000;
   const firstCaptureStarted = new Promise<void>(resolve => { onCaptureStarted = resolve; });
   controller.request();
   const staleFlush = controller.current!.flush();
   await firstCaptureStarted;
   controller.stop();
-  assert.equal(resetCalls, 2); // start() calls stop() once + explicit stop()
+  assert.equal(resetCalls, 2);
   resolveScreenshot!('data:image/jpeg;base64,LATE');
   await staleFlush;
   assert.equal(writes.length, 1);
 
-  // Story jump becoming active while awaiting screenshot also suppresses stale write.
   controller.start(session);
   nowValue = 7000;
   const secondCaptureStarted = new Promise<void>(resolve => { onCaptureStarted = resolve; });
@@ -199,7 +197,6 @@ test('SessionAutoSaveController forbids auto-save during combat (including mid-s
   });
 
   controller.start(session);
-  // 战斗中：自动存档（常规 flush 与切后台 flushForBackground）全部禁止，连快照也不抓；但检查点记录照常独立工作。
   controller.current!.flush();
   controller.flushForBackground();
   assert.equal(writes.length, 0);
@@ -207,7 +204,6 @@ test('SessionAutoSaveController forbids auto-save during combat (including mid-s
   assert.equal(checkpoint.capture(session, { mapId: campaign.start.map, mapName: '城镇', savedAt: 1000 }, worldSnapshot), true);
   assert.equal(checkpoint.available, true);
 
-  // 脱战时发起异步截图，若等待截图那几毫秒内突然开战，落盘也被拦住并重新排进待写队列。
   inCombat = false;
   nowValue = 5000;
   const started = new Promise<void>(resolve => { onCaptureStarted = resolve; });
@@ -218,7 +214,6 @@ test('SessionAutoSaveController forbids auto-save during combat (including mid-s
   await Promise.resolve();
   assert.equal(writes.length, 0, '截图返回时已进战斗，不得把存档写入自动槽');
 
-  // 脱战后正常落盘。
   inCombat = false;
   nowValue = 9000;
   const postFightStarted = new Promise<void>(resolve => { onCaptureStarted = resolve; });
@@ -311,10 +306,10 @@ test('StoryContentBootstrap isolates shared content loading from entry aborts an
 
   bootstrap.prefetchCommon();
   await secondBatchStarted;
-  assert.equal(app.commonAssetLeases.length, 2); // initial 1 + first common batch
+  assert.equal(app.commonAssetLeases.length, 2);
   bootstrap.cancelCommonPreload();
   await secondBatchSettled;
-  assert.equal(releaseExtraLate, 1); // aborted second batch released instead of retained
+  assert.equal(releaseExtraLate, 1);
 
   bootstrap.dispose();
   assert.equal(bootstrap.contentSignal.aborted, true);
@@ -372,12 +367,10 @@ test('StoryContentBootstrap waits for the page to become visible before starting
     assert.equal(startedBatches, 0, '页面隐藏时不应发起新的公共贴图预载批次');
     assert.equal(docListeners.size, 1);
 
-    // 取消预载时立刻释放监听且不再启动。
     bootstrap.cancelCommonPreload();
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(docListeners.size, 0);
 
-    // 重新触发后切回可见，立即开始加载。
     bootstrap.prefetchCommon();
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(startedBatches, 0);
@@ -422,13 +415,12 @@ test('RuntimeDiagnosticsController suppresses idle low-fps alerts and respects t
   await withDiagnostics((kind, details) => {
     recorded.push({ kind, details: details as Record<string, unknown> });
   }, () => {
-    // 1) After >2000ms idle reset, interval samples exist without secondSamples: must NOT alert.
     let t = 0;
     for (let i = 0; i < 40; i += 1) {
       t += 60;
       diagnostics.frame(t);
     }
-    diagnostics.frame(t + 3000); // triggers idle reset
+    diagnostics.frame(t + 3000);
     t += 3000;
     for (let i = 0; i < 35; i += 1) {
       t += 20;
@@ -437,7 +429,6 @@ test('RuntimeDiagnosticsController suppresses idle low-fps alerts and respects t
     diagnostics.tick();
     assert.equal(recorded.some(entry => entry.kind === 'performance-low-fps'), false);
 
-    // 2) Sustained slow frames spanning >1s produce secondSamples > 0 -> alerts once.
     t += 3000;
     diagnostics.frame(t);
     for (let i = 0; i < 36; i += 1) {
@@ -448,7 +439,6 @@ test('RuntimeDiagnosticsController suppresses idle low-fps alerts and respects t
     diagnostics.tick();
     assert.equal(recorded.filter(entry => entry.kind === 'performance-low-fps').length, 1);
 
-    // 3) Within 5-minute cooldown: must NOT alert again even on slow ticks.
     for (let i = 0; i < 36; i += 1) {
       t += 45;
       diagnostics.frame(t);
@@ -457,7 +447,6 @@ test('RuntimeDiagnosticsController suppresses idle low-fps alerts and respects t
     diagnostics.tick();
     assert.equal(recorded.filter(entry => entry.kind === 'performance-low-fps').length, 1);
 
-    // 4) Past 5-minute cooldown: alerts again.
     for (let i = 0; i < 36; i += 1) {
       t += 45;
       diagnostics.frame(t);
@@ -467,7 +456,6 @@ test('RuntimeDiagnosticsController suppresses idle low-fps alerts and respects t
     assert.equal(recorded.filter(entry => entry.kind === 'performance-low-fps').length, 2);
   });
 
-  // metrics().settings.weather 与 displaySettings.weather 实时同步。
   const { displaySettings } = await import('../src/application/display-settings.ts');
   const prevWeather = displaySettings.weather;
   try {
@@ -724,7 +712,6 @@ test('browser-lifecycle handles missing DOM constructors and cancels background/
     assert.equal(flushCount, 1);
     assert.deepEqual(sceneEvents, ['pause']);
 
-    // 已暂停场景再次收到隐藏/缩放事件不再重复调用 pause 或 flushForBackground。
     fakeWin.emit('resize');
     fakeWin.emit('pagehide');
     assert.equal(flushCount, 1);
@@ -734,7 +721,7 @@ test('browser-lifecycle handles missing DOM constructors and cancels background/
     hidden = false;
     fakeDoc.emit('visibilitychange');
     assert.equal(resumeFromBgCount, 1, '后台恢复前台应触发 onResumeFromBackground 刷新存档');
-    assert.deepEqual(sceneEvents, ['pause']); // pressure-debug prevents resume
+    assert.deepEqual(sceneEvents, ['pause']);
 
     // 未挂起时直接收到 pagehide（关闭标签页/跳转）必须先补冲刷待写存档。
     fakeWin.emit('pagehide');
@@ -786,7 +773,6 @@ test('createScenePauseCoordinator deduplicates same-frame and already-paused cal
     for (const fn of [...(listeners.get(event) ?? [])]) fn();
   };
 
-  // 启动前尚未进入 running 的场景不应入队暂停。
   const portA = coordinator.port(fakeScene)!;
   assert.equal(coordinator.port(fakeScene), portA, '同一场景复用同一个缓存端口实例，不在每次视口同步时新建对象');
   assert.equal(portA.isActive(), false);
@@ -794,7 +780,6 @@ test('createScenePauseCoordinator deduplicates same-frame and already-paused cal
   coordinator.setPaused(fakeScene, true);
   assert.deepEqual(ops, []);
 
-  // 同帧多次触发暂停只入队一次，端口有效状态立即反映已排队结果，同帧紧跟 pageshow 恢复则仍会补入队 resume。
   status = 'running';
   assert.equal(portA.isActive(), true);
   portA.pause();
@@ -808,7 +793,6 @@ test('createScenePauseCoordinator deduplicates same-frame and already-paused cal
   portA.resume();
   assert.deepEqual(ops, ['pause', 'resume']);
 
-  // 切场景（MenuScene -> WorldScene）时，旧场景的排队状态不会污染新场景。
   const opsB: string[] = [];
   const fakeSceneB = {
     sys: { isActive: () => true, isPaused: () => false },
@@ -823,7 +807,6 @@ test('createScenePauseCoordinator deduplicates same-frame and already-paused cal
   assert.deepEqual(opsB, []);
   portA.resume();
 
-  // Phaser 帧提交后按新状态清掉 pending 标记；已暂停时再次暂停直接跳过。
   commit('paused', 'pause');
   commit('running', 'resume');
   ops.length = 0;
@@ -832,7 +815,6 @@ test('createScenePauseCoordinator deduplicates same-frame and already-paused cal
   coordinator.setPaused(fakeScene, true);
   assert.deepEqual(ops, ['pause']);
 
-  // 恢复后再次恢复不再重复入队；销毁时自动摘掉监听。
   coordinator.setPaused(fakeScene, false);
   commit('running', 'resume');
   coordinator.setPaused(fakeScene, false);
@@ -861,7 +843,6 @@ test('AutoSaver.flushForBackground preserves queued debounce/retry timers when s
   }, { debounceMs: 10, retryMs: 10, minGapMs: 0 });
   t.after(() => saver.stop());
 
-  // 1. 锁定期间触发后台冲刷：跳过本次写盘，但保留已排队的去抖/重试定时，解锁后自动补写。
   saver.request();
   saver.flushForBackground();
   assert.deepEqual(writes, []);
@@ -869,7 +850,6 @@ test('AutoSaver.flushForBackground preserves queued debounce/retry timers when s
   await new Promise(resolve => setTimeout(resolve, 35));
   assert.deepEqual(writes, ['auto'], '解锁后应补写先前排队的自动存档');
 
-  // 2. 地图未就绪期间触发后台冲刷：同样保留已排队定时，就绪后自动补写。
   readyGame = undefined;
   saver.request();
   saver.flushForBackground();

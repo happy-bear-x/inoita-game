@@ -13,32 +13,23 @@ import type { ThreatLedgerState } from './combat-threat.ts';
 export type CombatThreatRole = 'player' | 'member' | 'summon' | 'enemy';
 
 const MAX_THREAT_SCORE = 2_147_483_647;
-/** 嘲讽将施法者仇恨抬升至同阵营最高竞争者的 120% 再加缓冲。 */
 const TAUNT_OVERTAKE_PERCENT = 120;
-/** 嘲讽基础缓冲按施法者 2 倍普攻（物+魔）与初始警戒基数取较大值。 */
 const TAUNT_NORMAL_DAMAGE_MULTIPLIER = 2;
-/** 脆皮主人正被追击时，召唤物登场抬升至主人分数的 115% 再加基础存在值，主动替主人接怪。 */
 const SUMMON_PEEL_OWNER_PERCENT = 115;
-/** 狮子吼重分配：攻击者保留旧分并加上 3 倍本次伤害，同阵营其他来源的旧分减半。 */
 const REDISTRIBUTION_ATTACKER_DAMAGE_WEIGHT = 3;
 const REDISTRIBUTION_RIVAL_SCORE_PERCENT = 50;
-/** 存在仇恨基数 = 敌人等级 × 4 + 20，再按角色仇恨生成倍率缩放。 */
 const PRESENCE_PER_ENEMY_LEVEL = 4;
 const PRESENCE_FLAT_BASE = 20;
 
 export interface CombatThreatActor extends Combatant {
-  /** 仍处于活动角色阶段，包含同一动作链内等待死亡结算的零HP角色。 */
   active: boolean;
   level: number;
   sightRangeUnits: number;
-  /** 当前玩家友方使用独立统计，本账本只记录设为true的角色。 */
   tracksThreat: boolean;
-  /** 来源分类；世界适配层负责填充，缺省按玩家权重处理。 */
   role?: CombatThreatRole;
 }
 
 export interface CombatThreatPort {
-  /** 返回地图中仍存在的角色；倒地角色可保留位置和阵营，但active为false。 */
   actor(id: string): CombatThreatActor | undefined;
   actors(): readonly CombatThreatActor[];
   currentTarget(ownerId: string): string | undefined;
@@ -55,14 +46,12 @@ export interface CombatThreatPort {
 
 export type CombatThreatSystemState = ThreatLedgerState;
 
-/** 协调已结算效果与敌方账本；动作选择时机、HP写入、状态节点和时钟由宿主负责。 */
 export class CombatThreatSystem {
   private readonly ledger = new ThreatLedger();
   private readonly port: CombatThreatPort;
 
   constructor(port: CombatThreatPort) { this.port = port; }
 
-  /** 每次正数AddDamage在HP写入后调用，保留过量伤害和真正的伤害来源。 */
   damage(sourceId: string, targetId: string, damage: number): void {
     if (damage < 1) return;
     const source = this.port.actor(sourceId), target = this.port.actor(targetId);
@@ -74,7 +63,6 @@ export class CombatThreatSystem {
     }));
   }
 
-  /** 仅动作治疗调用；实际HP变化由宿主在SetHealth之后读取，满血的零变化也要传入。 */
   heal(sourceId: string, targetId: string, actualHealing: number): void {
     const source = this.port.actor(sourceId), target = this.port.actor(targetId);
     if (!source || !target) return;
@@ -89,7 +77,6 @@ export class CombatThreatSystem {
     }
   }
 
-  /** 调用方已确认直接动作状态成功；Buff附带状态与嘲讽不调用此方法。 */
   state(sourceId: string, targetId: string): void {
     const source = this.port.actor(sourceId), target = this.port.actor(targetId);
     if (!source || !target || source.team === target.team) return;
@@ -99,7 +86,6 @@ export class CombatThreatSystem {
     }));
   }
 
-  /** 狮子吼减益的攻击者命中后，按被击者已有账目重新分配同阵营来源的仇恨。 */
   redistributeAfterPhysicalHit(attackerId: string, targetId: string, damage: number): void {
     const attacker = this.port.actor(attackerId), owner = this.port.actor(targetId);
     if (!attacker || !owner) return;
@@ -113,10 +99,6 @@ export class CombatThreatSystem {
     }
   }
 
-  /**
-   * 主动/被动嘲讽：无视旧嘲讽来源门直接接管，将施法者仇恨抬升至同阵营最高竞争者 120% 之上并追加普攻缓冲，
-   * 同步压低竞争者至 80%，再尝试施加有来源的 `taunted` 强制锁定状态。
-   */
   taunt(sourceId: string, targetId: string): void {
     const source = this.port.actor(sourceId), target = this.port.actor(targetId);
     if (!source || !target || source.id === target.id || !target.tracksThreat) return;
@@ -145,10 +127,6 @@ export class CombatThreatSystem {
     this.port.applyTaunt(sourceId, targetId);
   }
 
-  /**
-   * 敌人发现一个来源时记录存在仇恨（按来源仇恨倍率缩放，前排坦克天然高于后排脆皮）；同一来源只加一次。
-   * 召唤物不再无条件 120% 抢走主坦目标，仅当敌人当前正追击非坦克主人时抬升至 115%+ 替主人接怪。
-   */
   notice(ownerId: string, sourceId: string): void {
     const owner = this.port.actor(ownerId), source = this.port.actor(sourceId);
     if (!owner || !source || !owner.tracksThreat) return;
@@ -169,7 +147,6 @@ export class CombatThreatSystem {
     }
   }
 
-  /** 选敌决策：若处于有效嘲讽状态且嘲讽者合法可选，直接强制锁定嘲讽者；否则按 110% 规则选最高仇恨。 */
   select(ownerId: string, currentSourceId: string | undefined): string | undefined {
     const owner = this.port.actor(ownerId);
     if (!owner) return undefined;
@@ -206,7 +183,6 @@ export class CombatThreatSystem {
   removeActor(actorId: string): void { this.ledger.removeActor(actorId); }
   clear(): void { this.ledger.clear(); }
 
-  /** 由共用资源脉冲在恢复之后调用：当前目标与视距内单位温和折旧，视距外非当前目标加速衰减。 */
   decay(): void {
     this.ledger.decay((ownerId, sourceId) => {
       if (this.port.currentTarget(ownerId) === sourceId) return false;

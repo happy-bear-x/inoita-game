@@ -8,7 +8,6 @@ export const GOLD = '#f3deb0';
 
 const atlasName = (file: string): string => file.replace(/^\//, '');
 
-/** 把菜单图片折成真正要下载的文件：同一张图集只留一个代表帧。 */
 export function uiImageFileNames(files: readonly string[]): string[] {
   return [...new Set([...files, ...COMMON_BUTTON_IMAGES])].flatMap(file => {
     const name = atlasName(file);
@@ -16,7 +15,6 @@ export function uiImageFileNames(files: readonly string[]): string[] {
     const ui = UI_ATLAS_FRAMES[name];
     if (ui && !UI_ATLAS_PAGES[ui.page]) throw new Error(`界面图集缺页：${file} 映射到第 ${ui.page} 页，但该页不存在`);
     const page = UI_ATLAS_PAGES.find(entry => entry.file === name || entry.data === name);
-    // 普通图片保留原始路径（含前导斜杠）；只有图集页换成代表帧名。
     return page ? Object.keys(UI_ATLAS_FRAMES).filter(key => UI_ATLAS_FRAMES[key]!.key === page.key).slice(0, 1) : [file];
   });
 }

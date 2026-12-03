@@ -11,7 +11,6 @@ import type { AssetLease } from '../application/assets.ts';
 
 const effectLeases = new WeakMap<Phaser.GameObjects.Container, AssetLease>();
 
-/** 共用特效渲染器：普攻和技能统一从这里建特效、播放并释放；`backdrop` 层暂按近似混合模式绘制。 */
 export { effectAssets } from './combat-asset-descriptors.ts';
 
 /**
@@ -22,7 +21,6 @@ export function effectAtlasAnimationKey(layer: EffectLayer, clip: EffectClip, pa
   return `${layer.file}#${pages.join('+')}#clip:${clip.frames}:${clip.frameRate}`;
 }
 
-/** 一个静态特效层在 clip 帧数内用到的图集页；映射或页缺失时直接失败。 */
 function effectLayerPages(layer: EffectLayer, clip: EffectClip): { frameRefs: readonly { page: number; frame: string }[]; pages: string[] } {
   const atlas = EFFECT_ATLAS_BY_FILE[layer.file];
   if (!atlas) throw new Error(`特效图集缺少文件映射：${layer.file}`);
@@ -60,7 +58,6 @@ export function setEffectClip(scene: Phaser.Scene, effect: Phaser.GameObjects.Co
 
 function leaseEffect(scene: Phaser.Scene, effect: Phaser.GameObjects.Container, clip: EffectClip): void {
   if (!scene.textures) return;
-  // 页纹理缺失不能静默跳过：缺页的层不会播放，留下的画面就不再是这个特效。
   const keys = clip.layers.flatMap(layer => effectLayerPages(layer, clip).pages);
   const missing = keys.find(key => !scene.textures.exists(key));
   if (missing) throw new Error(`特效图集页纹理未加载：${missing}`);
@@ -71,7 +68,6 @@ function leaseEffect(scene: Phaser.Scene, effect: Phaser.GameObjects.Container, 
   old?.release();
 }
 
-/** 按 clip 重画所有图层并开播；`onComplete` 由调用方决定是销毁还是回收。 */
 function buildEffectLayers(
   scene: Phaser.Scene,
   effect: Phaser.GameObjects.Container,
@@ -121,9 +117,7 @@ function buildEffectLayers(
   return animations;
 }
 
-/** 同一个 clip 从第 0 帧重播，不重建图层。 */
 function replayEffect(scene: Phaser.Scene, effect: Phaser.GameObjects.Container, animations: string[], onComplete: () => void): void {
-  // 素材当时没加载到、一层都没建成：和首次播放一样下一拍就回收，不能留在场上等不到结束事件。
   if (!animations.length) {
     scene.time?.delayedCall(0, () => { if (effect.scene) onComplete(); });
     return;
@@ -144,9 +138,7 @@ function replayEffect(scene: Phaser.Scene, effect: Phaser.GameObjects.Container,
 const POOL_PER_CLIP = 16;
 const POOL_TOTAL = 256;
 
-/** 池里的容器记得自己当初按哪个片段建好，回收时才知道放回哪个桶。 */
 const pooledEffects = new WeakMap<Phaser.GameObjects.Container, { clip: EffectClip; animations: string[] }>();
-/** 已经在空闲桶里的容器不能再放一次；warm 的空片段会在下一拍回调 release。 */
 const pooledFree = new WeakSet<Phaser.GameObjects.Container>();
 
 /**
@@ -170,10 +162,8 @@ export class EffectPool {
   warm(clip: EffectClip, count = 1): void {
     if (this.closed) return;
     const effects: Phaser.GameObjects.Container[] = [];
-    // 先全部取出来再统一回收；边取边还会让下一轮又拿到同一个容器。
     for (let index = 0; index < count; index++) {
       const effect = this.acquire(clip, 0, 0);
-      // 一层都没建起来的片段会在下一拍自行回收；不要提前放进池里，否则回收回调可能命中刚被复用的容器。
       if (!pooledEffects.get(effect)?.animations.length) { effect.destroy(); continue; }
       effects.push(effect);
     }

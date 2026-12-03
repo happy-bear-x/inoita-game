@@ -87,13 +87,10 @@ export class EnemyController {
   private reportedEngagedId?: string;
   private accumulator = 0;
   private clock = 0;
-  /** 上一次决策与这一次之间实际过了多久；慢拍时用于补齐待机计时。 */
   private elapsedMs = LOGIC_FRAME_MS;
   private nextPathAt = 0;
-  /** 追赶途中周期复核仇恨的节流截止时间，防止每帧重选导致 A* 抖动，同时避免风筝死锁。 */
   private nextRetargetAt = 0;
   private preselectedTargetId?: string;
-  /** 仅在明确判为不可达时写入的退避截止时间；与路径中途重规划节流 `nextPathAt` 分离。 */
   private failedPathUntil = 0;
   private path: Point[] = [];
   private destination?: Point;
@@ -103,15 +100,12 @@ export class EnemyController {
   private disposed = false;
   private idleElapsed = 0;
   private wanderDestination?: Point;
-  /** 正在跨帧推进的搜索；目标变化或恢复检查点时会丢弃。 */
   private search?: {
     task: PathSearch; target?: Combatant; targetId?: string; destination: Point; range: number; isGoal: (point: Point) => boolean;
     canStand: (point: Point) => boolean; straight?: { fromX: number; fromY: number; toX: number; toY: number; walkable: boolean }
   };
   private heldSearch?: { task: PathSearch; origin: Point; targetId: string; range: number; reached: Map<string, Point[]>; witness?: Point; complete: boolean; retryAt: number };
-  /** 直线追击缓存：复用这次规划捕获的占位快照，端点不变就不重复扫线。 */
   private directView?: { canStand: (point: Point) => boolean; fromX: number; fromY: number; toX: number; toY: number; walkable: boolean };
-  /** 正在沿共享流场移动；卡住时和路径一样触发重新规划。 */
   private flowActive = false;
   private readonly spentOnce = new Set<string>();
   private get mapWide(): boolean { return this.behavior.engagement === 'map-wide'; }
@@ -133,7 +127,6 @@ export class EnemyController {
           if (this.navigate(actor, target.position, target, range)) return true;
           this.pendingReturn = true;
         } else {
-          // 不会移动的敌人（固定炮台类 Boss）原地不动，但目标要留着：走不过去不等于丢掉仇恨。
           port.stop();
           return true;
         }
@@ -143,10 +136,8 @@ export class EnemyController {
     } : combatPort);
   }
   snapshot(): EnemySnapshot { return { state: this.state, targetId: this.targetId, cooldowns: this.combat?.snapshot().cooldowns ?? {} }; }
-  /** 只读行为阶段；不需要冷却快照时用这个。 */
   actionState(): EnemySnapshot['state'] { return this.state; }
   currentTargetId(): string | undefined { return this.targetId; }
-  /** 这一逻辑帧是否必须走完整决策；待机和闲逛可以隔几帧再想。 */
   needsFrame(): boolean {
     if (this.disposed) return false;
     return this.mapWide || this.targetId !== undefined || this.threatCombatActive || this.pendingReturn
@@ -181,12 +172,10 @@ export class EnemyController {
     this.accumulator += deltaMs;
     while (this.accumulator >= LOGIC_FRAME_MS) { this.accumulator -= LOGIC_FRAME_MS; this.step(); }
   }
-  /** 宿主在同一共有帧依次调用所有角色，再推进共有时间；传入 nowMs 时按真实间隔补齐。 */
   step(nowMs?: number): void {
     if (this.disposed || this.port.isPaused?.()) return;
     if (nowMs === undefined) { this.elapsedMs = LOGIC_FRAME_MS; this.clock += LOGIC_FRAME_MS; }
     else {
-      // 刚生成的敌人没有历史时钟，按一帧算，避免第一次慢拍就跳过整个待机周期。
       this.elapsedMs = this.clock === 0 ? LOGIC_FRAME_MS : Math.min(LOGIC_FRAME_MS * ENEMY_IDLE_THINK_FRAMES, Math.max(0, nowMs - this.clock));
       this.clock = nowMs;
     }
@@ -208,14 +197,12 @@ export class EnemyController {
     if (!actor || !source || source.id === actor.id || source.team === actor.team || this.targetId || !canTargetCombatant(actor, source)) return;
     this.targetId = source.id; this.state = 'chasing';
   }
-  /** 仇恨增加只唤醒下一次行动决策，保留当前动作和路径。 */
   onThreatAdded(): void {
     if (!this.disposed) this.threatCombatActive = true;
   }
   command(skill: EnemyPlayableSkill, targetId: string | undefined, level: number): boolean {
     if (this.disposed || !this.combat || this.state === 'returning' || this.behavior.aggression === 'none') return false;
     const started = this.combat.requestTriggeredAction({ ...skill, level }, targetId, this.behavior.canTurn) === 'started';
-    // 命令可以没有目标（召唤物的范围动作在原地施放），这时保留它原来的目标不改成 undefined。
     if (started) { if (targetId) this.targetId = targetId; this.pendingReturn = false; this.state = this.combat.actionState() === 'attacking' ? 'attacking' : 'chasing'; }
     return started;
   }
@@ -259,10 +246,6 @@ export class EnemyController {
     }
     return this.mapWide || this.canAttackTarget(actor, target);
   }
-  /**
-   * 需要按警戒范围扫描的候选。全图警戒必须保留全量；普通警戒按 8px 量化距离
-   * 换算成脚点圆，再交给场景的空间索引预筛。后置的警戒距离和可选中过滤仍在原处执行。
-   */
   private awarenessCandidates(actor: Combatant): Combatant[] {
     const nearby = this.port.nearbyCandidates;
     if (this.mapWide || !nearby) return this.port.candidates();
@@ -272,7 +255,6 @@ export class EnemyController {
       radius: awarenessRangeQueryRadius(rangeUnits, bodyReachFromFoot(actor.bounds))
     }]);
   }
-  /** 全图交战只停止当前追近，保留已有仇恨及寻路重试截止时间。 */
   private awaitTarget(): void {
     this.heldSearch = undefined; this.directView = undefined;
     if (this.combat?.actionState() === 'approaching') this.combat.cancel();
@@ -369,14 +351,11 @@ export class EnemyController {
   private scanThreatAwareness(actor: Combatant): void {
     const threat = this.port.threat;
     if (!threat) return;
-    // 每个决策点扫描候选：接战后召唤物中途登场，也能在下一次决策点抢到仇恨。
-    // `has` 保证同一来源只 notice 一次；被动敌人只在已经打到人时扫描，不主动开战。
     if (this.behavior.aggression !== 'active' && !(this.threatCombatActive && this.combat!.selectedTargetId() !== undefined)) {
       return;
     }
     for (const candidate of this.awarenessCandidates(actor)) {
       if (candidate.id === this.id || candidate.team === actor.team) continue;
-      // 已经记过仇恨的来源直接跳过；这一步放最前面，避免每帧重复算距离和隐身。
       if (threat.has(candidate.id)) continue;
       if (this.mapWide && this.port.isAlive?.(candidate.id) === false) continue;
       if (!this.inAwareness(actor, candidate) || !canTargetCombatant(actor, candidate)) continue;
@@ -418,8 +397,6 @@ export class EnemyController {
   private immobileFallbackTarget(actor: Combatant, primary: Combatant, maxRange: number): Combatant | undefined {
     const canMove = this.behavior.canMove && this.behavior.moveSpeedPxPerSecond > 0 && combatStateCapabilities(actor.states ?? []).canMove;
     if (canMove) return undefined;
-    // 硬嘲讽期间保持嘲讽目标；够不着就原地等待，不能借「转打次威胁」绕过嘲讽。
-    // 嘲讽者倒地或潜行后仇恨门控已释放，允许正常转火。
     const taunter = this.port.threat?.tauntedBy?.();
     const taunterActor = taunter !== undefined ? this.port.actor(taunter) : undefined;
     if (taunter !== undefined && taunterActor && this.port.isAlive?.(taunter) !== false && canTargetCombatant(actor, taunterActor)) return undefined;
@@ -453,7 +430,6 @@ export class EnemyController {
       ? ready
       : ready.filter(skill => !needsTarget(skill.action) || (distance <= skill.action.approachDistanceUnits + rangeBonus && (this.isPureSummonSkill(skill) || this.canAttackTarget(actor, target))));
     if (!available.length) return false;
-    // 多项可放时取最后一项命中绑定的技能。
     const skill = available[available.length - 1]!;
     const skillRange = skill.action.approachDistanceUnits + rangeBonus;
     const effectiveTarget = needsTarget(skill.action) ? (this.immobileFallbackTarget(actor, target, skillRange) ?? target) : target;
@@ -582,12 +558,8 @@ export class EnemyController {
     const manaCost = skill ? (this.port.manaCost?.(skill) ?? skill.manaCost) : undefined;
     if (manaCost && this.port.canSpendMana?.(manaCost) === false) return false;
     this.path = []; this.destination = undefined; this.search = undefined; if (!this.mapWide) { this.nextPathAt = 0; this.failedPathUntil = 0; }
-    // 技能搜索未完成时保留目标，下一逻辑帧继续；普攻不需要这次搜索。
     const reachable = skill ? this.reachableNow(actor, target.position, target, range) : true;
     this.path = []; this.destination = undefined; this.search = undefined; this.progressPosition = undefined; this.port.stop();
-    // 技能动作需要走到位才算数：够不着就作废并回家。
-    // 普通攻击够不着时仍留着目标（原地不动的 Boss 不该因为这一刻打不到就丢掉仇恨），
-    // 目标消失后再重新选；真的再也够不着，会由反应与仇恨衰减把它带走。
     if (skill && reachable === false) this.returnHome();
     else { this.state = 'idle'; this.combat?.setReactionTarget(target.id); }
     return true;
@@ -596,7 +568,6 @@ export class EnemyController {
     while (this.path.length) {
       const waypoint = this.path[0], distance = Math.hypot(actor.position.x - waypoint.x, actor.position.y - waypoint.y);
       if (distance > ARRIVAL_DISTANCE_PX) break;
-      // 最终路径点若处于攻击距离的 8px 截断边界上（例如 15.6 / 15.9995 -> 16），必须踏到该点才算到达。
       const keepFinal = this.path.length === 1 && target !== undefined && range !== undefined
         && (attackDistance(actor.position, actor.bounds, target.position, target.bounds) > range || !this.canAttackTarget(actor, target))
         && attackDistance(waypoint, actor.bounds, target.position, target.bounds) <= range
@@ -615,9 +586,7 @@ export class EnemyController {
     const stalled = (this.path.length > 0 || this.directView !== undefined || this.flowActive) && this.clock - this.lastProgressAt >= REPATH_INTERVAL_MS;
     const moved = !this.destination || targetDistance(this.destination, destination) >= PATH_GRID_SIZE || range !== this.destinationRange;
     const blocked = this.path.length > 0 && !canTraverse(actor.position, this.path[0], point => this.port.canStand(point));
-    // 目标换了（或从追击切回回家）就丢弃旧搜索，避免把上一条路线接回来。
     if (this.search && this.search.targetId !== target?.id) this.search = undefined;
-    // 直线能走到目标时不必再算 A*：移动交给物理层，卡住或目标绕到墙后再走搜索。
     if (!target) this.flowActive = false;
     if (this.directView && !this.search) {
       if (!stalled && this.directWalkable(actor, this.directGoal(actor, destination, target), this.directView.canStand, destination)) {
@@ -625,7 +594,6 @@ export class EnemyController {
       }
       this.directView = undefined;
     }
-    // 同目标多单位共享流场；建场期间继续走下面的 A*，建好后直接读场里的方向。
     if (follow && target && !this.search && !this.path.length && !stalled) {
       const route = this.port.flowField?.(target.id, target);
       const next = route?.next(actor.position);
@@ -648,8 +616,6 @@ export class EnemyController {
         this.trimReachedPath(actor, target, range);
       }
     }
-    // 搜索还没出结果、手上也没有旧路线时：直线走得通就先朝目标走，被墙挡住才原地等，
-    // 免得大块头 Boss 贴着墙磨、或者和迟到的路径打架。
     if (follow && this.search && !this.path.length) {
       if (this.straightWalkable(actor.position, destination) && this.canAttackFrom(actor.position, destination)) this.port.moveToward(destination);
       else this.port.stop();
@@ -659,7 +625,6 @@ export class EnemyController {
     if (this.nextWaypoint()) { this.port.followPath(this.nextWaypoint); return true; }
     this.port.stop(); return this.path.length > 0;
   }
-  /** undefined 表示预算用完但尚未判定，不能按无路可走处理。 */
   private reachableNow(actor: Combatant, destination: Point, target: Combatant, range: number): boolean | undefined {
     let search = this.heldSearch;
     if (!search || search.targetId !== target.id || search.range !== range ||
@@ -667,7 +632,6 @@ export class EnemyController {
       (search.retryAt > 0 && this.clock >= search.retryAt)) {
       const fixedDestination = { ...destination }, fixedTarget = { ...target, position: fixedDestination };
       const query = this.searchQuery(actor, fixedDestination, fixedTarget, range), reached = new Map<string, Point[]>();
-      // 搜索只记录连通区域，目标移动不改变查询，也不丢弃尚未探索的前沿。
       const task = createPathSearch(actor.position, {
         ...query, isGoal: point => {
           if (query.canStand(point)) {
@@ -704,7 +668,6 @@ export class EnemyController {
   private heldReachablePosition(search: NonNullable<EnemyController['heldSearch']>, actor: Combatant, target: Combatant, range: number): Point | undefined {
     if (search.witness && attackDistance(search.witness, actor.bounds, target.position, target.bounds) <= range && this.canAttackFrom(search.witness, target.position)) return search.witness;
     search.witness = undefined;
-    // 攻击距离先截断坐标，再以 8 像素量化；额外 1 像素覆盖坐标截断误差。
     const padding = Math.max(0, Math.floor(range) - 1) * PIXELS_PER_DISTANCE_UNIT + 1;
     const left = Math.floor((target.position.x + target.bounds.x - actor.bounds.x - actor.bounds.width - padding) / REACHABLE_CELL_SIZE);
     const right = Math.floor((target.position.x + target.bounds.x + target.bounds.width - actor.bounds.x + padding) / REACHABLE_CELL_SIZE);
@@ -716,7 +679,6 @@ export class EnemyController {
     }
     return undefined;
   }
-  /** 脚底直线能否走过去：路径还没算完时用它判断能不能先朝目标迈一步。 */
   private straightWalkable(from: Point, to: Point): boolean {
     const search = this.search; if (!search) return false;
     const cached = search.straight;
@@ -738,7 +700,6 @@ export class EnemyController {
     const isGoal = target
       ? (point: Point) => canStand(point) && attackDistance(point, actor.bounds, target.position, target.bounds) <= range && this.canAttackFrom(point, target.position)
       : (point: Point) => Math.hypot(point.x - destination.x, point.y - destination.y) <= Math.max(PATH_GRID_SIZE, range) && canStand(point);
-    // 松的距离下界覆盖双方实体范围和量化余量，保证 A* 不高估剩余路程。
     const radius = target ? Math.hypot(actor.bounds.width + target.bounds.width, actor.bounds.height + target.bounds.height) + range * PIXELS_PER_DISTANCE_UNIT : PATH_GRID_SIZE;
     return {
       bounds: snapshot?.bounds ?? this.port.navigationBounds(), canStand,
@@ -751,7 +712,6 @@ export class EnemyController {
     this.nextPathAt = this.clock + REPATH_INTERVAL_MS; this.destination = { ...destination }; this.destinationRange = range;
     if (stalled) this.lastProgressAt = this.clock;
     const query = this.searchQuery(actor, destination, target, range);
-    // 直线可走时不创建搜索任务，下次端点变化再用同一份快照复核。
     if (!stalled && this.directWalkable(actor, this.directGoal(actor, destination, target), query.canStand, destination)) {
       this.search = undefined; this.path = []; this.nextPathAt = this.clock; this.failedPathUntil = 0; this.port.moveToward(destination); return;
     }
@@ -767,7 +727,6 @@ export class EnemyController {
     this.directView = { canStand, fromX: actor.position.x, fromY: actor.position.y, toX: destination.x, toY: destination.y, walkable };
     return walkable;
   }
-  /** 直线检查停在目标身体前，避免把目标自己的占位当成墙。 */
   private directGoal(actor: Combatant, destination: Point, target?: Combatant): Point {
     if (!target) return destination;
     const dx = destination.x - actor.position.x, dy = destination.y - actor.position.y, length = Math.hypot(dx, dy);
@@ -777,15 +736,12 @@ export class EnemyController {
   }
   private advanceSearch(actor: Combatant): void {
     const search = this.search; if (!search) return;
-    // 手上没有旧路线时多给一次预算，让第一次搜索尽量在一帧内出结果，免得原地干等；
-    // 实际能拿多少仍由每帧共享预算封顶，不会让单个敌人独占。
     const requested = this.path.length ? SEARCH_SLICE : HOLD_SEARCH_CAP;
     const granted = this.port.pathBudget?.take(this.id, requested) ?? requested;
     if (granted <= 0) return;
     const result = search.task.step(granted);
     if (result.status === 'pending') return;
     this.search = undefined;
-    // 追着活人却暂时走不过去（被墙挡住）时按重寻路间隔再试；没目标时用更长的退避，省得白算。
     if (result.status === 'unreachable') {
       this.path = [];
       this.failedPathUntil = this.clock + (this.targetId ? REPATH_INTERVAL_MS : FAILED_PATH_MS);
@@ -793,7 +749,6 @@ export class EnemyController {
       return;
     }
     this.failedPathUntil = 0;
-    // 从离当前位置最近的点接着走，别掉头走回起点。
     let start = 0, nearest = Infinity;
     for (let index = 0; index < result.path.length; index++) {
       const point = result.path[index], distance = Math.hypot(point.x - actor.position.x, point.y - actor.position.y);
@@ -834,7 +789,6 @@ export class EnemyController {
       facing = directions[(directions.indexOf(facing) + 1) % directions.length]; this.port.face?.(facing);
     }
     if (move >= WANDER_MOVE_PERCENT) return;
-    // 闲逛步数取两次 1 至 4 抽样的平均值，向下取整。
     const distance = Math.floor((1 + Math.floor(this.random() * 4) + 1 + Math.floor(this.random() * 4)) / 2) * PATH_GRID_SIZE;
     const destination = { x: Math.trunc(actor.position.x), y: Math.trunc(actor.position.y) };
     if (facing === 'west' || facing === 'east') destination.x += (facing === 'west' ? -1 : 1) * distance;

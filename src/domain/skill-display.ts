@@ -4,7 +4,6 @@ import type { DescriptionTextPart } from './description-text.ts';
 const VALUE_COLOR = '#00b4ff';
 const VALUE_PATTERN = /^(?<prefix>[^0-9+\-]*)(?<sign>[+-]?)(?<number>\d+(?:\.\d+)?)(?<suffix>[\s\S]*)$/;
 
-/** 把“伤害 +21.0%”拆成前缀、符号、数字和后缀；解析不出数值时失败，不返回半成品。 */
 function parseValueParts(value: string): { prefix: string; sign: string; number: string; suffix: string } {
   const groups = VALUE_PATTERN.exec(value)?.groups;
   if (!groups || groups.prefix === undefined || groups.sign === undefined

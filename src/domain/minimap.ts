@@ -1,25 +1,20 @@
 import type { MapExit, WorldMap } from './content.ts';
 import type { Point } from './navigation.ts';
 
-/** 小地图面板的参考像素尺寸；原版按地图格数选择每格像素。 */
 const MINIMAP_PANEL_WIDTH_PX = 200;
 const MINIMAP_PANEL_HEIGHT_PX = 150;
-/** 候选取值从大到小；都放不下时用最小的 2 像素。 */
 const MINIMAP_CELL_SIZES = [5, 4, 3] as const;
 const MINIMAP_MIN_CELL_SIZE = 2;
 
-/** Reference pixels per terrain cell, using the original map-size thresholds. */
 export function minimapCellSize(columns: number, rows: number): number {
   for (const cellSize of MINIMAP_CELL_SIZES)
     if (columns * cellSize < MINIMAP_PANEL_WIDTH_PX && rows * cellSize < MINIMAP_PANEL_HEIGHT_PX) return cellSize;
   return MINIMAP_MIN_CELL_SIZE;
 }
-/** Original markers follow the occupied tile, rather than sub-tile movement. */
 export function minimapPoint(point: Point, tileSize: number, cellSize: number): Point {
   return {x: Math.floor(point.x / tileSize) * cellSize, y: Math.floor(point.y / tileSize) * cellSize};
 }
 
-/** Adjacent cells with the same shading can share one draw call, within each row. */
 export function minimapRuns(map: Pick<WorldMap, 'columns' | 'rows' | 'blocked'>) {
   const runs: {x: number; y: number; width: number; blocked: boolean}[] = [];
   for (let y = 0; y < map.rows; y++) {
@@ -32,7 +27,6 @@ export function minimapRuns(map: Pick<WorldMap, 'columns' | 'rows' | 'blocked'>)
   return runs;
 }
 
-/** One marker per connected doorway, preserving distinct destinations. */
 export function minimapExits(exits: readonly MapExit[]): Point[] {
   const remaining = [...exits], points: Point[] = [];
   while (remaining.length) {

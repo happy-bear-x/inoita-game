@@ -273,7 +273,6 @@ test('blood curse ticks at native intervals and stops after expiration',()=>{
   assert.deepEqual(effect.periodic.map(item=>item.kind),['magic-curse','visual']);
   assert.deepEqual(effect.periodic[1],{kind:'visual',effect:'blood-curse-pulse'});
   assert.ok(skillEffectNames(catalog.skills['blood-curse'].action!).includes('blood-curse-pulse'));
-  // 逻辑步 60ms、脉冲每 30 帧一次：第 0 帧首跳，寿命上限是含端点的第 90 帧。
   const ticks:string[]=[],at:number[]=[];let now=0;
   conditions.applyBuff('enemy','blood-curse',unit.ranks[0].strength,effect,'player');
   for(let frame=0;frame<92;frame++){
@@ -367,7 +366,6 @@ test('GM invincibility blocks HP damage without affecting mana loss or other cap
   assert.equal(conditions.canMove('ally'),true);
   assert.equal(conditions.canAct('ally'),true);
   assert.equal(conditions.canTarget('ally'),true);
-  // 调试开关不是战斗状态：不写进快照，也不会被 clear 掉。
   assert.deepEqual(conditions.captureState().states,[]);
   conditions.clear();
   assert.equal(conditions.canLoseHealth('ally'),false);

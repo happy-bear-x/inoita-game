@@ -160,7 +160,6 @@ export const mapEffectTone: number[] = [
   0, 0, 0, 1, 0,
 ];
 
-/** 相机时长按 60 逻辑帧/秒换算成帧数。 */
 const CAMERA_FRAMES_PER_SECOND = 60;
 
 /** 原版短距离每逻辑帧移动 12 像素，长距离按距离的十分之一移动。 */
@@ -206,8 +205,6 @@ export function validateStoryStageSnapshot(value: unknown): asserts value is Sto
     throw new Error('剧情检查点主角状态与场景不一致');
   for (const member of stage.cast) {
     const actor = actors.get(bindings.get(member.id)!)!;
-    // 队伍成员实例只有 memberId，没有人物编号；声明的人物编号是演出收尾清理地图副本的依据。
-    // 只有绑定到的确实是同一个队伍成员时，才允许演员缺少 characterId。
     const partyInstance = member.memberId !== undefined && member.memberId !== 'player'
       && actor.memberId === member.memberId && actor.id === `member:${member.memberId}`;
     const characterIdConflicts = member.characterId !== undefined

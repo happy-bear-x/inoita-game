@@ -42,7 +42,6 @@ function startsWithPassiveUnits(classId: string): string[] {
   return characterOf(classId).skills.filter(id => 'passiveUnits' in battle.skills[id]!);
 }
 
-/** 内容里挂载的被动条目，按职业技能顺序展开；测试期望只从这里取。 */
 function passiveRows(classId: string, growth: SkillGrowthProfile): PassiveRow[] {
   const rows: PassiveRow[] = [];
   for (const skillId of characterOf(classId).skills) {
@@ -102,7 +101,6 @@ const COMBAT_GROUP_EFFECTS: ReadonlySet<CompanionGroupEffect> = new Set([
   'critical-damage',
 ]);
 
-/** 每个战斗类佣兵团技能给一个能互相区分的值，方便同时核对顺序与归属。 */
 const COMBAT_EFFECT_VALUES = {
   'low-health-resistance': 101,
   'sword-damage': 102,
@@ -141,9 +139,6 @@ function levelTo(hero: BattleCharacter, targetLevel: number): void {
   assert.equal(hero.level, targetLevel);
 }
 
-// ---------------------------------------------------------------------------
-// 1. 被动内容与全矩阵
-// ---------------------------------------------------------------------------
 
 test('content exposes 37 passive-unit skills and every growth profile keeps eight ranks', () => {
   const classSkillIds = battle.classes.flatMap(character => startsWithPassiveUnits(character.id));
@@ -191,7 +186,6 @@ test('companion growth takes passiveUnits, ranks and action from the raw compani
 });
 
 test('companion growth changes the actual modifier values from the hero table', () => {
-  // 期望用绝对数值写死；如果 skillForGrowth 永远返回主角表，下面四条伙伴值都会失败。
   const cases = [
     {classId: 'assassin', skillId: 'twin-blade', weapon: 'longsword', stealthed: false,
       attribute: 'offhandAttackChance', hero: 30, companion: 40},
@@ -283,7 +277,6 @@ test('passive modifiers keep class skill order when several skills are learned a
 });
 
 test('two passive skills activate together in class skill order with absolute values', () => {
-  // dark-knight 技能顺序：improved-defense 在 blood-sword 之前。
   assert.deepEqual(passiveModifiers(battle, 'dark-knight', {
     levels: {'improved-defense': 2, 'blood-sword': 3},
   }, 'unarmed'), [
@@ -291,7 +284,6 @@ test('two passive skills activate together in class skill order with absolute va
     {attribute: 'evasionBonus', operation: {kind: 'add', amount: 25}},
     {attribute: 'magicDamageRate', operation: {kind: 'add', amount: 180}},
   ]);
-  // warrior 技能顺序：skin-of-steel 在 soul-s-thirst 之前。
   assert.deepEqual(passiveModifiers(battle, 'warrior', {
     levels: {'skin-of-steel': 1, 'soul-s-thirst': 2},
   }, 'unarmed'), [
@@ -319,7 +311,6 @@ test('unlearned, foreign, unknown-class and above-table ranks follow the passive
         const expected = expectedModifiers(rows, levels, weaponKind, false);
         assert.deepEqual(actual, expected, `${growth}/rank=${rank}/${weaponKind}`);
         if (rank >= 8) {
-          // 超过普通 8 级表时只重复最后一级，不会报错或返回空。
           assert.equal(actual.length, weaponKind === 'mace' ? 3 : 1);
           assert.deepEqual(actual, passiveModifiers(battle, 'priest',
             {levels: {'divine-arms': 8}}, weaponKind, false, growth));
@@ -327,20 +318,15 @@ test('unlearned, foreign, unknown-class and above-table ranks follow the passive
       }
     }
   }
-  // 被动表本身确实是 8 行；这里用内容对象再确认一次，避免上面的循环掩盖缺行。
   assert.equal(divineArms.every(unit => unit.ranks.length === 8), true);
 });
 
-// ---------------------------------------------------------------------------
-// 2. 佣兵团技能与成员修正
-// ---------------------------------------------------------------------------
 
 test('party combat modifiers match every weapon and armor kind without false positives', () => {
   const healthStates = [10, 100];
   for (const weaponKind of WEAPON_KINDS) {
     for (const armorKind of ARMOR_KINDS) {
       for (const health of healthStates) {
-        // longsword 的剑之达人排在护甲之前；弓、弩和双手排在护甲之后。
         const swordBeforeArmor = weaponKind === 'longsword'
           ? [add('physicalDamageRate', 102), add('magicDamageRate', 102)]
           : [];
@@ -406,7 +392,6 @@ test('every CompanionGroupEffect is either wired to a combat trigger or inert', 
   assert.equal(ALL_GROUP_EFFECTS.length, 24);
   assert.equal(new Set(ALL_GROUP_EFFECTS).size, 24);
   for (const key of COMBAT_GROUP_EFFECTS) assert.ok(ALL_GROUP_EFFECTS.includes(key), key);
-  // 非战斗类佣兵团技能（掉落、商店、经验等）不参与常驻战斗修正，任何装备与血量下都不产生条目。
   for (const key of ALL_GROUP_EFFECTS) {
     if (COMBAT_GROUP_EFFECTS.has(key)) continue;
     for (const weaponKind of WEAPON_KINDS) {
@@ -440,7 +425,6 @@ test('member combat modifiers put class passives before group effects and forwar
     groupEffects: COMBAT_EFFECT_VALUES,
   }), [...classPassives, ...party]);
 
-  // 伙伴成长表用 twin-blade 的第一级和主角表区分；潜行条件用 shadow-phantom 验证。
   const companionTwin = passiveRows('assassin', 'companion').filter(row => row.skillId === 'twin-blade');
   assert.deepEqual(memberCombatModifiers({
     catalog: battle, classId: 'assassin', loadout: {levels: {'twin-blade': 1}},
@@ -468,9 +452,6 @@ test('member combat modifiers put class passives before group effects and forwar
   }), [{attribute: heroShadow.attribute, operation: heroShadow.ranks[0]!}]);
 });
 
-// ---------------------------------------------------------------------------
-// 3. 技能点学习、技能书与重置
-// ---------------------------------------------------------------------------
 
 test('six classes start with only the starter active skill at rank one', () => {
   for (const character of battle.classes) {
@@ -577,7 +558,6 @@ test('normal learning caps at normalMaxLevel while books reach eight and then st
 test('normalMaxLevel three active and passive skills stop at three and books raise them to eight', () => {
   const {hero, skills} = createProgression('warrior');
   levelTo(hero, 60);
-  // 先把累计投入堆到 30，解锁两个三级上限技能。
   for (let rank = 2; rank <= 4; rank++) assert.equal(skills.learn('rush-of-anger'), rank);
   for (let rank = 1; rank <= 4; rank++) assert.equal(skills.learn('weapon-specializing'), rank);
   for (let rank = 1; rank <= 4; rank++) assert.equal(skills.learn('skin-of-steel'), rank);

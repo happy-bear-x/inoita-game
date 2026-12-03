@@ -56,7 +56,6 @@ test('restoreCheckpoint prepares a fresh session atomically, merges ancient swor
     () => 0,
   ).member;
   currentSession.party!.deployFirstAvailable(member.id);
-  // 模拟检查点抓到「主角倒下但控制权未切、队友存活」的极端快照，恢复时应自动切到存活队友。
   currentSession.hero!.setHealth(0);
   currentSession.legendaryWeapons.markPulled(map.id, 'sword-before');
 
@@ -68,7 +67,6 @@ test('restoreCheckpoint prepares a fresh session atomically, merges ancient swor
   };
   assert.equal(checkpoint.capture(currentSession, { mapId: map.id, mapName: map.name, savedAt: 1_700_000_000_000 }, worldSnapshot), true);
 
-  // 检查点后又拔了一把剑、改了金币、最后全灭。
   currentSession.legendaryWeapons.markPulled(map.id, 'sword-after');
   currentSession.gainMoney(999);
   member.setHealth(0);
@@ -288,7 +286,6 @@ test('StoryDirector does not run unlocked projection or overwrite checkpoint mid
     assert.deepEqual(log, ['project:mid', 'settle', 'checkpoint:end'], '多节点演出中途的投影不得抓检查点，收尾解锁后只抓一次');
     assert.deepEqual(busyAtCheckpoint, [false], '检查点抓取时导演已交还操作权');
 
-    // 会话恢复到无 running 运行的状态后，retry() 不能再触发二次投影和覆写检查点。
     log.length = 0;
     busyAtCheckpoint = [];
     const saved = session.capturePersistentState();
@@ -296,7 +293,6 @@ test('StoryDirector does not run unlocked projection or overwrite checkpoint mid
     assert.equal(await director.retry(), false);
     assert.deepEqual(log, [], '无 running 剧情的恢复后 retry() 不得二次投影或覆写检查点');
 
-    // 治疗师复活与旅馆休息完成后，在导演解锁后触发检查点。
     session.bag.add('mercenary-emblem-priest');
     const ally = session.party!.recruit(session.bag.entries.find(e => e.item === 'mercenary-emblem-priest')!.id, () => 0).member;
     session.party!.deployFirstAvailable(ally.id);
@@ -348,18 +344,15 @@ test('captureCheckpoint enforces calm, non-cutscene, non-jump guards and support
     },
   });
 
-  // 1. 首次安全抓取成功：调用 settleForSave 并剥离外观（includeActorAppearance=false）
   assert.equal(scene.captureCheckpoint({ reason: 'entry' }), true);
   assert.equal(settledForSave, 1);
   assert.deepEqual(capturedAppearances, [false]);
   assert.equal(checkpoint.summary?.mapName, '测试营地');
 
-  // 2. 交战中不覆写已有安全点，但置 checkpointPending 等待脱战
   calm = false;
   assert.equal(scene.captureCheckpoint({ reason: 'story' }), false);
   assert.equal(scene.checkpointPending, true);
 
-  // 3. 剧情导演忙碌、舞台遮罩或 GM 跳转期间拒绝抓取
   calm = true;
   busy = true;
   assert.equal(scene.captureCheckpoint({ reason: 'story' }), false);
@@ -371,7 +364,6 @@ test('captureCheckpoint enforces calm, non-cutscene, non-jump guards and support
   assert.equal(scene.captureCheckpoint({ reason: 'story' }), false);
   storyJumpActive = false;
 
-  // 4. 定时刷新：60 秒内不刷；60 秒后无进度变化也不刷；有进度但血量/状态不健康也不刷；健康且有进度才刷
   now = 30_000;
   assert.equal((scene as unknown as { shouldRefreshPeriodicCheckpoint(): boolean }).shouldRefreshPeriodicCheckpoint(), false);
   now = 70_000;
@@ -408,12 +400,10 @@ test('AutoSaver.watchQuests and WorldScene.noticeQuestChanges stay silent across
   const scene = buildTestWorldScene(WorldScene, {
     app: { session, ui: { showInstant(text: string) { instants.push(text); } } },
   });
-  scene.noticeQuestChanges(); // 建立已完成态基线
+  scene.noticeQuestChanges();
 
-  // 回滚到 ready（可交付）状态：既不能误触发自动存档，也不能误弹「任务完成」提示。
   session.restoreState(readyState);
   scene.noticeQuestChanges();
-  // 再回滚到 active 状态：也不能误判成刚接取任务去覆写自动存档。
   session.restoreState(before);
   scene.noticeQuestChanges();
 
@@ -458,25 +448,21 @@ test('WorldCombat same-map restore rebinds replaced CompanionMember instances an
   });
   try {
     await worldCombat.combat.start();
-    // 记录满血且带技能冷却的快照
     const playerCooldowns = session.cooldowns.forActor('player');
     playerCooldowns.start('dark-strike', 20);
     const savedSession = session.capturePersistentState();
     const savedCombat = worldCombat.combat.captureState();
 
-    // 模拟伙伴与主角阵亡，再通过 session.restoreState 重建伙伴实例
     hero.setHealth(0);
     originalAlly.setHealth(0);
     session.restoreState(savedSession);
     const replacedAlly = session.party!.get(originalAlly.id)!;
     assert.notEqual(replacedAlly, originalAlly, 'restoreState 会创建新的 CompanionMember 实例');
 
-    // 先跑带 restoring 标志的剧情投影，再跑 combat.restoreState
     await worldCombat.combat.projectStoryEnemies(new AbortController().signal, { restoring: true });
     assert.ok((playerCooldowns.snapshot()['dark-strike']?.remainingMs ?? 0) > 0, 'restoring 投影不得调用 reviveMember 洗掉已恢复的冷却');
     await worldCombat.combat.restoreState(savedCombat, new AbortController().signal);
 
-    // 验证 WorldCombat 内部持有的伙伴载体已切到新实例（captureStoryActors 读到的是活着的 replacedAlly）
     const capturedActors = worldCombat.combat.captureStoryActors(false);
     const allyActor = capturedActors.find(actor => actor.memberId === originalAlly.id);
     assert.equal(allyActor?.visible, true, '同图恢复后伙伴载体必须绑定新实例而不是 0 血旧对象');
@@ -492,7 +478,6 @@ test('isHealthyForPeriodicCheckpoint rejects active threat and harmful periodic 
     .find(item => item.buff === 'blood-curse')!;
   assert.equal(conditions.hasHarmfulPeriodic('player'), false);
 
-  // 圣骑士「圣徒之牺牲」只有 visual 周期表现，不应被误判成持续掉血而挡住定时检查点。
   const holySacrifice = headlessContent.battle.skills['holy-sacrifice'].action!.combatUnits!
     .filter(item => item.effect === 'buff')
     .find(item => item.buff === 'holy-sacrifice')!;
@@ -555,7 +540,6 @@ test('restoreCheckpoint clears a held director game lock and showCombatDefeat ca
     { location: { map: map.id, x: 16, y: 16, facing: 'south' }, generatedEntities: [] },
   );
 
-  // 1. 模拟演出准备阶段全灭：showCombatDefeat 必须取消在途导演，释放 'game' 锁。
   let cancelled = 0;
   const ui = new GameUI();
   ui.mode = 'game';
@@ -575,7 +559,6 @@ test('restoreCheckpoint clears a held director game lock and showCombatDefeat ca
   assert.equal(ui.controls.lockOwners.includes('game'), false);
   assert.equal(ui.controls.lockOwners.includes('defeat'), true);
 
-  // 2. 即使旧导演持有 'game' 锁且未能在 dispose 后回调解锁，restoreCheckpoint 结束后也绝不能残留 'game' 锁。
   ui.lock(true, 'game');
   let triggerShutdown: (() => void) | undefined;
   const worldHandle: SessionSceneHandle = {
@@ -638,7 +621,7 @@ test('restored checkpoint baseline prevents Frame-1 periodic overwrite at uptime
     { location: { map: campaign.start.map, x: 16, y: 16, facing: 'south' }, generatedEntities: [] },
   );
 
-  let now = 120_000; // Phaser game uptime 已超过 60 秒
+  let now = 120_000;
   const scene = buildTestWorldScene(WorldScene, {
     map: { id: campaign.start.map, name: '起始营地', exits: [] },
     player: { container: { x: 16, y: 16 } },
@@ -662,18 +645,15 @@ test('restored checkpoint baseline prevents Frame-1 periodic overwrite at uptime
     },
   });
 
-  // 模拟 open({ fromCheckpoint: true }) 建立的基线
   const internal = scene as unknown as {
     resetPeriodicCheckpointBaseline(): void;
     shouldRefreshPeriodicCheckpoint(): boolean;
   };
   internal.resetPeriodicCheckpointBaseline();
 
-  // 首帧（now = 120_000）绝不能把保留的原检查点覆写掉
   assert.equal(internal.shouldRefreshPeriodicCheckpoint(), false, '恢复后首帧不得立即触发定时覆写');
   assert.equal(checkpoint.summary?.savedAt, 12345);
 
-  // 站桩满 60 秒（now = 180_000）无进度变化不刷；随后产生新进度并在 1 秒后即可立刻刷新，不必再等 60 秒
   now = 180_000;
   assert.equal(internal.shouldRefreshPeriodicCheckpoint(), false);
   session.gainMoney(25);
@@ -693,7 +673,7 @@ test('captureCheckpoint enforces structural snapshot readiness even when no chec
   const ui = new GameUI();
   ui.mode = 'game';
   ui.ready = true;
-  ui.lock(true, 'story-menu'); // 模拟手动存档页打开时的菜单锁
+  ui.lock(true, 'story-menu');
 
   const scene = buildTestWorldScene(WorldScene, {
     map: { id: campaign.start.map, name: '测试营地', exits: [] },
@@ -718,12 +698,10 @@ test('captureCheckpoint enforces structural snapshot readiness even when no chec
     },
   });
 
-  // 1. 即使尚无任何检查点，结构未就绪（如 pendingAllies / restoring）也严禁拍出半成品快照
   assert.equal(scene.captureCheckpoint({ reason: 'entry' }), false);
   assert.equal(checkpoint.available, false);
   assert.equal(scene.checkpointPending, true);
 
-  // 2. 结构就绪且脱战后，即使当前持有 story-menu 锁，manual-save 也能正常更新检查点
   snapshotReady = true;
   calm = true;
   assert.equal(scene.captureCheckpoint({ reason: 'manual-save' }), true);
@@ -778,7 +756,6 @@ test('StoryDirector.release awaits visitorProjectionPending before run() invokes
   };
   const director = new StoryDirector(campaign, session, ui, () => {}, undefined, worldPort);
   const runPromise = director.run(async () => {
-    // 模拟交互过程中触发待交付 NPC 释放，并请求结束后更新检查点
     (director as unknown as { visitorProjectionPending: boolean; manualCheckpoint: boolean }).visitorProjectionPending = true;
     (director as unknown as { manualCheckpoint: boolean }).manualCheckpoint = true;
   });
@@ -846,7 +823,7 @@ test('restoreCheckpoint surfaces a recoverable error overlay if install throws a
       scene: {
         getScene: () => undefined,
         stop() {
-          ui.closeDefeat(); // 模拟 WorldScene.shutdown 关闭阵亡面板
+          ui.closeDefeat();
           triggerShutdown?.();
         },
         start() { throw new Error('重建场景失败'); },
@@ -901,7 +878,6 @@ test('WorldCombat.restoreState preserves partySyncPending when an active ally co
   try {
     await worldCombat.combat.start();
     const savedCombat = worldCombat.combat.captureState();
-    // 模拟 syncAllies 在 restoreState 中因外观陈旧等原因被推迟（未生成目标伙伴并置 partySyncPending = true）
     const internal = worldCombat.combat as unknown as {
       allies: unknown[];
       partySyncPending: boolean;

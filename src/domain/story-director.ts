@@ -64,7 +64,6 @@ export class StoryDirector {
   private completedEventPending?: string;
   private projectionStage?: StoryStageSnapshot;
   private travelPending?: TravelDestination;
-  // Once onTravel completes, retry re-projects the world without repeating map transition/music.
   private travelApplied = false;
   private readonly prefetchedScripts = new Set<string>();
   private prefetchedRun?: string;
@@ -207,7 +206,6 @@ export class StoryDirector {
     const changes = this.eventWatcher.collectChanges(this.session);
     if (!dispatch || !changes.length || this.triggersHeld) return;
     const version = this.session.restorationVersion;
-    // Defer dispatch until synchronous runtime commit settles.
     queueMicrotask(() => {
       if (this.disposed || this.triggersHeld || this.session.restorationVersion !== version) return;
       for (const change of changes) {
@@ -244,7 +242,6 @@ export class StoryDirector {
             this.visitorProjectionPending = false;
             this.projectionPending = true;
             if (this.manual.signal.aborted) this.manual = new AbortController();
-            // Await inside this cleanup chain so run()/request() does not race checkpointing before projection finishes.
             try {
               await this.project(this.manual.signal, false);
             } catch (error) {
@@ -254,7 +251,6 @@ export class StoryDirector {
         }
       }
     });
-    // Keep cleanup observable by request() without triggering unhandled rejections on cancel.
     void this.cleanup.catch(() => {});
   }
 

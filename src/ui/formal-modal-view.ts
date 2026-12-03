@@ -13,14 +13,12 @@ function formatCheckpointClock(savedAt?: number): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-/** 拼出检查点摘要标签（地图名与记录时刻），没有摘要时返回空串。 */
 function checkpointSummaryLabel(summary?: { mapName: string; savedAt: number }): string {
   if (!summary?.mapName) return '';
   const clock = formatCheckpointClock(summary.savedAt);
   return clock ? `${summary.mapName} · ${clock}` : summary.mapName;
 }
 
-/** 加载、阵亡和横屏提示共用互斥显示层，持有自己的节点与文字。 */
 export class FormalModalView {
   private readonly scene: UiSceneHost;
   private readonly app: FormalUiContext;
@@ -28,16 +26,13 @@ export class FormalModalView {
   private signature = '';
   private progressBar?: UiNode;
   private cover?: UiImage;
-  /** 加载页的标题、状态行与两枚按钮文字；加载背景和进度条仍由 Phaser 画。 */
   private domLoadingTitle?: DomLabel;
   private domLoading?: DomLabel;
   private domLoadingAction?: DomLabel;
   private domLoadingMenu?: DomLabel;
-  /** 竖屏提示也放 overlay 层；横屏后立刻隐藏。 */
   private domPortraitIcon?: DomLabel;
   private domPortraitTitle?: DomLabel;
   private domPortraitHint?: DomLabel;
-  /** 阵亡面板是全屏遮罩，`uiOcclusion` 会收起 screen 层，所以文字固定放 overlay。 */
   private domDefeatTitle?: DomLabel;
   private domDefeatMessage?: DomLabel;
   private domDefeatCancel?: DomLabel;
@@ -48,7 +43,6 @@ export class FormalModalView {
   constructor(scene: UiSceneHost, app: FormalModalView['app']) {
     this.scene = scene; this.app = app; this.surface = new UiSurface(scene, 960, 640, 1000, 'overlay'); this.surface.visible(false);
     const domUi = app.domUi; if (domUi) {
-      // 加载页文字放在 overlay 层：它要活过全局遮挡开关，其余文字一律收起。
       this.domLoadingTitle = domUi.label('overlay', 'dom-loading-title', { x: .5, y: 0 }).setVisible(false);
       this.domLoading = domUi.label('overlay', 'dom-loading', { x: .5, y: 0 }).setVisible(false);
       this.domLoadingAction = domUi.label('overlay', 'dom-loading-action', { x: .5, y: .5 }).setVisible(false);
@@ -83,7 +77,6 @@ export class FormalModalView {
       } else if (defeat) {
         v.frame(this.app.storyInterface?.assets ?? {}, 142, 142, 676, 356);
         const guard = () => !ui.suspended && !ui.defeatState?.busy;
-        // 尚未建立任何检查点时直接禁用按钮，避免点下去才提示回不去。
         const noCheckpoint = !this.app.checkpoint?.available;
         if (defeat.confirmation) {
           v.button('', 235, 397, 220, 60, () => ui.cancelDefeatConfirmation(), { disabled: defeat.busy, guard }).setData('label', '取消');
@@ -123,7 +116,6 @@ export class FormalModalView {
     this.domPortraitHint?.setText('请使用横屏继续').setPosition(hint.x, hint.y)
       .setStyle({ fontSize: `${Math.max(12, 24 * scale)}px`, color: GOLD });
   }
-  /** 阵亡面板的文字；全屏遮罩收起 screen 层时，overlay 里的这一份仍然可见。 */
   private syncDefeatDom(ui: GameUI, portrait: boolean, cover: boolean): void {
     const defeat = ui.defeatState;
     const labels = [this.domDefeatTitle, this.domDefeatMessage, this.domDefeatCancel, this.domDefeatConfirm,
@@ -173,7 +165,6 @@ export class FormalModalView {
     label?.setText(text).setAnchor(.5, .5).setPosition(point.x, point.y)
       .setStyle({ fontSize: `${22 * scale}px`, color: disabled ? 'rgba(243,222,176,.4)' : GOLD }).setVisible(true);
   }
-  /** 加载页文字改由 DOM 输出：背景、进度条和按钮皮肤仍留在画布上。 */
   private syncLoadingDom(ui: GameUI, portrait: boolean): void {
     const state = ui.loadingState, show = !!state && !portrait;
     this.domLoadingTitle?.setVisible(show);

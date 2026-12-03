@@ -9,13 +9,6 @@ const read = <T>(name: string): T => JSON.parse(fs.readFileSync(
 const campaign = read<Campaign>('campaign');
 const drops = read<{ questItems: Record<string, { item: string }[]> }>('drops');
 
-/**
- * 已知会被剧情永久清掉、但任务仍可能需要的目标怪。
- *
- * 运行时靠 WorldEnemyRoster 的「任务进行中优先生成」兜底，所以这些组合本身不再卡任务。
- * 新增组合必须显式登记：先确认任务提示地图是否还找得到目标怪，再决定是修内容还是接受兜底。
- * 键的格式：`任务|地图|怪物|remove-all|disabled`。
- */
 const KNOWN_REMOVALS = [
   'knight-uniform|shadow-training-dungeon-2-a6b8293b|enemy-reagents-1|disabled',
   'quest-11|training-dungeon-two|enemy-wild-wolf-1|disabled',

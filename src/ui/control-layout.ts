@@ -8,17 +8,13 @@ export interface ControlPoint { x: number; y: number }
 interface ControlOverride extends ControlPoint { scale?: number }
 export type ControlLayoutOverrides = Partial<Record<ControlId, ControlOverride>>;
 export const CONTROL_LAYOUT_STORAGE_KEY = 'inotia-control-layout';
-/** 用户能拉到的最小和最大倍率；布局解析和编辑器共用。 */
 export const CONTROL_SCALE_MIN = 0.6;
 const CONTROL_SCALE_MAX = 2;
 const CONTROL_LAYOUT_STORAGE_FORMAT_VERSION = 2;
-/** 最早一版只存位置，没有 `scale`。 */
 const POSITION_ONLY_STORAGE_VERSION = 1;
 
-/** 各类操作控件的基准尺寸（界面单位）；布局解析与绘制层共用这一份。 */
 export const CONTROL_SIZES = {
   move: { width: 210, height: 210 },
-  /** 十字键的可见圆盘与热区同直径；摇杆模式仍用 `move` 的 210。 */
   moveDpad: { width: 274, height: 274 },
   attack: { width: 159, height: 160 },
   swap: { width: 75, height: 75 },
@@ -29,14 +25,10 @@ const SHORTCUT_OFFSETS = [
   {x:-342,y:33},{x:-242,y:33},{x:-142,y:33},
   {x:-129,y:-57},{x:-61,y:-120},{x:33,y:-123}
 ] as const;
-/** 左侧存档／菜单按钮的基准边长（界面单位）；电脑模式技能行的一格按它换算。 */
 export const HUD_SIDE_BUTTON_SIZE = 56;
 const SWAP_OFFSET = {x:42,y:-210} as const;
-/** 普攻按钮中心距安全区右下角的基准内缩（界面单位）。 */
 const ATTACK_ANCHOR_INSET = {x:104, y:80} as const;
-/** 移动控件中心离安全区边缘的最小留白，避免圆盘贴边被裁。 */
 const MOVE_MIN_CENTER_INSET = 129;
-/** 登记页的待登记对象相对默认普攻中心的位置。 */
 export const PENDING_OFFSET = {x:-382,y:-183} as const;
 
 function validScale(value: unknown): value is number {
@@ -95,9 +87,7 @@ export class ControlLayoutPreferences {
 }
 
 export interface ControlPlacement extends ControlPoint {
-  /** 屏幕适配缩放；不含用户倍率。 */
   scale: number;
-  /** 用户在布局编辑器里调过的倍率，默认 1。 */
   userScale: number;
   width: number; height: number;
 }
@@ -116,10 +106,6 @@ function fitPoint(viewport: ControlViewport, point: ControlPoint, size: {width: 
   return {x: constrain(point.x, safe.left, safe.width, size.width), y: constrain(point.y, safe.top, safe.height, size.height)};
 }
 
-/**
- * 默认摇杆沿用全画布缩放，其余控件沿用安全区缩放。
- * `moveSize` 由调用方按当前移动样式传入：摇杆 210，十字键 274。
- */
 export function resolveControlLayout(viewport: ControlViewport, overrides: ControlLayoutOverrides = {},
   moveSize: {width: number; height: number} = CONTROL_SIZES.move): Record<ControlId, ControlPlacement> {
   const safe = safeArea(viewport);
@@ -134,7 +120,6 @@ export function resolveControlLayout(viewport: ControlViewport, overrides: Contr
     const position = custom ? fitPoint(viewport, {x: safe.left + custom.x * safe.width, y: safe.top + custom.y * safe.height}, size) : point;
     return {...position, scale, userScale, ...size};
   };
-  // 十字键圆盘比摇杆大：中心离安全区边缘至少留出半个直径，避免贴边被裁掉。
   const moveOffset = Math.max(MOVE_MIN_CENTER_INSET, moveSize.width / 2) * moveScale;
   const result = {
     move: placement('move', {x: safe.left + moveOffset, y: viewport.height - viewport.insets.bottom - moveOffset}, moveScale, moveSize.width, moveSize.height),
@@ -148,10 +133,6 @@ export function resolveControlLayout(viewport: ControlViewport, overrides: Contr
   return result;
 }
 
-/**
- * 控件中心保持不动时，放大到完整留在安全区内的最大倍率。
- * 中心越靠近屏幕边缘，可放大的空间越小；结果不会低于最小倍率。
- */
 export function maxControlScale(viewport: ControlViewport, id: ControlId,
   overrides: ControlLayoutOverrides = {}, moveSize: {width: number; height: number} = CONTROL_SIZES.move): number {
   const safe = safeArea(viewport), placement = resolveControlLayout(viewport, overrides, moveSize)[id];
@@ -162,12 +143,10 @@ export function maxControlScale(viewport: ControlViewport, id: ControlId,
     Math.max(1, halfWidth) / (baseWidth / 2), Math.max(1, halfHeight) / (baseHeight / 2)));
 }
 
-/** 拖动点先限制图片完整留在安全区，再转为可跨尺寸保存的坐标。 */
 export function normalizeControlPosition(viewport: ControlViewport, id: ControlId, point: ControlPoint,
   overrides: ControlLayoutOverrides = {}, moveSize: { width: number; height: number } = CONTROL_SIZES.move,
   placement?: ControlPlacement): ControlPoint {
   const safe = safeArea(viewport);
-  // 拖动期间控件尺寸不变，传入缓存的本控件画框即可省掉一次整表解析。
   const current = placement ?? resolveControlLayout(viewport, overrides, moveSize)[id];
   const position = fitPoint(viewport, point, current);
   return {x: (position.x - safe.left) / safe.width, y: (position.y - safe.top) / safe.height};

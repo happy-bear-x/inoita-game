@@ -122,7 +122,6 @@ test('two companions in different slots attack a shared target from opposite sid
     return run;
   };
   const left=approach(0),right=approach(1);
-  // 两名伙伴都进入攻击距离，但落点在目标两侧，不再挤到同一个点。
   assert.ok(attackDistance(left.member.position,box,left.enemy.position,box)<=4,'左侧伙伴进入攻击范围');
   assert.ok(attackDistance(right.member.position,box,right.enemy.position,box)<=4,'右侧伙伴进入攻击范围');
   assert.ok(left.member.position.y<left.enemy.position.y,'槽位 0 落在目标一侧');
@@ -166,10 +165,8 @@ test('two companions stacked on one target separate to their own sides',()=>{
 test('an unreachable flank falls back to the normal attack approach',()=>{
   const run=setup();run.setSlot(0);run.member.position={x:60,y:128};
   run.enemy.position={x:240,y:128};run.focus('enemy');
-  // 目标北侧的侧翼锚点整片不可站；西侧的普通接敌路线仍然可走。
   run.port.canStand=point=>point.x>=0&&point.x<=400&&point.y>=100&&point.y<=400;
   run.port.pathBudget={take:(_owner,limit)=>Math.min(limit,32)};
-  // 有路的西侧只隔 180px；堵死的绕侧点不能让队友先花几十帧搜遍整张地图。
   for(let frame=0;frame<40&&!run.plays.length;frame++)run.advance();
   assert.ok(attackDistance(run.member.position,box,run.enemy.position,box)<=4,'退回普通追击后仍能接敌');
   assert.equal(run.plays.at(-1)?.target?.id,'enemy');
@@ -305,17 +302,14 @@ test('entering combat clears pending follow search/stall state so exiting combat
   const run=setup();
   let regroups=0;
   run.port.regroup=()=>{regroups++;run.ai.cancel();run.member.position={...run.leader.position};return true;};
-  // 先在跟随态启动一轮慢速跨帧 A* 搜索并累计 1 次失败
   let blockFollow=true;
   run.port.canStand=p=>p.x>=0&&p.x<=400&&p.y>=0&&p.y<=400&&!(blockFollow&&p.x>60&&p.x<90);
   run.port.pathBudget={take:()=>2};
   run.ai.update(60);
-  // 此时切入长达 5 秒（85 帧）的战斗追击/攻击
   blockFollow=false;
   run.enemy.position={x:48,y:32};
   run.focus('enemy');
   for(let frame=0;frame<85;frame++)run.ai.update(60);
-  // 战斗结束，切回普通跟随：绝不能把 5 秒战斗耗时算进跟随卡死而触发瞬移拉回
   run.focus(undefined);
   run.enemy.position={x:390,y:390};
   for(let frame=0;frame<5;frame++)run.ai.update(60);
@@ -325,9 +319,8 @@ test('entering combat clears pending follow search/stall state so exiting combat
 test('an immobilized companion during forced return still heals wounded allies and shoots in-range enemies',()=>{
   const run=setup();
   run.member.position={x:32,y:32};
-  run.leader.position={x:260,y:32}; // 距离 > 192px，持续超过 900ms 进入 returning = true
+  run.leader.position={x:260,y:32};
   for(let frame=0;frame<20;frame++)run.ai.update(60);
-  // 佣兵被定身（immobilized：canMove=false, canAct=true），队长进入治疗射程并残血
   run.member.states=['immobilized'];
   run.leader.position={x:72,y:32};
   run.vitals.set('player',{health:20,maxHealth:100});

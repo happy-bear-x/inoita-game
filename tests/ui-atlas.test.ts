@@ -72,7 +72,6 @@ test('UI atlas pages stay inside their load-package group', () => {
     }
   }
   for (const page of UI_ATLAS_PAGES) assert.ok(pageGroups.has(page.group), `unknown page group: ${page.group}`);
-  // 内容相同的路径不重复铺帧，而是共用先出现的那一帧。
   for (const [file, canonical] of shared) {
     assert.ok(!seen.has(file), `shared file also owns a frame: ${file}`);
     assert.equal(UI_ATLAS_FRAMES[file]?.frame, UI_ATLAS_FRAMES[canonical]?.frame,
@@ -107,18 +106,12 @@ test('shared buttons, title message bars and Phaser texture files stay on single
   const statusHud = content('status-hud.json');
   const controlSkin = content('control-skin.json');
   const files = [
-    // 按钮皮肤按整张纹理取图，不能换成图集切片。
     ...COMMON_BUTTON_IMAGES,
-    // 标题页只加载这 7 张提示条；进图集会提前拉整页。
     ...Object.values(TITLE_MESSAGE_ASSETS),
-    // 任务窗按整张纹理使用。
     story.assets['quest-popup-window'],
-    // 控件皮肤的文件路径同时是 Phaser 纹理键。
     ...Object.values(controlSkin),
-    // 世界头顶血条和任务图标由 Phaser 直接取纹理。
     statusHud.assets['overhead-frame'], statusHud.assets['overhead-leader'],
     story.assets['minimap-ready'], story.assets['minimap-active'], story.assets['minimap-available'],
-    // 职业选择背景由 Phaser 场景直接取纹理。
     storyClasses.background,
     // index.html 直接预载这两张图，必须保留原路径。
     'assets/ui/title-menu/background.png', 'assets/ui/title-menu/logo.png'

@@ -86,7 +86,6 @@ export interface PressureDebugPanelOptions {
   readonly onUpdateSettings: (patch: Partial<PressureSettings>) => void;
 }
 
-/** 挑战模式（压测）场内调试弹层：双页签一次性构建，切换与调参零重建闪烁。 */
 export class PressureDebugPanel {
   readonly backdrop: UiNode;
   readonly surface: UiSurface;
@@ -141,7 +140,6 @@ export class PressureDebugPanel {
     this.surface = new UiSurface(scene, PRESSURE_DEBUG_LAYOUT.width, PRESSURE_DEBUG_LAYOUT.height, 500);
     this.surface.enabled = () => enabled() && !this.numberPrompt.active;
 
-    // 预载并持有所用职业图标与选中光效租约，避免选择与切页期间反复卸载/重取导致闪烁。
     const preloadFiles = [...new Set([
       ...classes.map(entry => entry.icon),
       catalog.assets.selected,
@@ -399,12 +397,10 @@ export class PressureDebugPanel {
     return this.selectedId;
   }
 
-  /** 数字输入卡打开时由它自己接管 Escape 与 Enter。 */
   get prompting(): boolean {
     return this.numberPrompt.active;
   }
 
-  /** 切换顶部页签，只更新容器显隐与按钮选中态，不重建 DOM。 */
   selectTab(tab: PressureDebugTab): void {
     if (this.disposed || this.activeTab === tab) return;
     this.numberPrompt.close();
@@ -414,7 +410,6 @@ export class PressureDebugPanel {
     if (tab === 'monster') this.applyMonsterVisuals();
   }
 
-  /** 就地切换选中职业与确认按钮可用态，不销毁或重建任何 DOM 节点。 */
   selectClass(classId: string): void {
     if (this.disposed || !this.cards.has(classId) || this.selectedId === classId) return;
     this.selectedId = classId;

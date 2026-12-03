@@ -32,7 +32,6 @@ function fixture(){
     map:{id:mapId},
     app:{session,items,world,campaign,maxHealth:0,audio:{ui:(name:string)=>sounds.push(name)}},
     combat:{
-      // 模拟 normalizeForStory 里 pendingDefeats.flush() 把最后一杀的掉落补进 store；只结算一次。
       normalizeForStory:async()=>{if(!flushed){flushed=true;store.add(mapId,20,20,[{kind:'money',amount:7}]);}},
       collectMana:()=>{mana++;return true;},
     },

@@ -76,7 +76,6 @@ const PADDING = 2;
 const EFFECT_FPS = 50 / 3;
 const FACINGS: readonly Facing[] = ['south', 'west', 'north', 'east'];
 
-/** 第二套高阶长枪调色板（龙牙长枪：秘银寒锋 + 乌木枪杆 + 鎏金吞口 + 苍青龙缨）。 */
 const DRAGON_SPEAR_PALETTE: RgbaPalette = {
   '.': [0, 0, 0, 0],
   K: [0x10, 0x14, 0x20, 255],
@@ -140,9 +139,6 @@ function writeJson(relContentFile: string, data: unknown, pretty = true): void {
   fs.writeFileSync(path.join(CONTENT, relContentFile), text);
 }
 
-// ---------------------------------------------------------------------------
-// 1. 打包长枪换装切片图集页 parts-2.png
-// ---------------------------------------------------------------------------
 
 function buildWardrobePartsSheet(): {
   png: PNG;
@@ -240,9 +236,6 @@ function buildWardrobePartsSheet(): {
   return { png, sprites, variants };
 }
 
-// ---------------------------------------------------------------------------
-// 2. 构建全套正式长枪姿态（与 prototype 导出逻辑同源）
-// ---------------------------------------------------------------------------
 
 function isCoatFrontArm(part: CostumePart): boolean {
   return part.part === 'coat-front' && part.piece >= 3 && part.piece <= 14;
@@ -568,7 +561,6 @@ function buildFormalSpearPoses(wardrobe: WardrobeCatalog): {
     weaponStance[`attack-3-${facing}`] = rawMap[`attack-3-${facing}`]!;
     weaponStance[`frenzy-spear-${facing}`] = rawMap[`sweep-${facing}`]!;
   }
-  // sweep-* 仅供 frenzy-spear-* 使用，poses 保留即可
   for (const skillId of [
     'dragon-pierce', 'whirl-sweep', 'spin-storm', 'flurry-thrust',
     'dragon-slam', 'sovereign-pierce', 'focus-edge', 'dragon-step', 'gale-stance',
@@ -581,9 +573,6 @@ function buildFormalSpearPoses(wardrobe: WardrobeCatalog): {
   return { poses, weaponStance, skillPoses };
 }
 
-// ---------------------------------------------------------------------------
-// 3. 导出战斗特效源网格 PNG 并生成 attackEffects 定义
-// ---------------------------------------------------------------------------
 
 function buildBattleEffects(): BattleCatalog['attackEffects'] {
   const attackEffects: BattleCatalog['attackEffects'] = {};
@@ -652,7 +641,6 @@ function buildBattleEffects(): BattleCatalog['attackEffects'] {
           key: layer.key.replace(new RegExp(`-${src.direction}-(base|add)$`), `-${sharedDir}-$1`),
         })),
       };
-      // 清理历史上曾独立落盘的冗余方向贴图，保持 asset-source 干净
       for (const suffix of ['base', 'add'] as const) {
         const staleFile = path.join(ASSET_SOURCE, `assets/battle-effects/spear/${src.effectId}/${sharedDir}-${suffix}.png`);
         if (fs.existsSync(staleFile)) fs.unlinkSync(staleFile);
@@ -662,9 +650,6 @@ function buildBattleEffects(): BattleCatalog['attackEffects'] {
   return attackEffects;
 }
 
-// ---------------------------------------------------------------------------
-// 4. 离线软件合成角色帧条（story-preview-lancer 与 battle-lancer）
-// ---------------------------------------------------------------------------
 
 function composePoseStrip(
   pose: CostumePose,
@@ -771,7 +756,6 @@ function buildCharacterActors(
     [WARDROBE_TEXTURE_KEY]: parts2Png,
   };
 
-  // 选职界面预览采用龙鳞板甲（dragon-scale-armor）+ 红缨铁枪，与其余六职业选职展示一致
   const previewArmor = wardrobe.equipment['dragon-scale-armor'];
   if (!previewArmor) throw new Error('缺少龙枪预览护甲装备：dragon-scale-armor');
   const previewVariants: Record<string, string> = {
@@ -789,7 +773,6 @@ function buildCharacterActors(
   const previewRel = 'assets/characters/story-preview-lancer/idle-south-normal.png';
   writePng(path.join(ASSET_SOURCE, previewRel), previewStrip.png);
 
-  // 截取第 0 帧写入菜单职业小预览图 preview.png
   const previewSingle = new PNG({ width: previewStrip.frameWidth, height: previewStrip.frameHeight });
   for (let y = 0; y < previewStrip.frameHeight; y++) {
     const srcRow = y * previewStrip.png.width * 4;
@@ -825,7 +808,6 @@ function buildCharacterActors(
   const battleClips: ActorDefinition['clips'] = {};
   for (const [clipName, poseId] of Object.entries(clipMap)) {
     const pose = wardrobe.poses[poseId]!;
-    // 东向与西向共用未翻转帧图，依靠 mirrorX: true 在渲染时翻转，自动获得图集去重
     const fileFacingClip = clipName.endsWith('-east') ? clipName.replace(/-east$/, '-west') : clipName;
     const relFile = `assets/characters/battle-lancer/${fileFacingClip}-normal.png`;
     const rendered = composePoseStrip(pose, battleVariants, wardrobe, textures);
@@ -870,9 +852,6 @@ function buildCharacterActors(
   };
 }
 
-// ---------------------------------------------------------------------------
-// 5. 绘制全套 UI 图标、武器图标、15 枚技能图标与 3 枚 Buff 图标
-// ---------------------------------------------------------------------------
 
 type Rgba = readonly [number, number, number, number];
 
@@ -932,12 +911,10 @@ function drawPolygon(png: PNG, pts: readonly [number, number][], fill: (x: numbe
 }
 
 function buildClassBadgeAndPortraits(): void {
-  // 1. 选职大图标 139x139：复用 warrior.png 原版金属圆角框与阴影，内部重绘冷青暖金底光 + 象牙白龙枪纹章
   const warriorBadge = PNG.sync.read(fs.readFileSync(path.join(ASSET_SOURCE, 'assets/ui/story-classes/warrior.png')));
   const badge = new PNG({ width: warriorBadge.width, height: warriorBadge.height });
   warriorBadge.data.copy(badge.data);
 
-  // 内部圆角框区域 (x: 24..114, y: 24..114) 重置为原版同款暗铁青金渐变底板
   const cx = 69;
   const cy = 69;
   for (let y = 23; y <= 115; y++) {
@@ -957,22 +934,17 @@ function buildClassBadgeAndPortraits(): void {
   }
 
   const crestColor = (x: number, _y: number): Rgba => (x <= 69 ? [252, 250, 245, 255] : [224, 212, 192, 255]);
-  // 中心竖立柳叶龙枪锋刃 + 双侧护翼 + 飘逸枪缨 + 枪杆铁镦
   drawCapsule(badge, 69, 48, 69, 108, 3.0, [232, 222, 204, 255]);
   drawPolygon(badge, [[69, 25], [60, 49], [69, 55], [78, 49]], crestColor);
-  // 龙翼双月牙护刃
   drawPolygon(badge, [[64, 52], [44, 42], [49, 60], [64, 61]], crestColor);
   drawPolygon(badge, [[74, 52], [94, 42], [89, 60], [74, 61]], crestColor);
-  // 吞口横箍与流苏红缨剪影
   drawCapsule(badge, 61, 57, 77, 57, 2.5, [252, 250, 245, 255]);
   drawCapsule(badge, 63, 60, 52, 74, 2.0, [244, 236, 222, 255]);
   drawCapsule(badge, 75, 60, 86, 74, 2.0, [222, 210, 190, 255]);
-  // 枪尾锥形铁镦
   drawPolygon(badge, [[65, 102], [73, 102], [69, 113]], crestColor);
 
   writePng(path.join(ASSET_SOURCE, 'assets/ui/story-classes/lancer.png'), badge);
 
-  // 2. 队伍职业立绘与小图标（主角使用凯恩专属立绘；此处将原版武者立绘转为苍蓝银甲调以作为职业兜底图）
   for (const [srcRel, dstRel] of [
     ['assets/ui/menus/class-warrior.png', 'assets/ui/menus/class-lancer.png'],
     ['assets/ui/menus/party-class-warrior.png', 'assets/ui/menus/party-class-lancer.png'],
@@ -986,7 +958,6 @@ function buildClassBadgeAndPortraits(): void {
       const r = out.data[i]!;
       const g = out.data[i + 1]!;
       const b = out.data[i + 2]!;
-      // 仅将高饱和赤发色域转为苍银冰蓝，保留肤色与金属明暗层次
       if (r > g * 1.45 && r > b * 1.55 && r > 90) {
         const lum = r * 0.45 + g * 0.4 + b * 0.15;
         out.data[i] = Math.min(255, Math.round(lum * 0.62));
@@ -1002,22 +973,17 @@ function buildWeaponIcons(): void {
   const drawSpearItemIcon = (palette: RgbaPalette): PNG => {
     const png = new PNG({ width: 64, height: 64 });
     png.data.fill(0);
-    // 左上 (10,10) 枪尖 → 右下 (55,55) 枪尾铁镦，贴合原版 64x64 武器图标斜向构图
     drawCapsule(png, 25, 25, 53, 53, 2.4, palette.K!);
     drawCapsule(png, 25, 25, 52, 52, 1.4, palette.W!);
     drawCapsule(png, 24, 25, 51, 52, 0.8, palette.u!);
-    // 铁镦
     drawCapsule(png, 51, 51, 56, 56, 2.0, palette.K!);
     drawCapsule(png, 51, 51, 55, 55, 1.1, palette.M!);
-    // 飘动枪缨
     drawCapsule(png, 25, 26, 17, 36, 2.3, palette.K!);
     drawCapsule(png, 25, 26, 17, 36, 1.4, palette.R!);
     drawCapsule(png, 26, 25, 35, 19, 2.1, palette.K!);
     drawCapsule(png, 26, 25, 35, 19, 1.2, palette.P!);
-    // 铜箍吞口
     drawCapsule(png, 23, 27, 27, 23, 2.4, palette.K!);
     drawCapsule(png, 23, 27, 27, 23, 1.5, palette.G!);
-    // 柳叶钢枪刃
     drawPolygon(png, [[8, 8], [21, 27], [27, 21]], () => palette.K!);
     drawPolygon(png, [[10, 10], [21, 25], [25, 21]], (x, y) => (x >= y ? palette.L! : palette.S!));
     drawCapsule(png, 10, 10, 24, 24, 0.9, palette.H!);
@@ -1027,7 +993,6 @@ function buildWeaponIcons(): void {
   writePng(path.join(ASSET_SOURCE, 'assets/ui/items/spear-basic.png'), drawSpearItemIcon(SPEAR_PALETTE));
   writePng(path.join(ASSET_SOURCE, 'assets/ui/items/spear-dragon-fang.png'), drawSpearItemIcon(DRAGON_SPEAR_PALETTE));
 
-  // 地面掉落小图标 14x14（保留在 asset-source 与 public，供 groundLootAssets 加载）
   const ground = new PNG({ width: 14, height: 14 });
   ground.data.fill(0);
   drawCapsule(ground, 2, 2, 12, 12, 1.4, SPEAR_PALETTE.K!);
@@ -1056,17 +1021,12 @@ const SKILL_ICON_IDS = [
   'dragon-spirit',
 ] as const;
 
-/**
- * 将 `asset-source/raw-art/skills/lancer-<id>.png` 中的生图原画高精缩放至 75×75，
- * 并封装经共识校验的原版《艾诺迪亚4》青铜圆框与透明四角；同时从 3 项增益技能原画派生 24×24 状态栏小图标。
- */
 async function buildSkillAndBuffIcons(): Promise<void> {
   const rawDir = path.join(ASSET_SOURCE, 'raw-art/skills');
   const rim = extractCanonicalSkillRim(
     CANONICAL_RIM_SAMPLES.map(rel => PNG.sync.read(fs.readFileSync(path.join(ASSET_SOURCE, rel)))),
   );
 
-  // 逐技能可选微调内裁比例（默认裁掉最外 4% 安全出血，确保圆框内构图饱满无白边）
   const cropMarginBySkill: Partial<Record<(typeof SKILL_ICON_IDS)[number], number>> = {
     'dragon-pierce': 0.06,
     'spin-storm': 0.02,
@@ -1099,7 +1059,6 @@ async function buildSkillAndBuffIcons(): Promise<void> {
     writePng(path.join(PUBLIC, `assets/skills/lancer-${id}.png`), png);
   }
 
-  // 状态栏 24×24 增益小图标：直接从对应 3 枚 AI 增益技能原画中心派生，叠加原版 buff-enrage.png 金属边环
   const buffFrame = PNG.sync.read(fs.readFileSync(path.join(ASSET_SOURCE, 'assets/ui/status/buff-enrage.png')));
   const buffPairs: readonly [string, string][] = [
     ['focus-edge', 'assets/ui/status/buff-focus-edge.png'],
@@ -1140,9 +1099,6 @@ async function buildSkillAndBuffIcons(): Promise<void> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 6. 构建普攻与 15 项技能定义（9 主动 + 6 被动）
-// ---------------------------------------------------------------------------
 
 function detailEffect(label: string, value: string, zeroValue: string, effectIndex: number, valueSpacing = true): SkillDetail {
   return {
@@ -1322,7 +1278,6 @@ function buildSpearBasicAttack(): BasicAttackDefinition {
 function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, SkillDefinition>; autoUses: Record<string, { uses: ('damage' | 'control' | 'buff')[] }>; skillSounds: Record<string, string> } {
   const definitions: Record<string, SkillDefinition> = {};
 
-  // 1. 狂龙穿心破：前方直线 72x36px 最多贯穿 2 名敌人 + 破甲减防
   const pierceRates = [2250, 2480, 2720, 3000, 3160, 3320, 3480, 3650];
   const shredRates = [140, 160, 180, 200, 220, 240, 260, 280];
   definitions['dragon-pierce'] = makeActiveSkill({
@@ -1331,7 +1286,7 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     description: '沉腰蓄劲后原地刺出赤金重枪芒，贯穿前方直线上的最多2名敌人并震裂其护甲。',
     normalMaxLevel: 4,
     mana: [38, 40, 42, 45, 47, 49, 51, 54],
-    cooldownFrames: 75, // 4.5秒
+    cooldownFrames: 75,
     pointCosts: [1, 2, 2, 3, 1, 1, 1, 1],
     effectRows: i => [
       detailEffect('（物理攻击力+力量x1.3）x', `${(pierceRates[i]! / 10).toFixed(1)}%`, '0.0%', 0, false),
@@ -1399,7 +1354,6 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     },
   });
 
-  // 2. 虬龙扫暴阵：F2/F4 双侧枪花（周身 46px）+ F8 190° 狂风大横扫（前方扇形 68px）
   const sweepRates = [920, 1020, 1120, 1240, 1300, 1360, 1420, 1500];
   definitions['whirl-sweep'] = makeActiveSkill({
     id: 'whirl-sweep',
@@ -1408,7 +1362,7 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     normalMaxLevel: 4,
     requiredInvestedSkillPoints: 4,
     mana: [52, 55, 58, 62, 65, 68, 71, 75],
-    cooldownFrames: 100, // 6秒
+    cooldownFrames: 100,
     pointCosts: [2, 2, 3, 3, 1, 1, 1, 1],
     effectRows: i => [
       detailEffect('每段（物理攻击力+力量+敏捷）x', `${(sweepRates[i]! / 10).toFixed(1)}%`, '0.0%', 0, false),
@@ -1455,7 +1409,6 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     },
   });
 
-  // 3. 旋风枪舞：360° 周身四段旋风斩击（无需先锁目标也可释放）
   const stormRates = [680, 750, 830, 920, 970, 1020, 1070, 1130];
   definitions['spin-storm'] = makeActiveSkill({
     id: 'spin-storm',
@@ -1464,7 +1417,7 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     normalMaxLevel: 3,
     requiredInvestedSkillPoints: 8,
     mana: [64, 68, 72, 76, 80, 84, 88, 92],
-    cooldownFrames: 120, // 7.2秒
+    cooldownFrames: 120,
     pointCosts: [3, 3, 4, 1, 1, 1, 1, 1],
     effectRows: i => [
       detailEffect('每圈（物理攻击力+力量+敏捷x1.2）x', `${(stormRates[i]! / 10).toFixed(1)}%`, '0.0%', 0, false),
@@ -1511,7 +1464,6 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     },
   });
 
-  // 4. 连环点枪：前两段窄扇形暴雨梨花急刺 + 第三段加长直线定音主刺
   const flurryRates = [950, 1050, 1160, 1280, 1350, 1420, 1490, 1560];
   definitions['flurry-thrust'] = makeActiveSkill({
     id: 'flurry-thrust',
@@ -1520,7 +1472,7 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     normalMaxLevel: 4,
     requiredInvestedSkillPoints: 12,
     mana: [56, 60, 64, 68, 72, 76, 80, 84],
-    cooldownFrames: 90, // 5.4秒
+    cooldownFrames: 90,
     pointCosts: [2, 3, 3, 4, 1, 1, 1, 1],
     effectRows: i => [
       detailEffect('每击（物理攻击力+力量x0.6+敏捷x1.4）x', `${(flurryRates[i]! / 10).toFixed(1)}%`, '0.0%', 0, false),
@@ -1583,9 +1535,8 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     },
   });
 
-  // 5. 伏龙震：双手过顶力劈身前 30px 落点圆 + 范围眩晕
   const slamRates = [2050, 2260, 2480, 2750, 2900, 3050, 3200, 3360];
-  const stunFrames = [15, 16, 17, 19, 20, 21, 22, 23]; // (lastActiveFrame+1)*60ms = 0.96s..1.44s -> 保留 2 位小数区分每级成长
+  const stunFrames = [15, 16, 17, 19, 20, 21, 22, 23];
   const stunDisplaySec = stunFrames.map(f => (((f + 1) * 60) / 1000).toFixed(2));
   definitions['dragon-slam'] = makeActiveSkill({
     id: 'dragon-slam',
@@ -1594,7 +1545,7 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     normalMaxLevel: 4,
     requiredInvestedSkillPoints: 16,
     mana: [58, 62, 66, 70, 74, 78, 82, 86],
-    cooldownFrames: 135, // 8.1秒
+    cooldownFrames: 135,
     pointCosts: [2, 3, 3, 4, 1, 1, 1, 1],
     effectRows: i => [
       detailEffect('（物理攻击力+力量x1.5）x', `${(slamRates[i]! / 10).toFixed(1)}%`, '0.0%', 0, false),
@@ -1652,7 +1603,6 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     },
   });
 
-  // 6. 万圣龙王破：三幕终极奥义 —— 扣地半球护体能量罩 3 段触碰脉冲 + 提枪蓄势 + 东/西/南/北四向全屏蓝金螺旋冲击波 2 段爆发
   const sovereignRates = [1200, 1340, 1500, 1680, 1780, 1880, 1980, 2100];
   definitions['sovereign-pierce'] = makeActiveSkill({
     id: 'sovereign-pierce',
@@ -1661,7 +1611,7 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     normalMaxLevel: 3,
     requiredInvestedSkillPoints: 24,
     mana: [90, 98, 106, 114, 122, 130, 138, 146],
-    cooldownFrames: 200, // 12秒
+    cooldownFrames: 200,
     pointCosts: [4, 4, 5, 1, 1, 1, 1, 1],
     effectRows: i => [
       detailEffect('每段（物理攻击力+力量x1.6+敏捷x1.2）x', `${(sovereignRates[i]! / 10).toFixed(1)}%`, '0.0%', 0, false),
@@ -1769,7 +1719,6 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     },
   });
 
-  // 7. 凝锋（主动增益 1）：技能增伤 + 暴击率（6秒 = 100帧）
   const focusSkillDmg = [160, 195, 230, 270, 295, 320, 345, 370];
   const focusCrit = [80, 100, 120, 145, 160, 175, 190, 205];
   definitions['focus-edge'] = makeActiveSkill({
@@ -1778,7 +1727,7 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     description: '凝神聚气淬炼枪芒，短时间内显著提升技能伤害与暴击率。',
     normalMaxLevel: 4,
     mana: [34, 36, 38, 40, 42, 44, 46, 48],
-    cooldownFrames: 250, // 15秒
+    cooldownFrames: 250,
     pointCosts: [1, 2, 2, 3, 1, 1, 1, 1],
     effectRows: i => [
       detailEffect('技能伤害增加：', `+${(focusSkillDmg[i]! / 10).toFixed(1)}%`, '+0.0%', 0),
@@ -1834,10 +1783,9 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     },
   });
 
-  // 8. 游龙步（主动增益 2）：移动速度 + 闪避率（4.8秒~6.0秒）
   const stepMove = [220, 250, 280, 320, 340, 360, 380, 400];
   const stepEvade = [120, 145, 170, 200, 215, 230, 245, 260];
-  const stepFrames = [79, 84, 89, 99, 104, 109, 114, 119]; // 4.8s..7.2s
+  const stepFrames = [79, 84, 89, 99, 104, 109, 114, 119];
   definitions['dragon-step'] = makeActiveSkill({
     id: 'dragon-step',
     name: '游龙步',
@@ -1845,7 +1793,7 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     normalMaxLevel: 4,
     requiredInvestedSkillPoints: 8,
     mana: [32, 34, 36, 38, 40, 42, 44, 46],
-    cooldownFrames: 240, // 14.4秒
+    cooldownFrames: 240,
     pointCosts: [2, 2, 3, 3, 1, 1, 1, 1],
     effectRows: i => [
       detailEffect('移动速度增加：', `+${(stepMove[i]! / 10).toFixed(1)}%`, '+0.0%', 0),
@@ -1901,10 +1849,9 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     },
   });
 
-  // 9. 疾风枪势（主动增益 3）：攻速 + 命中加成（6.0秒~8.4秒）
   const galeSpeed = [240, 280, 320, 370, 395, 420, 445, 470];
   const galeHit = [80, 100, 120, 150, 165, 180, 195, 210];
-  const galeFrames = [99, 109, 119, 129, 134, 139, 144, 149]; // 6.0s..9.0s
+  const galeFrames = [99, 109, 119, 129, 134, 139, 144, 149];
   definitions['gale-stance'] = makeActiveSkill({
     id: 'gale-stance',
     name: '疾风枪势',
@@ -1912,7 +1859,7 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     normalMaxLevel: 4,
     requiredInvestedSkillPoints: 16,
     mana: [44, 47, 50, 54, 57, 60, 63, 66],
-    cooldownFrames: 300, // 18秒
+    cooldownFrames: 300,
     pointCosts: [2, 3, 3, 4, 1, 1, 1, 1],
     effectRows: i => [
       detailEffect('攻击速度增加：', `+${(galeSpeed[i]! / 10).toFixed(1)}%`, '+0.0%', 0),
@@ -1968,7 +1915,6 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
     },
   });
 
-  // 10~15：第三列 6 项长枪专属被动技能
   const masteryAtk = [60, 85, 110, 140, 160, 180, 200, 220];
   const masteryHit = [35, 50, 65, 85, 95, 105, 115, 125];
   definitions['spear-mastery'] = makePassiveSkill({
@@ -2105,18 +2051,15 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
   });
 
   const skillIds = [
-    // 列 0：6 项主动攻击技
     'dragon-pierce',
     'whirl-sweep',
     'spin-storm',
     'flurry-thrust',
     'dragon-slam',
     'sovereign-pierce',
-    // 列 1：3 项主动增益技
     'focus-edge',
     'dragon-step',
     'gale-stance',
-    // 列 2：6 项被动技
     'spear-mastery',
     'polearm-reach',
     'shaft-parry',
@@ -2264,9 +2207,6 @@ function buildWeaponItemsAndStats(statsTemplate: EquipmentNumbers): {
   };
 }
 
-// ---------------------------------------------------------------------------
-// 主流程：生成素材并幂等写入全部内容 JSON
-// ---------------------------------------------------------------------------
 
 async function main(): Promise<void> {
   const wardrobe = readJson<WardrobeCatalog>('wardrobe.json');
@@ -2279,7 +2219,6 @@ async function main(): Promise<void> {
   const companions = readJson<CompanionCatalog>('companions.json');
   const audio = readJson<{ combat: { weapons: Record<string, unknown> }; skills: Record<string, unknown> } & Record<string, unknown>>('audio.json');
 
-  // 1. 打包长枪切片图集页 parts-2.png 并更新 wardrobe
   const { png: parts2Png, sprites: spearSprites, variants: spearVariants } = buildWardrobePartsSheet();
   wardrobe.textures = wardrobe.textures.filter(t => t.key !== WARDROBE_TEXTURE_KEY);
   wardrobe.textures.push({ key: WARDROBE_TEXTURE_KEY, file: WARDROBE_TEXTURE_FILE });
@@ -2338,14 +2277,12 @@ async function main(): Promise<void> {
     projectile: null,
   };
 
-  // 2. 导出战斗特效条图 + 生成 UI/技能/物品图标 + 离线合成角色长条图
   const spearAttackEffects = buildBattleEffects();
   buildClassBadgeAndPortraits();
   buildWeaponIcons();
   await buildSkillAndBuffIcons();
   const { previewActor, battleActor, playerActor } = buildCharacterActors(wardrobe, parts2Png, weaponStance, skillPoses);
 
-  // 3. 更新 battle.json
   for (const key of Object.keys(battle.attackEffects)) {
     if (key.startsWith('spear-')) delete battle.attackEffects[key];
   }
@@ -2377,12 +2314,10 @@ async function main(): Promise<void> {
     },
   });
 
-  // 4. 更新 items.json 与 character-stats.json
   const formalSixIds = ['dark-knight', 'assassin', 'warlock', 'priest', 'ranger', 'warrior'];
   const weaponData = buildWeaponItemsAndStats(stats.equipment['basic-greatsword']!);
   Object.assign(items.items, weaponData.items);
 
-  // 原版六职业通用的防具/首饰/披风/盾牌同步开放给 lancer 穿戴，保持「全部职业」显示一致
   for (const item of Object.values(items.items)) {
     if (!item.equipment || item.equipment.slot === 'main-hand') continue;
     const classes = item.equipment.classes;
@@ -2409,7 +2344,6 @@ async function main(): Promise<void> {
     }
   }
 
-  // 5. 更新 story-classes.json（标记 debugOnly: true，仅调试模式新游戏可见）
   const storyClassEntry: StoryClass = {
     id: CLASS_ID,
     name: CLASS_NAME,
@@ -2432,7 +2366,6 @@ async function main(): Promise<void> {
   storyClasses.classes = storyClasses.classes.filter(c => c.id !== CLASS_ID);
   storyClasses.classes.push(storyClassEntry);
 
-  // 6. 更新 menu-panels.json、status-hud.json、companions.json、audio.json
   menuPanels.assets[`party-class-${CLASS_ID}`] = `assets/ui/menus/party-class-${CLASS_ID}.png`;
   menuPanels.classes[CLASS_ID] = { preview: 'assets/characters/battle-lancer/preview.png' };
   menuPanels.character.classPortraits[CLASS_ID] = `assets/ui/menus/class-${CLASS_ID}.png`;
@@ -2454,7 +2387,6 @@ async function main(): Promise<void> {
   };
   Object.assign(audio.skills, skillSounds);
 
-  // 保持与原仓库一致的 JSON 格式（5 份大型内容表用单行紧凑 JSON，其余小型配置用 2 空格缩进）
   writeJson('wardrobe.json', wardrobe, false);
   writeJson('story-classes.json', storyClasses, false);
   writeJson('battle.json', battle, false);

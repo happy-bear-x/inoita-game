@@ -79,7 +79,6 @@ function fixture(failOnKey?: string, atlas?: { key: string; frame: string; width
 }
 
 const map = (features: WorldMap['features']) => ({ id: 'map', ground: 'ground.png', canopy: 'canopy.png', features } as unknown as WorldMap);
-// 绘制路径只接受已进图集的 prop；夹具用真实映射里的两个 key。
 const PROP_A = Object.keys(PROP_ATLAS_BY_KEY)[0]!;
 const PROP_B = Object.keys(PROP_ATLAS_BY_KEY)[1]!;
 const propEntry = (key: string) => PROP_ATLAS_BY_KEY[key]!;

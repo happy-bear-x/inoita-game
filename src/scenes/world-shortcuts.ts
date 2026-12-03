@@ -59,7 +59,6 @@ export class WorldShortcutController {
     this.lastTick = undefined;
   }
 
-  /** 当前操控者、它的技能配置与当前技能组。快捷栏与 HUD 都按这一份读。 */
   private controlledContext() {
     const session = this.host.app.session;
     const combat = this.host.combat();
@@ -70,7 +69,6 @@ export class WorldShortcutController {
     return { member, owner, configuration, page: configuration.shortcutPage(member.classId) };
   }
 
-  /** 某位成员的十二格快捷栏。技能与物品共用同一排槽，见 `domain/shortcut-bar.ts`。 */
   private shortcutBar(owner: string, classId: string, configuration: SkillConfiguration): ShortcutBar {
     const bag = this.host.app.session.bag;
     return ShortcutBar.for(
@@ -81,7 +79,6 @@ export class WorldShortcutController {
     );
   }
 
-  /** 一格快捷位要画什么：技能看图标、起手条件与冷却，物品看图标、数量与恢复冷却。 */
   private shortcutSlot(
     entry: ShortcutEntry | null,
     mana: number,

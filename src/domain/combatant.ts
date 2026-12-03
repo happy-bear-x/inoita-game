@@ -18,7 +18,6 @@ export interface Combatant {
   states?: readonly BattleStateKey[];
 }
 
-/** 隐身只影响敌对选取，盟友和自身仍可获得治疗及增益。 */
 export function canTargetCombatant(source: Combatant, target: Combatant): boolean {
   return combatStateCapabilities(target.states ?? [], source.team !== target.team).canTarget;
 }

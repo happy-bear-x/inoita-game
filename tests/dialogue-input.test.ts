@@ -43,7 +43,6 @@ test('cancelled touches, choice buttons, opening gestures and SKIP cannot advanc
   h.ui.pending = () => {};
   h.pointer('pointerdown'); h.pointer('pointerup');
   h.ui.skipDialogue();
-  // SKIP completes the old page before the delayed continuation handles release.
   h.ui.pending = () => { throw new Error('SKIP release consumed next page'); };
   await settle();
 });

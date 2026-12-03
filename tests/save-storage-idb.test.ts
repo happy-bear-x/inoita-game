@@ -244,14 +244,12 @@ test('IndexedDbSaveStorage 突破 localStorage 5 MiB 配额写满 11 个带截�
   const slots = new SaveSlots<{ location: { map: string } }>(storage);
   await slots.ready();
 
-  // 启动预热后：旧 localStorage 里的 slot2 已无损搬进 IndexedDB，且 localStorage 里的存档键已清理腾空，非存档设置保留。
   assert.equal(legacyStorage.getItem('inotia4.story.v1.slot2'), null);
   assert.equal(legacyStorage.getItem('inotia4.audio.v1'), '{"bgm":0.8}');
   const migrated = slots.peek(2);
   assert.equal(migrated.kind, 'ok');
   if (migrated.kind === 'ok') assert.equal(migrated.summary.name, '旧本地档');
 
-  // 连续写入自动槽 + 全部 10 个大容量手动槽（总体积 > 6 MiB），全部落盘成功且重新打开数据库可读。
   slots.write(AUTO_SAVE_SLOT, captureSaveGame(session, { location: { map: 'border-gateway-67e044a2' } }, baseSummary));
   for (let slot = 0; slot < MANUAL_SAVE_SLOT_COUNT; slot += 1) {
     slots.write(slot, captureSaveGame(session, { location: { map: 'border-gateway-67e044a2' } }, baseSummary));
@@ -307,7 +305,6 @@ test('IndexedDB 事务失败时回滚内存缓存，SavePage 如实报告保存�
   const page = new SavePage(host);
   const internals = page as unknown as { saveToSlot(ref: number): void };
 
-  // 第一次写槽 0：事务成功。
   internals.saveToSlot(0);
   await saves.flush();
   await new Promise(resolve => setTimeout(resolve, 0));
@@ -316,7 +313,6 @@ test('IndexedDB 事务失败时回滚内存缓存，SavePage 如实报告保存�
   assert.deepEqual(savedRefs, [0]);
   assert.equal(saves.peek(0).kind, 'ok');
 
-  // 第二次写槽 1：底层 IndexedDB 抛磁盘满，内存镜像与摘要缓存自动回滚为空槽，UI 报保存失败。
   internals.saveToSlot(1);
   await assert.rejects(async () => { await saves.flush(1); }, /Disk full/);
   await new Promise(resolve => setTimeout(resolve, 0));
@@ -325,7 +321,6 @@ test('IndexedDB 事务失败时回滚内存缓存，SavePage 如实报告保存�
   assert.deepEqual(savedRefs, [0]);
   assert.equal(saves.peek(1).kind, 'empty');
 
-  // 第三次：后台自动槽写盘失败时，不影响紧随其后的手动删槽 0 成功落盘（按槽位隔离 flush）。
   const baseRecord = captureSaveGame(
     session,
     { location: { map: 'border-gateway-67e044a2' } },
@@ -362,7 +357,6 @@ test('IndexedDbSaveStorage 在 ready() 完成前发起的同步写入不会被�
   seed.write(0, oldRecord);
   await seed.flush(0);
 
-  // 新建实例后不等待 ready()，直接同步写入槽 0。
   const coldStorage = new IndexedDbSaveStorage({ indexedDB: idb.factory });
   const coldSlots = new SaveSlots(coldStorage);
   void coldSlots.ready();
@@ -391,19 +385,16 @@ test('IndexedDbSaveStorage 首次搬迁事务失败时保留旧档可读，且�
   const slots = new SaveSlots(storage);
   await slots.ready();
 
-  // 搬迁 put 失败：localStorage 旧键未删，内存镜像仍保留旧档可读，不会变为空槽。
   assert.equal(legacyStorage.getItem('inotia4.story.v1.slot3'), legacyRaw);
   const peeked = slots.peek(3);
   assert.equal(peeked.kind, 'ok');
   if (peeked.kind === 'ok') assert.equal(peeked.summary.name, '保留旧档');
 
-  // 搬迁失败后触发 refresh()（如打开存档页/读档/云备份前刷新）：未搬迁旧档不能被清成空槽。
   await slots.refresh();
   const afterRefresh = slots.peek(3);
   assert.equal(afterRefresh.kind, 'ok', 'refresh 不应抹掉搬迁失败留在 localStorage 的旧档');
   if (afterRefresh.kind === 'ok') assert.equal(afterRefresh.summary.name, '保留旧档');
 
-  // 玩家删除槽 3（delete 事务不计入 put 配额）：IDB 提交成功后一并清掉 localStorage 旧键，防止下次启动或 refresh 复活。
   slots.erase(3);
   await slots.flush(3);
   await slots.refresh();
@@ -750,7 +741,6 @@ test('IndexedDbSaveStorage 遭遇后台 UnknownError 断连与事务挂起超时
     await slots.ready();
     assert.equal(openCount, 1);
 
-    // 1. 同步 UnknownError 断连：自动关闭旧连接、重开数据库并重试成功。
     mode = 'sync-unknown';
     slots.write(0, makeRecord('同步断连恢复'));
     await slots.flush(0);
@@ -766,7 +756,6 @@ test('IndexedDbSaveStorage 遭遇后台 UnknownError 断连与事务挂起超时
     assert.equal(closedCount, 2);
     assert.ok(baseIdb.storeEntries().get('inotia4.story.v1.slot1')?.includes('异步断连恢复'));
 
-    // 3. 配额满错误不做无效重连，直接失败并回滚内存镜像。
     const opensBeforeQuota = openCount;
     mode = 'quota';
     slots.write(2, makeRecord('超配额档'));
@@ -774,7 +763,6 @@ test('IndexedDbSaveStorage 遭遇后台 UnknownError 断连与事务挂起超时
     assert.equal(openCount, opensBeforeQuota, 'QuotaExceededError 不应触发重连');
     assert.equal(slots.peek(2).kind, 'empty');
 
-    // 4. 事务永久挂死（首次+重试均超时）：按超时释放写队列，后续写入恢复正常，绝不死锁。
     mode = 'hang-twice';
     hangRemaining = 2;
     slots.write(3, makeRecord('挂死超时档'));
@@ -801,7 +789,6 @@ test('IndexedDbSaveStorage 跨标签页 BroadcastChannel 实时同步且不覆�
     { ...saveSummary(session, { id: 'border-gateway-67e044a2', name: '边境关口' }, { name: '黑魔导', portrait: 'kiyan.png' }), name },
   );
 
-  // 构造共享同源广播通道中心，模拟两个浏览器标签页。
   const channelsByName = new Map<string, Set<{ emit(message: unknown): void }>>();
   const createChannel = (name: string): SaveSyncChannel => {
     let group = channelsByName.get(name);
@@ -848,13 +835,11 @@ test('IndexedDbSaveStorage 跨标签页 BroadcastChannel 实时同步且不覆�
   if (syncedA.kind === 'ok') assert.equal(syncedA.summary.name, '标签B新进度');
   unsubscribeA();
 
-  // Tab B 删槽后，Tab A 显式 refresh 同步删除并清空摘要缓存。
   slotsB.erase(3);
   await slotsB.flush(3);
   await slotsA.refresh();
   assert.equal(slotsA.peek(3).kind, 'empty');
 
-  // Tab A 对槽 4 发起在途写操作期间同时触发 refresh，不能把在途新档反向覆盖成旧值。
   slotsB.write(4, makeRecord('旧底稿'));
   await slotsB.flush(4);
   await slotsA.refresh();

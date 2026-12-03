@@ -809,7 +809,6 @@ function stanceEquipmentMap(catalog: WardrobeCatalog, items: ItemCatalog): Map<s
   return map;
 }
 
-/** 狂战士在全部 27 种架势 + 主动技能 + 阵亡动作下实际会用到的全部姿态编号。 */
 export function warriorPoseIds(catalog: WardrobeCatalog, items: ItemCatalog): string[] {
   const ids = new Set<string>();
   const stances = stanceEquipmentMap(catalog, items);

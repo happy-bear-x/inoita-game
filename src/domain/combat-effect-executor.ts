@@ -44,7 +44,6 @@ export interface CombatEffectPort {
   showHit(event: SkillUnitHit, hit: PhysicalHit, presentation: { style: HitEffectStyle; sound: boolean }): void;
 }
 
-/** 单元效果解释器。资源与世界生命周期经语义接口提交，公式独立于场景。 */
 export class CombatEffectExecutor {
   private readonly port: CombatEffectPort;
   constructor(port: CombatEffectPort) { this.port = port; }
@@ -63,8 +62,6 @@ export class CombatEffectExecutor {
         if (damaging) p.showHit(event, { kind: 'hit', damage: 0 }, presentation);
         return 'failure';
       }
-      // GM 调试无敌只挡 HP 伤害；吸蓝、状态、增益等非伤害效果照常结算，
-      // 否则「无敌」会被误解成「所有效果免疫」，连敌人的 MP 消耗也一并免掉。
       if (damaging && hostile && !p.conditions.canLoseHealth(event.targetId)) {
         p.showHit(event, { kind: 'hit', damage: 0 }, presentation);
         return 'failure';
@@ -101,7 +98,6 @@ export class CombatEffectExecutor {
           p.healAccepted(event.casterId, event.targetId); return 'success';
         }
         case 'drain': {
-          // GM 调试无限蓝期间目标 MP 不被吸走，施法者也不因此获得 MP。
           if (!p.conditions.losesMana(event.targetId)) return 'success';
           const caster = p.vitals(event.casterId); if (caster) {
             const result = drainMana(amount, p.vitals(event.targetId)?.mana ?? 0, caster.mana, caster.maxMana);

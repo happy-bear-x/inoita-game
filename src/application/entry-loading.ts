@@ -16,7 +16,6 @@ interface EntryLoadingResult {
   currentLease: AssetLease;
 }
 
-/** 加载进度分段：素材占 0–0.88，立绘到 0.91，0.94 之后留给场景对象构建。 */
 const ASSET_PROGRESS_END = 0.88;
 const PORTRAIT_PROGRESS_SPAN = 0.03;
 const MAP_BUILD_PROGRESS = 0.94;

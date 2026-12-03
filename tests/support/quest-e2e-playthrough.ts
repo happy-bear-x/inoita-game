@@ -38,7 +38,6 @@ export async function runContinuousCampaignPlaythrough(
   const maxIterations = options?.maxIterations ?? 4000;
   const trace = options?.onStep;
 
-  // 识别仅由其他任务奖励产出的专属奖励道具，避免在奖励任务尚未完成前盲目尝试获取
   const nonRewardItemSources = new Set<string>();
   for (const list of Object.values(content.drops.questItems)) {
     for (const entry of list) nonRewardItemSources.add(entry.item);
@@ -314,14 +313,12 @@ export async function runContinuousCampaignPlaythrough(
     return [...new Set([...lastDirect, ...choiceMaps])];
   };
 
-  /** 判断某事件（或其选项后续演出）是否会把主角单向送出当前步行大陆（无法靠步行出口返回当前地图）。 */
   const leavesCurrentIslandOneWay = (ev: StoryEvent): boolean => {
     const curMap = h.session.storyWorld.currentLocation?.map ?? campaign.start.map;
     const dests = downstreamTerminalMapsForEvent(ev);
     return dests.some(dest => dest !== curMap && !h.canStaticallyWalkBetween(dest, curMap));
   };
 
-  /** 判断交付某任务后自动触发的完成剧本/任务联动事件是否会把主角单向送出当前步行大陆。 */
   const deliveryLeavesIslandOneWay = (q: CampaignQuest): boolean => {
     const curMap = h.session.storyWorld.currentLocation?.map ?? campaign.start.map;
     if (q.completeScript) {
@@ -351,7 +348,6 @@ export async function runContinuousCampaignPlaythrough(
     return (repeatFiresThisEpoch.get(ev.id) ?? 0) < maxTries;
   };
 
-  /** 在当前已打通地图上查找真正可走近且能被正式交互选人选中的实体（零清障副作用）。 */
   const findSelectableEntityOnReachable = (
     actorOrId: string,
     characterId: string | undefined,
@@ -403,7 +399,6 @@ export async function runContinuousCampaignPlaythrough(
     return undefined;
   };
 
-  /** 判断某世界事件在当前连通大陆上是否立即可物理接触并触发。 */
   const isWorldEventPhysicallyReady = (ev: StoryEvent, reachable: ReadonlySet<string>): boolean => {
     if (!canFireEvent(ev)) return false;
     if (ev.condition && !h.session.evaluateCondition(ev.condition)) return false;
@@ -527,7 +522,6 @@ export async function runContinuousCampaignPlaythrough(
     return ok;
   };
 
-  /** 对同一名 NPC 执行连续交互交接（真实复现头顶叹号/问号连续刷新时的同人连续对话）。 */
   const interactAndDrainNpcSlot = async (mapId: string, entity: EntityPlacement): Promise<number> => {
     let handoffs = 0;
     let curEnt: EntityPlacement | undefined = entity;
@@ -548,7 +542,6 @@ export async function runContinuousCampaignPlaythrough(
         }
       }
 
-      // 检查同一人物是否立刻亮起下一条可交付或未曾接取的新可接任务
       const nextSlot = h.session.npcQuestSlot(curEnt.actor, curEnt.characterId);
       if (!nextSlot) break;
       const nextSt = h.session.status(nextSlot.id);
@@ -567,7 +560,6 @@ export async function runContinuousCampaignPlaythrough(
     return handoffs;
   };
 
-  /** 仅利用当前已打通可达大陆上的真实敌人、采集点、商店与就绪事件推进一条进行中任务的目标。 */
   const tryAdvanceQuestOnReachable = async (quest: CampaignQuest): Promise<boolean> => {
     let advanced = false;
     const activeMaps = placesToMaps(quest.places?.active);
@@ -576,7 +568,6 @@ export async function runContinuousCampaignPlaythrough(
       if (h.session.itemCount(itemId) >= qty) return false;
       if (exclusiveQuestRewardItems.has(itemId)) return false;
 
-      // 1. 可达掉落怪
       const droppers = h.sources.droppersByQuestItem.get(itemId) ?? [];
       for (const enemyId of droppers) {
         const found = h.tryLocateSpawnedEnemy(enemyId, activeMaps).found;
@@ -592,7 +583,6 @@ export async function runContinuousCampaignPlaythrough(
         if (h.session.itemCount(itemId) >= qty || h.session.status(quest.id) !== 'active') return advanced;
       }
 
-      // 2. 可达地图采集点
       const reachable = h.reachableMapsFrom();
       const rawSpawns =
         h.sources.mapsByQuestItemKey.get(`${quest.id}\0${itemId}`) ??
@@ -633,7 +623,6 @@ export async function runContinuousCampaignPlaythrough(
         if (h.session.itemCount(itemId) >= qty || h.session.status(quest.id) !== 'active') return advanced;
       }
 
-      // 3. 可达剧情发物事件（当前条件已满足且非跨章清支线）
       for (const ev of h.sources.eventsGivingItem.get(itemId) ?? []) {
         if (h.session.itemCount(itemId) >= qty) break;
         if (isResetEventNow(ev)) continue;
@@ -643,7 +632,6 @@ export async function runContinuousCampaignPlaythrough(
       }
       if (h.session.itemCount(itemId) >= qty) return advanced;
 
-      // 4. 可达在场商店购买
       if (content.shops) {
         const reachNow = h.reachableMapsFrom();
         for (const [shopId, def] of Object.entries(content.shops.shops)) {
@@ -757,7 +745,6 @@ export async function runContinuousCampaignPlaythrough(
   };
 
   try {
-    // 1. 真实跑通新开局开场剧情
     await h.director.start();
     await h.settle();
     await h.settleActiveEncounters();
@@ -775,7 +762,6 @@ export async function runContinuousCampaignPlaythrough(
         );
       }
 
-      // 第 1 阶段：并发批量接取当前连通大陆上全部可走近的发布人任务（主支线同持）
       let admittedBatch = 0;
       for (const q of campaign.quests) {
         if (everAccepted.has(q.id) || h.session.status(q.id) !== 'available' || !q.giver) continue;
@@ -792,7 +778,6 @@ export async function runContinuousCampaignPlaythrough(
         changed = true;
       }
 
-      // 同时并发接取当前连通大陆上纯开新单（不关闭活跃任务、不清支线、不单向离岛）的世界触发事件
       {
         const reach = h.reachableMapsFrom();
         const sidePending = hasPendingSideQuests(reach);
@@ -816,7 +801,6 @@ export async function runContinuousCampaignPlaythrough(
       }
       if (admittedBatch > 0) continue;
 
-      // 第 2 阶段：在多任务并发挂单状态下，利用当前可达大陆合法推进所有进行中任务的目标与交接物品
       let goalsProgressed = false;
       for (const qid of [...h.session.questBook.runningQuestIds]) {
         const q = h.indexes.questById.get(qid);
@@ -868,7 +852,6 @@ export async function runContinuousCampaignPlaythrough(
         return false;
       };
 
-      // 第 3 阶段：批量走近在场交付人结算本岛已就绪任务（含确认门任务与同人连续交接；单向离岛关口留到第 5 阶段）
       let deliveredAny = false;
       for (const q of campaign.quests) {
         if (await tryDeliverQuest(q, false)) {
@@ -878,7 +861,6 @@ export async function runContinuousCampaignPlaythrough(
       }
       if (deliveredAny) continue;
 
-      // 第 4 阶段：触发当前连通大陆上的剧情推进/解锁/接取世界事件（仍保护当章未完结支线与本岛未完结事件）
       {
         const reach = h.reachableMapsFrom();
         const sidePending = hasPendingSideQuests(reach);
@@ -961,7 +943,6 @@ export async function runContinuousCampaignPlaythrough(
         }
       }
 
-      // 第 5 阶段：当章/当岛全部可达支线与事件均已结清，放行单向离岛交付或跨章 reset-side-quests 关口，并执行正式格式 1 存读档接力
       {
         let leftIslandByDelivery = false;
         allowChapterReset = true;
@@ -1027,7 +1008,6 @@ export async function runContinuousCampaignPlaythrough(
           }
           changed = true;
 
-          // 跨章关口演完静止后，执行正式格式 1 存读档往返并用恢复后的新实例接力后续章节
           if (wasBoundary && saveLoadRelays < 12 && !h.director.busy && h.session.storyWorld.activeEncounters.length === 0) {
             const locBefore = h.session.storyWorld.currentLocation;
             const { restored } = h.roundtripSaveLoad({
@@ -1047,7 +1027,6 @@ export async function runContinuousCampaignPlaythrough(
 
     assert.ok(iterations < 3950, `新开局一镜到底连贯通关未在预算轮次内收敛（iterations=${iterations}）`);
 
-    // 最终整局通关态再执行一次正式格式 1 存读档核验
     const { restored: finalRestored } = h.roundtripSaveLoad({
       validateStages,
       allowRecursiveConditionSolve: false,

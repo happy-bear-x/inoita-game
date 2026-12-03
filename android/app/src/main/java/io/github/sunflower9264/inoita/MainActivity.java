@@ -368,7 +368,6 @@ public class MainActivity extends Activity
         Diagnostics.report(kind, keyValues);
     }
 
-    // ---- 更新界面 ----
 
     @Override
     public void onUpdateAvailable(String buildId, int fileCount, long downloadBytes) {
@@ -649,7 +648,6 @@ public class MainActivity extends Activity
                 try {
                     browser.close();
                 } catch (RuntimeException ignored) {
-                    // 进程退出阶段关闭失败不需要影响清理。
                 }
             }
             browser = null;

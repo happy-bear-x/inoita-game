@@ -59,11 +59,9 @@ test('inactive, displayless, foreign and out-of-range slots are skipped',()=>{
 });
 
 test('the rectangular grid distance decides the range, with the plus two counted in grid units',()=>{
-  // 16 宽的两人相距 95 像素时间隙 79，正好 9 格；9+2 等于范围 11。
   const edge=actor('edge',95);
   assert.equal(rectDistance(caster,edge),9);
   assert.equal(selectHealTarget(caster,slots({actor:edge,active:true,hasDisplay:true,score:1}),11),edge);
-  // 间隙 80 像素是 10 格，10+2 超过 11。
   const far=actor('far',96);
   assert.equal(rectDistance(caster,far),10);
   assert.equal(selectHealTarget(caster,slots({actor:far,active:true,hasDisplay:true,score:1}),11),caster);

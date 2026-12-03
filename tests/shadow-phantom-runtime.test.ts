@@ -189,7 +189,6 @@ test('the real stealth state enables the passive independently of stealth damage
   f.conditions.applyState('player', 'stealthed', 10000);
   assert.equal(f.critical(), 181, 'a state without a Whist buff is sufficient');
   f.conditions.removeState('player', 'stealthed');
-  // 半透明渲染等纯视觉表现不替代真实隐身状态。
   assert.equal(f.critical(), 11, 'half-transparent rendering does not substitute for the state');
 });
 

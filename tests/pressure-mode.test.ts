@@ -259,7 +259,6 @@ test('挑战调试修改怪物数量与血量：新刷怪遵循自定义参数�
   });
   await world.combat.start();
 
-  // 先召出友方召唤物，再刷 4 只普通怪并把第 4 只打进待死亡队列。
   world.combat.attack('hell-s-pawn');
   for (let step = 0; step < 7; step++) world.combat.update(60, true);
   const summonKey = world.roster.enemies.find(entry => entry.summonedBy === 'player')!.key;

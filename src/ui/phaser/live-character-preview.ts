@@ -9,7 +9,6 @@ import { screenRectToCanvas } from '../viewport.ts';
 
 export type { CharacterPreviewPort, PreviewRect } from '../character-preview-port.ts';
 
-/** 菜单人物使用共享的角色纹理和待机动画，位置跟随 DOM 内容区。 */
 export class LiveCharacterPreview implements CharacterPreviewPort {
   private readonly scene: Phaser.Scene;
   private readonly hole: (rect?: PreviewRect) => void;
@@ -28,7 +27,6 @@ export class LiveCharacterPreview implements CharacterPreviewPort {
     const clip = actor.clips['idle-south'];
     const textures = candidate.textures;
     if (!candidate.add || !textures || !clip || clip.layers.length === 0) return false;
-    // 有文件的图层必须由角色图集页承载；只有动态外观（file 为空）才看图层键。
     return clip.layers.every(layer => {
       if (!layer.file) return textures.exists(layer.key);
       const frames = characterFrameList(layer.file, clip.frames);
@@ -60,7 +58,6 @@ export class LiveCharacterPreview implements CharacterPreviewPort {
     this.background?.setPosition(box.x, box.y).setSize(box.width, box.height);
     this.hole(screenBox);
   }
-  /** 预览结束：连同画面对象一起释放，纹理归还后世界才能安全删图。 */
   detach(): void { this.target = undefined; this.releaseVisual(); this.background?.setVisible(false); this.hole(); }
   destroy(): void { this.detach(); this.background?.destroy(); this.background = undefined; }
   private releaseVisual(): void {

@@ -4,7 +4,6 @@ import { wrapText } from './text-layout.ts';
 
 interface DescriptionTextLine { runs: (DescriptionTextPart & { x: number })[] }
 
-/** 整行测量后恢复颜色片段，换颜色不改变断行或字间距。 */
 export function layoutDescriptionText(parts: readonly DescriptionTextPart[], width: number,
   measure: (text: string) => number): DescriptionTextLine[] {
   const characters = parts.flatMap(part => Array.from(part.text, text => ({ text, color: part.color })));

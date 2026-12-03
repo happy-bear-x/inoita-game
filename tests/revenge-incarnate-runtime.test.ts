@@ -112,12 +112,10 @@ test('physical blocks and zero damage qualify while misses, magic and unlearned 
       });
       f.contact('ally', outcome, damageKind, 0);
       const accepts = damageKind === 'physical' && outcome !== 'miss';
-      // 物理成功还会消耗残影的无条件抽签（没学也抽），所以接受时是两次。
       assert.equal(rolls, accepts ? 2 : 0, `${damageKind}:${outcome}`);
       assert.equal(!!f.buff(), accepts);
     }
   }
-  // 没学过时自己的概率判定不抽签；物理成功仍会消耗残影那一次无条件抽签。
   const f = fixture();
   f.learnAlly(0);
   let draws = 0;

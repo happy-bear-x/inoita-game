@@ -25,7 +25,6 @@ export class Wardrobe {
     if (this.current === outfit) return;
     if (this.current) this.current.users--;
     outfit.users++; this.current = outfit;
-    // 预览外观只给菜单里的小人用；主外观切换时保留依附于新主外观的补合动作，其余一并归还。
     for (const [key, lease] of this.held)
       if (lease.outfit !== outfit && !lease.preview && lease.supplementFor !== outfit) { lease.release(); this.held.delete(key); }
   }
@@ -52,7 +51,6 @@ export class Wardrobe {
         if (options?.supplementFor) ready.supplementFor = options.supplementFor;
         return ready.outfit;
       }
-      // 一个成员只保留最新一套预览外观；世界外观的租约不受影响。
       if (options?.preview) this.dropPreviews();
       lease = await this.pool.acquire(base, equipment, classId, normalized, controller.signal);
       controller.signal.throwIfAborted();
@@ -62,8 +60,6 @@ export class Wardrobe {
         lease.release();
         return existing.outfit;
       }
-      // 并发准备时两份 preview 都在 await 前执行过 drop，这里再清一次，
-      // 保证一个衣柜同时只留最新一套预览外观。
       if (options?.preview) this.dropPreviews(key);
       this.held.set(key, {
         ...lease,

@@ -27,7 +27,6 @@ phaserHook.deregister();
 
 const catalog = loadBattleCatalog();
 const warlock = catalog.classes.find(character => character.id === 'warlock')!;
-/** 动作序列里的逻辑帧号 → 当前图集帧名。 */
 const attackClip = warlock.actor.clips['skill-touch-of-agony-east']!;
 const logicalFrame = (index: number) => characterFrameList(attackClip.layers[0]!.file, attackClip.frames)[index]!.frame;
 type Frame = { index: number; frame: number };
@@ -176,7 +175,6 @@ test('痛苦之击首击或中间击杀后接当前片段余帧，按原帧数�
     assert.equal(run.hits(), fatalHit);
     assert.equal(run.sprite.anims.currentFrame.frame, logicalFrame(3));
     assert.equal(run.playback.repeatState?.stoppedAtFrame, fatalHit * 3);
-    // 每轮循环开头都会播放 petal-ring；击杀发生在第 n 轮末帧时，同一帧也是下一轮的开头。
     assert.equal(run.effects.filter(effect => effect.effect === 'petal-ring').length, fatalHit + 1);
     assert.equal(run.combat.snapshot().state, 'attacking');
     run.advance(5);

@@ -57,7 +57,6 @@ export interface StoryUiSceneHost extends UiSceneHost {
 
 type Page = StoryMenuPage;
 
-/** 正式菜单视图协调器：通过页面注册表、绘制表面容器与弹层控制器协调主菜单生命周期。 */
 export class StoryUI {
   private readonly app: StoryUIContext;
   private readonly pages = new StoryUiPageRegistry();

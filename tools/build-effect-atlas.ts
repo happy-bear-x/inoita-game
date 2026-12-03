@@ -21,15 +21,11 @@ const CONTENT = path.join(PUBLIC, 'content');
 const ATLAS_DIR = 'assets/effect-atlas';
 const GENERATED = path.join(ROOT, 'src', 'generated', 'effect-atlas.ts');
 const PAGE_KEY_PREFIX = 'effects-atlas:';
-/** PNG 文件头 IHDR 的宽高偏移。 */
 const PNG_WIDTH_OFFSET = 16;
 const PNG_HEIGHT_OFFSET = 20;
-/** pngjs 的 colorType 6 = RGBA，图集必须保留透明通道。 */
-/** 帧名前缀取内容哈希前 12 位，避免不同特效的帧名撞车。 */
 const FRAME_HASH_PREFIX_LENGTH = 12;
 const MAX_SIZE = 2048;
 const PADDING = 2;
-/** 装箱实现换算法时递增；同时摘要会带上 `atlas-pack.ts` 的内容哈希。 */
 const PACKER_VERSION = 2;
 
 interface EffectLayer { key: string; file: string }
@@ -41,7 +37,6 @@ interface WorldCatalog { storyEffects?: Record<string, StoryEffect> }
 interface PickupDrop { name: string; clip: EffectClip }
 interface ItemsCatalog { items?: Record<string, { pickup?: { hitDrop?: { directions?: PickupDrop[] } } | null }> }
 
-/** 一个特效或剧情效果；`id` 带来源前缀，避免同名时分块和共用判断混淆。 */
 interface EffectTarget {
   id: string;
   clips: Record<string, EffectClip>;
@@ -58,22 +53,18 @@ interface FileUse {
 
 interface UniqueFile {
   hash: string;
-  /** 内容相同的多个路径中字典序最小的那个。 */
   file: string;
   frameWidth: number;
   frameHeight: number;
-  /** 所有 clip 里最大的帧数；每个 clip 取映射的前缀。 */
   frames: number;
   width: number;
   height: number;
-  /** 引用这份内容的所有特效。 */
   effects: Set<string>;
 }
 
 interface TrimmedFrame extends AtlasPackingItem {
   name: string;
   index: number;
-  /** 装箱后回填，映射按 `index` 生成，不依赖装箱顺序。 */
   page: number;
   x: number;
   y: number;
@@ -91,7 +82,6 @@ interface AtlasPage {
   frame: string;
   width: number;
   height: number;
-  /** 页图片（无损 WebP），只在生成器内部用于写文件，不进入 generated TS。 */
   image: Buffer;
   json: string;
   frames: Record<string, unknown>;
@@ -116,11 +106,9 @@ function world(): WorldCatalog {
   return read('world.json') as WorldCatalog;
 }
 
-/** 所有战斗特效都进图集；运行时不再有特效图层退回单文件 spritesheet。 */
 export const EFFECT_ATLAS_TARGETS: readonly string[] =
   Object.keys(battle().attackEffects).sort(compareText);
 
-/** 剧情舞台用的效果也在同一份图集里；它们有自己的裁帧尺寸和帧数。 */
 export const STORY_EFFECT_TARGETS: readonly string[] =
   Object.keys(world().storyEffects ?? {}).sort(compareText);
 
@@ -135,8 +123,6 @@ function effectTargets(): EffectTarget[] {
     if (!effect) throw new Error(`剧情特效图集目标不存在：${name}`);
     targets.push({ id: `story:${name}`, clips: effect.clips });
   }
-  // 掉落拾取特效（目前是蓝宝石）来自 items.json，不在 battle/world 里；
-  // 漏掉时运行时会在第一次掉落时找不到文件映射并抛错。
   const items = read('items.json') as ItemsCatalog;
   for (const [id, item] of Object.entries(items.items ?? {})) {
     const directions = item.pickup?.hitDrop?.directions;
@@ -147,7 +133,6 @@ function effectTargets(): EffectTarget[] {
   return targets;
 }
 
-/** 目标特效里所有图层文件及其帧配置。 */
 export function effectUses(): FileUse[] {
   const uses: FileUse[] = [];
   for (const target of effectTargets()) {
@@ -196,7 +181,6 @@ function collectUniqueFiles(uses: readonly FileUse[]): { unique: Map<string, Uni
   return { unique, hashes };
 }
 
-/** 逐帧找非透明包围盒；整帧透明时用 1×1 空帧占位，sourceSize 仍是原帧尺寸。 */
 function trimFrames(file: UniqueFile): TrimmedFrame[] {
   const png = PNG.sync.read(fs.readFileSync(sourceAssetPath(file.file)));
   const columns = Math.floor(png.width / file.frameWidth);
@@ -239,7 +223,6 @@ function trimFrames(file: UniqueFile): TrimmedFrame[] {
   return frames;
 }
 
-/** 把打包结果画进页图片与 JSON，并把页坐标回填到原始帧对象。 */
 async function writePages(plans: readonly AtlasPackedPage<TrimmedFrame>[], byId: ReadonlyMap<string, TrimmedFrame>): Promise<AtlasPage[]> {
   const pages: (Omit<AtlasPage, 'image'> & { image: Promise<Buffer> })[] = [];
   const queue = new AtlasImageQueue();
@@ -313,7 +296,6 @@ export async function packEffectAtlas(): Promise<AtlasResult> {
   const framesByHash = new Map<string, TrimmedFrame[]>();
   for (const file of files) framesByHash.set(file.hash, trimFrames(file));
 
-  // 一个文件被多个特效引用时只装一次，放进 common 块；其余按特效分块。
   const shared = new Set(files.filter(file => file.effects.size > 1).map(file => file.hash));
   const byEffect = new Map<string, Set<string>>();
   for (const use of uses) {
@@ -340,7 +322,6 @@ export async function packEffectAtlas(): Promise<AtlasResult> {
   for (const frames of framesByHash.values()) for (const frame of frames) byId.set(frame.id, frame);
   const pages = await writePages(plans, byId);
 
-  // 映射按原始帧序号生成，和装箱结果里的页内顺序无关。
   const byFile: Record<string, { page: number; frame: string }[]> = {};
   for (const use of uses) {
     const frames = framesByHash.get(hashes.get(use.file)!)!;

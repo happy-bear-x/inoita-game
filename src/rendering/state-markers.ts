@@ -6,12 +6,6 @@ import type { CharacterVisual } from './characters.ts';
 import { STATE_MARKER_EFFECTS } from './combat-asset-descriptors.ts';
 import { createEffect } from './effects.ts';
 
-/**
- * 状态标记：只读地给规则状态加循环播放的原版状态特效，不参与战斗结算。
- *
- * `stun` 用金色星星，`sleep` 用 Zzz 表情；两者都挂在角色容器里，随角色移动。
- * 状态消失、角色隐藏或角色被销毁时由 `sync` 拆掉标记。
- */
 interface StateMarker {
   setVisible(visible: boolean): void;
   destroy(): void;
@@ -60,9 +54,7 @@ export class StateMarkers {
   }
 
   sync(id: string, visual: CharacterVisual | undefined, states: readonly BattleStateKey[], visible: boolean): void {
-    // 角色隐藏或已被销毁时不再保留标记；之后重新显示会按仍在的状态重建。
     if (!visual?.container.active || !visual.container.visible) { this.remove(id); return; }
-    // 绝大多数单位没有要画的状态；先过滤，避免为每个角色每帧建 Map/Set。
     let marked = false;
     for (const state of states) if (MARKED_STATES.has(state)) { marked = true; break; }
     if (!marked) { this.remove(id); return; }
@@ -80,7 +72,6 @@ export class StateMarkers {
       }
       marker.setVisible(visible);
     }
-    // 状态到期或受伤唤醒后，规则层已删掉节点；这里同步拆掉对应表现。
     for (const [state, marker] of entry.markers) if (!retained.has(state)) { marker.destroy(); entry.markers.delete(state); }
     if (entry.markers.size) this.actors.set(id, entry); else this.actors.delete(id);
   }

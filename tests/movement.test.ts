@@ -71,8 +71,6 @@ function fixture(terrain: CollisionMap | { name: string; bounds: { x: number; y:
     if (!world.isPaused && world.bodies.size) interpolation.beginFrame(delta);
     world.update(time, delta); world.postUpdate();
   };
-  // 没有实体范围的角色不参与通行判定（火把、出口标记这类装饰），与 `NavigationWorld.canPlace`
-  // 同一口径：它们的位置本来就常贴在墙上或地图边界。
   const check = () => {
     const active = entries.filter(e => e.actor.enabled() && !!e.actor.shape().collision);
     for (const e of active) assert.ok(navigation.terrainFree(e.actor.position()), `blocked terrain ${JSON.stringify(e.actor.position())}`);
@@ -327,16 +325,12 @@ test('all authored walks complete with actual Arcade collisions, including paral
       if (action.type === 'dialogue' || action.type === 'choice' || action.type === 'quest-popup') continue;
       if (action.type === 'stage') {
         cast.clear(); unpositioned.clear();
-        // `mapFromWorld` 的舞台声明「沿用场上现状」：坐标是占位，运行时按当前场景解析
-        // （`resolveStoryStage`），校验器也不对它判落位。没有场上现状可依，整段不参与判定。
         if (action.mapFromWorld) { f = undefined; continue; }
         f = fixture(maps.get(action.map)!);
         const player = f.add(action, world.actors[campaign.start.actor], false); player.body.enable = action.playerVisible; cast.set('player', player);
         for (const member of action.cast) {
           const e = f.add(member, world.actors[member.actor], false);
           e.body.enable = member.visible; cast.set(member.id, e);
-          // 演出层直接跳过未定位/停用角色的 walk；这里必须用同一规则，
-          // 否则会为一条永远不会推进的路由等待到超时。
           if (member.unpositioned) unpositioned.add(member.id);
         }
         f.check(); continue;
@@ -362,7 +356,5 @@ test('all authored walks complete with actual Arcade collisions, including paral
       for (const r of routes) { assert.equal(r.route.state, 'arrived', `${script}/${r.id}: ${r.route.error?.message}; ${JSON.stringify(r.entry.actor.position())} → ${JSON.stringify(r.route.destination)}; path ${JSON.stringify(f.navigation.path(r.entry.actor,r.route.destination))}; cast ${JSON.stringify([...cast].filter(([,e])=>e.actor.enabled()).map(([id,e])=>[id,e.actor.position()]))}`); r.entry.body.halt(); r.entry.body.setImmovable(true); }
     }
   }
-  // 断言跑过的走位条数，防止脚本筛选或舞台处理改动后这段悄悄什么都不查。动态舞台与
-  // 未定位/停用角色整段跳过，所以这里只统计真正会推进的静态舞台走位；内容变多时同步这个数。
   assert.equal(walks, 884);
 });

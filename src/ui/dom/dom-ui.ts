@@ -17,7 +17,6 @@ export interface DomWorldCamera {
   };
 }
 
-/** 一个 DOM 文字节点；只改内容、位置和显隐，不参与 Phaser 渲染。 */
 export interface DomLabel {
   readonly element: HTMLDivElement;
   setText(text: string): DomLabel;
@@ -38,23 +37,14 @@ interface WorldMeasurements {
   canvasRect: DOMRect;
 }
 
-/**
- * 画布上方的 DOM 文字层。
- *
- * 屏幕文字直接使用画框内的 CSS 坐标；世界文字由 `worldToScreen()` 用相机
- * `worldView`、`zoom` 和画布显示尺寸投影。根节点延迟到第一次
- * `attach()` 才创建，Node 测试环境可以只导入类型和纯函数，不会碰 `document`。
- */
 export class DomUi {
   private root?: HTMLDivElement;
   private frame?: HTMLElement;
   private worldMeasurements?: WorldMeasurements;
   private readonly layers = new Map<DomLayerName, HTMLDivElement>();
   private readonly visible = new Map<DomLayerName, boolean>();
-  /** 全屏遮罩出现时统一收起普通文字层；overlay 层不受影响。 */
   private occluded = false;
 
-  /** 幂等：重复调用不会创建第二个根节点。 */
   attach(): void {
     if (typeof document === 'undefined') return;
     if (this.root?.isConnected) return;
@@ -80,7 +70,6 @@ export class DomUi {
     frame.appendChild(root);
     this.root = root;
     this.layout();
-    // attach 之前设置的遮挡状态在这里补应用；正常情况下四层都先按原可见性还原。
     for (const name of this.layers.keys()) this.applyLayer(name);
   }
 
@@ -94,7 +83,6 @@ export class DomUi {
   label(name: DomLayerName, className = 'dom-label', anchor: DomPoint = { x: 0, y: 0 }): DomLabel {
     const parent = this.layer(name);
     const element = document.createElement('div');
-    // 定位与换行规则统一由 `dom-label` 提供；调用方只补自己的样式类。
     const classes = className.split(/\s+/).filter(Boolean);
     if (!classes.includes('dom-label')) classes.unshift('dom-label');
     element.className = classes.join(' ');
@@ -145,13 +133,8 @@ export class DomUi {
     this.applyLayer(name);
   }
 
-  /**
-   * 全屏遮罩（加载页、阵亡面板、跨图黑幕、横屏提示）出现时收起普通文字层。
-   * 只改四个层的 `hidden`，不遍历标签；恢复时按各层原来的可见性还原。
-   */
   setOccluded(value: boolean): void {
     if (this.occluded === value) return;
-    // 先记状态：attach 之前调用也要在 attach 后生效。
     this.occluded = value;
     if (typeof document !== 'undefined') document.body.classList.toggle('ui-occluded', value);
     if (!this.attached) return;
@@ -164,7 +147,6 @@ export class DomUi {
     layer.hidden = this.visible.get(name) === false || (this.occluded && name !== 'overlay');
   }
 
-  /** 重新读取画框与安全区；只在视口变化和字体就绪后调用。 */
   layout(): void {
     this.worldMeasurements = undefined;
     if (typeof document === 'undefined') return;
@@ -173,7 +155,6 @@ export class DomUi {
     this.frame = frame;
   }
 
-  /** 当前画框的 CSS 尺寸；DOM 文字用它换算字号和位置。 */
   frameSize(camera?: DomWorldCamera): { width: number; height: number } {
     const measurements = camera && this.measureWorld(camera);
     if (measurements) return { width: measurements.frameRect.width, height: measurements.frameRect.height };
@@ -184,7 +165,6 @@ export class DomUi {
     return { width: rect.width, height: rect.height };
   }
 
-  /** 界面单位：800×480 基准，与现有 `uiUnitScale` 同一口径。 */
   storyUnit(camera?: DomWorldCamera): number {
     const { width, height } = this.frameSize(camera);
     return Math.min(width / UI_UNIT_WIDTH, height / UI_UNIT_HEIGHT);

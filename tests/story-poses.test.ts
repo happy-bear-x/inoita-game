@@ -34,7 +34,6 @@ test('every native 0x17 action the game can perform is published as a named pose
 
 test('validation rejects a pose the performer has no clip for', () => {
   validateStoryPerformance(world, withDemo({ type: 'pose', target: 'player', pose: 'cry', durationMs: 0, hold: true }));
-  // 恶魔贵族的技能只有那两个首领有素材，主角身上不该有。
   assert.throws(() => validateStoryPerformance(world, withDemo(
     { type: 'pose', target: 'player', pose: 'demon-lord-attack', durationMs: 0 })), /动作缺失 kiyan\/demon-lord-attack-/);
 });

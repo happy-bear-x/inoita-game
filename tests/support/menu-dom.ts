@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 
-/** Node 下的 DOM 边界：保留捕获、冒泡和 AbortSignal，不启动浏览器。 */
 export class MenuElement {
   style = Object.assign({} as Record<string, any>, { setProperty(name: string, value: string) { (this as Record<string,any>)[name] = value; }, removeProperty(name: string) { delete (this as Record<string,any>)[name]; } });
   dataset: Record<string,string> = {};
@@ -55,7 +54,6 @@ export class MenuElement {
   }
 }
 export const domWindow = Object.assign(new MenuElement(), {devicePixelRatio:1});
-/** 画框的屏幕矩形；与测试场景的画布像素宽高分别设置。 */
 export const menuFrame = {left:0,top:0,width:1024,height:640};
 const documentRoot=new MenuElement();domWindow.appendChild(documentRoot);
 const layers=new Map<string,MenuElement>();

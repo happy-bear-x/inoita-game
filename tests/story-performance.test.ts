@@ -21,8 +21,6 @@ test('black-screen narration is marked in both scenes and normal dialogue keeps 
     .filter(action => action.type === 'dialogue' && action.presentation === 'screen').map(action => ({ name, action })));
   assert.equal(screenLines.filter(entry => entry.name === 'event-0').length,6);
   assert.equal(screenLines.filter(entry => entry.name === 'event-2').length,4);
-  // 屏幕文本是旁白与全屏文字这一类：不点角色、不带立绘。批量接入的原版旁白（0x2d）走的也是
-  // 这条通道，所以这里不锁总数，只锁这条不变量。
   for (const { name, action } of screenLines) {
     assert.ok(action.type === 'dialogue' && !action.actor, `${name} 的屏幕文本不该点角色`);
     assert.ok(action.type === 'dialogue' && !action.portrait, `${name} 的屏幕文本不该带立绘`);

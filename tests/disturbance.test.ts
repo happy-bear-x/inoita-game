@@ -22,17 +22,14 @@ const actor=(id:string,x:number,defense:number,extra:Partial<DisturbanceActor>={
 const self=actor('self',0,200);
 
 test('the rectangular distance is the two axes floor-divided by eight and then added',()=>{
-  // 两个 16 宽的对象：间隙 62 像素是 7 格，加 2 仍在 64 格以内。
   assert.equal(rectDistance(self,actor('far',78,900)),7);
   assert.equal(disturbanceCandidate(self,[actor('far',78,900)]),'far');
-  // 间隙 503 像素是 62 格，加 2 正好 64；504 像素是 63 格，加 2 越界。
   const edge:DisturbanceActor={...actor('edge',519,900),position:{x:519,y:0}};
   assert.equal(rectDistance(self,edge),62);
   assert.equal(disturbanceCandidate(self,[edge]),'edge');
   const over:DisturbanceActor={...actor('over',520,900),position:{x:520,y:0}};
   assert.equal(rectDistance(self,over),63);
   assert.equal(disturbanceCandidate(self,[over]),undefined);
-  // 纵向同样按格算。
   const above:DisturbanceActor={...actor('above',0,900),position:{x:0,y:519}};
   assert.equal(rectDistance(self,above),62);
   const corner:DisturbanceActor={...actor('corner',8,900),position:{x:8,y:8}};
@@ -55,12 +52,10 @@ test('the defender own summon wins immediately, anyone else summon does not',()=
   assert.equal(disturbanceCandidate(self,[stronger,own]),'own-summon','自己拥有的召唤物立刻选中');
   const foreign=actor('foreign-summon',40,100);
   assert.equal(disturbanceCandidate(self,[foreign,stronger]),'stronger','别人的召唤物没有优先');
-  // 自己与敌对阵营都不进候选。
   assert.equal(disturbanceCandidate(self,[actor('self',10,900)]),undefined);
   assert.equal(disturbanceCandidate(self,[actor('enemy',10,900,{sameCamp:false})]),undefined);
 });
 
-/** 场景侧读取：候选与守卫都用当前防御×防御率，不再只看面板基础防御。 */
 test('世界侧按当前防御与防御率选候选，装备与增益都算进去',()=>{
   const nextThresholds=catalog.skills['disturbance'].reactionsByRank!.map(rank=>{
     const reaction=rank[0]!;

@@ -30,7 +30,6 @@ export function addClassSelectionHighlight(
   return view.image(file, x, y, width, height, parent).setBlendMode(Phaser.BlendModes.ADD);
 }
 
-/** Phaser canvas adapter implementing ClassSelectionCanvasPort. */
 export function createPhaserClassSelectionCanvas(scene: Phaser.Scene): ClassSelectionCanvasPort {
   return {
     setBackdrop: () => setClassSelectionBackdrop(scene),

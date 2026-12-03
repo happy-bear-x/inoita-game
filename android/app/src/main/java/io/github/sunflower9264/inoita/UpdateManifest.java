@@ -49,7 +49,6 @@ final class UpdateManifest {
     private UpdateManifest() {
     }
 
-    /** latest.json / latest-staging.json。 */
     static final class Pointer {
         final int schema;
         final String buildId;
@@ -166,7 +165,6 @@ final class UpdateManifest {
                 throw new IOException("清单 buildId 格式不对: " + buildId);
             }
 
-            // 版本元数据不参与路径和哈希校验，允许空值以兼容没有素材版本号的老构建。
             String assetVersion = json.optString("assetVersion", "");
             String contentVersion = json.optString("contentVersion", "");
             if (!assetVersion.isEmpty() && !HEX_16.matcher(assetVersion).matches()) {

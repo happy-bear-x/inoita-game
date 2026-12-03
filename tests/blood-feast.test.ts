@@ -42,7 +42,6 @@ function fixture(feastRate:number,attributes:CombatActorAttributes=sourceAttribu
 }
 
 test('the feast gives every one of the three slots the whole amount, then damages the target',()=>{
-  // 一级：Q = trunc(100×230/1000) = 23，再按 350‰ 增幅 trunc(23×1350/1000) = 31。
   const {commands,run}=fixture(rates[0]!);
   run(curseRates[0]!);
   assert.deepEqual(commands,[
@@ -50,7 +49,6 @@ test('the feast gives every one of the three slots the whole amount, then damage
     ['heal','ally',31],['visual','ally','life-drain'],
     ['heal','third',31],['visual','third','life-drain'],
     ['damage',31]]);
-  // 第四名成员与召唤物都不在固定三槽里，命令里没有他们。
   assert.deepEqual(commands.filter(command=>Array.isArray(command)&&command[1]==='extra'),[]);
 });
 
@@ -63,10 +61,8 @@ test('without the passive only the caster is healed, by the unamplified amount',
 });
 
 test('the base amount is truncated before the feast amplifies it',()=>{
-  // 魔攻 101＋智力 21＋trunc(精力 25×12/10)=30 共 152：Q=trunc(152×230/1000)=34。
   const {commands,run}=fixture(rates[0]!,sourceAttributes(101,21,25));
   run(curseRates[0]!);
-  // 先取整再增幅：trunc(34×1350/1000)=45。若先增幅再取整会得到 trunc(34.96×1.35)=47。
   assert.equal(commands[0]![2],45);
   assert.deepEqual(commands.at(-1),['damage',45]);
 });
@@ -74,7 +70,6 @@ test('the base amount is truncated before the feast amplifies it',()=>{
 test('stack count multiplies the curse rate before the feast amplification',()=>{
   const {commands,run}=fixture(rates[0]!);
   run(curseRates[0]!,2);
-  // Q = trunc(100×230×2/1000) = 46，增幅后 trunc(46×1350/1000) = 62。
   assert.equal(commands[0]![2],62);
   assert.deepEqual(commands.at(-1),['damage',62]);
 });

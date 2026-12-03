@@ -95,7 +95,6 @@ test('mercenary skill reset cancels only its actor and refreshes prepared skills
   await world.combat.start();
   const initialPlayerPrepared = preparePlayerCalls;
   const initialMembersCount = preparedMembers.length;
-  // 清掉某一名佣兵的技能配置，验证只刷对应成员，不波及另一名未改动的佣兵。
   first.skills.reset();
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.deepEqual(preparedMembers.slice(initialMembersCount), [first.id]);
@@ -347,7 +346,6 @@ test('skill asset refresh uses cheap gates and ignores health changes', async t 
   await settle();
   assert.equal(calls.length, 1, '第一次发现签名变化时补载一次');
 
-  // 通过真实准备一次来固化当前签名与门控
   (manager.refreshSkillAssets as unknown as { mock: { restore(): void } }).mock.restore();
   const textures = new Set<string>();
   phaserScene.textures = { exists: () => true, get: () => ({ has: () => true }), remove: (k: string) => textures.delete(k) } as never;
@@ -538,7 +536,6 @@ test('departed owners clear failed retries even without a completed asset lease'
   manager.releaseSkillLeases(departed.id);
   assert.equal(manager.preparedSkillsFor(departed.id), undefined);
 
-  // 制造一次失败后让该队员离队，再触发一次无变更的 refresh 检查是否仍调度重连定时器
   await manager.refreshSkillAssets(undefined, '', [{
     id: departed.id,
     member: departed,
@@ -724,7 +721,6 @@ test('equipment changed during initial ally preparation defers spawning until a 
   });
   await world.combat.projectStoryEnemies(new AbortController().signal);
   assert.equal(world.combat.captureState().party.filter(p => p.id === ally.id).length, 0, '旧清单不能启动新装备的攻击控制器');
-  // 推进时钟跨过 100ms 退避窗口后重跑同步，队友使用新装备落场。
   (world.phaserScene.time as { now: number }).now = 100;
   world.combat.update(16, true);
   await new Promise(resolve => setTimeout(resolve, 10));
@@ -824,7 +820,6 @@ test('restored allies must own their prepared skill assets before restore can fi
     scheduleDelayed: () => ({ remove() {} }),
   });
 
-  // 仅给主角加载而跳过队友时拒绝完成恢复
   await manager.prepareInitialPlayer();
   const mockRefresh = t.mock.method(manager, 'refreshSkillAssets', async () => {});
   await assert.rejects(manager.prepareRestoredSkills(), /恢复技能素材失败/);

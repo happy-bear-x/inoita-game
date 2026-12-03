@@ -5,7 +5,6 @@ import { attackDistance } from './basic-attack.ts';
 
 const MAX_PATH_SEARCH_STEPS = 101;
 const MAX_VERIFY_ATTEMPTS = 2;
-/** 格子键的坐标偏移与步长：偏移大于地图尺寸，步长大于两倍坐标范围，保证不同格子不撞键。 */
 const CELL_KEY_OFFSET = 1_000_000;
 const CELL_KEY_STRIDE = CELL_KEY_OFFSET * 2 + 1;
 
@@ -24,7 +23,6 @@ export function planCharge(caster: Combatant, target: Combatant, charge: SkillCh
   const start = { x: Math.floor(caster.position.x / size), y: Math.floor(caster.position.y / size) };
   const goal = { x: Math.floor(target.position.x / size), y: Math.floor(target.position.y / size) };
   const distance = (node: { x: number; y: number }) => Math.abs(node.x - goal.x) + Math.abs(node.y - goal.y);
-  // 格子编号用整数，避免每个节点拼字符串；偏移量远大于地图尺寸，不会撞键。
   const key = (x: number, y: number) => (y + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + (x + CELL_KEY_OFFSET);
   const standable = new Map<number, boolean>();
   const reachable = new Map<number, boolean>();
@@ -76,7 +74,6 @@ export function planCharge(caster: Combatant, target: Combatant, charge: SkillCh
     if (current.cost !== costs.get(key(current.x, current.y))) continue;
     const destination = { x: current.x * size, y: current.y * size };
     if (distance(current) <= charge.stoppingDistanceUnits && canStandCell(current.x, current.y) && canReachCell(current.x, current.y) && canHit(destination)) {
-      // 搜索中即时复核：通过就用这个点，不通过就继续找下一个。
       if (verifyAttempts >= MAX_VERIFY_ATTEMPTS) break;
       verifyAttempts++;
       if (verify(destination)) return { destination, close: false };
@@ -93,7 +90,6 @@ export function planCharge(caster: Combatant, target: Combatant, charge: SkillCh
   return forwardFallback(caster, target, canStand, canReach, verify, canHit);
 }
 
-/** 朝目标方向逐格退到最远的可站点；原地也站不住或最终落点仍无攻击视线时返回 undefined。 */
 function forwardFallback(caster: Combatant, target: Combatant,
   canStand: (point: Point) => boolean, canReach: (point: Point) => boolean,
   verify: (point: Point) => boolean, canHit: (point: Point) => boolean): ChargePlan | undefined {

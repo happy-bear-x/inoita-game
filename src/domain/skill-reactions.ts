@@ -307,7 +307,6 @@ export function resolveSkillReactions(
     case 'physical-block':
       for (const reaction of reactions) {
         if (reaction.kind === 'shield-of-rage') apply(reaction.buff, event.ownerId);
-        // 信念之盾发给固定三槽；具体是哪三个由宿主按队伍状态展开（见 apply-party-buff）。
         else if (reaction.kind === 'shield-of-trust') commands.push({ kind: 'apply-party-buff', sourceId: event.ownerId, buff: reaction.buff });
       }
       return commands;

@@ -82,7 +82,6 @@ export interface GmQuestTabHost {
   setResult(message: string): void;
 }
 
-/** GM 面板的任务浏览、搜索与剧情跳转预览子页控制器。 */
 export class GmQuestTabController {
   private readonly host: GmQuestTabHost;
   private readonly questSearch: QuestSearchInput;
@@ -93,7 +92,6 @@ export class GmQuestTabController {
   private questEntryList?: ScrollArea;
   private questDetailScroll?: ScrollArea;
   private questListOffset = 0;
-  /** 搜索选中远端组后置位；下一次 captureScrolls 不得用旧 scrollTop 覆盖。 */
   private questListScrollTarget?: number;
   private questEntryOffset = 0;
   private questDetailOffset = 0;
@@ -372,7 +370,6 @@ export class GmQuestTabController {
           const selected = value.definition.id === this.questGroupId;
           const face = button.getData('face') as UiImage | undefined;
           const file = selected ? this.host.references.questRowSelected ?? this.host.references.questRow : this.host.references.questRow;
-          // 滚动复用行时仅在选中态图切换时重取，避免每滚一行反复申领图片租约。
           if (face && file && faceFile !== file) { faceFile = file; face.load(file); }
           const titleText = clipText(readableStoryText(value.definition.title), 24);
           const summaryText = this.questGroupSummary(value);

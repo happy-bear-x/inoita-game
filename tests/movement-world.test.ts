@@ -45,7 +45,6 @@ function samplesOf(movement:MovementWorldType):Map<unknown,unknown>{
 function settle(movement:MovementWorldType):void{
   (movement as unknown as {settleStep(delta:number):void}).settleStep(16);
 }
-/** 直接模拟一个物理步后的脚点；物理层正常会用 postUpdate 把容器同步到同一位置。 */
 function moveFoot(body:MovementBody,container:{x:number;y:number},x:number,y:number):void{
   body.position.set(x-4,y-4);body.updateCenter();container.x=x;container.y=y;
 }
@@ -76,7 +75,6 @@ test('the installed collision filter follows registered bodies, current visibili
   const replacement=movement.register(first);assert.notEqual(replacement,a);assert.equal(permits(first.container,second.container),true);
   first.container.emit('destroy');replacement.enable=true;assert.equal(permits(replacement,b),false);
   assert.equal(members.has(first.container),false);assert.equal(members.has(second.container),true);
-  // 同队单位互不碰撞；队伍与中立单位仍按实体范围碰撞。
   const ally=visual('ally',56);const allyBody=movement.register(ally,true,true,'party');
   movement.register(second,true,true,'party');
   assert.equal(permits(allyBody,b),false,'同队单位之间不参与碰撞');
@@ -90,7 +88,6 @@ test('a separation that pushes the foot into terrain returns to the step start; 
   const scene={sys:{scale:{width:640,height:480}},events,add:{group:()=>group}} as unknown as Phaser.Scene;
   const world=new World(scene,{gravity:{x:0,y:0},debug:false});
   scene.physics={world,add:{collider:(...args:Parameters<typeof world.addCollider>)=>world.addCollider(...args)}} as Phaser.Physics.Arcade.ArcadePhysics;
-  // 12×12 格，第 5 行整行是墙；其余可站。脚点 (40,40) 在 row 2，墙带覆盖 y 80..96。
   const blocked=new Array(144).fill(false);for(let col=0;col<12;col++)blocked[5*12+col]=true;
   const navigation=new NavigationWorld({name:'arena',tileSize:16,columns:12,rows:12,blocked});
   const movement=new MovementWorld(scene,navigation);
@@ -102,12 +99,10 @@ test('a separation that pushes the foot into terrain returns to the step start; 
   })} as unknown as CharacterVisual;
   const body=movement.register(visual,true);
   const settle=()=>(movement as unknown as {settleStep(delta:number):void}).settleStep(16);
-  body.update(.016); // 正常一步：本帧起点 (40,40)
-  // 模拟碰撞分离把身体推进墙带：body 左上角 = 脚点 + collision 偏移。
+  body.update(.016);
   body.position.set(40+collision.x,88+collision.y);body.updateCenter();
   settle();
   assert.deepEqual(movement.position(visual),{x:40,y:40},'分离造成的位移应退回本帧起点');
-  // 起点本身也不合法：只能按整个碰撞盒就近自愈，不能停在墙里。
   (body as unknown as {stepStart:{x:number;y:number}}).stepStart={x:40,y:88};
   body.position.set(40+collision.x,88+collision.y);body.updateCenter();
   settle();
@@ -135,7 +130,6 @@ test('content actors placed on blocked terrain are never relocated by physics',t
   (movement as unknown as {settleStep(delta:number):void}).settleStep(16);
   assert.deepEqual(movement.position(visual),{x:40,y:88},'内容坐标必须原样保留');
   assert.equal(movement.state(visual)!.wallRecoveries,0,'原地写回不算一次回退');
-  // projectStoryWorld 会拿内容坐标重建整组落位；这条必须继续被跳过而不是校验失败。
   assert.equal(navigation.canSettleAll([{actor:movement.actor(visual),position:{x:40,y:88},enabled:true}]),true);
   movement.placeContent(visual,{x:72,y:88},true);
   assert.deepEqual(movement.position(visual),{x:72,y:88},'机关按脚本移到另一阻挡格，坐标不能被人物落位规则修正');
@@ -266,7 +260,6 @@ test('movable actors sample their steps and stop at the live position; static ac
   assert.equal(h.members.has(torch.container),true,'静态角色仍进入物理 group');
   assert.equal(samplesOf(h.movement).has(torch.container),false,'静态角色不进采样表');
   assert.deepEqual(torchWrites,[80+CHARACTER_FOOT_DEPTH_OFFSET],'静态角色注册时写一次深度');
-  // 静态角色不再每帧遍历：直接改容器 y 不会被 POST_UPDATE 的深度同步发现，落位时会补写。
   torch.container.y=128;
   (h.movement as unknown as {syncDepth():void}).syncDepth();
   assert.deepEqual(torchWrites,[80+CHARACTER_FOOT_DEPTH_OFFSET],'静态深度不再每帧遍历');
@@ -308,7 +301,6 @@ test('a static actor with a walk intention is sampled and depth-sorted until it 
   assert.equal(samples.has(walker.container),false,'没有移动意图的静态角色不进采样');
   assert.deepEqual(writes,[40+CHARACTER_FOOT_DEPTH_OFFSET],'注册时写一次深度');
 
-  // 剧情走位会临时取消固定；MovementWorld.walkTo 本身负责采样和深度成员。
   body.setImmovable(false);
   const route=h.movement.walkTo(walker.visual,{x:40,y:120},120);
   assert.equal(samples.has(walker.container),true,'walkTo 给静态角色临时加入采样');
@@ -366,7 +358,6 @@ test('story walks find a reachable tile when the dynamic map blocks the target',
   const scene={sys:{scale:{width:640,height:480}},events,add:{group:()=>group}} as unknown as Phaser.Scene;
   const world=new World(scene,{gravity:{x:0,y:0},debug:false});
   scene.physics={world,add:{collider:(...args:Parameters<typeof world.addCollider>)=>world.addCollider(...args)}} as Phaser.Physics.Arcade.ArcadePhysics;
-  // 只挡住目标所在的一格：兜底应朝目标推进到最近的整盒可站格，而不是原地不动。
   const blocked=new Array(144).fill(false);blocked[5*12+2]=true;
   const navigation=new NavigationWorld({name:'arena',tileSize:16,columns:12,rows:12,blocked});
   const movement=new MovementWorld(scene,navigation);

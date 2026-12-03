@@ -33,7 +33,6 @@ test('six classes expose earned and spent level points through the live session'
     const count = changes.length;
     session.party!.addExperience(100);
     assert.deepEqual([hero.statPoints, session.skills.points()], [519, 103]);
-    // Party notifications may still occur, but cannot award more points.
     assert(changes.slice(count).every(value => value.join() === '105,519,103'));
   }
 });
@@ -96,7 +95,7 @@ test('confirmation commits once, publishes a complete panel, and later visits ca
   const observations: { points: number; attributes: PrimaryAttributes; values: string[] }[] = [];
   session.subscribe(() => {
     observations.push({ points: hero.statPoints, attributes: hero.panel.attributes, values: characterCombatValues(hero.panel) });
-    draft.commit(); // A listener cannot repeat the same pending allocation.
+    draft.commit();
   });
   draft.commit();draft.commit();
   assert.equal(observations.length, 1);

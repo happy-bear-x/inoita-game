@@ -6,9 +6,7 @@ import { paintCommonButtonFace } from './common-button-face.ts';
 import { UiNode, UiImage, UiText, measureUiTextWidth, uiMount, uiPointer, type UiPointer, type UiSceneHost } from './node.ts';
 import { VolumeSlider } from './volume-slider.ts';
 
-/** 图框边框的厚度：四条边与四个角共用同一尺寸。 */
 const FRAME_BORDER_SIZE = 24;
-/** 图框内缩底色的边距与圆角：贴合圆角金边内沿，避免底色向圆角边框外露黑边。 */
 const FRAME_FILL_INSET = 10;
 const FRAME_FILL_RADIUS = 5;
 
@@ -58,7 +56,6 @@ export class UiSurface {
   readonly mount: HTMLElement;
   readonly scrolls: ScrollArea[] = []; readonly sliders: VolumeSlider[] = [];
   buttons: UiNode[] = []; focusIndex = -1; private staticKey?: string;
-  /** 直接铺满画框、不随弹层缩放的覆盖层；随 clear 一起销毁。 */
   private overlay?: UiNode; private overlayRelayout?: () => void;
   enabled = () => true;
   private cancelInput = () => { for (const button of this.buttons) if (button.active) button.cancelPress(); for (const scroll of this.scrolls) scroll.cancelGesture(); };
@@ -80,9 +77,7 @@ export class UiSurface {
   staticLayer(key: string, draw: () => void): void { if (this.staticKey === key) return; this.clearStatic(); this.staticKey = key; draw(); }
   destroy(): void { this.scene.game?.events?.off(UI_EVENTS.cancelInput, this.cancelInput); this.clear(); this.clearStatic(); this.root.destroy(); }
   visible(value: boolean): void { this.root.setVisible(value); this.overlay?.setVisible(value); this.scrolls.forEach(scroll => scroll.syncVisibility()); }
-  /** 登记铺满画框的覆盖层；它挂在同一个 mount 上，不跟着弹层根节点缩放。 */
   setOverlay(overlay: UiNode, relayout?: () => void): void { this.overlay?.destroy(); this.overlay = overlay; this.overlayRelayout = relayout; overlay.setVisible(this.root.shown); }
-  /** 弹层位置、缩放或画框变化后，重排覆盖层的纵向几何。 */
   relayoutOverlay(): void { this.overlayRelayout?.(); }
   image(file: string, x: number, y: number, width?: number, height?: number, parent = this.root): UiImage { return new UiImage(this.scene, parent).setPosition(x, y).resize(width, height).load(file); }
   imageCover(file: string, x: number, y: number, width: number, height: number, parent = this.root, anchorX = .5, anchorY = .5): UiImage { return this.image(file, x, y, width, height, parent).fitting(anchorX, anchorY); }

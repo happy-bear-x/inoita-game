@@ -21,7 +21,6 @@ test('six story classes start with their first active skill equipped for free',(
     const starter=character.skills[0];
     assert.equal(hero.skillPoints,0);
     assert.equal(battle.skills[starter].kind,'active');
-    // 默认快捷栏：初始主动技能占第一格，开局的消耗品占第六格，其余空格。
     assert.deepEqual(page[0],{kind:'skill',id:starter});
     assert(page.slice(1,5).every(slot=>slot===null));
     assert.deepEqual(page[5],{kind:'item',id:items.startingShortcut});
@@ -101,7 +100,6 @@ test('passives activate on learning; books, elixir and skill reset update the sa
   assert.equal(skills.level('dark-strike'),1);
   assert.equal(skills.level('improved-defense'),0);
   assert.equal(skills.investedPoints(),1,'初始化恢复免费一级的累计值');
-  // 免费初始化把快捷栏也退回默认：初始技能回到第一格，第二组清空。
   assert(skills.isEquipped('dark-strike'));
   assert.deepEqual(skills.bar().page(0)[0],{kind:'skill',id:'dark-strike'});
   assert(skills.bar().page(1).every(slot=>slot===null));

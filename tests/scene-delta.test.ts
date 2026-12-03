@@ -32,8 +32,6 @@ test('scene deltas ignore purely visual fields that are not in the commit contra
 });
 
 test('scene deltas report a party actor rebound to another world entity',()=>{
-  // 同一个队伍成员换绑到另一个世界实体时，位置、朝向和可见性都没变；
-  // 身份字段本身的变化必须产生 update，否则正式世界会继续用旧实体。
   const before=snapshot([actor('ally',{memberId:'ally',worldEntityId:'gate'})]);
   const after=snapshot([actor('ally',{memberId:'ally',worldEntityId:'post'})]);
   const delta=diffSceneActors(before,after);

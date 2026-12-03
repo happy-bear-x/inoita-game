@@ -1,25 +1,16 @@
 import { skinPrompt, placePrompt } from './dom/prompt-shell.ts';
 interface NumberPromptOptions {
   title: string;
-  /** 常驻说明，例如「最多可买 3 件」。 */
   hint?: string;
   initial: number;
   minimum: number;
   maximum: number;
-  /** 超过上限时的提示；默认「最多 N」。 */
   overMessage?(maximum: number): string;
-  /** 当前菜单画布的屏幕倍率；确认/取消据此和同屏菜单按钮同尺寸。 */
   scale?: () => number;
   onConfirm(value: number): void;
   onCancel(): void;
 }
 
-/**
- * 数字输入卡：商店数量、能力点加点共用。
- *
- * 输入框只接受数字；超范围时把输入框和提示行标红并禁用「确定」，
- * 非法值不会写回游戏状态。关闭、取消和页面切走都只关闭卡片，不改数据。
- */
 export class NumberPrompt {
   private root?: HTMLDivElement;
   private form?: HTMLFormElement;
@@ -29,7 +20,6 @@ export class NumberPrompt {
   private releaseSkin?: () => void;
   private readonly place = () => placePrompt(this.form);
 
-  /** Escape/Enter 挂在 document 上：焦点移到按钮或卡片外时也能退出和提交。 */
   private readonly keydown = (event: KeyboardEvent) => {
     if (!this.root) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.cancel(); return; }
@@ -119,7 +109,6 @@ export class NumberPrompt {
     input.select();
   }
 
-  /** 摘掉输入框，不回调；菜单关闭或页面切走时用。 */
   close(): void {
     if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') document.removeEventListener('keydown', this.keydown, true);
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {

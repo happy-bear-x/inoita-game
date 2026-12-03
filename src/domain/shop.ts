@@ -50,7 +50,6 @@ const whole = (value: number) => Math.max(0, Math.trunc(value));
 /** 原版货架最多 48 格，界面只显示前 16 格；售出的格子留在原位。 */
 const SHELF_CAPACITY = 48;
 const VISIBLE_SHELF_SLOTS = 16;
-/** 等级索引表（隐藏价格、唯一商品概率）的上限。 */
 const MAX_ITEM_LEVEL_INDEX = 127;
 /** 商店概率表按万分数存放（10000 = 100%）。 */
 const CHANCE_SCALE = 10000;
@@ -179,7 +178,6 @@ export class Storefront {
         baseAttack: variant.attack, baseDefense: variant.defense
       };
     } else {
-      // Gems and other instance-specific goods use the same initializer as ground items.
       const prepared = this.session.bag.prepareDrop(item);
       if (prepared.numbers) instance.numbers = prepared.numbers;
     }
@@ -267,7 +265,6 @@ export class Storefront {
     this.session.atomic(() => {
       for (let i = 0; i < quantity; i++) this.session.bag.receiveDrop(offer.instance);
       this.session.spendMoney(total);
-      // 卖出标记放在最后：前面任何一步失败都不该把商品留在已售状态。
       if (offer.limited) offer.sold = true;
     }, ['bag', 'coins']);
     return total;

@@ -43,7 +43,6 @@ test('potion group skills increase the shared heal and subtract forty-five logic
   hero.addExperience(10000);hero.setHealth(1);
   const modifiers=session.party!.groupModifiers(),entry=session.bag.entries.find(entry=>entry.item===items.startingShortcut)!;
   const recovery=items.items[entry.item].use!.recovery!;
-  // 开局快捷位是点数回复药水；比例式的元气恢复药水另有用例。
   if(recovery.mode!=='amount')throw new Error('开局快捷位应当是点数回复药水');
   const result=session.recovery.use(session.bag,entry.id,[{id:'player',player:hero.player,setHealth:value=>hero.setHealth(value),setMana:value=>hero.setMana(value)}],'player',{
     recoveryBonus:!!modifiers['potion-recovery'],cooldownReductionMs:modifiers['potion-cooldown-ms']

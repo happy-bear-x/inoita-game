@@ -11,7 +11,6 @@ const stats = parseCharacterStats(read('character-stats'));
 const items = parseItemCatalog(read('items'));
 const drops = parseDrops(read('drops'), items, read('battle').enemies.map((enemy: { id: string }) => enemy.id));
 
-/** 固定种子 LCG；返回 [0,1)。 */
 function seeded(seed: number): () => number {
   let state = seed >>> 0;
   return () => {

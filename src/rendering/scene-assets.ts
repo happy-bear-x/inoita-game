@@ -38,15 +38,11 @@ export type PendingAsset =
   | { kind: 'image'; key: string; file: string }
   | { kind: 'spritesheet'; key: string; file: string; config: Phaser.Types.Loader.FileTypes.ImageFrameConfig }
   | { kind: 'atlas'; key: string; file: string; atlas: string; frame?: string; frames?: readonly string[] };
-/** 按 TextureManager 串行化写入，避免跨场景并发重复注册同一纹理键。 */
 const textureQueues = new WeakMap<Phaser.Textures.TextureManager, Promise<void>>();
-/** 正在等待某纹理键的加载数，用于损坏缓存重建时区分加载者与已持有使用者。 */
 const activeLoaders = new WeakMap<Phaser.Textures.TextureManager, Map<string, number>>();
 const WRITE_POLL_MS = 200;
-/** 无任何文件事件的停摆超时；高于单文件 15s 重试超时。 */
 const WRITE_DEADLINE_MS = 35_000;
 
-/** 同一纹理键同一时刻仅允许一个 loader 文件集持有写入权，取消仅解除调用方等待。 */
 interface TextureWrite {
   key: string;
   identity: string;
@@ -74,7 +70,6 @@ interface TextureLedger {
   pool: AssetPool;
   writes: Map<string, TextureWrite>;
   rounds: Set<TextureWriteRound>;
-  /** 宽限到期后仍可能迟到的写入；落地时按有无租约决定去留，过期自动清掉。 */
   late: Map<string, ReturnType<typeof setTimeout>>;
 }
 const ledgers = new WeakMap<Phaser.Textures.TextureManager, TextureLedger>();
@@ -101,7 +96,6 @@ function kickLoader(load: Phaser.Loader.LoaderPlugin | undefined): void {
   });
 }
 
-/** 前台停摆后重置仍停在加载态的 LoaderPlugin，并先摘掉旧 `update` 监听防重复挂接。 */
 function recoverStalledLoader(scene: Phaser.Scene): void {
   const load = scene.load as Partial<Pick<Phaser.Loader.LoaderPlugin, 'isLoading' | 'reset' | 'update'>> | undefined;
   if (!load || typeof load.reset !== 'function') return;
@@ -110,7 +104,6 @@ function recoverStalledLoader(scene: Phaser.Scene): void {
   load.reset();
 }
 
-/** 只比较“下载同一份文件”所需的信息，不比较帧需求：同一页图集被不同动作引用不同帧仍是一次写入。 */
 function downloadIdentity(asset: PendingAsset): string {
   if (asset.kind === 'atlas')
     return JSON.stringify(['atlas', versionedAsset(asset.file), versionedAsset(asset.atlas)]);
@@ -127,7 +120,6 @@ function armLateWrite(ledger: TextureLedger, key: string): void {
   ledger.late.set(key, timer);
 }
 
-/** 落地纹理没有租约接管时才退役；删除统一走可见引用优先的延迟队列。 */
 function retireUnclaimedTexture(ledger: TextureLedger, key: string): void {
   if (ledger.pool.holders(key) !== 0) return;
   if (!ledger.textures.exists(key)) return;
@@ -166,7 +158,6 @@ function finishWrite(ledger: TextureLedger, write: TextureWrite, retire: boolean
   write.round.touch();
 }
 
-/** `stalled`/`destroy` 需登记迟到键，避免取消中的请求事后落地无人认领。 */
 function settleRound(ledger: TextureLedger, round: TextureWriteRound,
   kind: 'complete' | 'stalled' | 'destroy'): void {
   if (round.finished) return;
@@ -190,19 +181,13 @@ function settleRound(ledger: TextureLedger, round: TextureWriteRound,
 function ledgerFor(scene: Phaser.Scene): TextureLedger {
   let ledger = ledgers.get(scene.textures);
   if (ledger) return ledger;
-  // 纹理和动画都属于全游戏共用的管理器；这里不能捕获某个具体 Scene，
-  // 否则清理时会去错误的场景账本里找特效动画。
   const textures = scene.textures, anims = scene.anims;
-  // 租约归零时画面里可能还有借用这张图的显示对象（菜单预览等），先确认没人再画；
-  // 新租约接管同一张图时取消排队，避免兜底队列删掉刚重新加载的纹理。
   const pool = new AssetPool(key => releaseTextureWhenUnused(textures, anims, key),
     key => cancelPendingTextureRemoval(textures, key));
   const created: TextureLedger = { textures, anims, pool, writes: new Map(), rounds: new Set(), late: new Map() };
   ledgers.set(textures, created);
   if (typeof textures.on === 'function') {
     const added = (key: string) => {
-      // 有登记的写入：这次落地就是它的结果。没有写入但还留着迟到登记的旧文件：
-      // 无主就退役，有主则已经被新租约接管，什么都不用做。
       const write = created.writes.get(key);
       if (write) { finishWrite(created, write, true); return; }
       const timer = created.late.get(key);
@@ -308,7 +293,6 @@ function yieldBackgroundFrame(signal: AbortSignal): Promise<void> {
 
 type AssetGap = 'texture' | `frame:${string}`;
 
-/** 纹理存在且 spritesheet 帧完整才算就绪；预检、加载、验收共用这一判据。 */
 function assetGap(scene: Phaser.Scene, asset: PendingAsset): AssetGap | undefined {
   if (!scene.textures.exists(asset.key)) return 'texture';
   const texture = scene.textures.get(asset.key);
@@ -372,7 +356,6 @@ function registerTextureWrites(ledger: TextureLedger, scene: Phaser.Scene,
   ledger.rounds.add(round);
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let poll: ReturnType<typeof setInterval> | undefined;
-  /** 文件事件不断把停摆期限往后推；页面切后台时不计停摆时长，切回前台后重新计时。 */
   round.touch = () => {
     if (round.finished) return;
     if (deadline !== undefined) { clearTimeout(deadline); deadline = undefined; }
@@ -415,7 +398,6 @@ function registerTextureWrites(ledger: TextureLedger, scene: Phaser.Scene,
   }
   const load = scene.load;
   const settleKey = (key: string): void => {
-    // 同一纹理库的写入按队列串行，同一时刻不会有两个批次登记同一个键。
     const write = round.byKey.get(key);
     if (write && !write.settled) finishWrite(ledger, write, true);
   };
@@ -477,7 +459,6 @@ function registerTextureWrites(ledger: TextureLedger, scene: Phaser.Scene,
   return round;
 }
 
-/** 等这些键的在途写入结束；期间如果对方的场景还活着，把它的进度接给当前进度条（只增不减）。 */
 async function waitForTextureWrites(ledger: TextureLedger, keys: readonly string[],
   signal: AbortSignal, report: (value: number) => void): Promise<void> {
   const writes = keys.map(key => ledger.writes.get(key))
@@ -498,7 +479,6 @@ async function waitForTextureWrites(ledger: TextureLedger, keys: readonly string
   }
 }
 
-/** 取消只结束等待而不中止在途写入；被阻塞的键需由调用方等待后重试。 */
 async function writeFreeAssets(ledger: TextureLedger, scene: Phaser.Scene, needed: readonly PendingAsset[],
   progress: (value: number) => void, signal: AbortSignal): Promise<string[]> {
   const free: PendingAsset[] = [];
@@ -514,7 +494,6 @@ async function writeFreeAssets(ledger: TextureLedger, scene: Phaser.Scene, neede
     if (assetGap(scene, asset) === 'texture') continue;
     const holders = ledger.pool.holders(asset.key);
     const loading = loaderCounts(scene).get(asset.key) ?? 0;
-    // 允许“正在同键加载、尚未持图”的调用方共用等待，拒绝删掉已持图租约的纹理。
     if (holders !== 1 && holders !== loading)
       throw new Error(`贴图 ${asset.key} 仍被其他租约持有，无法补齐缺失帧`);
     removeTexture(scene.anims, scene.textures, asset.key);
@@ -537,13 +516,11 @@ async function writeFreeAssets(ledger: TextureLedger, scene: Phaser.Scene, neede
       }
       scene.load.start();
     } catch (error) {
-      // 文件没排进去就不会再有结算信号，别让这个键白占着写入权。
       clean();
       settleRound(ledger, round, 'complete');
       throw error;
     }
   });
-  // complete 时已经结算过一轮；这里再兜一次，覆盖解码失败这类不发 addtexture 的情况。
   settleRound(ledger, round, 'complete');
   return blocked;
 }
@@ -562,7 +539,6 @@ export async function loadSceneAssets(scene: Phaser.Scene, assets: PendingAsset[
   }
   const unique = [...byKey.values()];
   const keys = unique.map(asset => asset.key);
-  // 已齐全的纹理只需取得使用权；它们不会写纹理库，不必等其他地图的下载。
   if (unique.every(asset => assetGap(scene, asset) === undefined)) {
     const ownership = pool.acquire(keys);
     const lease = { release: () => { scene.events.off('shutdown', lease.release); ownership.release(); } };
@@ -590,7 +566,6 @@ export async function loadSceneAssets(scene: Phaser.Scene, assets: PendingAsset[
   if (host !== scene) host.events.once('shutdown', shutdown);
   const cancel = () => controller.abort(signal?.reason);
   signal?.addEventListener('abort', cancel, { once: true });
-  // 等待别人的下载时，进度只能前进；自己的 loader 重新开始时也不会把进度条拉回 0。
   let reported = -1;
   const report = (value: number) => {
     if (!(value > reported)) return;
@@ -642,7 +617,6 @@ export async function loadSceneAssets(scene: Phaser.Scene, assets: PendingAsset[
     if (!retain) scene.events.once('shutdown', lease.release);
     return lease;
   } catch (error) {
-    // 取消只结束这边的等待：在途写入仍由登记负责结算和清理。
     if (!controller.signal.aborted) globalThis.storyDiagnostics?.record('asset-load-error',
       { error, files: unique.map(asset => ({ key: asset.key, file: asset.file })) });
     scene.events.off('shutdown', shutdown); lease.release(); throw error;

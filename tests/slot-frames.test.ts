@@ -12,7 +12,6 @@ const items = read<ItemCatalog>('items'), stats = read<CharacterStatsCatalog>('c
 const panels = read<{ assets: Record<string, string> }>('menu-panels');
 const keyOf = (name: string) => Object.entries(items.items).find(([, value]) => value.name === name)![0];
 const atlasFrames = new Map<string, Record<string, unknown>>();
-/** 品质边框已经进界面图集：按映射和页 JSON 核对，不再找 public 原图。 */
 function shippedInAtlas(file: string): boolean {
   const entry = UI_ATLAS_FRAMES[file];
   const page = entry && UI_ATLAS_PAGES[entry.page];

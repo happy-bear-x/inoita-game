@@ -117,14 +117,12 @@ test('every available weapon stance and die pose resolves all four directions an
 });
 
 test('action timelines resolve swings, skill effects, buff tints, sounds and atlas frames across stances', () => {
-  // 2H basic combo 1/2/3 -> heavy-swing / heavy-swing-2 / heavy-swing-3
   for (const [key, expectedFx] of [['attack', 'heavy-swing'], ['attack-2', 'heavy-swing-2'], ['attack-3', 'heavy-swing-3']] as const) {
     const tl = actionTimeline(catalog, items, battle, defaults, key, 'south', audio);
     assert.ok(tl.effects.some(cue => cue.effect === expectedFx && cue.variant === 'south'), key);
     assert.ok(tl.sounds.includes('Weapon_TwoHand_Sword_Attack'));
     assert.ok(tl.cycleFrames && tl.cycleFrames > 0);
   }
-  // Giant blow switches effect between two-handed (giant-blow) and one-handed (giant-blow-swing)
   const gb2h = actionTimeline(catalog, items, battle, defaults, 'skill-giant-blow', 'west', audio);
   assert.ok(gb2h.effects.some(cue => cue.effect === 'giant-blow' && cue.variant === 'west'));
   assert.ok(gb2h.sounds.includes('Wa_Titan_Attack'));
@@ -137,13 +135,11 @@ test('action timelines resolve swings, skill effects, buff tints, sounds and atl
   const gb1h = actionTimeline(catalog, items, battle, { 'main-hand': longswordId }, 'skill-giant-blow', 'west', audio);
   assert.ok(gb1h.effects.some(cue => cue.effect === 'giant-blow-swing' && cue.variant === 'west'));
 
-  // Enrage carries 7-frame red appearanceColors and armor-ember + aura-ring
   const enrageTl = actionTimeline(catalog, items, battle, defaults, 'skill-enrage', 'south', audio);
   assert.equal(enrageTl.appearanceColors?.length, 7);
   assert.ok(enrageTl.effects.some(cue => cue.effect === 'armor-ember'));
   assert.ok(enrageTl.effects.some(cue => cue.effect === 'aura-ring'));
 
-  // Every active skill effect resolves cleanly to EFFECT_ATLAS_BY_FILE
   const warriorClass = battle.classes.find(c => c.id === 'warrior')!;
   for (const skillId of warriorClass.skills) {
     if (battle.skills[skillId].kind !== 'active') continue;
@@ -187,11 +183,11 @@ test('asset inventory covers all 30 pose templates, 12 warrior parts (with die-o
   assert.ok(!parts.some(p => p.part === 'cast-prop-1'));
   const twoHanded = parts.find(p => p.part === 'two-handed')!;
   assert.equal(twoHanded.sliceCount, 11);
-  assert.equal(twoHanded.dieOnlyCount, 2); // #8 and #10 appear only in die pose
+  assert.equal(twoHanded.dieOnlyCount, 2);
   assert.equal(twoHanded.slices[8].dieUsed && !twoHanded.slices[8].combatUsed, true);
   assert.equal(twoHanded.slices[10].dieUsed && !twoHanded.slices[10].combatUsed, true);
   const mainBlade = parts.find(p => p.part === 'main-blade')!;
-  assert.equal(mainBlade.dieOnlyCount, 1); // #5 appears only in die pose
+  assert.equal(mainBlade.dieOnlyCount, 1);
 
   const inventory = warriorAssetInventory(catalog, items, battle, storyClasses, menuPanels, statusHud, audio);
   assert.equal(inventory.stanceCount, 27);
@@ -201,7 +197,6 @@ test('asset inventory covers all 30 pose templates, 12 warrior parts (with die-o
   assert.ok(inventory.supplemental.effects.length >= 30);
   assert.ok(inventory.supplemental.sounds.length >= 10);
 
-  // Every supplemental UI icon / effect preview / sound path must resolve to generated atlases or disk
   const assetResolvable = (file: string) =>
     Boolean(UI_ICON_FRAMES[file] || UI_ATLAS_FRAMES[file] || fs.existsSync(new URL(file, root)));
   for (const item of inventory.supplemental.identity) assert.ok(assetResolvable(item.file), `missing identity asset: ${item.file}`);
@@ -306,7 +301,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     assert.ok(sprite.x + sprite.width <= pngWidth && sprite.y + sprite.height <= pngHeight);
   }
 
-  // Validate prototype spear effect sheet PNG and frame bounds
   assert.ok(proto.effectSheet);
   assert.ok(SPEAR_EFFECT_SOURCES.length > 0);
   assert.equal(getSpearEffectClippedPixels(), 0, 'spear effect sources must have zero out-of-bounds clipped pixels');
@@ -319,12 +313,10 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     assert.ok(rect.x + rect.width <= effWidth && rect.y + rect.height <= effHeight);
   }
 
-  // Validate prototype attackEffects schema/blend rules (no illegal operations such as ['normal'])
   assert.deepEqual(effectProblems(proto.attackEffects!), []);
 
   const { catalog: mergedCatalog, items: mergedItems } = mergePrototypeWeapon(catalog, items, proto);
   const mergedBattle = mergePrototypeBattle(battle, proto);
-  // Original catalogs, production spear stance/variant & warrior asset inventory remain untouched
   assert.equal(catalog.equipment[proto.weaponId], undefined);
   assert.equal(mergedCatalog.stances['spear:empty'], catalog.stances['spear:empty']);
   assert.equal(mergedCatalog.attacks['spear:empty'], catalog.attacks['spear:empty']);
@@ -370,7 +362,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     assert.equal(recipe.variants.spear, mergedCatalog.equipment[proto.weaponId].main.spear);
     for (const facing of directions) {
       const choices = actionChoices(mergedCatalog, mergedItems, spearEquipment, facing, skillNames, proto.actionLabels);
-      // 武器样板已提供自有阵亡动作时，左侧动作列表不得重复追加共享 die
       assert.equal(choices.filter(choice => choice.group === '阵亡动作').length, 1);
       const protoActions = choices.filter(choice => !choice.key.startsWith('town-'));
       assert.equal(protoActions.length, Object.keys(expectedFrames).length);
@@ -389,7 +380,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
         }
       }
 
-      // Check single-handed ~46% golden-balance trail carry (idle/walk) and diagonal back-slung town movement (town-idle/town-walk) across all 4 directions and all frames
       for (const [key, expectedCount] of [['idle', 14], ['walk', 8]] as const) {
         const action = choices.find(choice => choice.key === key)!;
         const pose = mergedCatalog.poses[action.poseId];
@@ -461,7 +451,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
         }
       }
 
-      // Check timelines across all 3 basic attacks + 6 damage skills + 3 self-buffs
       const skillsWithEffects = [
         'attack', 'attack-2', 'attack-3', 'thrust', 'sweep',
         'skill-dragon-pierce', 'skill-whirl-sweep', 'skill-spin-storm',
@@ -548,9 +537,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     }
   }
 
-  // 防回归：西向/东向全套长枪姿态绝不含背后翘起旋转手臂（angle !== 0）或刺客猫背胸甲（coat-front[15]），
-  // 除行走（walk / town-walk）外的全部西向/东向招式绝不含走路循环腿切片（coat-back[7..10]），
-  // 且在多套不同盔甲外观下全部帧的双手臂与长枪切片均有效解析。
   const walkingLegPieces = new Set([7, 8, 9, 10]);
   const armorSamples = [0, 3, 10, 25].map(idx => armorChoices(mergedCatalog, mergedItems, 'body')[idx].id);
   for (const [clip, poseId] of Object.entries(proto.stancePoses)) {
@@ -579,7 +565,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     }
   }
 
-  // 防回归：狂龙穿心破、虬龙扫暴阵、连环点枪、万圣龙王破四招为纯原地释放，全四向脚部（coat-back）中心不滑步位移。
   const stationarySkills = ['skill-dragon-pierce', 'skill-whirl-sweep', 'skill-flurry-thrust', 'skill-sovereign-pierce'];
   const defaultSpearRecipe = viewerRecipe(mergedCatalog, mergedItems, { 'main-hand': proto.weaponId }, {});
   for (const skillKey of stationarySkills) {
@@ -607,8 +592,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     }
   }
 
-  // 防回归：全部北向战斗动作（基础动作、三段普攻、全部主动技能）及四向旋风枪舞在有/无披风状态下，
-  // 人物双腿裆部空隙（x ∈ [-4, 4], y ≥ -8）及中轴脚底以下绝不露出任何长枪像素，且突刺不混入短剑头顶悬空手（coat-front[5] y < -30）。
   const loadedTextures = new Map<string, PNG>();
   for (const tex of catalog.textures) {
     loadedTextures.set(tex.key, PNG.sync.read(fs.readFileSync(new URL(tex.file, root))));
@@ -625,7 +608,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     assert.ok(pose, `missing pose ${poseId}`);
     for (let fi = 0; fi < pose.frames.length; fi++) {
       const frame = pose.frames[fi];
-      // 四向旋风枪舞中包含南向/西向/东向旋转与起收帧，仅对朝北背身帧（body[2]/body[3]）检查双腿间漏枪把
       const spearEntry = frame.find(p => p.part === 'spear');
       const isNorthBodyFrame = frame.some(p => p.part === 'body' && (p.piece === 2 || p.piece === 3));
       if (clip.startsWith('skill-spin-storm-') && !isNorthBodyFrame) {
@@ -669,8 +651,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     }
   }
 
-  // 防回归：长枪全部战斗动作（基础直刺/横扫、三段普攻、6 项伤害主动技、3 项增益主动技）在全四向下均具备真实头部动画，
-  // 且每帧 head-front、head-back 与脸部 body 的位置/朝向/切片配对严格同步，兼容主角默认发型、多款头盔与奥拉夫佣兵预设。
   const combatHeadActions = [
     'thrust', 'sweep', 'attack', 'attack-2', 'attack-3',
     'skill-dragon-pierce', 'skill-whirl-sweep', 'skill-spin-storm',
@@ -732,10 +712,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     }
   }
 
-  // 防回归：除 360° 旋风枪舞（skill-spin-storm）外，长枪全部 13 项战斗动作在全四向下：
-  // 1) 头部只动不转向（严格锁定当前朝向头部切片与正向 scaleX === 1，杜绝 turn-back、跨向转头与北向镜像翻转）；
-  // 2) 南/北向全程锁定 head.x === 0 零横晃（杜绝左右甩头或侧跳）；
-  // 3) 整段动作水平/纵向位移方向反转次数不超过阈值（单段动作 <= 2 次、二段式连环点枪 <= 3 次，杜绝逐帧啄木鸟抖头与多次反复点头）。
   const nonSpinCombatActions = combatHeadActions.filter(a => a !== 'skill-spin-storm');
   const nonTurningHeadPiecesByFacing: Record<Facing, Set<number>> = {
     south: new Set([0, 4]),
@@ -788,10 +764,7 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     }
   }
 
-  // 防回归：虬龙扫暴阵四向横扫光弧 spear-gale-sweep 峰值帧（f2）精确对称于各自正方向（南 +90° / 西 ±180° / 北 -90° / 东 0°）。
   const effPng = PNG.sync.read(effBytes);
-  // 防回归：万圣龙王破前后双层半球能量罩（spear-sovereign-dome / spear-sovereign-dome-back）零暗蓝黑边（base 层仅含高亮青/淡金色阶，不压暗灰底），
-  // 脉冲帧饱满、且 f10/f11 结束帧保持原大尺寸原地渐隐消散（绝不向内收缩）。
   for (const domeEffectId of ['spear-sovereign-dome', 'spear-sovereign-dome-back'] as const) {
     const domeClip = proto.attackEffects?.[domeEffectId]?.clips.default;
     assert.ok(domeClip, `missing ${domeEffectId} default clip`);
@@ -859,9 +832,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     assert.ok(diff <= 4, `spear-gale-sweep ${facing} 峰值质心方位角 ${deg.toFixed(1)}° 偏离正方向 ${expectedCardinalDeg[facing]}°（差 ${diff.toFixed(1)}°）`);
   }
 
-  // 防回归：全四向全部 14 项战斗动作每帧均使用干净双手（恰好 2 条 0° 手臂 coat-front[3..14]），多套盔甲有效解析；
-  // 普攻二段更名为「普攻 · 横扫」且 spear-basic-flick 峰值帧对称于四正方向；
-  // 普攻三段「上挑」全四向每帧双手像素均紧贴长枪枪杆（杜绝手枪分离）。
   assert.equal(proto.actionLabels?.['attack-2'], '普攻 · 横扫');
   for (const facing of directions) {
     const clip = proto.attackEffects?.['spear-basic-flick']?.clips[facing];
@@ -911,7 +881,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     }
   }
 
-  // 普攻三段「上挑」手枪像素级贴合检查：全四向每帧两条手臂的像素包络与长枪像素的最小距离均 <= 4px（严防手枪分离）
   for (const facing of directions) {
     const poseId = proto.stancePoses[`attack-3-${facing}`];
     const pose = mergedCatalog.poses[poseId];
@@ -947,7 +916,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
         assert.ok(minDist <= 4, `attack-3-${facing} (${poseId}) F${fi} 手臂 coat-front[${armEntry.part.piece}] 与长枪分离（最小距离 ${minDist.toFixed(1)}px）`);
       }
 
-      // 南北朝向「上挑」顶点帧（F3..F5）采用 ~19° 窄透视陡角切片 #17（既不外飘成 45° 东砍 maxX <= 14，也不硬化成 0° 挡脸竖棍 xSpan >= 14）
       if ((facing === 'south' || facing === 'north') && fi >= 3 && fi <= 5) {
         assert.equal(spearEntry.part.piece, 17, `attack-3-${facing} F${fi} 顶点应使用 ~19° 陡角透视切片 #17`);
         const xs = spearPts.map(([px]) => px);
@@ -959,7 +927,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     }
   }
 
-  // 防回归：spear-basic-lift 在南/北朝向采用仿原版窄 J 形 3D 透视立弧（峰值帧纵向跨度 >= 48px 且水平延展收束在肩宽附近 <= 18px）
   for (const facing of ['south', 'north'] as const) {
     const clip = proto.attackEffects?.['spear-basic-lift']?.clips[facing];
     assert.ok(clip, `missing spear-basic-lift clip for ${facing}`);
@@ -983,8 +950,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     assert.ok(maxLx <= 20 && maxLx - minLx >= 8, `spear-basic-lift ${facing} f1 水平弧宽应在窄 J 形透视区间内（[${minLx.toFixed(1)}, ${maxLx.toFixed(1)}]）`);
   }
 
-  // 防回归：虬龙扫暴阵南向全程保持正视抬头（head-front[0]、y <= 3）不低头埋胸且南北向零横晃；
-  // 万圣龙王破南向盘枪与凝势段（F0..F8）保持正视抬头不低头，南北向消除左右往复甩头。
   {
     const whirlSouth = mergedCatalog.poses[proto.stancePoses['skill-whirl-sweep-south']];
     for (let fi = 0; fi < whirlSouth.frames.length; fi++) {
@@ -1009,7 +974,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
       const hf = sovNorth.frames[fi].find(p => p.part === 'head-front')!;
       assert.equal(hf.x, 0, `skill-sovereign-pierce-north F${fi} 头部不应左右乱晃（x=${hf.x}）`);
     }
-    // 连环点枪全四向在 F1..F8 高频急刺段保持稳姿定头（不逐帧抽搐切换切片或往复抖动），且南/北向全帧 head.x === 0 零横晃、纵向跨度克制无砸头跳变
     for (const facing of directions) {
       const flurryPose = mergedCatalog.poses[proto.stancePoses[`skill-flurry-thrust-${facing}`]];
       const f1Head = flurryPose.frames[1].find(p => p.part === 'head-front')!;
@@ -1029,7 +993,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
       });
       assert.ok(Math.max(...ys) - Math.min(...ys) <= 6, `skill-flurry-thrust-${facing} 纵向头部位移过猛（span=${Math.max(...ys) - Math.min(...ys)}）`);
     }
-    // 防回归：西/东朝向全部横扫招式（基础横扫 sweep、普攻二段 attack-2、虬龙扫暴阵 skill-whirl-sweep）枪尖必须扫出饱满 180° 纵深弧幅（北侧 <= -32px 至南侧 >= +18px，总纵向跨度 >= 55px），杜绝缩成小幅平戳。
     const spearPngForSweep = loadedTextures.get(proto.texture.key)!;
     const sweepVariantKeys = proto.variants[proto.variantId];
     for (const sweepAction of ['sweep', 'attack-2', 'skill-whirl-sweep'] as const) {
@@ -1076,9 +1039,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
         }
       }
     }
-    // 防回归：持枪待机与持枪行走（idle/walk）四向采用单手「~45%..50% 黄金重心平提（Trail Carry）」：
-    // 1) 仅由单只握枪手紧贴枪杆（perp <= 2.0px），另一只空手自然垂落/摆臂且与枪杆保持安全净空（perp >= 3.0px，杜绝双手抱枪或枪杆横切空手穿模）；
-    // 2) 握枪单手必须落在 42%..53% 黄金重心区间（手前仅露 6~8px 精干木杆接红缨枪头，彻底杜绝 <35% 握太靠后漏长杆或 >55% 握到红缨/枪尖）。
     const measureSingleHandCarry = (poseId: string, fi: number, facing: Facing) => {
       const pose = mergedCatalog.poses[poseId];
       const frame = pose.frames[fi];
@@ -1158,10 +1118,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
         }
       }
     }
-    // 防回归：长枪「五段解剖分区与六大动态握把」规范：
-    // 1) 突刺/连刺/重刺/聚气动作全四向双拳投影严格落在 0%..66% 合法硬木握杆区（严禁 >66% 摸到金箍红缨/枪刃，或 <-2% 滑出铁镦悬空）；
-    // 2) 南向突刺与立枪聚气双拳必须拉开 >=12% 轴向前后握距（杜绝 1px 叠拳）；
-    // 3) 西/东向立枪聚气（skill-focus-edge 等）双拳与竖枪法向距离均 <= 4px（杜绝右手叉腰脱杆 13px）。
     const getHandProjections = (poseId: string, fi: number) => {
       const pose = mergedCatalog.poses[poseId];
       const frame = pose.frames[fi];
@@ -1248,9 +1204,6 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     }
   }
 
-  // 美术一致性防回归：
-  // 1) 同平面全长长枪切片（#0..#7, #9..#15, #18..#19, #24..#27, #29）最大像素跨度统一在 50.0..53.0px（杜绝 61px 拉伸变形）；
-  // 2) 全部 70 套姿态中长枪部件禁止使用 scaleY < 0（保持 100% 顶光高光与红缨重力一致）。
   {
     const spearPng = loadedTextures.get(proto.texture.key)!;
     const fullLengthIndices = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 18, 19, 24, 25, 26, 27, 29];

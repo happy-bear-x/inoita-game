@@ -44,7 +44,6 @@ final class UpdateManager {
 
         void onUpdateCheckResult(String result, String error);
 
-        /** 自动重试已经用尽，玩家需要看到失败并有机会手动重试。 */
         void onUpdateCheckFailed(String reason);
 
         void onDownloadProgress(int completed, int total);
@@ -107,7 +106,6 @@ final class UpdateManager {
                         files.put(entry.path, file);
                     }
                 } catch (IOException ignored) {
-                    // 读不到路径就当作没有本地文件，由 AssetsPathHandler 兜底。
                 }
             }
 
@@ -151,7 +149,6 @@ final class UpdateManager {
     }
 
     private static final String TAG = "InotiaUpdate";
-    /** 没有可用热更版本时的内建版本标识；更新检查和诊断都按它识别 APK 资源。 */
     private static final String APK_BUILD_ID = "apk";
     private static final String POINTER_PATH = "update/latest.json";
     private static final String STAGING_POINTER_PATH = "update/latest-staging.json";
@@ -233,7 +230,6 @@ final class UpdateManager {
         }
 
         worker.execute(() -> {
-            // 先读当前版本，拿到已安装版本的 builtAt；再决定要不要应用上次下载好的版本。
             try {
                 loadSnapshot();
             } catch (Exception error) {
@@ -280,12 +276,10 @@ final class UpdateManager {
         if (this.listener == listener) this.listener = null;
     }
 
-    /** 冷启动检查：不受上次检查间隔限制，但同一时间只允许一个检查。 */
     void checkForUpdate() {
         requestCheck(true);
     }
 
-    /** 回到前台时检查：距离上次检查超过 6 小时才发起，避免频繁请求。 */
     void checkForUpdateOnForeground() {
         if (BuildConfig.DEBUG || BuildConfig.UPDATE_PUBLIC_KEY.isEmpty()) return;
         if (candidate != null || !state.readyBuildId().isEmpty()) return;
@@ -430,7 +424,6 @@ final class UpdateManager {
             if (failures <= CHECK_MAX_RETRIES) {
                 scheduleCheckRetry();
             } else if (checkFailureNotified.compareAndSet(false, true)) {
-                // 自动重试已经用尽，不再沉默：让玩家看到失败并可以手动重试。
                 postToMain(() -> {
                     Listener current = listener;
                     if (current != null) current.onUpdateCheckFailed(message);
@@ -448,7 +441,6 @@ final class UpdateManager {
         }
     }
 
-    /** 把异常链里最有用的几层拼成一行，诊断能看到外层描述和系统错误号。 */
     private static String describe(Throwable error) {
         StringBuilder text = new StringBuilder();
         Throwable current = error;
@@ -462,7 +454,6 @@ final class UpdateManager {
         return text.toString();
     }
 
-    /** 玩家点了「立即更新」：后台开 3 个线程下载，全部成功后切换版本。 */
     void startDownload() {
         Candidate ready = candidate;
         if (ready == null) return;
@@ -534,13 +525,11 @@ final class UpdateManager {
         return true;
     }
 
-    /** 玩家点了「稍后」：本进程内不再重复弹，下次冷启动会重新检查。 */
     void deferUpdate() {
         Candidate ready = candidate;
         deferredBuildId = ready == null ? state.readyBuildId() : ready.manifest.buildId;
     }
 
-    /** 失败提示里的「重试」：下载失败就续传，检查失败就重新检查。 */
     void retryAfterFailure() {
         if (candidate != null) {
             startDownload();
@@ -549,7 +538,6 @@ final class UpdateManager {
         retryUpdate();
     }
 
-    /** 玩家在失败提示里点「重试」：清掉失败黑名单并立刻重新检查。 */
     void retryUpdate() {
         state.clearFailedBuildId();
         state.clearDownloadError();
@@ -652,7 +640,6 @@ final class UpdateManager {
         markReady(ready);
     }
 
-    /** 下载完成：保留 staging，等玩家确认重启或下次冷启动再切换 active。 */
     private void markReady(Candidate ready) {
         candidate = null;
         state.clearAvailable();
@@ -762,7 +749,6 @@ final class UpdateManager {
             if (current != null) current.onBootCommitted();
         });
 
-        // 清理旧版本目录是磁盘操作，不能占用调用 markBootOk 的 JS 线程。
         worker.execute(() -> {
             String previous = state.previous();
             state.clearPrevious();
@@ -878,7 +864,6 @@ final class UpdateManager {
      * 标记为不可信快照，PathHandler 会全部交给 AssetsPathHandler。
      */
     private void loadSnapshot() {
-        // 先给出构建期身份：后面读状态、读清单任何一步失败，也不会退回 "apk"。
         if (!BuildConfig.BASELINE_BUILD_ID.isEmpty()) {
             snapshot = Snapshot.apkOnly(BuildConfig.BASELINE_BUILD_ID);
             installedBuiltAt = BuildConfig.BASELINE_BUILT_AT;

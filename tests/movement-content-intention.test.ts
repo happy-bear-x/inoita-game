@@ -38,7 +38,6 @@ test('stopping a walking static content actor refreshes the content index and de
   const oldPosition={x:80,y:80};
   assert.equal(navigation.blockedByContent(probe,oldPosition),true,'初始位置应被内容索引命中');
 
-  // 剧情走位会临时取消固定，但不会调用 place。
   body.setImmovable(false);
   const route=movement.walkTo(walker,{x:240,y:240},160);
 

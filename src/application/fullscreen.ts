@@ -25,7 +25,6 @@ function legacyDocument(): LegacyDocument | undefined {
 /** 全屏在此环境的可用状态：可用、APK 壳（已沉浸式）、浏览器不支持。 */
 export type FullscreenStatus = 'available' | 'packaged' | 'unsupported';
 
-/** 判断当前环境能否进入浏览器全屏，以及不能时的原因。 */
 export function fullscreenStatus(): FullscreenStatus {
   const doc = legacyDocument();
   if (!doc) return 'unsupported';
@@ -38,7 +37,6 @@ export function fullscreenStatus(): FullscreenStatus {
   return typeof request === 'function' && enabled !== false ? 'available' : 'unsupported';
 }
 
-/** 当前是否处于浏览器全屏。 */
 export function fullscreenActive(): boolean {
   const doc = legacyDocument();
   return Boolean(doc?.fullscreenElement ?? doc?.webkitFullscreenElement);

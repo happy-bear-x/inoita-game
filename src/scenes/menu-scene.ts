@@ -21,7 +21,6 @@ export class MenuScene extends Phaser.Scene {
       previous.dispose();
     }
     const page = new TitleMenuController(this, this.app, this.titleAssets, () => this.scene.restart()); this.page = page;
-    // 场景层负责恢复、暂停与尺寸变化；页面 controller 只处理自己的状态和 DOM。
     this.events.on(Phaser.Scenes.Events.RESUME, page.renderOnResume, page);
     this.events.on(Phaser.Scenes.Events.PAUSE, page.hideCredentials);
     this.scale.on('resize', page.resize, page);

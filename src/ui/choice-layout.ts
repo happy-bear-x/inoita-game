@@ -1,11 +1,6 @@
-/**
- * 剧情/任务选项面板的竖排布局。场景负责量文字高度，这里只算几何：
- * 面板尽量向上长到放得下所有选项，放不下时选项区滚动，按钮高度始终够放下换行后的标签。
- */
 interface ChoiceLayoutInput {
   promptHeight: number;
   descriptionHeight?: number;
-  /** 每个选项标签按选项宽度换行后的实际文字高度。 */
   optionTextHeights: readonly number[];
 }
 
@@ -21,12 +16,9 @@ interface ChoiceLayout {
   options: { y: number; height: number }[];
 }
 
-/** 选项按钮的最小高度、间距与文字上下留白；面板底边与顶端留白。 */
 const OPTION_MIN_HEIGHT = 56, OPTION_GAP = 8, OPTION_TEXT_PADDING = 20;
 const PANEL_BOTTOM = 620, PANEL_TOP_LIMIT = 20;
-/** 面板顶部内边距、底部内边距，以及描述行与选项之间的间距、描述区最大高度。 */
 const HEADER_PADDING_TOP = 14, PANEL_PADDING_BOTTOM = 16;
-/** 标题/描述区与选项列表之间的固定留白。 */
 const LIST_HEADER_GAP = 16;
 const DESCRIPTION_GAP = 10, DESCRIPTION_VIEW_HEIGHT = 44;
 

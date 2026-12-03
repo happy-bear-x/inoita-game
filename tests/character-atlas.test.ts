@@ -40,7 +40,6 @@ interface AtlasPageJson { frames: Record<string, AtlasFrameJson>; meta: { size: 
 const pageJson = (index: number): AtlasPageJson =>
   JSON.parse(readFileSync(new URL(`../public/${CHARACTER_ATLAS_PAGES[index]!.data}`, import.meta.url), 'utf8')) as AtlasPageJson;
 
-/** 用真实的图集文件做一个只有 idle/attack 的替身 actor。 */
 function actorFor(file: string, frames: number): ActorDefinition {
   const clip = (name: string): AnimationClip => ({
     frameWidth: 16, frameHeight: 16, frames, originX: .5, originY: 1, frameRate: 10, mirrorX: false,
@@ -332,7 +331,6 @@ test('同一文件跨页时动画帧和待机帧各自指向正确的页', () =>
   assert.equal(sprite.texture!.key, expected[split]!.key);
   assert.equal(sprite.frame!.name, expected[split]!.frame);
   character.container.destroy();
-  // 序列的租约覆盖它实际用到的两页，释放时两页都归还。
   assert.ok(removed.includes(expected[0]!.key), '释放第一页');
   assert.ok(removed.includes(expected[split]!.key), '释放跨页后的页');
 });
@@ -344,7 +342,6 @@ test('页释放会删掉引用它的角色动画，下次切动作重新创建',
   const character = createCharacter(scene, actor, { id: 'test', actor: actor.id, x: 0, y: 0 });
   assert.ok(definitions.size > 0, '切动作时创建了全局动画');
 
-  // 模拟地图/舞台持有的页租约释放：场景纹理管理器会真正走 releaseEffectAnimations。
   const lease = retainLoadedSceneAssets(scene, [pageKey]);
   lease.release();
   assert.equal(definitions.size, 0, '引用该页的角色动画被删掉');

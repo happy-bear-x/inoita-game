@@ -20,7 +20,6 @@ test('only a successful physical summon hit draws the chance and resets the owne
   const event={kind:'summon-physical-success',ownerId:'player',opponentId:'enemy',damageKind:'physical',outcome:'hit'} as const;
   assert.deepEqual(resolveSkillReactions(reactions,event,{random:()=>0,learnedBuff:()=>undefined}),
     [{kind:'reset-skill-cooldowns',targetId:'player'}]);
-  // 阈值相等失败：抽到 30 时 30 不通过。
   assert.deepEqual(resolveSkillReactions(reactions,event,{random:()=>29/999,learnedBuff:()=>undefined}),[]);
   assert.deepEqual(resolveSkillReactions(reactions,{...event,outcome:'miss'},noBuff),[]);
   assert.deepEqual(resolveSkillReactions(reactions,{...event,damageKind:'magic' as const},noBuff),[]);

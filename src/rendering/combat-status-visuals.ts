@@ -29,7 +29,6 @@ export function enemyTapRect(actor: ActorDefinition): { x: number; y: number; wi
     right = Math.max(right, clip.frameWidth * (1 - clip.originX));
     bottom = Math.max(bottom, clip.frameHeight * (1 - clip.originY));
   }
-  // 缺少待机动作的目录（场怪物件）回落到碰撞框。
   if (!Number.isFinite(left)) {
     const box = actor.collision!;
     return { x: box.x, y: box.y, width: box.width, height: box.height };

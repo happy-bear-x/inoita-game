@@ -29,10 +29,8 @@ export interface ClassSelectionCanvasPort {
   createPreview(): CharacterPreviewPort;
 }
 
-/** 装配时传入的 StoryApp 比场景端口多一个 DOM 文字层；缺省时这一页不显示文字。 */
 export type StoryClassApp = StoryClassContext & { readonly domUi?: DomUi };
 
-/** 职业选择页的 DOM 文字节点。 */
 interface ClassDomText {
   title: DomLabel;
   descriptionClip: DomLabel;
@@ -40,7 +38,6 @@ interface ClassDomText {
   attributes: { name: DomLabel; value: DomLabel }[];
 }
 
-/** 960×640 页面坐标：说明滚动区和五行属性的位置。 */
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 640;
 /** 调试模式展示超过 6 个职业时左右对称扩宽的安全留白，确保狂战士右侧的龙枪武士在任意屏幕比例下均不被裁切。 */
@@ -59,19 +56,15 @@ export class ClassSelectionPage {
   private releaseSceneAssets?: () => void;
   private readonly app: StoryClassApp;
   private surface?: UiSurface;
-  /** 当显示调试扩展职业时，原始 960 坐标系相对画布左缘的水平居中偏移。 */
   private pageOffsetX = 0;
   private preview?: CharacterPreviewPort;
   private background?: ClassSelectionBackdropHandle;
   private selections: UiImage[] = [];
   private selected?: StoryClass;
   private request = new AbortController();
-  /** DOM 是这一页唯一的文字路径：没有 DOM 文字层时宁可不显示文字，也不回退 Phaser 文字。 */
   private domText?: ClassDomText;
-  /** 加载遮罩期间隐藏职业文案，避免 DOM 文字浮在加载页上。 */
   private domShown?: boolean;
   private descriptionScroll?: ScrollArea;
-  /** 职业选择整屏独占键盘；场景关闭时注销，避免回到标题页后继续处理按键。 */
   private unregisterInput?: () => void;
   private readonly retry: () => void;
   private readonly canvas?: ClassSelectionCanvasPort;
@@ -108,7 +101,6 @@ export class ClassSelectionPage {
     this.releaseSceneAssets?.();
     this.releaseSceneAssets = undefined;
   }
-  /** 加载开始/结束时同步隐藏或恢复职业文案；DOM 在画布之上，不主动让位会盖住加载页。 */
   update(): void {
     const shown = this.app.ui.ready && !this.app.suspended;
     if (shown === this.domShown) return;
@@ -164,7 +156,6 @@ export class ClassSelectionPage {
       }
     });
     view.button('', 334 + ox, 388, 292, 77, () => {
-      // 加载页由正式界面场景画在画布上，DOM 文案要先让位，别浮到加载背景上面。
       this.domShown = false; this.setDomVisible(false); this.preview?.visible(false);
       this.app.startStory?.(this.selected!.id);
     }, { image: catalog.assets.start, pressed: catalog.assets.startPressed, guard }).setData('label', '开始游戏');
@@ -197,7 +188,6 @@ export class ClassSelectionPage {
     this.preview?.layout();
     this.layoutDomText();
   }
-  /** 页面坐标 → 画框内 CSS 坐标，图片与文字共用页面变换。 */
   private domMatrix(): { scale: number; point: (x: number, y: number) => { x: number; y: number } } {
     const matrix = this.surface?.root.getWorldTransformMatrix();
     if (!matrix) return { scale: 1, point: (x, y) => ({ x, y }) };
@@ -222,7 +212,6 @@ export class ClassSelectionPage {
     }
     return pair;
   }
-  /** 职业名、说明和属性都只写 DOM；说明的换行宽度和行高按页面坐标乘当次缩放。 */
   private renderDomText(entry: StoryClass): void {
     const dom = this.ensureDomText(); if (!dom) return;
     const shown = this.app.ui.ready && !this.app.suspended;

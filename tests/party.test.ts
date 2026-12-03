@@ -109,7 +109,6 @@ test('story companions use authored join and leave without inventing an event in
   party.joinStory('story-example');
   assert.deepEqual(startingItems.map(item=>party.bag.count(item)),looseAtJoin,'归队后背包里不额外留一套初始装备');
   assert.deepEqual(party.bag.equipmentFor(member.id),wornBeforeLeave,'归队穿回同一批装备实例，没有重新生成');
-  // 离队状态也要能存读档：退役装备记录跟着背包走，读档后归队仍复用原实例。
   assert.equal(party.leaveStory('story-example'),true);
   const checkpoint=party.bag.captureState(),
     hero2=new BattleCharacter('dark-knight',stats,items),party2=new PartyRoster(hero2,stats,items,story,()=>{});
@@ -331,7 +330,6 @@ test('adjacentLivingMember cycles forward and backward, wraps, and tolerates a m
   assert.equal(adjacentLivingMember(ids,'a',-1),'player');
   assert.equal(adjacentLivingMember(['player'],'player',1),'player');
   assert.equal(adjacentLivingMember([],'player',1),undefined);
-  // 刚阵亡的操控者不在存活列表里：正向取第一个、反向取最后一个。
   assert.equal(adjacentLivingMember(ids,'dead',1),'player');
   assert.equal(adjacentLivingMember(ids,'dead',-1),'b');
 });

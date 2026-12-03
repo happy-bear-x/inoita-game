@@ -87,7 +87,6 @@ export class KeyBindingPreferences {
       const { format, bindings } = saved as { format?: unknown; bindings?: unknown };
       if (format !== FORMAT || !bindings || typeof bindings !== 'object' || Array.isArray(bindings)) return result;
 
-      // 先合并全部有效项再统一判重，避免互换两个已绑定按键时误判冲突
       for (const action of KEY_ACTIONS) {
         const raw = (bindings as Record<string, unknown>)[action];
         if (typeof raw !== 'string') continue;

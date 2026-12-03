@@ -23,7 +23,6 @@ interface SkillExecutionPort extends SkillExecutionHost {
   resolved?(hit: SkillUnitHit): void;
 }
 
-/** 主动释放与追加释放使用同一份目标、预备数值和失败历史。 */
 export function executeSkillUnits(request: Omit<SkillExecution, 'cueIndex'>, port: SkillExecutionPort): ResolvedSkillUnit[] {
   const { casterId, cues } = request;
   const skill = { ...request.skill, level: request.skill.level ?? 1 };

@@ -435,7 +435,6 @@ test('Session.placeGroundRewards works standalone outside enclosing atomic and S
     catalog,
   );
 
-  // 独立调用 placeGroundRewards（不套外层 atomic）不得抛 TypeError，且失败套外层 atomic 时可回滚地图掉落。
   session.placeGroundRewards('town', 12, 16, [{ kind: 'money', amount: 15 }]);
   assert.equal(groundLootFor(session).dropsOnMap('town').length, 1);
 
@@ -446,7 +445,6 @@ test('Session.placeGroundRewards works standalone outside enclosing atomic and S
   }, ['bag']), /rollback ground rewards/);
   assert.equal(groundLootFor(session).dropsOnMap('town').length, 1);
 
-  // batchNotifications 期间新增任务道具时，marker() 仍应刷新并返回最新的 'ready'。
   assert.equal(session.accept('q-fetch'), true);
   assert.equal(session.marker('elder'), 'active');
   session.batchNotifications(() => {

@@ -61,7 +61,6 @@ final class AssetContentServer implements CefriumContentServer {
         this.manager = manager;
     }
 
-    /** 注册一次并跟随进程；Activity 重建时直接复用。 */
     static synchronized AssetContentServer install(Context context, UpdateManager manager) {
         if (instance != null) return instance;
         AssetContentServer server = new AssetContentServer(context, manager);
@@ -74,7 +73,6 @@ final class AssetContentServer implements CefriumContentServer {
         frameRateListener = listener;
     }
 
-    /** 只清空自己设置的监听，避免新旧 Activity 互相覆盖。 */
     void clearFrameRateListener(FrameRateListener listener) {
         if (frameRateListener == listener) frameRateListener = null;
     }
@@ -105,7 +103,6 @@ final class AssetContentServer implements CefriumContentServer {
         return empty(ok ? 200 : 500, ok ? "OK" : "Internal Server Error");
     }
 
-    /** 页面只报 30/60；壳自己选刷新率能整除它的显示模式。 */
     private CefriumContentResponse nativeFrameRate(CefriumContentRequest request) {
         String query = request.getQuery();
         String value = query == null ? null : Uri.parse("?" + query).getQueryParameter("rate");

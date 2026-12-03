@@ -31,13 +31,6 @@ test('all 105 skills provide eight ranks for both stable character identities',(
   assert.equal(memberSkillGrowth('recruited-companion'),'companion');
 });
 
-/**
- * 42 个被动技能的通用形状集中在这里断言。各个技能自己的用例不再重复这几条规则——
- * 从前它们散在 5~7 个文件里各写一遍，规则一变就要改多处，漏掉哪处只会表现为
- * 「部分技能测了新规则、部分没测」，从红绿看不出来。
- *
- * 集合本身靠**数量**钉住，而不是「先按 kind 过滤再断言 kind」——那是重言式。
- */
 test('passive skills share the original rank shape and split cleanly on reaction tables',()=>{
   const passives=Object.values(catalog.skills).filter(skill=>skill.kind==='passive');
   assert.equal(passives.length,42);

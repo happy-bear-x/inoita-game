@@ -4,14 +4,12 @@ import { registerHooks } from 'node:module';
 import type Phaser from 'phaser';
 import type { CharacterVisual } from '../src/rendering/characters.ts';
 
-// `setCharacterClip` 只在需要 Phaser 的显示对象，替身足够。
 const hook = registerHooks({ resolve(specifier, context, next) { return specifier === 'phaser'
   ? { url: 'data:text/javascript,export default {BlendModes:{NORMAL:0,SCREEN:1,ADD:2,MULTIPLY:3}}', shortCircuit: true }
   : next(specifier, context); } });
 const { setCharacterClip } = await import('../src/rendering/characters.ts');
 hook.deregister();
 
-// 这里只验证动作的重复规则；`file` 为空表示动态贴图，是唯一不需要图集映射的路径。
 const clip = (key: string, mirrorX = false) => ({ frameWidth: 1, frameHeight: 1, frames: 3, originX: 0, originY: 0,
   frameRate: 10, mirrorX, layers: [{ key, file: '', blend: 'normal' }] });
 

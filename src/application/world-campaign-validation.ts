@@ -621,7 +621,6 @@ export function parseCampaign(value: unknown): Campaign {
   validateCampaignReferences(result, questIds, eventIds);
   validateQuestDependencies(result, questIds);
   for (const enemy of result.enemyPlacements ?? []) requireValue(questIds.has(enemy.activeQuest), enemy.id, '任务敌人引用了不存在的任务');
-  // Bake authority prefixes once at parse time so runtime lookups do not re-parse ID prefixes.
   for (const item of [...result.placements, ...result.mapEntryPlacements ?? []]) item.authority ??= placementAuthority(item);
   for (const script of Object.values(result.scripts)) {
     for (const node of script.nodes) {

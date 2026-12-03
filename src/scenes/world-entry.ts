@@ -470,7 +470,6 @@ async function finalizeWorldEntry(
 ): Promise<void> {
   const { ui, director } = host.app;
   const entryStoryPending = !options.suppressEntry && hasPendingEntryStory(host, map.id);
-  // Defer entry checkpoint when an immediate map-entry cutscene or boss fight is about to run.
   if (!options.fromCheckpoint && (!host.app.checkpoint.available || (!options.checkpoint && !options.silentEntry && !entryStoryPending))) {
     host.captureEntryCheckpoint();
   } else {
@@ -493,7 +492,6 @@ async function finalizeWorldEntry(
     }
   }
   if (options.resumeStory || options.fromCheckpoint) {
-    // Snapshot restoration already projected the world, so skip redundant retry() projection/checkpointing.
     director.acknowledgeWorldRestored?.();
   }
   let entryStory: (() => Promise<boolean>) | undefined;

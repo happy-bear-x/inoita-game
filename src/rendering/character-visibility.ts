@@ -5,7 +5,6 @@ export interface StealthVisualTarget {
 
 const hidden = new WeakSet<StealthVisualTarget>();
 const originalAlpha = new WeakMap<StealthVisualTarget['layers'][number], number>();
-/** 隐身时人物图层保留一半透明度；容器上的死亡淡出和头顶状态不受影响。 */
 const STEALTH_ALPHA_SCALE = 0.5;
 
 /** 隐身只影响人物图层；容器上的死亡淡出和头顶状态保持各自的透明度。 */

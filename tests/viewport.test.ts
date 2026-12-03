@@ -3,12 +3,10 @@ import assert from 'node:assert/strict';
 import {fitViewport,configureCanvas,screenRectToCanvas,readSafeArea} from '../src/ui/viewport.ts';
 import {controlViewport} from '../src/ui/viewport.ts';
 
-/** 假窗口对象：测试只需要 `fitViewport` 读的 `visualViewport`。 */
 interface FakeWindow {
  visualViewport?: {width: number; height: number; offsetLeft: number; offsetTop: number};
 }
 
-/** 假样式对象：`setProperty` 把值写回自身，断言随后直接读这些属性。 */
 type FakeStyle = {setProperty(name: string, value: string): void} & Record<string, unknown>;
 
 test('viewport offsets and safe insets affect the frame and controls separately, with a window fallback',()=>{
@@ -152,7 +150,6 @@ test('canvas follows the chosen render scale without exceeding the device pixel 
   scale.width=960;scale.height=640;scale.zoom=1;
   globals.window={devicePixelRatio:1};configureCanvas(game,2);
   assert.deepEqual([scale.width,scale.height,scale.zoom,style.width,style.height],[844,390,1,'844px','390px']);
-  // 画框尺寸变化后按当前档位重算，CSS 尺寸始终贴合画框。
   bounds.width=960;bounds.height=640;
   globals.window={devicePixelRatio:3};configureCanvas(game,2);
   assert.deepEqual([scale.width,scale.height,scale.zoom,style.width,style.height],[1920,1280,.5,'960px','640px']);

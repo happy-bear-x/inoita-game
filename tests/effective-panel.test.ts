@@ -65,7 +65,6 @@ test('live resolver applies buffs and temporary attributes without double-counti
       {attribute:'maxHealth',operation:{kind:'add',amount:200}},
     ],
   },'caster');
-  // 临时属性只能通过快照注入；公开 setter 写的是已经算完的数值。
   const state=conditions.captureState();
   state.temporary=[['hero',[['physicalAttack',{operation:{kind:'add',amount:25}}]]]];
   conditions.restoreState(state);
@@ -82,7 +81,6 @@ test('live resolver applies buffs and temporary attributes without double-counti
   assert.equal(display.criticalDamage,1100,'被动 100 只加一次');
   assert.equal(display.criticalDamage,combat.criticalDamage);
 
-  // 传入 resolver 时，effectiveCharacterPanel 不再自己套 modifiers；两边都加会变成 40。
   const plain=effectiveCharacterPanel(panel,1,passives,(_key,base)=>base);
   assert.equal(plain.criticalRate,panel.criticalRate);
   assert.equal(plain.criticalDamage,panel.criticalDamage);

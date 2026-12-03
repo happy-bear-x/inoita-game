@@ -84,7 +84,6 @@ function shieldDamage(damage: number, target: PhysicalFighter): number {
   const defense = div(target.shieldBlock * 2 * (PER_MILLE + (target.defenseRate ?? 0)), PER_MILLE);
   const reduction = physicalResistanceFor(defense, target.level);
   const product = damage * (PER_MILLE - reduction);
-  // 负数乘积还没超过 -1000‰ 时取整为 0；压得更低才保底 1 点伤害。
   return product >= -999 ? div(product, PER_MILLE) : 1;
 }
 

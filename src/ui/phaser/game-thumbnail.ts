@@ -13,7 +13,6 @@ const SAVE_THUMBNAIL_QUALITY = 0.7;
 const POST_RENDER_EVENT = 'postrender';
 const SNAPSHOT_TIMEOUT_MS = 1200;
 
-/** 等比缩到最大宽高内，不放大。 */
 export function thumbnailSize(width: number, height: number,
   maxWidth = SAVE_THUMBNAIL_MAX_WIDTH, maxHeight = SAVE_THUMBNAIL_MAX_HEIGHT): { width: number; height: number } {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0)
@@ -62,12 +61,10 @@ interface PostRenderEmitter {
   off(event: string, listener: () => void): unknown;
 }
 
-/** 同一局的手动和自动存档共享正在等的画面，以及最近一次成功的截图。 */
 export class SaveThumbnails {
   private pending?: { promise: Promise<string | undefined>; cancel(): void };
   private screenshot?: string;
   private scratch?: HTMLCanvasElement;
-  /** 已排定、还没到渲染后回调的监听器；换局时立即摘除，防止回读旧局画面。 */
   private queued?: {
     renderer: PostRenderEmitter;
     listener: () => void;
@@ -80,7 +77,6 @@ export class SaveThumbnails {
     this.screenshot = undefined;
   }
 
-  /** 清掉还在等下一帧的 `postrender` 监听，避免换局后仍截取旧画布画面。 */
   private releaseQueuedSnapshot(): void {
     const queued = this.queued;
     this.queued = undefined;

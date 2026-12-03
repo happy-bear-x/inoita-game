@@ -185,7 +185,6 @@ export function extractRelativeMarkdownLinks(markdown: string): string[] {
   return targets;
 }
 
-/** 提取文档正文行内反引号中的仓库相对路径（排除代码块、通配符与占位符）。 */
 export function extractRepoCodePaths(markdown: string): string[] {
   const withoutFences = stripFencedCodeBlocks(markdown.replace(/\r\n/g, '\n'));
   const paths: string[] = [];
@@ -203,7 +202,6 @@ export function extractRepoCodePaths(markdown: string): string[] {
   return paths;
 }
 
-/** 提取文档中引用的 `npm run <script>` 命令名（跳过 `{...}` 展开与 `<...>` 占位符）。 */
 export function extractNpmRunScripts(markdown: string): string[] {
   const normalized = markdown.replace(/\r\n/g, '\n');
   const scripts: string[] = [];
@@ -442,7 +440,6 @@ export function lintWiki(rootDir: string): WikiLintResult {
       }
     }
 
-    // 历史演进日志可能记录已删除旧文件，正文代码路径检查仅作用于活跃文档与护栏。
     if (relMd !== 'docs/log.md') {
       for (const codePath of extractRepoCodePaths(content)) {
         const target = path.resolve(resolvedRoot, codePath);

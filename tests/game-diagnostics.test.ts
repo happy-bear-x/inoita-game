@@ -73,7 +73,6 @@ function client(storage = new Map<string, string>(), brokenStorage = false,
     runTimers() { for (const timer of timeouts.splice(0)) timer.callback(); } };
 }
 
-/** 只实现收集器用到的 IndexedDB 子集：add/delete/count/getAll/openCursor。 */
 function fakeIndexedDB(options: { failAdds?: boolean } = {}) {
   const stores = new Map<string, Map<number, Record<string, unknown>>>();
   let nextKey = 1;
@@ -253,7 +252,6 @@ test('clean pagehide does not trigger false session-recovered even if an older r
   await settle();
   first.windowEvents.emit('pagehide');
   await settle();
-  // 模拟 session-end 已单独上传删除、旧心跳还留在 IndexedDB，且应急槽被清空。
   storage.delete('inotia4.diagnostics.session-end.v1');
   const firstEntries = fake.entries();
   const endEntry = firstEntries.find(entry => entry.kind === 'session-end');

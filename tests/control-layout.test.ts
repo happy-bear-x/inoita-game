@@ -122,7 +122,6 @@ test('user scale enlarges one control around its saved center and leaves others 
   const layout = resolveControlLayout(viewport, {attack: {x: .5, y: .5, scale: 1.5}});
   assert.deepEqual([layout.attack.x, layout.attack.y, layout.attack.width, layout.attack.height],
     [480, 320, 238.5, 240]);
-  // 屏幕适配缩放和用户倍率分开：前者仍按安全区算。
   assert.equal(layout.attack.scale, 1);
   assert.equal(layout.attack.userScale, 1.5);
   assert.equal(layout['slot-0'].userScale, 1);
@@ -138,7 +137,6 @@ test('scaled controls still clamp inside the safe area', () => {
 
 test('max scale keeps the center fixed and only allows what fits the safe area', () => {
   assert.equal(maxControlScale(viewport, 'attack', {attack: {x: .5, y: .5}}), 2);
-  // 拖到左上角后中心被夹在 (79.5, 80)，水平方向只剩 79.5 的半宽，所以最大只能是 1 倍。
   assert.ok(Math.abs(maxControlScale(viewport, 'attack', {attack: {x: 0, y: 0}}) - 1) < 1e-9);
 });
 
@@ -146,13 +144,10 @@ test('saved scales roundtrip, survive position changes and read legacy layouts a
   const storage = new MemoryStorage(), preferences = new ControlLayoutPreferences(storage);
   preferences.set('attack', {x: .4, y: .7}, 1.5);
   assert.deepEqual(preferences.snapshot(), {attack: {x: .4, y: .7, scale: 1.5}});
-  // 只改位置时保留该控件已有的倍率。
   preferences.set('attack', {x: .5, y: .6});
   assert.deepEqual(new ControlLayoutPreferences(storage).snapshot(), {attack: {x: .5, y: .6, scale: 1.5}});
-  // 上一版只存位置，读取时按 1 倍处理。
   storage.data.set(CONTROL_LAYOUT_STORAGE_KEY, JSON.stringify({version: 1, positions: {attack: {x: .2, y: .3}}}));
   assert.deepEqual(new ControlLayoutPreferences(storage).snapshot(), {attack: {x: .2, y: .3}});
-  // 超出范围的倍率整条记录不采用。
   storage.data.set(CONTROL_LAYOUT_STORAGE_KEY, JSON.stringify({version: 2, positions: {attack: {x: .2, y: .3, scale: 3}}}));
   assert.deepEqual(new ControlLayoutPreferences(storage).snapshot(), {});
   const guarded = new ControlLayoutPreferences(storage);

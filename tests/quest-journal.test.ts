@@ -46,7 +46,6 @@ test('main and side groups follow game progression rather than quest-group id or
     'quest-18': questProgress('active'),
     'quest-222': questProgress('active'),
   }));
-  // 两个都是支线；按任务在 campaign.quests 里的先后，quest-18 应排在 quest-222 前面。
   assert.deepEqual(groups.map(group => group.definition.id), ['native-group-12', 'native-group-103']);
 });
 

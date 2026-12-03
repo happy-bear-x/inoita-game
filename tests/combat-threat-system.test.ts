@@ -148,18 +148,15 @@ test('taunt snaps caster above 120% of highest rival plus attack cushion, clamps
   f.generation.set('caster', 2000);
   f.reduction.set('caster', 500);
   f.setTick(5);
-  // normalDamage = 17+23 = 40 -> 2x = 80 -> x2000‰ = 160 -> reduce 50% = 80; overtake = 1000*1.2 + 80 = 1280
   f.system.taunt('caster', 'enemy');
   assert.equal(f.score('enemy', 'caster'), 1280);
   assert.equal(f.score('enemy', 'competitor'), 1000);
   assert.equal(f.score('enemy', 'low'), 20);
   assert.equal(f.score('enemy', 'neutral-to-caster'), 2000);
   assert.equal(f.taunts.get('enemy'), 'caster');
-  // 即使同敌人的其他阵营分数更高，处于 taunted 期间仍强制选中嘲讽者；嘲讽者隐身时回退常规选敌。
   assert.equal(f.system.select('enemy', 'competitor'), 'caster');
   f.actors.get('caster')!.states = ['stealthed'];
   assert.equal(f.system.select('enemy', 'competitor'), 'competitor');
-  // 嘲讽者隐身或阵亡后，敌方残留的 taunted 状态不再吞掉存活队友的新增仇恨
   f.system.damage('low', 'enemy', 100);
   assert.equal(f.score('enemy', 'low'), 120);
   f.actors.get('caster')!.states = [];
@@ -173,11 +170,9 @@ test('a new taunter without a prior entry overrides an active old taunt instead 
   f.system.damage('pet', 'enemy', 100);
   f.taunts.set('enemy', 'pet');
   f.system.taunt('hero', 'enemy');
-  // enemy level 5 -> basePresence 40, normal 40*2 = 80 -> 100*1.2 + 80 = 200; pet clamped to 80% of 200 = 160 (kept at 100)
   assert.equal(f.score('enemy', 'hero'), 200);
   assert.equal(f.taunts.get('enemy'), 'hero');
   assert.equal(f.system.select('enemy', 'pet'), 'hero');
-  // 旧嘲讽者的后续伤害被新嘲讽门拦截
   f.system.damage('pet', 'enemy', 500);
   assert.equal(f.score('enemy', 'pet'), 100);
 });
@@ -188,7 +183,6 @@ test('refused taunt state still retains the snapped numerical lead over competit
   f.normal.set('caster', { physical: 0, magic: 0 });
   f.port.applyTaunt = () => f.events.push('state-rejected');
   f.system.taunt('caster', 'enemy');
-  // basePresence = 5*4 + 20 = 40 -> 500*1.2 + 40 = 640 (> 500*1.1 = 550!)
   assert.equal(f.score('enemy', 'caster'), 640);
   assert.equal(f.score('enemy', 'competitor'), 500);
   assert.equal(f.system.select('enemy', 'competitor'), 'caster');
@@ -206,7 +200,6 @@ test('presence threat scales by generationRate so front-line tanks naturally out
   f.actors.get('tank')!.role = 'member';
   f.generation.set('mage', 700);
   f.generation.set('tank', 2300);
-  // 即使主角排在前面先被 notice，前排持盾黑骑凭 2300‰ 初始存在仇恨仍在首次选敌时接住野怪
   f.system.notice('enemy', 'mage');
   f.system.notice('enemy', 'tank');
   assert.equal(f.score('enemy', 'mage'), 42);
@@ -220,7 +213,6 @@ test('summon notice does not hijack aggro from a tank, but peels when its non-ta
   f.summonOwners.set('summon', 'mage');
   f.tanks.add('tank');
 
-  // 场景 1：主坦正在扛怪，黑魔导招出召唤物 -> 只记常规存在仇恨 40，绝不 120% 抢主坦的怪
   f.system.restoreState({
     entries: [
       { ownerId: 'enemy', sourceId: 'tank', score: 1000, updatedTick: 1 },
@@ -232,7 +224,6 @@ test('summon notice does not hijack aggro from a tank, but peels when its non-ta
   assert.equal(f.score('enemy', 'summon'), 40);
   assert.equal(f.system.select('enemy', 'tank'), 'tank');
 
-  // 场景 2：怪物正在追击脆皮主人 mage -> 召唤物抬升至 ceil(300*1.15)+40 = 385 (> 300*1.1)，立刻替主人挡刀
   f.system.clear();
   f.system.restoreState({ entries: [{ ownerId: 'enemy', sourceId: 'mage', score: 300, updatedTick: 1 }] });
   f.current.set('enemy', 'mage');

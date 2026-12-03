@@ -67,7 +67,6 @@ function fixture(casterRank = 8, plainRank = 0) {
   });
   const baseAccepted = harness.settlement.applyAcceptedEffects.bind(harness.settlement);
   harness.settlement.applyAcceptedEffects = (sourceId, targetId, effect) => {
-    // 只记父增益自己的那次；子增益身上没有接受钩子。
     if (effect.onAccepted?.length) log.push('accepted');
     baseAccepted(sourceId, targetId, effect);
   };
@@ -89,7 +88,6 @@ test('an accepted parent gives the caster the child, copying the parent cap when
   const child = run.childState('player');
   assert.equal(child?.strength, 2013, '子增益按施法者八级的原版强度比较替换优先级');
   assert.equal(run.conditions.attribute('player', 'physicalDamageRate', 0), 320);
-  // 施法者自己带着一级父增益（上限 105），所以子增益复制 105 而不是用它自己的 270。
   assert.equal(run.conditions.buffLifetimeFrames('player', 'bard-of-destruction'), 105);
   assert.equal(run.conditions.buffLifetimeFrames('player', 'summon-bard'), 105);
 });
@@ -99,7 +97,6 @@ test('a parent on someone else leaves the child at its own formula cap', () => {
   assert.equal(elsewhere.apply('plain', 'player', 1), true);
   assert.equal(elsewhere.childState('plain'), undefined, '来源是施法者，子增益不去目标身上');
   assert.equal(elsewhere.conditions.buffLifetimeFrames('player', 'bard-of-destruction'), 270, '没有父增益就用八级子自己的上限');
-  // 反向对照：一级子增益遇到八级父增益，也按父的 270 而不是自己的 105。
   const weaker = fixture(1);
   assert.equal(weaker.apply('player', 'player', 8), true);
   assert.equal(weaker.conditions.buffLifetimeFrames('player', 'bard-of-destruction'), 270);
@@ -111,11 +108,9 @@ test('a lower-rank parent is refused and creates nothing', () => {
   assert.equal(run.apply('player', 'player', 8), true);
   assert.equal(run.conditions.buffLifetimeFrames('player', 'bard-of-destruction'), 270);
   assert.deepEqual(run.log, ['accepted']);
-  // 低等级父增益被 applyBuff 直接拒绝，接受钩子一次都不进。
   assert.equal(run.apply('player', 'player', 1), false);
   assert.deepEqual(run.log, ['accepted'], '被拒绝时不执行接受钩子');
   assert.equal(run.conditions.buffLifetimeFrames('player', 'bard-of-destruction'), 270, '子增益保持在原来的上限');
-  // 没学这个被动的人挂上父增益也不会建子增益。
   const plain = fixture(0);
   assert.equal(plain.apply('plain', 'plain', 1), true);
   assert.equal(plain.childState('plain'), undefined);

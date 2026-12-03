@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import { parseCampaign } from '../src/application/content-validation.ts';
 import type { CollisionBox, EntityPlacement, WorldMap } from '../src/domain/content.ts';
 
-/** 放火烧军备仓库：火焰是演出生成的固定机关，脚下碰撞盒不能压住可走地面。 */
 const read = (name: string) => JSON.parse(fs.readFileSync(new URL(`../public/content/${name}.json`, import.meta.url), 'utf8'));
 const campaign = parseCampaign(read('campaign'));
 const map = read('maps/east-kamuran-b52d2b0e') as WorldMap;

@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-/** 构建版本：只随对应目录的内容变化，不随 checkout 时间或重新构建变化。 */
 interface BuildVersions {
   assetVersion: string;
   contentVersion: string;
@@ -65,7 +64,6 @@ function appendVersion(url: string, version: string): string {
   return `${base}${base.includes('?') ? '&' : '?'}v=${encodeURIComponent(version)}${suffix}`;
 }
 
-/** 给 index.html 里的 assets 预载/图标补版本；不碰 bundles、外链与 data URI。 */
 export function versionHtmlAssets(html: string, assetVersion: string): string {
   if (!assetVersion) return html;
   return html.replace(/\b(href|src)=(["'])([^"']+)\2/g, (match, attribute: string, quote: string, url: string) => {

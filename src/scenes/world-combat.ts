@@ -273,7 +273,6 @@ export class WorldCombat {
     for (const enemy of this.enemyManager.arena) {
       const state = enemy.controller?.actionState();
       if (!state || state === 'idle' || state === 'wandering') continue;
-      // 友方召唤物在非战斗状态下跟着主人走或归队不是交战，否则永远推迟自动存档。
       if (enemy.summonedBy && this.memberOf(enemy.summonedBy) && state !== 'chasing' && state !== 'attacking') continue;
       return true;
     }

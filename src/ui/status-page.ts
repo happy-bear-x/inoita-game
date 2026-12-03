@@ -158,7 +158,6 @@ export class StatusPage {
     catch (error) { this.host.notice = (error as Error).message; this.host.menuText?.renderPage('status'); }
   }
   private beginAllocationInput(stat: PrimaryStat): void {
-    // 另一根手指可能还按着「+/-」；打开输入卡前先停掉后台连加，避免读到的上限马上过期。
     this.cancelPress();
     const allocation = this.allocation, member = this.member();
     if (this.busy || !allocation || !member) return;

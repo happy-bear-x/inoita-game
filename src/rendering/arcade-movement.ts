@@ -5,11 +5,8 @@ import { WalkRoute } from '../domain/walk-route.ts';
 
 /** 角色默认的脚点碰撞盒：脚点在盒子中心，8×8 像素；内容没写 collision 时使用。 */
 export const DEFAULT_FOOT_COLLISION: Readonly<GameRectangle> = Object.freeze({ x: -4, y: -4, width: 8, height: 8 });
-/** 物理结算坐标变化小于这个距离（像素）时视为站立不动。 */
 const WALKING_EPSILON_PX = 0.01;
-/** 判断物理约束是否真的截断了本步位移的浮点容差（像素）。 */
 const MOTION_EPSILON_PX = 1e-7;
-/** 卡墙后找不到落点时，隔这么久（毫秒）再试一次，避免每帧全图扫描。 */
 const WALL_RETRY_MS = 500;
 
 /** 结算位移在没有新物理步的绘制帧间保留，且包含碰撞分离。 */
@@ -27,25 +24,18 @@ export function movementBodyClass(Base: typeof Phaser.Physics.Arcade.Body) {
     private stepStart?: Point;
     private suspended = false;
     private resumeImmovable = false;
-    /** 注册意图：由移动层驱动的角色（true）还是内容摆放的实体（false）。 */
     private movable = true;
     noclip = false;
-    /** 是否允许在脚点非法时按整盒落点自愈；主角、佣兵与友方召唤物开启。 */
     private terrainRecovery = true;
     get recoversTerrain(): boolean { return this.terrainRecovery; }
     /** 内容摆放的机关（火焰、路障、宝箱）：不会自己移动，卡住自愈可以作为落点判断的障碍。 */
     get contentActor(): boolean { return !this.movable; }
-    /** 是否正在推进一个移动意图；静态角色拿到意图后也要临时参与插值采样。 */
     get hasIntention(): boolean { return this.intention !== undefined; }
-    /** 被物理分离挤进阻挡格后拉回来的次数与最近一次的前后位置；卡墙排查用。 */
     private wallRecoveries = 0;
     private lastWallRecovery?: { from: Point; to: Point };
-    /** 被火焰、路障这类内容机关压住后自愈的次数与最近一次的前后位置。 */
     private contentRecoveries = 0;
     private lastContentRecovery?: { from: Point; to: Point };
-    /** 找不到合法落点时别每帧全图扫描：隔 500ms 再试。 */
     private wallRetryAt = 0;
-    /** 队伍单位带着非法脚点起跑的次数：第一次非法写入的旁证。 */
     private illegalStarts = 0;
     setPaused(paused: boolean): void {
       if (this.suspended === paused) return;
@@ -80,7 +70,6 @@ export function movementBodyClass(Base: typeof Phaser.Physics.Arcade.Body) {
     override update(delta: number): void {
       if (this.suspended) { this.stop(); return; }
       if (!this.navigation || !this.actor.enabled()) { this.stop(); super.update(delta); return; }
-      // 内容摆放的机关、门和宝箱不会自己移动；没有移动意图时不必每步做地形约束。
       if (!this.movable && !this.intention) { this.resetFlags(); this.setVelocity(0, 0); super.update(delta); return; }
       const start = this.footPosition(); this.stepStart = start;
       if (this.terrainRecovery && !this.navigation.terrainFree(start)) this.illegalStarts += 1;
@@ -111,17 +100,13 @@ export function movementBodyClass(Base: typeof Phaser.Physics.Arcade.Body) {
     }
     /** 分离人物后校验地形，防止碰撞修正把脚点挤入阻挡格。 */
     settleStep(): void {
-      // 固定内容体不会被碰撞分离推动；没有移动意图时无需每步重复校验。
       if ((!this.movable && !this.intention) || this.noclip || !this.stepStart) return;
       const pushed = this.footPosition();
       const shape = this.actor.shape();
       const terrainBlocked = !this.navigation.terrainFree(pushed);
-      // 内容机关（火焰、路障、宝箱）也会把队伍单位夹住；敌方/队友的贴身接触仍交给物理分离。
       const contentBlocked = this.terrainRecovery && this.navigation.blockedByContent(shape, pushed, this.actor);
       if (!terrainBlocked && !contentBlocked) return;
       const displaced = pushed.x !== this.stepStart.x || pushed.y !== this.stepStart.y;
-      // 物理分离把脚点推进了阻挡格：先退回这一物理步的起点。
-      // 对本来就站在阻挡格上的内容实体，起点与当前坐标相同，等于原地写回，不改内容坐标。
       this.position.set(this.stepStart.x + this.collision.x, this.stepStart.y + this.collision.y);
       this.updateCenter(); this.stop();
       if (displaced && terrainBlocked) {
@@ -131,8 +116,6 @@ export function movementBodyClass(Base: typeof Phaser.Physics.Arcade.Body) {
       const start = this.footPosition();
       const startBlocked = this.navigation.blockedByContent(shape, start, this.actor);
       if (this.navigation.terrainFree(start) && !startBlocked) return;
-      // 起点本身也不合法。主角、佣兵与友方召唤物允许搬迁，且只接受整盒落点——窄足底兜底会重新
-      // 制造「脚点合法、身体压墙」的状态。内容实体与敌人保持原位。
       if (!this.terrainRecovery) return;
       if (Date.now() < this.wallRetryAt) return;
       const landing = this.nearestLanding();

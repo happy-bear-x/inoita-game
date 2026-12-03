@@ -39,7 +39,6 @@ function completePhaserScene(){
   return scene;
 }
 
-// These tests execute the scene adapters' coordination logic without a browser renderer.
 const phaser = installPhaserStubHooks();
 const { CombatPresenter } = await import('../src/rendering/combat-presenter.ts');
 phaser.deregister();
@@ -572,13 +571,11 @@ test('every active summon of the caster is commanded, and it follows the summon 
 
 test('a spring that has already been drunk is no longer an interaction target',()=>{
   const spring={container:{visible:true,x:8,y:0},actor:{},entity:{id:'well-1',actor:'clear-springs-f6f095b4',x:8,y:0,spring:true}};
-  // 任务查询自己负责刷新投影；场景层不再每帧强制刷新整份任务状态。
   let refreshed=0;
   const host=(empty:boolean)=>buildTestWorldScene(WorldScene,{
     player:{container:{visible:true,x:0,y:0}},characters:[spring],combat:{controlledVisual:undefined},map:{id:'forest'},
     app:{session:{refresh:()=>{refreshed++;},springs:{isEmpty:()=>empty},chests:{revision:0,isOpened:()=>false},
       legendaryWeapons:{revision:0,isPulled:()=>false},storyWorld:{revision:0,isPlaced:()=>false},questBook:{version:0},
-      // 交互判定会先看任务槽、任务目标标记和可交互声明；泉水用例只关心泉水本身。
       npcQuestSlot:()=>undefined,canInteract:()=>false,status:()=>'locked' as const,markerActor:()=>undefined},
     campaign:{quests:[]}},
   });
@@ -637,7 +634,6 @@ test('party death finishes on logical time even when no Tween completion arrives
   assert.equal(stopped,1);
   soloWorld.combat.destroy();
 
-  // 有存活队友时暂停推进，已倒下主角的 10 帧退场计时不会走动
   stopped=0;
   const hero=new BattleCharacter('dark-knight',stats,items);
   const session=new Session(campaign,undefined,undefined,items,hero,battle,stats,companions);

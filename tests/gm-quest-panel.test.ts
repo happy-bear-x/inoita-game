@@ -14,7 +14,6 @@ import { COMMON_BUTTON_IMAGES } from '../src/ui/common-button.ts';
 import { UiSurface } from '../src/ui/widgets.ts';
 import { GmPanel } from '../src/ui/panels/gm-panel.ts';
 
-/** 只保留菜单节点真正用到的 Phaser 边界：事件、画框尺寸和画布矩形。 */
 class Events {
   private readonly listeners = new Map<string, { callback: (...args: any[]) => void; context?: unknown; once: boolean }[]>();
   on(event: string, callback: (...args: any[]) => void, context?: unknown) {
@@ -60,7 +59,6 @@ class MenuScene {
 const cleanupDom = installMenuDom();
 after(cleanupDom);
 
-/** 搜索框挂在 #game-frame 下：先找覆盖层，再找里面的原生输入。 */
 function questSearchRoot(): MenuElement | undefined {
   return domWindow.children[0]!.children.find(node => node.id === 'game-frame')!.children
     .find(node => String(node.className).includes('gm-quest-search'));
@@ -72,7 +70,6 @@ function questSearchField(): MenuElement | undefined {
 function questSearchValue(): string {
   return (questSearchField() as unknown as { value: string } | undefined)?.value ?? '';
 }
-/** 模拟输入框事件；真实浏览器里由用户敲键盘触发。 */
 function typeQuestSearch(value: string): void {
   const field = questSearchField();
   assert.ok(field, '搜索框存在');
@@ -89,7 +86,6 @@ function pressQuestSearchKey(key: string): void {
 const preloaded = await domAssets.preloadFiles(COMMON_BUTTON_IMAGES, new AbortController().signal, () => {});
 after(() => preloaded.release());
 
-/** 记录所有创建过的 DOM 节点，按钮标签和顺序都从这份名单里找。 */
 const created: UiNode[] = [];
 
 const quest = (id: string, title: string): CampaignQuest => ({
@@ -251,7 +247,6 @@ test('the GM quest tab lists every group in catalog order with interleaved side 
   assert.ok(f.button('任务组 支线乙').y < f.button('任务组 主线丙').y, '支线组排在主线丙之前');
   assert.ok(f.texts().includes('支线'), '支线组有文字标签');
   assert.ok(f.texts().includes('当前 · 1/2 完成 · 进行中'), '当前进度组带摘要');
-  // 首次打开自动选中当前进度组，右栏直接列出组内任务（按 questIds 顺序，不反转）。
   assert.ok(f.button('任务 主线甲01'));
   assert.ok(f.button('任务 主线甲02'));
   assert.ok(f.button('任务 主线甲01').y < f.button('任务 主线甲02').y, '组内任务保持内容顺序');

@@ -72,7 +72,6 @@ test('lancer class is hidden in normal mode and exposed only in debug mode witho
   assert.equal(lancer.debugOnly, true);
   assert.equal(lancer.name, '龙枪武士');
 
-  // 普通商店、随机掉落与佣兵招募池均不混入调试期长枪内容
   for (const spearId of ['basic-spear', 'dragon-fang-spear']) {
     assert.equal(items.items[spearId]?.storeListed, false, spearId);
   }
@@ -95,7 +94,6 @@ test('starting a debug story as lancer equips basic-spear, applies 650‰ spear 
   assert.deepEqual(session.bag.equipmentItems(), { 'main-hand': 'basic-spear' });
   assert.ok(session.character?.appearance.clips['lie-side-south']);
 
-  // 验证长枪 650‰ 力量系数：力量 12 * 650 / 1000 = 7，敏捷 13 / 2 = 6
   const fighter = new BattleCharacter('lancer', stats, items);
   assert.ok(fighter.panel.physicalAttack >= 20);
 });
@@ -140,28 +138,24 @@ test('directional line, sector and front-circle hitboxes match spear reach acros
     const behind = actorAt('behind', 200 - fx * 24, 200 - fy * 24);
     const pool = [caster, farFront, flankLeft, behind, midFront, nearFront];
 
-    // 1. 狂龙穿心破：72px 直线走廊且上限 2 名目标（farFront 超距、即使不超距也截断为最近 2 个）
     const dragonCue = battle.skills['dragon-pierce']!.action!.events.find(e => e.kind === 'units')!;
     assert.equal(dragonCue.kind, 'units');
     const extraMid = actorAt('mid-2', 200 + fx * 46, 200 + fy * 46);
     const pierceHits = resolveCueTargets(dragonCue.cues[0]!, caster, undefined, [...pool, extraMid]).map(a => a.id);
     assert.deepEqual(pierceHits, ['near-front', 'mid-2'], `pierce cap facing ${facing}`);
 
-    // 2. 连环点枪终结段：80px 直线走廊贯穿，不打背后与宽侧翼
     const flurryUnits = battle.skills['flurry-thrust']!.action!.events.filter(e => e.kind === 'units');
     const flurryFinisherCue = flurryUnits[2]!;
     assert.equal(flurryFinisherCue.kind, 'units');
     const lineHits = resolveCueTargets(flurryFinisherCue.cues[0]!, caster, undefined, pool).map(a => a.id);
     assert.deepEqual(lineHits, ['near-front', 'mid-front'], `line facing ${facing}`);
 
-    // 3. 虬龙扫暴阵终结段：前方 190° 宽扇形（68px），扫中近前、中前及侧前方 flankLeft，但不打背后与 86px 远敌
     const sweepUnits = battle.skills['whirl-sweep']!.action!.events.filter(e => e.kind === 'units');
     const galeSweepCue = sweepUnits[2]!;
     assert.equal(galeSweepCue.kind, 'units');
     const sweepHits = resolveCueTargets(galeSweepCue.cues[0]!, caster, undefined, pool).map(a => a.id);
     assert.deepEqual(sweepHits, ['near-front', 'flank-left', 'mid-front'], `sector facing ${facing}`);
 
-    // 4. 伏龙震：身前 30px 落点圆（半径 36px），命中 near-front 与 mid-front，不打背后与超远敌
     const slamCue = battle.skills['dragon-slam']!.action!.events.find(e => e.kind === 'units')!;
     assert.equal(slamCue.kind, 'units');
     const slamHits = resolveCueTargets(slamCue.cues[0]!, caster, undefined, pool).map(a => a.id);
@@ -177,14 +171,13 @@ test('sovereign-pierce executes 3-act dome pulses, full-screen 4-way cross shock
   const unitEvents = action.events.filter(e => e.kind === 'units');
   assert.deepEqual(unitEvents.map(e => e.frame), [3, 6, 9, 17, 19]);
 
-  // Act 1 扣地半球能量罩触碰伤害（F3 / F6 / F9，半径 56px 全周身）
   const caster = actorAt('player', 400, 400, 'party', 'south');
-  const domeTouch = actorAt('dome-touch', 400 + 48, 400 - 20); // ~52px，触碰罩面
-  const farEast = actorAt('far-east', 400 + 300, 400 + 12);    // 东向全屏走廊内
-  const farWest = actorAt('far-west', 400 - 290, 400 - 10);    // 西向全屏走廊内
-  const farSouth = actorAt('far-south', 400 + 8, 400 + 215);   // 南向全屏走廊内
-  const farNorth = actorAt('far-north', 400 - 12, 400 - 210);  // 北向全屏走廊内
-  const diagCorner = actorAt('diag-corner', 400 + 110, 400 + 110); // 斜对角空隙，不应被十字波打中
+  const domeTouch = actorAt('dome-touch', 400 + 48, 400 - 20);
+  const farEast = actorAt('far-east', 400 + 300, 400 + 12);
+  const farWest = actorAt('far-west', 400 - 290, 400 - 10);
+  const farSouth = actorAt('far-south', 400 + 8, 400 + 215);
+  const farNorth = actorAt('far-north', 400 - 12, 400 - 210);
+  const diagCorner = actorAt('diag-corner', 400 + 110, 400 + 110);
   const pool = [caster, farEast, farWest, farSouth, farNorth, diagCorner, domeTouch];
 
   for (const domeEvent of unitEvents.slice(0, 3)) {
@@ -192,7 +185,6 @@ test('sovereign-pierce executes 3-act dome pulses, full-screen 4-way cross shock
     assert.deepEqual(domeHits, ['dome-touch']);
   }
 
-  // Act 3 全屏四向十字冲击波（F17 / F19）：同时命中东/西 320px、南/北 230px 四路目标，且不伤斜角空位
   for (const crossEvent of unitEvents.slice(3)) {
     assert.equal(crossEvent.cues[0]!.areaShape?.kind, 'cross');
     const crossHits = resolveCueTargets(crossEvent.cues[0]!, caster, undefined, pool).map(a => a.id);
@@ -200,7 +192,6 @@ test('sovereign-pierce executes 3-act dome pulses, full-screen 4-way cross shock
     assert.equal(crossHits.includes('diag-corner'), false);
   }
 
-  // 确认四向全屏特效尺寸及调度器在 F0 / F12 / F16 精确派发全部分层与四向变体
   assert.ok(battle.attackEffects['spear-sovereign-beam']!.clips.west!.frameWidth >= 320);
   assert.ok(battle.attackEffects['spear-sovereign-beam']!.clips.south!.frameHeight >= 220);
   assert.ok(battle.attackEffects['spear-sovereign-dome-back']!.clips.default);
@@ -239,7 +230,6 @@ test('sovereign-pierce executes 3-act dome pulses, full-screen 4-way cross shock
   assert.ok(spawned.some(e => e.name === 'spear-sovereign-beam' && e.variant === 'east' && e.placement === 'above-characters'));
   assert.ok(spawned.some(e => e.name === 'spear-sovereign-beam' && e.variant === 'south' && e.placement === 'above-characters'));
 
-  // 角色 28 帧完整技能动画，且不附带任何变色 buff；龙枪全职业仅保留伏龙震 F4 与万圣龙王破 F17 共 2 次克制震屏
   const lancerClass = battle.classes.find(c => c.id === 'lancer')!;
   for (const facing of ['south', 'west', 'north', 'east'] as const) {
     assert.equal(lancerClass.actor.clips[`skill-sovereign-pierce-${facing}`]?.frames, 28, facing);
@@ -265,9 +255,9 @@ test('spear passive polearm-reach extends directional hitbox reach only when wie
   assert.ok(withSpear.some(m => m.attribute === 'attackRangeBonusUnits'));
   assert.equal(withSword.length, 0);
 
-  const bonusUnits = 2; // +16px
+  const bonusUnits = 2;
   const caster = actorAt('player', 100, 100, 'party', 'east');
-  const edgeEnemy = actorAt('edge-enemy', 184, 100); // 距离 84px：基础 72px 打不到，+16px (=88px) 后可命中
+  const edgeEnemy = actorAt('edge-enemy', 184, 100);
   const dragonCue = battle.skills['dragon-pierce']!.action!.events.find(e => e.kind === 'units')!;
   assert.equal(dragonCue.kind, 'units');
   assert.deepEqual(resolveCueTargets(dragonCue.cues[0]!, caster, undefined, [caster, edgeEnemy], [], 0), []);
@@ -289,9 +279,9 @@ test('spear 3-hit basic attack combo chains mid-range thrust into 180-degree swe
   assert.equal(step2.targeting?.areaShape?.kind, 'sector');
 
   const caster = actorAt('player', 100, 100, 'party', 'east');
-  const frontA = actorAt('front-a', 148, 100); // 48px 正东（超出单手剑距离，但在长枪 6 格内）
-  const frontB = actorAt('front-b', 132, 128); // 右前侧翼
-  const behind = actorAt('behind', 72, 100);   // 西侧背后
+  const frontA = actorAt('front-a', 148, 100);
+  const frontB = actorAt('front-b', 132, 128);
+  const behind = actorAt('behind', 72, 100);
   const combatants = [caster, frontA, frontB, behind];
 
   let nowFrame = 0;
@@ -334,14 +324,12 @@ test('spear 3-hit basic attack combo chains mid-range thrust into 180-degree swe
   });
   controller.useClock(() => nowFrame);
 
-  // 第 1 段：48px 中距离直接单点轻刺命中 front-a
   assert.equal(controller.requestTarget('front-a'), 'started');
   playFrame!(step0.strikeFrame);
   nowFrame += step0.effectiveCycleFrames;
   playComplete!();
   assert.deepEqual(hitLog[0], ['front-a']);
 
-  // 第 2 段（连击窗口内）：180° 前方横扫同时命中 front-b 与 front-a，不伤 behind
   assert.equal(controller.requestTarget('front-a'), 'started');
   playFrame!(step1.strikeFrame);
   nowFrame += step1.effectiveCycleFrames;
@@ -349,7 +337,6 @@ test('spear 3-hit basic attack combo chains mid-range thrust into 180-degree swe
   assert.deepEqual(new Set(hitLog[1]), new Set(['front-a', 'front-b']));
   assert.equal(hitLog[1]!.includes('behind'), false);
 
-  // 第 3 段（连击窗口内）：前方 96° 窄扇形上挑命中正前与斜前（上限 2），不伤 behind
   assert.equal(controller.requestTarget('front-a'), 'started');
   playFrame!(step2.strikeFrame);
   nowFrame += step2.effectiveCycleFrames;
@@ -411,7 +398,7 @@ test('CombatEffectExecutor reads passive skillDamageBonus via port.attribute rat
   };
 
   const withoutPassive = runWithSkillDamageBonus(0);
-  const withDragonSpirit = runWithSkillDamageBonus(270); // +27% passive skillDamageBonus
+  const withDragonSpirit = runWithSkillDamageBonus(270);
   assert.ok(withDragonSpirit > withoutPassive, `被动技能增伤应提高伤害：${withoutPassive} -> ${withDragonSpirit}`);
 });
 
@@ -437,7 +424,6 @@ test('CombatActionDispatcher and CombatPresenter honor explicit visual effect va
     summon: () => undefined,
   });
 
-  // 1. basicAttack.targetEffects & dispatch.casterEffects
   const basic = {
     ...resolveBasicAttack(battle, battle.classes[0]!),
     strikeFrame: 0,
@@ -450,7 +436,6 @@ test('CombatActionDispatcher and CombatPresenter honor explicit visual effect va
   };
   dispatcher.frame({ caster, target, basicAttack: basic, facing: 'east' }, 0);
 
-  // 2. units dispatch.casterEffects & summon dispatch.casterEffects
   const syntheticAction = {
     ...battle.skills['sovereign-pierce']!.action!,
     events: [
@@ -484,7 +469,6 @@ test('CombatActionDispatcher and CombatPresenter honor explicit visual effect va
     ['south:enemy', 'north:player', 'west:player', 'east:player'],
   );
 
-  // 3. CombatPresenter.showEffects & showUnitFeedback
   const presenterCalls: { name: string; variant: string }[] = [];
   const phaserScene = createFakePhaserScene();
   phaserScene.events.on('skill-effect', (event: { name: string; variant: string }) => {
@@ -538,7 +522,6 @@ test('CombatActorStats.learnedReactionBuff resolves armor-penetration from learn
     assert.deepEqual(harness.stats.learnedReactionBuff('player', 'armor-penetration'), rank1.buff);
   }
 
-  // 素材尚未就绪时（reactionSkills 过滤后不含该反应），不得提前触发。
   prepared = new Map([['player', new Set()]]);
   assert.equal(harness.stats.learnedReactionBuff('player', 'armor-penetration'), undefined);
 });

@@ -5,7 +5,6 @@ import {enemySkills, type BattleCatalog, type SkillAction} from '../src/domain/b
 
 const catalog=JSON.parse(readFileSync(new URL('../public/content/battle.json',import.meta.url),'utf8')) as BattleCatalog;
 
-/** 原版 Buff 记录 +6（施加特效）与 +8（循环表现）解出来的样子：怪物 Buff 同样有值。 */
 const expected:Record<string,{applicationEffect:string;loopEffect?:string}> = {
   'monster-landshake-stun':{applicationEffect:'flash-gold'},
   'monster-strong-stun':{applicationEffect:'flash-gold'},
@@ -41,7 +40,6 @@ test('the sleep recovery buff also keeps its looping aura',()=>{
   for(const skill of skills)for(const unit of buffUnits(skill.action)){
     if(unit.buff!=='monster-emergency-recovery')continue;
     for(const rank of unit.ranks!){
-      // 施加特效 monster-sleep-aura 播完 9 帧后接循环表现，所以从第 10 帧开始。
       assert.deepEqual(rank.effect?.loopEffects,[{effect:'monster-poison-aura',firstFrameAge:10}]);
     }
   }
@@ -58,7 +56,6 @@ test("Kanna's stun strike plays a gold flash on the target",()=>{
 });
 
 test('player crit and blunt stuns flash like the monster ones',()=>{
-  // 原版这两条 Buff 的 +6 是 -1；玩家反馈要求统一眩晕提示后补成怪物眩晕同款金光。
   for(const key of ['critical-hit-stun','blunt-hit-stun'] as const){
     assert.equal(catalog.statusAttackBuffs?.[key]?.applicationEffect,'flash-gold',`${key} 缺少命中闪光`);
     assert.equal(catalog.statusAttackBuffs?.[key]?.durationMs,960,`${key} 的时长应保持原版的 15 帧`);

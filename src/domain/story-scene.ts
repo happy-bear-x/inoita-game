@@ -19,15 +19,11 @@ export function findSceneActor(scene: SceneSnapshot, member: StoryCastMember): S
   let matches = scene.actors.filter(actor => !actor.removed && (member.memberId ? actor.memberId === member.memberId
     : member.characterId ? actor.characterId === member.characterId
       : member.enemyId ? actor.enemyId === member.enemyId : actor.actor === member.actor));
-  // 剧情伙伴也可能以世界实体的身份留在图上，而没有队伍成员的 memberId。
-  // 队员身份找不到时再按人物编号认同一个人，避免另建一份占位演员再跟它抢同一个世界实例。
   if (!matches.length && member.memberId && member.characterId)
     matches = scene.actors.filter(actor => !actor.removed && actor.characterId === member.characterId);
   const positioned = matches.filter(actor => !actor.unpositioned);
   const candidates = positioned.length ? positioned : matches;
   if (candidates.length <= 1) return candidates[0];
-  // 位置登记（authority=registered）是该角色在这张图上的正式副本；
-  // 旧过场或静态地图里留下的同名副本应让位，不能和登记副本同时出现。
   const registered = candidates.filter(actor => placementAuthority(actor) === 'registered');
   if (registered.length === 1) return registered[0];
   const hasDeclarationPosition = !member.unpositioned && Number.isFinite(member.x) && Number.isFinite(member.y)
@@ -37,12 +33,7 @@ export function findSceneActor(scene: SceneSnapshot, member: StoryCastMember): S
       .sort((left, right) => left.distance - right.distance);
     if (ranked[1].distance - ranked[0].distance > 1e-6) return ranked[0].actor;
   }
-  // 敌人编号是刷新类型，不是单只实例：同一张图上可以同时有几只同种怪物。
-  // 没有位置可区分时沿用原版的第一只；有位置时上面的最近距离优先。
-  // 人物编号不同，它可能对应多个同名 NPC，不能用同样办法静默取第一只。
   if (member.enemyId) return candidates[0];
-  // 未落位、不可见的世界演员是“等待脚本创建”的模板（例如一群路障共用一个别名）。
-  // 这时不抢现有副本，先建一个离场占位；后续 appear/create 会再绑定真正实例。
   if (member.unpositioned && !member.visible && !member.memberId) return undefined;
   const selector = member.characterId ? `characterId=${member.characterId}` : member.memberId ? `memberId=${member.memberId}`
     : `actor=${member.actor}`;
@@ -56,8 +47,6 @@ export function findSceneActor(scene: SceneSnapshot, member: StoryCastMember): S
  */
 export function hideUnboundStageActors(snapshot: StoryStageSnapshot): StoryStageSnapshot {
   const bound = new Set(snapshot.bindings.map(([, id]) => id));
-  // 演出舞台只显示主角和本幕 cast 点名的演员。召唤物一律不出现；队伍成员没被点名时
-  // 留在正式世界，不进画面。剧情伙伴只要参与这一幕，就会由 cast 进入 bindings。
   for (const actor of snapshot.scene.actors) {
     const partyMember = (!!actor.memberId && actor.memberId !== 'player') || actor.id.startsWith('member:');
     const combatant = !!(actor.enemyKey || actor.enemyId);
@@ -65,7 +54,6 @@ export function hideUnboundStageActors(snapshot: StoryStageSnapshot): StoryStage
     actor.stageHidden = !!actor.summonedBy || !bound.has(actor.id);
     if (actor.stageHidden) {
       actor.visible = false;
-      // 本幕隐藏是否决位：清掉跟随主角时暂存的可见性，避免后续 show player 把它放回来。
       delete actor.followVisibility;
     }
   }
@@ -88,7 +76,6 @@ export function hidePendingEntrances(snapshot: StoryStageSnapshot, declaration: 
   for (const [alias, id] of snapshot.bindings) {
     if (!pending.has(alias)) continue;
     const member = declared.get(alias);
-    // 只有演员表明确写“开场不可见”才压过世界绑定；visible:true 的演员本幕就该在台上。
     if (!member || member.visible !== false) continue;
     const actor = snapshot.scene.actors.find(candidate => candidate.id === id);
     if (!actor || !actor.visible || actor.unpositioned || actor.removed) continue;
@@ -115,17 +102,8 @@ function actorFrom(member: StoryCastMember, id: string): SceneActorState {
   };
 }
 
-/**
- * 队员默认跟随主角的显隐。原版的队伍跟随逻辑以主角为锚点：主角被移出/
- * 隐藏时，队员不会单独留在画面上；主角重新出现时，队员恢复各自的可见性
- * （阵亡队员仍然不可见）。
- *
- * 剧情显式 `appear`／`leave`／`show` 过的队员会先关掉 `followsPlayer`，
- * 之后的显隐由脚本负责，不再被这层联动覆盖。
- */
 function syncPartyFollowers(snapshot: StoryStageSnapshot, player: SceneActorState): void {
   for (const actor of snapshot.scene.actors) {
-    // 舞台已经判定本幕不出现的演员，不能被「主角重新出现」的跟随规则放回来。
     if (!actor.followsPlayer || actor.removed || actor.stageHidden) continue;
     if (player.visible) {
       if (actor.followVisibility === undefined) continue;
@@ -138,7 +116,6 @@ function syncPartyFollowers(snapshot: StoryStageSnapshot, player: SceneActorStat
   }
 }
 
-/** 剧情点名控制这名队员的显隐后，把它从「跟随主角」的默认规则里摘出去。 */
 function controlIndependently(actor: SceneActorState): void {
   if (!actor.memberId || actor.memberId === 'player') return;
   actor.followsPlayer = false;
@@ -155,9 +132,6 @@ export function syncStoryScene(snapshot: StoryStageSnapshot): StoryStageSnapshot
   snapshot.cast = snapshot.cast.map(member => {
     const actor = snapshot.scene.actors.find(actor => actor.id === bindings.get(member.id));
     if (!actor) throw new Error(`剧情演员绑定失效：${member.id}`);
-    // 队伍成员实例只有 memberId，没有人物编号；只有绑定到的确实是同一个队伍成员时，
-    // 才补回声明的 characterId，供 storyCommitCommands 收尾时移除同图地图副本。
-    // memberId 必须来自实际绑定，不能由声明补齐。
     const boundPartyMember = actor.id === `member:${member.memberId}`;
     return {
       ...member, actor: actor.actor, worldEntityId: actor.worldEntityId,
@@ -200,7 +174,6 @@ export function resolveStoryScene(declaration: StoryStage, source: SceneSnapshot
       delete actor.alpha;
     }
     if (actor.memberId && actor.memberId !== 'player') {
-      // 舞台点名了这名队员：初始显隐按声明来，之后由脚本动作负责。
       controlIndependently(actor);
       actor.visible = member.visible;
       delete actor.alpha;
@@ -209,16 +182,11 @@ export function resolveStoryScene(declaration: StoryStage, source: SceneSnapshot
     if (owner) throw new Error(`剧情演员重复绑定：${member.id} 与 ${owner[0]} 指向 ${actor.id}`);
     bindings.push([member.id, actor.id]);
   }
-  // 同一角色可能同时以“地图人物”“队伍成员”或“位置登记副本”几份状态存在：
-  // 刚入队时世界摆放还没被移除，或旧过场/静态地图里留下了同名副本。本幕点名了
-  // 权威来源后，其余未绑定的同名副本只在本幕临时隐藏，不写回正式世界。
   const boundIds = new Set(bindings.map(([, id]) => id));
   for (const member of declaration.cast) {
     const boundId = bindings.find(([alias]) => alias === member.id)?.[1];
     const actor = boundId ? scene.actors.find(candidate => candidate.id === boundId) : undefined;
     const registered = !!actor && placementAuthority(actor) === 'registered';
-    // 只有真正的队伍实例（member: 前缀）才盖过地图副本；尚未入队时创建的是
-    // story: 占位演员，此时地图上的 NPC 仍然应该按剧情正常显示。
     if (!actor || (!registered && (!actor.id.startsWith('member:') || actor.memberId === 'player'))) continue;
     for (const other of scene.actors) {
       if (other === actor || boundIds.has(other.id) || !other.worldEntityId || other.removed) continue;
@@ -321,7 +289,6 @@ export function applyStorySceneAction(previous: StoryStageSnapshot, action: Perf
     delete actor.alpha;
     delete actor.storyPoseHold; actor.clip = `idle-${actor.facing}`; actor.animationProgress = 0; actor.animationPlaying = true;
     controlIndependently(actor);
-    // 正式出场：撤销开场的临时隐藏，之后的位置和显隐照常写回正式世界。
     delete actor.stageHidden;
   } else if (action.type === 'leave') {
     controlIndependently(actor);

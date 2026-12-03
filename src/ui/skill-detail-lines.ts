@@ -8,10 +8,8 @@ import { TEXT_COLORS } from './text-style.ts';
 type SkillKind = SkillDefinition['kind'];
 type RankLike = Pick<SkillRank, 'manaCost' | 'details' | 'displayValues'>;
 
-/** 主动技能说明的前两条固定是魔法消耗和冷却，冒号写法与行类型都按这个顺序判断。 */
 const ACTIVE_LEADING_DETAIL_ROWS = 2;
 
-/** 下一级预览的行色：魔耗行取游戏里的魔法蓝，会变化的数值取警示红。 */
 export const SKILL_PREVIEW_COLORS = {
   mana: '#0f7cf9',
   changed: '#ff0000'
@@ -45,7 +43,6 @@ export function skillLearningParts(name: string, level: number,
 
 interface SkillPreviewRow { label: string; from: string; to: string; kind: 'mana' | 'effect' }
 
-/** 按原版列魔耗及全部有效效果；普通学习上限决定页面是否显示整段预览。 */
 export function skillNextLevelPreview(ranks: RankLike[], level: number, kind: SkillKind,
   maximumLearningLevel = ranks.length, display?: SkillDisplayRow[]): SkillPreviewRow[] {
   if (level >= maximumLearningLevel || !ranks[level]) return [];

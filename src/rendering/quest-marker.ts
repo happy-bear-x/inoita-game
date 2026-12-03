@@ -2,12 +2,10 @@ import type Phaser from 'phaser';
 import type { StoryInterface } from '../domain/story-interface.ts';
 import type { PendingAsset } from './scene-assets.ts';
 
-/** 头顶图标使用原版任务状态图与近身事件对话气泡；`locked` 和 `completed` 不挂标记。 */
 const MARKER_STATUSES = ['available', 'active', 'ready', 'talk'] as const;
 
 /** 地图树冠的深度是 10000；任务图标必须画在它上面。 */
 export const QUEST_MARKER_DEPTH = 10001;
-/** 图标中心停在角色脚点上方 50 像素。 */
 const MARKER_LIFT_PX = 50;
 
 /**
@@ -31,9 +29,7 @@ export function questMarkerAssets(storyInterface: StoryInterface): PendingAsset[
 export class QuestMarker {
   private readonly scene: Phaser.Scene;
   private readonly image: Phaser.GameObjects.Image;
-  /** 当前真正可用的贴图键。 */
   private file = '';
-  /** 任务状态要求的贴图键；纹理晚到时留着它重试。 */
   private desired = '';
   private visible = true;
   private lastX = Number.NaN;

@@ -18,7 +18,6 @@ const { StoryStageScene } = await import('../src/scenes/story-stage-scene.ts');
 const { MovementWorld } = await import('../src/rendering/movement-world.ts');
 hook.deregister();
 
-// 假演员没有图集映射；空 file 走运行时动态纹理，按图层 key 取图。
 const clip = (key: string) => ({ frameWidth: 8, frameHeight: 8, frames: 1, originX: 0, originY: 0,
   frameRate: 10, mirrorX: false, layers: [{ key, file: '', blend: 'normal' as const }] });
 const actor = (id: string, clips: Record<string, ReturnType<typeof clip>>) =>
@@ -100,13 +99,11 @@ test('the stage draws a world enemy with its story appearance even when the snap
       { id: 'guard', actor: 'hero', x: 64, y: 64, facing: 'south', visible: true }
     ] });
   const sceneActor = (alias: string) => stage.scene.actors.find(entry => entry.id === `cast:${alias}`)!;
-  // 快照来自战斗：外观是战斗外观，动作停在剧情姿态上。
   sceneActor('djinn').appearance = battleDjinn;
   sceneActor('djinn').clip = 'demon-lord-attack-west';
   sceneActor('no-story').appearance = battleWithoutStory;
   sceneActor('guard').appearance = snapshotGuard;
   try {
-    // 旧实现会用战斗外观绘制，这里找不到 demon-lord-attack-west 而抛错。
     await scene.showStage(stage, new AbortController().signal, playerAppearance);
     assert.equal(scene.characters.get('cast:djinn')!.actor, storyDjinn, '敌人用 world.actors 的剧情外观');
     assert.equal(scene.characters.get('cast:no-story')!.actor, battleWithoutStory, '剧情外观缺失时回退快照外观');
@@ -117,7 +114,6 @@ test('the stage draws a world enemy with its story appearance even when the snap
     await scene.showStage(saved.runs[0]!.stage!, new AbortController().signal, playerAppearance);
     assert.equal(scene.characters.get('cast:no-story')!.actor, battleWithoutStory, '存档去掉缓存外观后按敌人 ID 恢复');
 
-    // 演出中新增的敌人走增量创建路径，同样优先剧情外观。
     const later = stageSnapshot({ type: 'stage', map: 'small', x: 16, y: 16, facing: 'south', playerVisible: true,
       cast: [
         { id: 'djinn', actor: 'enemy-lunatic-djinn-1', enemyId: 'enemy-lunatic-djinn-1', x: 32, y: 32, facing: 'west', visible: true },

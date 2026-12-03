@@ -14,7 +14,6 @@ function fixture(definitions: QuestRules[], side: string[] = []) {
   const book = new QuestBook(definitions, () => context, new Set(side));
   const commit = (commands: QuestCommand | readonly QuestCommand[]) => {
     const plan = book.plan(commands);
-    // The application preflights capacity and commits these deltas with the book in one synchronous transaction.
     for (const { item, quantity } of plan.itemRemovals) inventory.set(item, inventory.get(item)! - quantity);
     for (const { item, quantity } of plan.itemGrants) inventory.set(item, (inventory.get(item) ?? 0) + quantity);
     book.commit(plan); return plan;
@@ -67,7 +66,6 @@ test('original quest 168 completes only on successful recruitment using the warr
   commit([{ type: 'accept', quest: 'uniform' }, { type: 'script-ready', quest: 'uniform' }, { type: 'complete', quest: 'uniform' }]);
   commit({ type: 'accept', quest: 'recruit-warrior' });
   assert.equal(inventory.get('order-warrior-emblem'), 1);
-  // Failed recruitment never publishes a recruit fact; neither item use nor another emblem matches this goal.
   assert.equal(book.status('recruit-warrior'), 'active');
   commit({ type: 'fact', fact: { kind: 'recruit', target: 'other-emblem', occurrence: { source: 'recruit', sequence: 1 } } });
   assert.equal(book.status('recruit-warrior'), 'active');
@@ -337,8 +335,6 @@ test('chapter resets revisit replaced slots and leave the native surviving quest
 });
 
 test('the reported change flag always equals a full state comparison', () => {
-  // 摘要式变更检测的唯一保险：把「本命令是否真的改了状态」与「全量序列化比较」逐一对照。
-  // 判错的后果是 commit 跳过安装，任务进度静默丢失。
   const definitions = [
     rules('talk-one', { completion: 'all', goals: [{ id: 'g', kind: 'talk', target: 'elder', quantity: 1 }] }),
     rules('item-two', { completion: 'all', goals: [{ id: 'i', kind: 'item', target: 'herb', quantity: 2 }],
@@ -366,10 +362,9 @@ test('the reported change flag always equals a full state comparison', () => {
     for (const command of prefix) book.commit(book.plan(command));
     for (const command of commands) {
       let plan;
-      try { plan = book.plan(command); } catch { continue; }   // 这个起始状态下命令不合法
+      try { plan = book.plan(command); } catch { continue; }
       const expected = JSON.stringify(plan.nextState) !== JSON.stringify(book.captureState());
       assert.equal(plan.changed, expected, `${JSON.stringify(prefix)} → ${JSON.stringify(command)}`);
-      // 同一状态下反复询问同一命令，答案必须一致（摘要缓存最容易在这里错位）。
       const repeated = book.plan(command);
       assert.equal(repeated.changed, JSON.stringify(repeated.nextState) !== JSON.stringify(book.captureState()));
       book.commit(plan);
@@ -383,7 +378,6 @@ test('trusted install accepts only same-definition states and fills missing ques
     runningQuestIds: ['one'], factSequences: [['combat', 4]] });
   assert.equal(book.status('one'), 'active'); assert.equal(book.status('two'), 'locked');
   assert.equal(book.factSequence('combat'), 4); assert.equal(book.factSequence('talk'), 0);
-  // 引用未知任务或版本不符的状态被拒绝，现有状态不受影响。
   assert.throws(() => book.installTrustedState({ version: 5, quests: [['ghost', { status: 'active', cycle: 0, completedCycles: 0, goals: {} }]],
     runningQuestIds: [], factSequences: [] }), /未知任务/);
   assert.throws(() => book.installTrustedState({ version: 2 as unknown as 5, quests: [], runningQuestIds: [], factSequences: [] }), /版本/);
@@ -391,22 +385,17 @@ test('trusted install accepts only same-definition states and fills missing ques
 });
 
 test('quest definitions are prepared once per content array and stay independent', () => {
-  // 505 条定义的克隆与冻结是死亡结算里最贵的一项，按数组身份复用；前提是调用方不原地改这个数组。
   const definitions = [rules('one'), rules('two')];
   const first = fixture(definitions).book, second = fixture(definitions).book;
   assert.equal(first.definition('one'), second.definition('one'));
   assert.ok(Object.isFrozen(first.definition('one')));
-  // 内容相同但是另一份数组：走自己的准备流程，不共享。
   assert.notEqual(first.definition('one'), fixture([rules('one'), rules('two')]).book.definition('one'));
-  // 校验失败的内容不缓存，重复构造仍会报错。
   const broken = [rules('one', { completion: 'all', goals: [{ id: 'g', kind: 'item', target: 'x', quantity: 0 }] })];
   assert.throws(() => fixture(broken), /目标数量/);
   assert.throws(() => fixture(broken), /目标数量/);
 });
 
 test('a no-op plan reports no change after every state-changing path', () => {
-  // 摘要必须始终描述当前状态。任何改变状态的路径之后，空计划都不能报告「有改动」——
-  // 反过来（拿旧摘要比较）会把真实改动判成没变，commit 跳过安装，任务进度静默丢失。
   const { book } = fixture([rules('one')]);
   const settled = (label: string) => {
     const plan = book.plan({ type: 'refresh' });
@@ -418,19 +407,16 @@ test('a no-op plan reports no change after every state-changing path', () => {
   assert.equal(book.status('one'), 'completed');
   settled('信任安装之后');
   const installed = book.captureState();
-  // 真实改动仍必须被认出来，否则改动会被摘要吞掉。
   const change = book.plan({ type: 'reset', quest: 'one' });
   assert.equal(change.changed, true); book.commit(change);
-  assert.equal(book.state('one')!.cycle, 2);   // 安装时是周期 1，reset 推进到 2
+  assert.equal(book.state('one')!.cycle, 2);
   settled('真实改动之后');
-  // 恢复到与当前**不同**的状态：摘要必须跟着失效，否则空计划会误报改动。
   book.commitRestore(book.prepareRestore(installed));
   assert.equal(book.state('one')!.cycle, 1);
   settled('恢复之后');
 });
 
 test('a plan never touches the live state or the identity of shared entries', () => {
-  // 写时复制的前提：预演改的是计划自己那份容器，未触及的条目按身份共享。
   const { book, commit } = fixture([rules('first'), rules('second')]);
   commit({ type: 'accept', quest: 'first' });
   const entry = book.state('first'), other = book.state('second'), snapshot = book.captureState(), version = book.version;
@@ -440,12 +426,10 @@ test('a plan never touches the live state or the identity of shared entries', ()
   assert.equal(book.state('second'), other, '没被写的条目在批次之间按身份共享');
   assert.deepEqual(book.captureState(), snapshot);
   assert.equal(book.version, version, '预演不推进版本');
-  // 计划自己的快照仍是完整份、且已冻结。
   assert.throws(() => { preview.nextState.quests[0][1].status = 'completed'; }, TypeError);
 });
 
 test('the change flag stays a full comparison for whole batches too', () => {
-  // 结构式判定要覆盖多命令批次：`plan.changed` 必须仍等于「批后快照 ≠ 当前快照」。
   const definitions = [rules('talk-one', { completion: 'all', goals: [{ id: 'g', kind: 'talk', target: 'elder', quantity: 1 }] }),
     rules('repeat-one', { completion: 'all', goals: [{ id: 'r', kind: 'defeat', target: 'wolf', quantity: 1 }], repeat: true }),
     rules('side-one', { completion: 'all', goals: [{ id: 's', kind: 'item', target: 'ore', quantity: 1 }],
@@ -480,7 +464,6 @@ test('a batch checkpoint rolls the book back without moving the revision backwar
   book.rollbackTo(checkpoint);
   assert.deepEqual(book.captureState(), before, '检查点换回旧根，值必须逐字段一致');
   assert.ok(book.version > version, '回滚也要推进版本，否则已作废的计划会复活');
-  // 版本推进之后，回滚前拿到的计划必须失效。
   const stale = book.plan({ type: 'reset', quest: 'first' });
   book.rollbackTo(book.checkpoint());
   assert.throws(() => book.commit(stale), /失效/);

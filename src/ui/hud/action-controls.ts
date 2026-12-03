@@ -12,13 +12,11 @@ export { QUANTITY_BADGE } from '../dom/action-controls.ts';
 
 type ActionControlsOwner = UiSceneHost & { readonly sys?: { isActive(): boolean } };
 
-/** 共用控件布局的参考锚点。 */
 export function controlPlacement(): { scale: number; anchor: { x: number; y: number } } {
   const { attack } = resolveControlLayout(controlViewport());
   return { scale: attack.scale, anchor: { x: attack.x / attack.scale, y: attack.y / attack.scale } };
 }
 
-/** 场景生命周期适配；可见画面与输入由 DOM 组件持有。 */
 export class ActionControls {
   private readonly view: DomActionControls;
   private readonly owner: ActionControlsOwner;

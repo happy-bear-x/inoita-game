@@ -9,7 +9,6 @@ import type { StoryCommand, StoryScript } from '../src/domain/story-graph.ts';
 import { applyStorySceneAction, resolveStoryScene } from '../src/domain/story-scene.ts';
 import { validateStoryStageSnapshot, type StoryStage } from '../src/domain/story-performance.ts';
 
-/** 演出差量写回与脚本显式落位、移除的提交规则。 */
 const runtime: StoryRuntimeSnapshot = { version: 2, sequence: 0, runs: [], completedEvents: [],
   handledOccurrences: [], encounterResults: [], pendingOccurrences: [], occurrenceSequences: [] };
 const ENTITY = { id: 'quest-npc-located-npc-121', map: 'castle02', actor: 'barricade-307ed4dd',

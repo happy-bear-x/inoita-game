@@ -15,7 +15,6 @@ export function skillClips(skillId: string): Record<Facing, ClipName> {
   };
 }
 
-/** 选敌方式里对敌的那几种；其余是自己、队友或治疗目标。 */
 const ENEMY_TARGETS: readonly string[] = ['current', 'enemy', 'area', 'target-area'];
 
 /** 动作里所有「执行动作单元」的事件携带的触发项。 */
@@ -56,7 +55,6 @@ export function skillEffectNames(action: SkillAction): string[] {
     for (const visual of unit.effect === 'summon' ? unit.appearanceEffects ?? [] : []) names.add(visual.effect);
     if (unit.effect === 'buff') for (const rank of unit.ranks) {
       for (const name of buffEffectNames(rank.effect)) names.add(name);
-      // 增益本身还能携带反应：物理命中后回蓝的直接特效就挂在这里，不属于 buff 外观。
       for (const reaction of rank.effect.reactions ?? []) {
         if (reaction.kind === 'mana-on-physical-success') names.add(reaction.effect);
         else if ('buff' in reaction) for (const name of buffEffectNames(reaction.buff.effect)) names.add(name);
@@ -104,8 +102,6 @@ export function skillSummonNames(action: SkillAction): string[] {
 export function needsTarget(action: SkillAction): boolean {
   if (action.requiresTarget !== undefined) return action.requiresTarget;
   const cues = actionCues(action);
-  // 自身圆心的支援技（如「耀眼的闪光」的 area 群抬）有队友目标项、没有敌人目标项，
-  // 不能因为在场敌人而要求先锁定目标；area 是施法者周围的附带范围，不是选敌依据。
   if (!action.transition && cues.some(cue => cue.target === 'party' || cue.target === 'party-ally' || cue.target === 'ally-heal')
     && !cues.some(cue => cue.target === 'current' || cue.target === 'enemy' || cue.target === 'target-area')) {
     return false;

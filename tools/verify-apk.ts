@@ -35,7 +35,6 @@ const PAGE_ALIGNMENT_KB = 16;
 /** AndroidManifest 里 screenOrientation=sensorLandscape、windowSoftInputMode=adjustResize 的原始值。 */
 const ANDROID_SENSOR_LANDSCAPE = 6;
 const ANDROID_ADJUST_RESIZE = 0x10;
-/** apksigner/aapt2/unzip 的输出上限。 */
 const MAX_COMMAND_OUTPUT_BYTES = 128 * 1024 * 1024;
 
 function check(name: string, ok: boolean, detail = ''): void {
@@ -98,7 +97,6 @@ try {
   const badging = run(path.join(buildTools, 'aapt2'), ['dump', 'badging', apk]).stdout;
   check('包名', /package: name='io\.github\.sunflower9264\.inoita'/.test(badging));
   check('应用名 Inotia 4 Remake', /application-label:'Inotia 4 Remake'/.test(badging));
-  // 版本号只维护 android/app/build.gradle 一处，校验时直接读它。
   const expectedVersion =
     /versionName\s+'([^']+)'/.exec(
       fs.readFileSync(path.join(root, 'android', 'app', 'build.gradle'), 'utf8'))?.[1] ?? '';

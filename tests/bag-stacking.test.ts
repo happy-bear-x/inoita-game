@@ -21,7 +21,6 @@ const companions = read<CompanionCatalog>('companions');
 const campaign = read<Campaign>('campaign');
 const shops = parseShops(read('shops'));
 const generalStore = 'merchandise-dealer-b09d9585';
-/** 与 `story-class.ts` 的 newStorySession 同构：读档时先建同职业的新会话再灌状态。 */
 const createSession = () => new Session(campaign, undefined, undefined, items,
   new BattleCharacter('dark-knight', stats, items), battle, stats, companions);
 const record = (session: Session) => captureSaveGame(session, { location: { map: campaign.start.map } },

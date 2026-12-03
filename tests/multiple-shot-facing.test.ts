@@ -12,7 +12,6 @@ import type {CharacterVisual} from '../src/rendering/characters.ts';
 import {characterFrameList} from '../src/rendering/character-atlas.ts';
 import {CHARACTER_ATLAS_ALIASES} from '../tools/character-atlas-aliases.ts';
 
-// 使用项目安装版本的真实 AnimationState；场景只替换贴图和渲染对象。
 const require=createRequire(import.meta.url);
 const AnimationState=require('../node_modules/phaser/src/animations/AnimationState.js') as new(parent:unknown)=>Phaser.Animations.AnimationState;
 const hook=registerHooks({resolve(specifier,context,next){return specifier==='phaser'
@@ -33,10 +32,8 @@ class Sprite extends FakeSprite {
 
 function setup(){
   const actor=structuredClone(catalog.classes.find(character=>character.id==='ranger')!.actor);
-  // 内容构建把原始路径改写成图集规范路径；运行时只认规范路径。
   for(const clip of Object.values(actor.clips))for(const layer of clip!.layers)
     if(layer.file)layer.file=CHARACTER_ATLAS_ALIASES[layer.file]??layer.file;
-  // 原默认图集合成一层；换装版身体/武器分层，夹具为每向增加独立武器层。
   for(const direction of ['north','south','east','west'] as const){
     const clip=actor.clips[`skill-multiple-shot-${direction}`]!;
     clip.layers.push({...clip.layers[0],key:`weapon-${direction}`});
@@ -62,7 +59,6 @@ function setup(){
     advance:(delta:number)=>{time+=delta;for(const layer of layers)layer.anims.update(time,delta);}};
 }
 
-// 通过 frameRate 换算每帧时长会留下浮点尾数，相位断言只比较到微秒级。
 function assertPhase(accumulator:number,expected:number):void{
   assert.ok(Math.abs(accumulator-expected)<1e-6,`accumulator ${accumulator}`);
 }

@@ -41,7 +41,6 @@ interface SkillsPageHost {
   clearShortcut(kind: ShortcutEntry['kind'], id: string): void;
 }
 
-/** 技能目录、自动使用频率、学习与初始化由固定会话的页面持有。 */
 export class SkillsPage {
   private readonly app: Pick<StoryUIContext, 'menuPanels' | 'battleCatalog'>;
   private readonly session: Session;
@@ -105,7 +104,6 @@ export class SkillsPage {
   }
   private renderSkillDirectory(character: BattleClass, draft: SkillLoadout): void {
     const v = this.host.body!, panels = this.app.menuPanels;
-    // 16px 裁剪外扩防止首列/首行 (-14,-14) 选中圆环被滚动区裁边。
     const tree = this.host.scroll('directory', 116, 24, 364, 367, this.host.body!, 16);
     panels.skillColumns.forEach((column, index) => this.skillTextSpecs.push({
       key: `skill-column-${index}`, text: column.label, x: 116 + 1 + index * 91 + 36, y: 24 + 8.5,
@@ -130,7 +128,6 @@ export class SkillsPage {
       key: `skill-ai-column-${index}`, text: column.label, x: 116 + 1 + index * 182 + 36, y: 24 + 8.5,
       style: { size: 14, color: '#9a9a9a', anchorX: .5, anchorY: .5 }, scroll: 'ai', clip: { top: 24, bottom: 391 }
     }));
-    // 直条无圆角件，透明度按 30/255（不同于 round-band）。
     v.rect(19, 39, 37, 487, 0x6f6f6f, 30 / 255, list.content); v.rect(201, 39, 37, 397, 0x6f6f6f, 30 / 255, list.content);
     character.skills.slice(0, 9).forEach((id, index) => {
       const position = panels.skillPositions[index]!, entry = this.app.battleCatalog.skills[id]!, level = draft.levels[id] ?? 0;

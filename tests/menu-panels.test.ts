@@ -63,7 +63,6 @@ test('AI settings and settings tabs require native level art, locked slot and th
     const missing=structuredClone(panels);delete missing.assets[key];
     assert.throws(()=>parseMenuPanels(missing),/缺少菜单素材/);
   }
-  // 设置页的初始化按钮用通用外框加文案，不再需要带钻石的原版按钮图。
   const reset=structuredClone(panels);reset.skillPanel.labels.resetButton='';
   assert.throws(()=>parseMenuPanels(reset),/初始技能点与初始化按钮文案/);
   const absent=structuredClone(panels);delete (absent.skillPanel as {labels?:unknown}).labels;
@@ -75,7 +74,6 @@ test('story members without dedicated portraits fall back to their class art, no
   assert.deepEqual(memberArt(panels,{portrait:null},'warrior','story'),{image:classArt,partyIcon:classArt});
   assert.deepEqual(memberArt(panels,{portrait:'missing'},'warrior','story'),{image:classArt,partyIcon:classArt});
   assert.deepEqual(memberArt(panels,{portrait:'kiyan'},'warrior','story'),panels.character.portraits.kiyan);
-  // 佣兵即使角色定义带立绘，也只换成职业大立绘；小头像仍用职业图。
   assert.deepEqual(memberArt(panels,{portrait:'kiyan'},'warrior','mercenary'),
     {image:panels.character.classPortraits.warrior,partyIcon:classArt});
 });

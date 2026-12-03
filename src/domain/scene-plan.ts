@@ -3,16 +3,13 @@ import { actorRefFromState, actorRefKey } from './actor-ref.ts';
 
 interface PlannedActor {
   refKey: string;
-  /** 本次场景快照里的演员 id；只用于兼容旧数据和调试。 */
   actorId: string;
   actor: SceneActorState;
-  /** 指向这个演员的舞台别名。 */
   aliases: string[];
 }
 
 interface ScenePlan {
   actors: PlannedActor[];
-  /** 可见实例按 refKey 分组；每份状态必须只有一个可见演员。 */
   visible: Map<string, PlannedActor[]>;
   bindings: Map<string, string>;
 }

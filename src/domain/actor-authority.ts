@@ -1,6 +1,5 @@
 import type { PlacementAuthority } from './content.ts';
 
-/** 判断投放来源所需的最小结构；由世界实体、静态摆放与场景演员共用。 */
 export interface PlacementAuthoritySource {
   readonly id: string;
   readonly authority?: PlacementAuthority;

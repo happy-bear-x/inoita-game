@@ -66,10 +66,6 @@ function diagnosticCollector(): Plugin {
 
 type CloudMiddleware = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, next: () => void) => void;
 
-/**
- * 开发服务挂同一套云存档接口，数据目录用 `.cloud-save-dev`，与生产 `.cloud-save` 分开。
- * 动态 import 沿用诊断插件的写法；加载失败只警告，不让 `npm run dev` 起不来。
- */
 function cloudSaveService(): Plugin {
   return {
     name: 'cloud-save',
@@ -96,7 +92,6 @@ interface BuildInfo {
   mode: 'build' | 'dev';
 }
 
-/** 在页面脚本之前注入版本信息，最早的一条诊断记录也能对上代码。 */
 function injectBuildInfo(info: BuildInfo): Plugin {
   return {
     name: 'build-info',
@@ -135,19 +130,12 @@ function versionPublicAssets(assetVersion: string): Plugin {
     name: 'version-public-assets',
     apply: 'build',
     transformIndexHtml: {
-      // 必须在 Vite 把 `/assets` 改写成 `./assets` 之后执行。
       order: 'post',
       handler(html) { return versionHtmlAssets(html, assetVersion); }
     }
   };
 }
 
-/**
- * 开发服务默认直接读 public/content，不走构建期的动画贴图合并，所以同样的场景
- * 在 4003 会比生产/APK 多加载重复纹理。这个插件在 serve 时用同一个
- * `buildContent` 生成临时内容目录，`/content/*.json` 优先返回编译结果；内容变动
- * 自动重建，构建失败则回退源内容。代码仍从源码加载，只有内容走构建规则。
- */
 function devBuiltContent(): Plugin {
   return {
     name: 'dev-built-content',
@@ -228,8 +216,6 @@ function devBuiltContent(): Plugin {
   };
 }
 
-// 生产入口由打包静态服务提供；开发服务用 4003，两者可同时运行。
-// base 用相对路径，dist/ 支持独立部署到站点根目录或子目录。
 export default defineConfig(({ command }) => {
   const root = path.dirname(fileURLToPath(import.meta.url));
   let versions = { assetVersion: '', contentVersion: '' };
@@ -249,9 +235,7 @@ export default defineConfig(({ command }) => {
     define: {
       __STORY_ASSET_VERSION__: JSON.stringify(versions.assetVersion),
       __STORY_CONTENT_VERSION__: JSON.stringify(versions.contentVersion),
-      // 生产构建信任构建期校验；dev/test/GM 走完整校验。
       __STORY_TRUST_CONTENT__: JSON.stringify(command === 'build'),
-      // 开发服务与 Node 测试打开快照冻结和内部全量校验；生产构建关闭。
       __STORY_DEV_MODE__: JSON.stringify(command !== 'build')
     },
     plugins: [contentGuard(), devBuiltContent(), diagnosticCollector(), cloudSaveService(), injectBuildInfo(buildInfo), versionPublicAssets(versions.assetVersion)],
@@ -265,7 +249,6 @@ export default defineConfig(({ command }) => {
       // 账号、会话和云存档文件不能通过 /@fs/ 被开发服务读出去。
       fs: { deny: ['.cloud-save/**', '.cloud-save-dev/**', '.env', '.env.*', '*.{crt,pem}', '**/.git/**'] }
     },
-    // 打包产物放进 bundles/，免得和 public/assets/ 里复制过来的地图、立绘混在一起。
     build: { outDir: 'dist', target: 'es2020', assetsDir: 'bundles' }
   };
 });

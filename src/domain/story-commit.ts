@@ -29,7 +29,6 @@ export function storyCommitCommands(commit: StoryNodeCommit, world: StoryWorldSt
     const dirty = changes.some(entity => entity.id === place.entity.id && entity.map === map);
     const laterPlacement = commands.slice(index + 1).some(candidate => candidate.type === 'world' && candidate.command.kind === 'place'
       && candidate.command.entity.id === place.entity.id && candidate.command.entity.map === map);
-    // 同图最后一次落位承接演出的最终姿态，生命周期与后续删除、迁移仍由节点命令决定。
     const projected: StoryCommand = dirty && actor && !actor.unpositioned && !actor.removed && !laterPlacement
       ? { ...command, command: { ...place, entity: { ...place.entity, x: actor.x, y: actor.y, facing: actor.facing, visible: actor.visible } } } : command;
     if (!actor?.id.startsWith('entity:')) return [projected];
@@ -39,8 +38,6 @@ export function storyCommitCommands(commit: StoryNodeCommit, world: StoryWorldSt
     if (existing?.map && existing.map !== map) return [projected];
     return [{ type: 'world', command: { kind: 'remove', id: previousId } }, projected];
   });
-  // 舞台同时点名了队伍成员和人物编号，说明这个 NPC 已经由队伍系统接管。
-  // 收尾时把同图的地图副本隐藏，否则回到正式地图会看到队伍成员和旧 NPC 两份。
   for (const member of stage?.cast ?? []) {
     if (!member.memberId || !member.characterId) continue;
     let inParty = hasPartyMember(member.memberId);
@@ -55,7 +52,6 @@ export function storyCommitCommands(commit: StoryNodeCommit, world: StoryWorldSt
   for (const entity of changes) {
     if (!entity.map || !entity.actor || entity.x === undefined || entity.y === undefined) throw new Error('绑定剧情角色缺少地图与位置');
     const existing = world.entity(entity.id);
-    // 隐式走位只更新仍在本图的实例；复活或迁移由显式命令决定。
     if (existing?.removed) continue;
     if (existing?.map && existing.map !== entity.map) continue;
     const persistent = existing?.map && existing.actor && existing.mapVisit === undefined;

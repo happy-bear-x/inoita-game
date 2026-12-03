@@ -71,7 +71,6 @@ function fixture(deepRank = 0, health = 500, maxHealth = 1000) {
   };
   const deaths: { health: number; mana: number; buffs: string[] }[] = [];
   const caster: Combatant = { id: 'player', team: 'party', position: { x: 0, y: 0 }, bounds: { x: -4, y: -4, width: 8, height: 8 } };
-  // 和正式装配一样挂上资源端口，接受结果才会走到「立即加 MP」。
   const harness = createCombatTestHarness({
     battleCatalog: catalog,
     hero: member,
@@ -180,11 +179,9 @@ test('the accepted buff adds mana immediately and a weaker one does not', () => 
   assert.equal(run.cast(1), 'success', '第二个单元才是增益');
   assert.equal(run.member.player.mana, 28, '一级接受后立即 +18');
   assert.equal(run.conditions.buffLifetimeFrames('player', 'pain-overture'), 90);
-  // 同级刷新仍然立即加一次，层数保持单层。
   assert.equal(run.cast(1), 'success');
   assert.equal(run.member.player.mana, 46);
   assert.equal(run.conditions.snapshot('player').length, 1);
-  // 更低等级被拒：不加 MP，增益保持原样。
   assert.equal(run.applyRank(7), true);
   const before = run.member.player.mana;
   assert.equal(run.applyRank(0), false, '八级在身时一级被拒');

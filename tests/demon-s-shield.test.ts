@@ -26,7 +26,6 @@ function fixture(){
     activeParty:()=>[...members.keys()],
     withThreat:false,
     settlementOverrides:{
-      // 资源脉冲会读持续回复（再生药水）的剩余时间；没有它就当作没有生效中的持续回复。
       activeRegeneration:()=>undefined,
       recoveryPulseDue:()=>true,
       advanceRecoveryClock:()=>{},

@@ -13,16 +13,12 @@ export interface HudGauge {
   x: number; y: number; fillOffset: number; fillWidth: number; startWidth: number; endWidth: number; height: number;
 }
 type HudGauges = Record<'health' | 'mana' | 'experience', HudGauge>;
-/** 原版右侧竖排的队友信息窗口：每个队伍槽一块，空槽不画。 */
 interface MemberPanelSkin {
-  /** 三块面板相对屏幕顶边的参考 y。 */
   slots: number[];
   width: number; height: number; inset: HudInset; portrait: HudRect; level: HudRect; gauges: HudGauges;
 }
-/** 面板左下角的状态图标行：每枚左移 step。 */
 interface BuffIconSkin {
   size: number; step: number;
-  /** buff 名 → 图标文件；不在表里或没有图标的 buff 不画。 */
   catalog: Record<string, string>;
 }
 export interface StatusHudSkin {
@@ -31,7 +27,6 @@ export interface StatusHudSkin {
   member: MemberPanelSkin;
   buffIcons: BuffIconSkin;
   target: { width: number; height: number; name: HudRect; gauge: HudGauge; specialMark?: HudCenteredRect };
-  /** 头顶状态槽相对头部锚点的布局，单位为地图像素。 */
   overhead: { frame: HudRect; leader: HudRect; health: HudRect & { color: string }; mana: HudRect & { color: string } };
   levelColors: { minDifference: number; color: string }[];
 }
@@ -51,21 +46,13 @@ export function memberPanelIds(active: readonly string[], controlled: string): r
   return active.filter(id => id !== controlled);
 }
 interface MemberColumnInput {
-  /** 大面板左上角的 y（屏幕像素）。 */
   top: number;
-  /** 大面板高度（屏幕像素）。 */
   playerHeight: number;
-  /** 一块队友面板的原始高度；缩放由本函数算出。 */
   memberHeight: number;
-  /** 要排列的面板数量。 */
   count: number;
-  /** 面板列允许到达的最下沿，即切换按钮上缘（屏幕像素）。 */
   limit: number;
-  /** 800×480 参考坐标到屏幕像素的缩放。 */
   size: number;
-  /** 大面板与第一块队友面板之间的空隙（屏幕像素）。 */
   columnGap: number;
-  /** 队友面板之间的空隙（屏幕像素）。 */
   rowGap: number;
 }
 interface MemberColumn { scale: number; tops: number[] }
@@ -78,7 +65,6 @@ export function memberColumnLayout(input: MemberColumnInput): MemberColumn {
   if (count <= 0) return { scale: 1, tops: [] };
   const start = top + playerHeight + columnGap;
   const available = Math.max(0, limit - start);
-  // 空间连行距都不够时先压缩行距，最后一块才会落在 limit 上而不是越过去。
   const gap = count > 1 ? Math.min(rowGap, available / (count - 1)) : 0;
   const scale = Math.min(1, Math.max(0, (available - (count - 1) * gap) / (count * memberHeight * size)));
   const row = memberHeight * size * scale;
@@ -102,7 +88,6 @@ export function gaugeFillWidth(value: number, max: number, width: number): numbe
 }
 export function targetNameColor(skin: StatusHudSkin, playerLevel: number, target: Pick<TargetStatus, 'level' | 'sceneLevel'>): string {
   if (target.sceneLevel) return '#ffffff';
-  // 低 8 级以上的原版颜色是灰色，在明暗不一的地图上看不清，改用白色。
   return skin.levelColors.find(entry => target.level - playerLevel >= entry.minDifference)?.color ?? '#ffffff';
 }
 

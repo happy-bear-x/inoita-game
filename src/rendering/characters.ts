@@ -29,7 +29,6 @@ interface CharacterSequence {
   actor: ActorDefinition;
   texture: Phaser.Textures.Texture | undefined;
   textureKey: string;
-  /** 规范文件路径；同一页可能有多张长条图，光看纹理键分不清。 */
   file: string;
   frames: readonly number[];
   frameDurationMs: number;
@@ -51,7 +50,6 @@ function releaseCharacterSequence(sprite: Phaser.GameObjects.Sprite): void {
   cached.lease?.release();
 }
 
-/** 逻辑帧号 → 实际纹理键和帧名；只有动态外观（`file` 为空）继续用原纹理和数字帧。 */
 function layerFrame(layer: { key: string; file?: string }, index: number): { key: string; frame: string | number } {
   if (!layer.file) return { key: layer.key, frame: index };
   const frame = characterFrame(layer.file, index);
@@ -76,7 +74,6 @@ export function playCharacterLayerSequence(scene: Phaser.Scene, character: Chara
     && cached.file === file && cached.frameDurationMs === frameDurationMs && cached.frames.length === sequence.length
     && sequence.every((frame, index) => cached!.frames[index] === frame);
   if (!same) {
-    // 合成外观由 OutfitPool 持有；普通源纹理或图集页由 AssetPool 保留到局部动画释放。
     const lease = layer.file && scene.textures ? retainLoadedSceneAssets(scene, textureKeys) : undefined;
     try {
       releaseCharacterSequence(sprite);
@@ -185,13 +182,11 @@ function replaceLayers(scene: Phaser.Scene, character: CharacterVisual, name: Cl
         sprite = scene.add.sprite(0, 0, first.key, first.frame);
         character.container.addAt(sprite, index);
       }
-      // 按共同的脚底锚点镜像，而不是贴图中心；透明度由潜行状态继续维护。
       sprite.setOrigin(clip.originX, clip.originY).setBlendMode(blendModeOf(layer.blend)).setScale(flipped ? -1 : 1, 1);
       sprite.anims.timeScale = 1;
       layers.push(sprite);
     }
     for (let index = clip.layers.length; index < previous.length; index++) previous[index].destroy();
-    // 数组身份代表本次动作批次，Sprite 本身可以复用。
     character.layers = layers;
     applyCharacterVisibility(character);
     if (changing) {
@@ -199,7 +194,6 @@ function replaceLayers(scene: Phaser.Scene, character: CharacterVisual, name: Cl
       held?.lease?.release();
     }
   } catch (error) {
-    // 部分图层已经替换时，先清掉画面再归还本次外观。
     character.container.destroy(); lease?.release(); throw error;
   }
   return clip;
@@ -218,18 +212,14 @@ export function setCharacterClip(scene: Phaser.Scene, character: CharacterVisual
       return;
     }
     if (!restart && (!visualAppearances.has(character) || visualAppearances.get(character)?.actor === character.actor) && character.clipName === name && character.flipped === clipMirrored(clip, character.actor, character.entity)) return;
-    // 转向时保留当前帧号和帧内已过时间，所有图层一起接上。
     const previous = character.clipName?.startsWith('walk-') && name.startsWith('walk-')
       ? character.layers[0]?.anims : null;
     const startFrame = previous?.currentFrame ? currentAnimationFrame(previous) % clip.frames : 0;
     const elapsed = previous?.accumulator ?? 0;
     replaceLayers(scene, character, name);
-    // 动作类动画播放一次，行走与待机循环。普攻走 playCharacterSequence，不经过这里。
-    // 剧情姿态也播一次：播完停在末帧还是回待机由演出动作的 `hold` 决定，呈现端挂动画完成事件处理。
     const single = name.startsWith('attack-') || name.startsWith('skill-') || name.startsWith('die-')
       || STORY_POSE_NAMES.some(pose => name.startsWith(`${pose}-`));
     clip.layers.forEach((layer, index) => {
-      // 图集层的帧分散在页纹理里，动画键要带上实际页；同一页的不同长条图靠文件路径区分。
       const atlasFrames = layer.file ? characterFrameList(layer.file, clip.frames) : [];
       if (layer.file && atlasFrames.length !== clip.frames) {
         const mapped = characterAtlasEntry(layer.file)?.pages.length ?? 0;

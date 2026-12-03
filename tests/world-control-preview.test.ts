@@ -102,8 +102,6 @@ test('computer mode hides touch controls, keeps stick input, and shows the skill
 });
 
 test('a rebuilt HUD is hidden by the first sync even when nothing else changed',()=>{
-  // 开场独白：世界场景在加载中先建了一版 HUD，随后切图重建摇杆；新控件默认可见，
-  // 若可见性依赖状态摘要命中，摘要没变就永远不会把它们收起来。
   const {scene,state,visibility}=fixture();
   const app=state.app as typeof state.app & {director?:{busy:boolean}};
   state.app.locked=false;state.app.ui.controlLayoutEditing=false;

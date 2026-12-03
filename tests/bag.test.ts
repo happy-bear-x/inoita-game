@@ -17,7 +17,6 @@ const create=(classId='dark-knight',changed=()=>{},initial:readonly string[]=['h
   for(const [slot,item] of Object.entries(catalog.startingEquipment[classId]))bag.addEquipped(item!,slot as import('../src/domain/items.ts').EquipmentSlot,'player',classId);
   ready=true;return bag;
 };
-/** 每个场景只准备要用的物品，目录检索不等于把整个目录塞进背包。 */
 const prepareItem=(bag:Bag,predicate:(item:ItemDefinition,id:string)=>boolean)=>{
   const existing=bag.entries.find(entry=>predicate(catalog.items[entry.item],entry.item));
   if(existing)return existing;
@@ -25,10 +24,8 @@ const prepareItem=(bag:Bag,predicate:(item:ItemDefinition,id:string)=>boolean)=>
   assert.ok(selected,'目录里应存在此场景需要的物品');bag.add(selected[0]);
   return bag.entries.find(entry=>entry.item===selected[0])!;
 };
-/** 按分类取若干件目录里的物品标识，用来搭小背包。 */
 const pick=(category:string,count:number)=>Object.entries(catalog.items)
   .filter(([,item])=>item.category===category&&!item.pickup).slice(0,count).map(([id])=>id);
-/** 按分类袋取少量物品，供落格、整理与穿戴场景使用。 */
 const pouchItems=(pouch:ReturnType<typeof pouchFor>,count:number)=>Object.entries(catalog.items)
   .filter(([,item])=>pouchFor(item)===pouch&&!item.pickup).slice(0,count).map(([id])=>id);
 const weapons=(count:number)=>pouchItems('weapon',count);
@@ -76,13 +73,10 @@ test('equipment swaps are atomic, obey class and hand restrictions, and ignore c
 test('equipProblem answers like planEquip and never changes the bag',()=>{
   let updates=0;const bag=create('warrior',()=>updates++),equipped=JSON.stringify(bag.equipment);
   const oneHanded=prepareItem(bag,d=>!!d.equipment?.dualWield&&!d.equipment.locked);
-  // 副手在没有单手主手时被拒；同一件放到主手没有问题。
   assert.equal(bag.equipProblem(oneHanded.id,'off-hand'),'请先装备一件单手主武器');
   assert.equal(bag.equipProblem(oneHanded.id,'main-hand'),undefined);
-  // 槽位不在该件的可装备位置时，与 planEquip 用同一条消息。
   const twoHanded=prepareItem(bag,d=>!!d.equipment?.twoHanded&&!d.equipment.locked);
   assert.equal(bag.equipProblem(twoHanded.id,'off-hand'),'该物品不能装备在此位置');
-  // 每件装备使用独立背包，逐件逐槽比较两种判定，保持完整目录覆盖。
   let checked=0;
   for(const [item,definition] of Object.entries(catalog.items)){
     if(!definition.equipment||definition.equipment.locked||definition.pickup)continue;
@@ -167,23 +161,19 @@ test('packs, boxes and recipes retain their actual rewards',()=>{
 
 test('an inconsistent bag state is refused at both boundaries and by the explicit self-check',()=>{
   const bag=create(),entry=bag.entries[0]!;
-  // 第一条：物品还在实例表里，却从分类袋的格位上消失——模拟一条绕过 clearCells 的写入。
   const orphaned=bag.captureState();
   for(const row of Object.values(orphaned.pouches)){const at=row.indexOf(entry.id);if(at>=0){row.splice(at,1);break;}}
   assert.throws(()=>bag.restoreState(orphaned),/全部页与分类袋的物品不一致/);
   assert.equal(bag.count(entry.item),1,'入口边界拒绝后，现有背包保持原样');
-  // 回滚路径故意不校验，正好用它把坏状态灌进去；自检与出口边界都必须发现。
   bag.restoreUnchecked(orphaned);
   assert.throws(()=>bag.verifyConsistency(),/全部页与分类袋的物品不一致/);
   assert.throws(()=>bag.captureState(),/全部页与分类袋的物品不一致/);
-  // 第二条：身上穿着一件实例表里根本没有的装备。
   const ghost=create().captureState();ghost.worn['main-hand']='ghost-instance';
   assert.throws(()=>verifyBagState(ghost,catalog),/背包装备引用无效/);
 });
 
 test('items whose effect is not implemented are refused instead of silently consumed',()=>{
   const bag=create(),definitions=catalog.items;
-  // 符文没有任何分支结算；consume 是导出器的兜底 kind，只有卓越灵药实现了用途。
   const refused=[
     prepareItem(bag,item=>item.use?.kind==='dungeon'),
     prepareItem(bag,(item,id)=>item.use?.kind==='consume'&&!IMPLEMENTED_CONSUMABLES.includes(id)),
@@ -193,10 +183,8 @@ test('items whose effect is not implemented are refused instead of silently cons
     assert.throws(()=>bag.use(entry.id),/尚未实现/,entry.item);
     assert.equal(bag.count(entry.item),before,entry.item);
     assert.ok(bag.get(entry.id),entry.item);
-    // 界面禁用「使用」与 Bag 拒绝共用同一份判断。
     assert.equal(unimplementedItemUse(entry.item,definitions[entry.item]),USE_NOT_IMPLEMENTED,entry.item);
   }
-  // 卓越灵药是 consume 里唯一的例外，照旧能用。技能点的实际发放见 story-skills 用例。
   bag.add(SKILL_POINT_ITEM);const elixir=bag.entries.find(entry=>entry.item===SKILL_POINT_ITEM)!;
   assert.equal(unimplementedItemUse(SKILL_POINT_ITEM,definitions[SKILL_POINT_ITEM]),undefined);
   bag.use(elixir.id);assert.equal(bag.get(elixir.id),undefined);
@@ -571,7 +559,6 @@ test('direct equipment creation follows the same hand rules as the bag',()=>{
   const main=bag.addEquipped(twoHanded,'main-hand','player','dark-knight');
   assert.equal(bag.equipmentFor()['main-hand'],main);
   assert.throws(()=>bag.addEquipped(twoHanded,'off-hand','player','dark-knight'),/不能装备在此位置/);
-  // 盾牌装进副手会把双手主手挤回背包，而不是让两者并存。
   const off=bag.addEquipped(shield,'off-hand','player','dark-knight');
   assert.equal(bag.equipmentFor()['off-hand'],off);
   assert.equal(bag.equipmentFor()['main-hand'],undefined);
@@ -586,7 +573,6 @@ test('restore rejects a two-handed main hand that still has an off hand',()=>{
   bag.addEquipped(twoHanded,'main-hand','player','dark-knight');
   bag.addEquipped(shield,'off-hand','player','dark-knight');
   const state=bag.captureState(),two=state.instances.find(entry=>entry.item===twoHanded)!;
-  // 伪造一份存档：把退回背包的双手武器重新塞回主手，副手盾牌保留。
   state.worn['main-hand']=two.id;
   for(const row of Object.values(state.pouches)){const at=row.indexOf(two.id);if(at>=0)row.splice(at,1);}
   const allAt=state.allCells.indexOf(two.id);if(allAt>=0)state.allCells.splice(allAt,1);

@@ -65,7 +65,6 @@ function fixture(){
   const sync=(visible=true)=>markers.sync('actor',visual,conditions.activeStates('actor'),visible);
   const marker=(name:string)=>container.list.find(child=>child instanceof Container&&child.name===name) as Container|undefined;
   const clip=(name:string)=>catalog.attackEffects[name]!.clips.default;
-  /** 标记层实际使用的图集页纹理键。 */
   const textureKey=(name:string)=>{
     const layer=clip(name).layers[0]!;
     return EFFECT_ATLAS_PAGES[EFFECT_ATLAS_BY_FILE[layer.file]![0]!.page]!.key;
@@ -96,7 +95,6 @@ test('sleep marker is removed when the state expires, wakes from damage, or the 
   f.conditions.applyState('actor','sleep',1000,'enemy');
   f.sync();
   const marker=f.marker('state-marker:sleep')!;
-  // 受伤唤醒：战斗结算删掉 sleep 节点，下一帧同步拆掉表现。
   f.conditions.removeState('actor','sleep');
   f.sync();
   assert.equal(marker.active,false);

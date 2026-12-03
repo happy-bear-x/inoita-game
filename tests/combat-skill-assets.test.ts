@@ -108,7 +108,6 @@ test('preparePlayerAppearance ignores unrelated bag or skill-level ticks and mar
   });
   outfits.wardrobe = wardrobePort;
 
-  // 1. 拾取道具（bag.revision++）或把已学技能升一级（skills.version++，已学集合不变）不应作废外观准备。
   const first = outfits.preparePlayerAppearance();
   bagRevision += 1;
   skillLevels = { 'dark-strike': 2 };
@@ -118,21 +117,18 @@ test('preparePlayerAppearance ignores unrelated bag or skill-level ticks and mar
   assert.equal(activated, 1, '无关背包修订与技能升级不应中断主角外观准备');
   assert.equal(player.actor, nextActor);
 
-  // 2. 装备真的改变时，应抛出 StaleAppearanceError 而不是普通下载失败。
   const second = outfits.preparePlayerAppearance();
   equipment = { 'main-hand': 'short-sword' };
   bagRevision += 1;
   releasePrepare();
   await assert.rejects(second, (error: unknown) => isStaleAppearanceError(error));
 
-  // 3. 会话已替换（如回主菜单或压测换职业）时，应抛出 AbortError 而非 StaleAppearanceError。
   const third = outfits.preparePlayerAppearance();
   liveSession = { ...session };
   releasePrepare();
   await assert.rejects(third, (error: unknown) => isAbortError(error) && !isStaleAppearanceError(error));
   liveSession = session;
 
-  // 4. 伙伴 full 准备在 loadManualAssets 阶段若装备变化抛 StaleAppearanceError，若场景关闭抛 AbortError。
   let releaseManual!: () => void;
   let releasedLeases = 0;
   let memberEquip: Record<string, string> = {};
@@ -260,7 +256,6 @@ test('CombatSkillAssetManager retries stale appearance races immediately without
     assert.deepEqual(recorded, [], '不应把合法状态替换记入 skill-asset-refresh-failed');
     assert.equal(manager.preparedSkillsFor('player')?.has('guardian-of-darkness'), true);
 
-    // 场景关闭/会话替换抛出 AbortError 时，既不记错误也不继续重排补载循环。
     skillLevels['hellfire'] = 1;
     let abortCalls = 0;
     const abortingManager = new CombatSkillAssetManager({

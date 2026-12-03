@@ -23,7 +23,6 @@ function gmFor(h: ReturnType<typeof playthrough>) {
   });
 }
 
-/** 沿真实剧情走到石魔战斗开始：第三个结界石进行中，event-284-battle 正在等待玩家。 */
 async function reachGolem() {
   const h = playthrough();
   h.session.applyStoryCommands([{ type: 'quest', command: { type: 'script-complete', quest: 'quest-261' } }]);
@@ -67,7 +66,6 @@ test('GM complete current quest settles the stone golem encounter and advances t
 test('GM complete current quest repairs a session already stuck by the old completion path', async () => {
   const h = await reachGolem();
   try {
-    // 旧版本点“完成任务”留下的状态：包装任务已完成，石魔战斗和遭遇仍在等待。
     h.session.applyStoryCommands([{ type: 'quest', command: { type: 'script-complete', quest: 'quest-262' } }]);
     await h.idle();
     assert.equal(h.session.status('quest-262'), 'completed');

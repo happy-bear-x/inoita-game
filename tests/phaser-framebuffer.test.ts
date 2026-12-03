@@ -79,7 +79,6 @@ test('runtime ImageFile awaits img.decode() before revoking blob URL or completi
     Image:FakeImage,
   }) as {prototype:{onProcess:(this:Record<string,unknown>)=>void}};
 
-  // 1. 正常异步 decode：onload 时不提前释放 blob URL，等后台解码完成后再 revoke + onProcessComplete。
   const file1:Record<string,unknown>={crossOrigin:'anonymous',xhrLoader:{response:'blob'},onProcessComplete:()=>events.push('complete')};
   PatchedImageFile.prototype.onProcess.call(file1);
   assert.deepEqual(events,['create-url','decode-start'],'decode 完成前不能提前调 onProcessComplete 或 revokeObjectURL');
@@ -87,14 +86,12 @@ test('runtime ImageFile awaits img.decode() before revoking blob URL or completi
   await Promise.resolve();
   assert.deepEqual(events,['create-url','decode-start','revoke-url','complete']);
 
-  // 2. decode 拒绝时依然释放 blob URL 并交由后续纹理校验处理，不泄漏也不挂死队列。
   events.length=0;decodeMode='reject';
   const file2:Record<string,unknown>={xhrLoader:{response:'blob'},onProcessComplete:()=>events.push('complete')};
   PatchedImageFile.prototype.onProcess.call(file2);
   await Promise.resolve();
   assert.deepEqual(events,['create-url','decode-start','revoke-url','complete']);
 
-  // 3. 解码途中文件已被销毁（data 置空）时仍释放 blob URL，但不再触发已销毁文件的 onProcessComplete。
   events.length=0;decodeMode='pending';
   const file3:Record<string,unknown>={xhrLoader:{response:'blob'},onProcessComplete:()=>events.push('complete')};
   PatchedImageFile.prototype.onProcess.call(file3);

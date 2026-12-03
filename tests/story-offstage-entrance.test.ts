@@ -208,7 +208,6 @@ test('纯画外音 NPC 与远程切镜/回忆过场不会在地图角落实体�
     assert.equal(end.playerVisible, false, `${scriptId}/${nodeId} 远程切镜中主角不应现身`);
   }
 
-  // event-402/scene-3 末尾在白屏中离场，scene-4 在白屏淡出后通过 appear 正式现身
   const ev402s3 = campaign.scripts['event-402']!.nodes.find(candidate => candidate.id === 'scene-3')!;
   assert.ok(ev402s3.presentation.some(action => action.type === 'leave' && action.target === 'player'));
   assert.equal(ev402s3.presentation.some(action => action.type === 'appear' && action.target === 'player'), false);
@@ -345,12 +344,10 @@ test('validateStoryPerformance rejects out-of-bounds static stage and appear coo
     },
   });
 
-  // 1. 静态 stage 主角越界（即使 playerVisible: false 也应拒绝）
   assert.throws(() => validateStoryPerformance(world, makeCampaign([
     { type: 'stage', map: roomId, x: 488, y: 488, facing: 'south', playerVisible: false, cast: [] },
   ]) as never, subset), /舞台主角坐标越界/);
 
-  // 2. 静态 stage cast 越界（即使 visible: false，只要没标 unpositioned 也应拒绝）
   assert.throws(() => validateStoryPerformance(world, makeCampaign([
     {
       type: 'stage', map: roomId, x: 152, y: 136, facing: 'south', playerVisible: true,
@@ -358,7 +355,6 @@ test('validateStoryPerformance rejects out-of-bounds static stage and appear coo
     },
   ]) as never, subset), /舞台演员坐标越界/);
 
-  // 3. parallel 内 appear 越界
   assert.throws(() => validateStoryPerformance(world, makeCampaign([
     {
       type: 'stage', map: roomId, x: 152, y: 136, facing: 'south', playerVisible: true,
@@ -370,7 +366,6 @@ test('validateStoryPerformance rejects out-of-bounds static stage and appear coo
     },
   ]) as never, subset), /人物出场坐标越界/);
 
-  // 4. 镜头已在入口，演员却在远离镜头的室内角落 appear 后长距离绕回入口（直写与 parallel）
   const hqId = 'berkelen-knights-headquarters-8ee0e218';
   const hqMap = maps.get(hqId)!;
   const hqSubset = new Map([[hqId, hqMap]]);

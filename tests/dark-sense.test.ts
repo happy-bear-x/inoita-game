@@ -106,7 +106,6 @@ test('Dark Sense changes real physical and magical miss thresholds by 150 and st
       const target=conditions.fighter(owner,original),random=()=>{rolls++;return roll/1000;};
       return kind==='physical'?rollPhysicalHit(base,target,random):rollMagicHit(base,target,100,random);
     };
-    // Native base threshold is 12; the buff moves it to 162, with a strict comparison.
     assert.equal(hit(100).kind,'hit');assert.equal(apply(conditions,1),true);
     assert.equal(hit(100).kind,'miss');assert.equal(hit(161).kind,'miss');assert.equal(hit(162).kind,'hit');
     assert.equal(conditions.fighter(owner,{...base,evasionBonus:700}).evasionBonus,850);

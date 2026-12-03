@@ -9,13 +9,10 @@ interface EnhancementOutcomeRow {
 }
 
 interface EnhancementOddsView {
-  /** 普通卷轴用一句完整结果；混沌卷轴为空。 */
   sentence?: string;
-  /** 混沌卷轴的当前等级标题；普通卷轴为空。 */
   current?: string;
   rows: EnhancementOutcomeRow[];
   cost: string;
-  /** 消耗行纵坐标；由这里算好，面板只负责画。 */
   costY: number;
 }
 

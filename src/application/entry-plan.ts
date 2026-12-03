@@ -64,10 +64,6 @@ export function entryPlanAssets(plan: EntryPlan): PendingAsset[] {
   return [...plan.shared, ...plan.current.assets, ...(plan.residentCombat ?? [])];
 }
 
-/**
- * 常驻包只装主角和已拥有伙伴真正学会的技能。
- * 没有技能配置时返回 undefined，保持构建期/测试的全量口径。
- */
 function residentLearnedSkillIds(input: WorldAssetInputs): Set<string> | undefined {
   if (input.heroSkills === undefined && input.party === undefined) return undefined;
   const learned = new Set<string>();
@@ -77,7 +73,6 @@ function residentLearnedSkillIds(input: WorldAssetInputs): Set<string> | undefin
   return learned;
 }
 
-/** 常驻包只装主角和已拥有成员的职业；没有会话配置时保留全量口径。 */
 function residentClassIds(input: WorldAssetInputs): string[] | undefined {
   if (input.heroSkills === undefined && input.party === undefined) return undefined;
   const ids = new Set<string>([input.hero.classId]);
@@ -88,7 +83,6 @@ function residentClassIds(input: WorldAssetInputs): string[] | undefined {
 export type CommonAssetInput = Pick<WorldAssetInputs,
   'battle' | 'items' | 'wardrobe' | 'world' | 'companions' | 'statusHud' | 'controlSkin' | 'storyInterface'>;
 
-/** 伙伴基础动作按小批预载，开始游戏时最多等一批。 */
 const COMMON_COMPANION_BATCH = 4;
 
 /**
@@ -123,8 +117,6 @@ export function buildEntryPlan(input: EntryPlanInput): EntryPlan {
     enemyIds: localEnemies
   });
   const roots = [...new Set([...local, ...(input.activeScripts ?? [])])];
-  // 只沿脚本自身的 call/分支展开：这些节点会在本图这段演出里直接执行。
-  // 不展开任务/事件链，也不读取后续地图；跨图素材由目标图入口在换图时加载。
   const scripts = storyReachableScripts(campaign, roots);
   const presentation = storyPresentationAssets(campaign, scripts, input.inputs);
   const learnedSkills = residentLearnedSkillIds(input.inputs);

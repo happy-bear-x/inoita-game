@@ -7,7 +7,6 @@ import { DomStatusHud, type MemberValues } from '../dom/status-hud.ts';
 import { controlViewport } from '../viewport.ts';
 import type { SceneActivity } from './scene-activity.ts';
 
-/** 状态栏的场景生命周期接线；所有显示和点击由 DOM 组件持有。 */
 export class StatusHud {
   private readonly view: DomStatusHud;
   private readonly unwatch: () => void;

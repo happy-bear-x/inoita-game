@@ -31,7 +31,6 @@ export type StateApplicationRequest<State extends string = BattleStateKey> = {
   resistanceThreshold?: number;
 } & ({ kind: 'action'; chanceThreshold: number } | { kind: 'buff' });
 
-/** 三个缩短阶段分别取整，调用方用已编译的年龄方案选择寿命。 */
 type StateApplicationDecision =
   | { allowed: false; reason: 'missing-source' | 'chance' | 'immune' | 'resisted' }
   | { allowed: true; durationScale: StateDurationScale; buffDurationScale: StateDurationScale; frameDurationScale: StateDurationScale };

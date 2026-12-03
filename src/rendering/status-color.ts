@@ -35,10 +35,8 @@ export class StatusColorRenderer {
     });
   }
   paint(character: CharacterVisual, colors: readonly StatusColor[] | undefined, logicalFrame: number): void {
-    // 只有一种颜色时矩阵不随逻辑帧变化；把帧号固定，避免每个逻辑帧重设同一张矩阵。
     const frame = colors && colors.length > 1 ? logicalFrame : 0;
     const previous = this.appearances.get(character);
-    // 着色规则、有效帧和图层批次都没变时不必重设 color matrix；换动作会换新图层数组。
     if (previous && previous.colors === colors && previous.frame === frame && previous.layers === character.layers) return;
     this.appearances.set(character, { colors, frame, layers: character.layers });
     for (const sprite of character.layers) {
@@ -54,7 +52,6 @@ export class StatusColorRenderer {
       filter.colorMatrix.set(statusColorMatrix(colors, frame, false, blackBackdrop));
       filter.setActive(true);
     }
-    // 闪白期间换动作会新增图层；新图层也要补上白色 tint，否则只有旧图层闪。
     if (this.flashes.has(character)) for (const sprite of character.layers) this.flashSprite(character, sprite);
   }
 }

@@ -208,7 +208,6 @@ export interface CombatSettlementHost {
   restoreMana(id: string, amount: number): void;
 }
 
-/** Creates a CombatConditions instance wired to actor capacity capture and debug toggles. */
 export function createCombatConditions(hooks: {
   captureResourceCapacities(id: string): ResourceCapacities;
   onApply(id: string, effect: BattleBuffEffect, entry: Readonly<ResourceCapacities>): void;

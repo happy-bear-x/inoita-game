@@ -41,7 +41,6 @@ export function canTraverse(from: Point, to: Point, canStand: (point: Point) => 
 export function createPathSearch(start: Point, query: PathQuery): PathSearch {
   const bounds = { ...query.bounds };
   const columns = Math.floor(bounds.width / PATH_GRID_SIZE) + 1;
-  // 通行缓存按 0.25 像素量化成整数键；采样点都是有限的小坐标，整数键不会撞车。
   const standability = new Map<number, boolean>();
   const standKey = (x: number, y: number) => Math.round((x - bounds.x) * 4 + 4096) * 1_000_000 + Math.round((y - bounds.y) * 4 + 4096);
   const canStandXY = (x: number, y: number) => {
@@ -68,7 +67,6 @@ export function createPathSearch(start: Point, query: PathQuery): PathSearch {
   const originKey = aligned ? Math.round(row) * columns + Math.round(column) : -1;
   const costs = new Map<number, number>([[originKey, 0]]);
   const parents = new Map<number, number>();
-  // 堆里同时保存每个条目的代价和分数；旧条目保留入堆时的分数，和原先 Node 堆的顺序一致。
   const heapKeys: number[] = [], heapCosts: number[] = [], heapScores: number[] = [];
   const push = (key: number, cost: number, score: number) => {
     heapKeys.push(key); heapCosts.push(cost); heapScores.push(score);

@@ -7,15 +7,11 @@ import { domAssets, type DomAssets } from './assets.ts';
 import { DomComponent, DomImage } from './components.ts';
 
 export interface MinimapTask extends Point { id: string; status: 'available' | 'active' | 'ready' }
-/** 原版给宝箱、泉水、商店和服务 NPC 共用同一个交互圆环。 */
 export interface MinimapInteraction extends Point { id: string }
 interface Marker { image: DomImage; file: string; x: number; y: number }
-/** 小地图边框厚度：也是地形、出口和标记相对图框的内缩。 */
 const MINIMAP_FRAME_INSET = 3;
-/** 原版地形不透明度按 0–255 存：阻挡 180、可走 130。 */
 const BLOCKED_TERRAIN_ALPHA = 180 / 255, WALKABLE_TERRAIN_ALPHA = 130 / 255;
 
-/** 地形用合并的 SVG 路径，图标用 DOM 图片；移动只改标记位置。 */
 export class DomMinimap extends DomComponent {
   private readonly map: WorldMap;
   private readonly files: Record<string, string>;
@@ -23,7 +19,6 @@ export class DomMinimap extends DomComponent {
   private readonly failed: (error: unknown) => void;
   private readonly cellSize: number;
   private readonly player: DomImage;
-  /** 上次画到的整数格子；只在跨格时投影并写 left/top。 */
   private playerCellX = Number.NaN;
   private playerCellY = Number.NaN;
   private readonly tasks = new Map<string, Marker>();
@@ -78,7 +73,6 @@ export class DomMinimap extends DomComponent {
   layout(viewport: ControlViewport): void {
     const scale = uiUnitScale(viewport.width, viewport.height);
     this.placed = { x: viewport.insets.left + 12, y: viewport.insets.top, scale };
-    // 布局变化后重新写一次玩家点，避免缓存的格子跨过一次重排后仍被当成已画好。
     this.playerCellX = Number.NaN; this.playerCellY = Number.NaN;
     Object.assign(this.element.style, { left: `${this.placed.x}px`, top: `${this.placed.y}px`, transformOrigin: '0 0', transform: `scale(${scale})` });
   }
@@ -86,7 +80,6 @@ export class DomMinimap extends DomComponent {
     return { x: this.placed.x, y: this.placed.y, width: this.width * this.placed.scale, height: this.height * this.placed.scale };
   }
   updatePlayer(point: Point): void {
-    // 直接比较整数格子：站立时不再投影、不建坐标对象、不拼 x|y 字符串。
     const cellX = Math.floor(point.x / this.map.tileSize), cellY = Math.floor(point.y / this.map.tileSize);
     if (cellX === this.playerCellX && cellY === this.playerCellY) return;
     this.playerCellX = cellX; this.playerCellY = cellY;

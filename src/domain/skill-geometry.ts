@@ -4,9 +4,7 @@ import type { Point } from './navigation.ts';
 import { projectileStep } from './basic-attack.ts';
 
 const DIRECTIONS: readonly Facing[] = ['south', 'west', 'north', 'east'];
-/** 落点搜索顺序：正后方 → 两侧 → 正前方。 */
 const SEARCH_TURN_ORDER = [0, 1, 3, 2] as const;
-/** 落点按 8 像素网格逐格尝试。 */
 const SEARCH_GRID_PX = 8;
 
 /** 固定落点的过渡最多前进 switchFrame + 1 次，最后一次强制抵达。 */

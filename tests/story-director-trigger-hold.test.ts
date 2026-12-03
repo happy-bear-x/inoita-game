@@ -34,13 +34,11 @@ test('changes observed while held update the observation tables without dispatch
   await tick();
   assert.equal(dispatched, 0, '触发保持期间不开演');
 
-  // 观察表在保持期间已经更新：恢复后再发一次没有变化的通知，不能补演保持期间的任务变化。
   director.releaseTriggers();
   session.emit();
   await tick();
   assert.equal(dispatched, 0, '保持期间的变化不会在恢复后补派发');
 
-  // 恢复后的新变化照常派发。
   assert.equal(session.accept('cardinal-summons'), true);
   await tick();
   assert.ok(dispatched > 0, '恢复后新变化重新派发');

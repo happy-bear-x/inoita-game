@@ -1,4 +1,3 @@
-/** Gameplay concepts used by combat rules and exported battle content. */
 export const BATTLE_STAT_KEYS = [
   'criticalRate','criticalResistance','criticalDamageResistance','criticalDamage',
   'physicalAttack','physicalDamageRate','physicalResistanceBonus','magicAttack',
@@ -40,7 +39,6 @@ export const BATTLE_BUFF_KEYS = [
   'monster-companion-blessing','monster-blazing-armor','freeze-extreme',
   'fire-offering','critical-hit-stun','blunt-hit-stun',
   'shield-of-rage','shield-of-trust','blood-revenge','bard-of-destruction','deep-breath','ordination-prayer','magic-insight','flares-of-pain','wrath-of-darkness','mana-recovery','dark-sense','revenge-incarnate',
-  // 恢复泉水属性 buff 与三种禁用/减半/封印状态 buff
   'story-trap','spring-mana-recovery','spring-health-recovery','spring-mana-cost','spring-power-up','spring-frenzy',
   'spring-potion-sickness','spring-potion-weakened','spring-skill-seal',
   'focus-edge','dragon-step','gale-stance',

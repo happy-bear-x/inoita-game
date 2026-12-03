@@ -8,9 +8,7 @@ import type { PendingAsset } from './scene-assets.ts';
 
 const MESSAGE_LIMIT = 32;
 const MESSAGE_SPACING_MS = 120;
-/** 多条拾取提示的纵向行距：字号 20，留 4 像素空隙，避免同一时刻的两条文字压在一起。 */
 const MESSAGE_ROW_STEP = 24;
-/** 上浮距离必须小于行距，否则旧消息上浮后仍会压住刚复用的下一行。 */
 const MESSAGE_LIFT = 4;
 const units = ['gold', 'silver', 'copper'] as const;
 type MoneyUnit = typeof units[number];
@@ -60,7 +58,6 @@ interface ActiveMessage {
   row: number;
   lift: number;
   tween?: Phaser.Tweens.Tween;
-  /** 上次写入网页的最终坐标、显隐和画框/缩放；这些都没变时不再碰 DOM。 */
   screenX?: number;
   screenY?: number;
   display?: string;
@@ -228,7 +225,6 @@ export class PickupMessages {
     const x = right + width > frame.width - 8 ? point.x - anchor.headAnchor.x * zoom - 20 * zoom - width : right;
     const y = point.y + (entry.row * MESSAGE_ROW_STEP - 37 - entry.lift) * unit;
     const display = this.visible() ? 'flex' : 'none';
-    // 投影每帧都算；最终坐标、显隐、画框和缩放都没变时，省掉字符串和两项样式写入。
     if (entry.screenX === x && entry.screenY === y && entry.display === display && entry.zoom === zoom
       && entry.frameWidth === frame.width && entry.frameHeight === frame.height) return;
     entry.screenX = x; entry.screenY = y; entry.display = display; entry.zoom = zoom;

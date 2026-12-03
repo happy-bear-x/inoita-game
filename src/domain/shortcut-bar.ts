@@ -68,7 +68,6 @@ export class ShortcutBar {
     this.check(page);
     if (!Number.isInteger(slot) || slot < 0 || slot >= SHORTCUT_SLOT_COUNT) throw new Error('快捷位无效');
     const row = this.row(), start = page * SHORTCUT_SLOT_COUNT;
-    // 一个技能只能占一格；写到新槽时把旧槽一起清掉，目标槽随后写入（最后一次登记生效）。
     if (entry?.kind === 'skill') for (let index = 0; index < row.length; index++)
       if (row[index]?.kind === 'skill' && row[index]!.id === entry.id) row[index] = null;
     row[start + slot] = entry;

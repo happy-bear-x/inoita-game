@@ -15,7 +15,6 @@ test('主线接取、商人让位、交付弹窗挂起后续剧情、按职业�
   ] as const) {
     const h = createQuestE2EHarness(miniContent, { classId });
     try {
-      // 军需商人在主线尚未接取/未就绪且在场可见时，不占用任务槽而是正常打开商店
       const qmEntity = miniContent.maps.get('camp')!.entities.find(e => e.characterId === 'npc-qm')!;
       assert.equal(await h.interactWithEntity(qmEntity, 'camp'), 'shop');
       assert.equal(h.log.shopsOpened.length, 1);
@@ -35,17 +34,14 @@ test('主线接取、商人让位、交付弹窗挂起后续剧情、按职业�
       await startGate.confirm();
       await acceptPromise;
 
-      // 已被剧情移走的军需商人严禁被底座兜底找回或交互
       await assert.rejects(() => h.interactByIdentity('quartermaster', 'npc-qm'), /找不到目标角色/);
 
-      // 日志外路障任务不弹任何任务面板，扣除钥匙即可完成
       const popupsBeforeGate = h.log.popups.length;
       await h.interactByIdentity('barricade', 'npc-barricade');
       assert.equal(h.session.status('q-hidden-gate'), 'completed');
       assert.equal(h.session.itemCount('west-mine-key'), 0);
       assert.equal(h.log.popups.length, popupsBeforeGate, '日志外任务交付绝不弹出面板');
 
-      // 完成第一只魔物击杀与掉落拾取：触发「任务进度」瞬时消息
       const mainQuest = miniContent.campaign.quests.find(q => q.id === 'q-main-hunt')!;
       const reagentDef = miniContent.battle.enemies.find(e => e.id === 'enemy-reagents-1')!;
       h.setCurrentMap('wilds');
@@ -67,7 +63,6 @@ test('主线接取、商人让位、交付弹窗挂起后续剧情、按职业�
         landing: (x, y) => ({ x, y }),
       });
       r1?.notify();
-      // 同一生成点未刷新前重复结算不会重复记账
       assert.equal(
         h.session.settleEnemyDefeat({
           key: 'wilds-reagent-1',
@@ -91,7 +86,6 @@ test('主线接取、商人让位、交付弹窗挂起后续剧情、按职业�
       h.collectAllGroundLootOnMap('wilds');
       assert.ok(h.log.instants.some(msg => msg.includes('1/2')), '应产生任务进度瞬时提示');
 
-      // 完成第二只魔物：进入待交付后，原本被移走的军需商人自动恢复可见并让位给交付对话
       await h.fulfillQuestGoals(mainQuest);
       assert.equal(h.session.status('q-main-hunt'), 'ready');
       assert.ok(h.log.instants.some(msg => msg.includes('清剿荒原魔物')), '应产生任务可交付瞬时提示');
@@ -101,7 +95,6 @@ test('主线接取、商人让位、交付弹窗挂起后续剧情、按职业�
         '任务进入待交付后，同图交付人自动恢复现身',
       );
 
-      // 挂起完成奖励弹窗：验证扣物发奖已提交，但后续关联任务剧情 ev-after-main 在关窗前绝不抢跑
       const completeGate = h.pauseOnPopup('complete');
       const deliverPromise = h.interactByIdentity('quartermaster', 'npc-qm');
       for (let i = 0; i < 20 && !completeGate.isOpen(); i++) await new Promise<void>(r => setImmediate(r));
@@ -117,7 +110,6 @@ test('主线接取、商人让位、交付弹窗挂起后续剧情、按职业�
       await deliverPromise;
       assert.equal(h.session.storyWorld.hasFlag('after-main-fired'), true, '确认关闭完成弹窗后自动放行后续任务剧情');
 
-      // 交完主线且把支线接走进入 active（不占用可接/待交槽）后，再次与军需商人交互恢复打开商店
       h.session.accept('q-side-tusk-b');
       assert.equal(await h.interactWithEntity(qmEntity, 'camp'), 'shop');
       assert.equal(h.log.shopsOpened.length, 2);
@@ -186,13 +178,11 @@ test('确认门取消重开、跨章清空未完成支线与多轮融合器重�
 
     assert.equal(h.session.complete('q-gate-confirm'), false);
 
-    // 第一次选「否（option-1）」取消：确认门保持 ready，支线原封不动，且可再次交互重开
     h.queueChoices('option-1');
     await h.interactByIdentity('sealstone', 'npc-seal');
     assert.equal(h.session.status('q-gate-confirm'), 'ready');
     assert.equal(h.session.status('q-side-tusk-a'), 'ready');
 
-    // 第二次选「是（option-0）」跨越：reset-side-quests 清空所有进行中/待交付支线，随后击败石魔推进主线
     h.queueChoices('option-0');
     await h.interactByIdentity('sealstone', 'npc-seal');
     await h.settleActiveEncounters();
@@ -229,7 +219,6 @@ test('可选接取脚本拒绝后重接、交互目标记满去重、残血变�
     await h.interactWithEntity(horns[1]!, 'wilds');
     assert.equal(h.session.status('q-optional-offer'), 'ready');
     assert.deepEqual(h.log.instants.slice(instantsBefore), ['任务进度：警戒号角 1/2', '任务完成：可选侦察委托']);
-    // 目标记满后再次交互号角不再重复记账，也不再重复触发屏幕提示
     await h.interactWithEntity(horns[0]!, 'wilds');
     assert.equal(h.session.quests.get('q-optional-offer')?.goals.horn, 2);
     assert.deepEqual(h.log.instants.slice(instantsBefore), ['任务进度：警戒号角 1/2', '任务完成：可选侦察委托'], '已记满目标重复交互不再发提示');
@@ -250,7 +239,6 @@ test('可选接取脚本拒绝后重接、交互目标记满去重、残血变�
     await h.interactByIdentity('captain', 'npc-captain');
     assert.equal(h.session.status('q-wolf-capture'), 'completed');
 
-    // 穿戴快捷满足（equipped-item-shortcut）：主角升至可穿戴等级并穿戴后续目标「板甲」时，无需收集前置 3 份灵魂物质即直接就绪
     h.session.hero!.addExperience(100_000);
     h.session.bag.add('berkel-plate-armor', 1);
     const armorInstance = h.session.bag.entries.find(e => e.item === 'berkel-plate-armor')!;
@@ -398,13 +386,11 @@ test('触发区占用记录与已完成任务经正式格式 1 存读档恢复�
 test('底座五项硬核对反作弊自证：隐身人物、动态路障封框、禁用刷怪点、无来源物品与锁死出口均立即拦截，纯几何清障不依赖英文名且不误伤路人', async () => {
   const h = createQuestE2EHarness(miniContent);
   try {
-    // 1. 人物被 actor-visibility 隐藏后，locateEntity 与交互直接判失败（不回退原始地图表、不造虚拟实体）
     h.session.applyStoryCommands([
       { type: 'world', command: { kind: 'actor-visibility', map: 'camp', actor: 'captain', characterId: 'npc-captain', visible: false } },
     ]);
     assert.throws(() => h.locateEntity('captain', 'npc-captain', ['camp']), /找不到目标角色/);
 
-    // 2. 动态路障（即使使用非路障英文名）将 region 触发框完全封死且无解锁事件时，assertRegionReachable 立即判失败
     const blockedRegion = { x: 0, y: 0, width: 16, height: 16 };
     h.session.applyStoryCommands([
       {
@@ -438,10 +424,8 @@ test('底座五项硬核对反作弊自证：隐身人物、动态路障封框�
     ]);
     assert.throws(() => h.assertRegionReachable('camp', blockedRegion, 'blocked-corner'), /不可达或被动态路障堵死/);
 
-    // 3. 地图上不存在该敌人刷怪点时，locateSpawnedEnemy 立即判失败（严禁编造假刷怪点）
     assert.throws(() => h.locateSpawnedEnemy('enemy-earl-grafton-1', ['wilds']), /WorldEnemyRoster 中均找不到已启用的敌人/);
 
-    // 4. 构造无掉落、无采集点、无发物事件、无奖励且商店不卖的任务物品，fulfillQuestGoals 必须直接报错（严禁凭空塞包）
     const fakeQuest = {
       ...miniContent.campaign.quests.find(q => q.id === 'q-side-tusk-a')!,
       goals: [{ id: 'impossible', kind: 'item' as const, target: 'royal-dagger', quantity: 1, label: '不存在来源物品' }],
@@ -452,7 +436,6 @@ test('底座五项硬核对反作弊自证：隐身人物、动态路障封框�
     h.dispose();
   }
 
-  // 5. 同岛出口被 exitRules 锁死时，换图、找人、打怪、拿物与跨岛通道均严禁穿墙，必须立即报错拦截；无剧情桥接的孤岛同样拒绝跨岛
   const lockedContent = {
     ...miniContent,
     campaign: {
@@ -499,7 +482,6 @@ test('底座五项硬核对反作弊自证：隐身人物、动态路障封框�
     hLocked.dispose();
   }
 
-  // 5b. 没有任何静态出口且没有任何正式剧情 stage/travel 桥接的孤立死岛，跨岛通道同样必须拒绝
   const orphanMap = {
     ...miniContent.maps.get('wilds')!,
     id: 'orphan-island',
@@ -521,7 +503,6 @@ test('底座五项硬核对反作弊自证：隐身人物、动态路障封框�
     hOrphan.dispose();
   }
 
-  // 6. 纯几何清障自证：非关键字障碍（sealstone）挡住区域触发框且有正式清障事件时自动打通，同时不误触发隐藏旁观村民的事件
   const geoContent = {
     ...miniContent,
     campaign: {
@@ -680,7 +661,6 @@ test('正式地图触发竞争与进图事件：同点区域事件压制近身�
 
   const h = createQuestE2EHarness(triggerContent);
   try {
-    // 1. 同一站立点同时覆盖区域事件与近身事件对象时，移动只触发区域事件；近身事件由主动按键交互触发
     const step1 = await h.stepWorldTriggersAt('camp', { x: 112, y: 80 });
     assert.deepEqual(step1, { kind: 'region', eventId: 'ev-camp-overlap-region', played: true });
     assert.equal(h.session.storyWorld.hasFlag('region-fired'), true);
@@ -693,7 +673,6 @@ test('正式地图触发竞争与进图事件：同点区域事件压制近身�
     await h.settle();
     assert.equal(h.session.storyWorld.hasFlag('near-fired'), true, '主动按键交互触发近身事件');
 
-    // 2. 在 camp 临时摆一个同编号 horn 机关，限定在 wilds 的近身事件绝不能在 camp 被选中或交互触发
     const campHorn = { id: 'camp-horn', map: 'camp', actor: 'horn', characterId: 'npc-horn', x: 24, y: 120, visible: true };
     h.session.applyStoryCommands([
       {
@@ -709,7 +688,6 @@ test('正式地图触发竞争与进图事件：同点区域事件压制近身�
     await h.settle();
     assert.equal(h.session.storyWorld.hasFlag('wilds-horn-fired'), false);
 
-    // 3. 普通跨图进入 wilds 时，无需手动点名事件即自动触发 map-entry 进图事件
     h.travelToMapEntrance('wilds');
     await h.settle();
     assert.equal(h.session.storyWorld.hasFlag('wilds-entry-fired'), true, '进入新地图时应自动派发 map-entry 进图事件');
@@ -743,7 +721,6 @@ test('正式世界交互选目标竞争与柜台距离：同坐标目标未满�
           ...campBase,
           entities: [
             ...campBase.entities,
-            // 将一个号角目标与队长（交付人）重叠摆在同一像素坐标，并额外摆一个无任何交互资格的石柱
             { id: 'stacked-horn', actor: 'horn', characterId: 'npc-horn', objective: 'horn', x: 64, y: 64, flip: false },
             { id: 'silent-pillar', actor: 'silent_prop', x: 24, y: 120, flip: false },
           ],
@@ -756,13 +733,10 @@ test('正式世界交互选目标竞争与柜台距离：同坐标目标未满�
     h.session.applyStoryCommands([{ type: 'flag', flag: 'unlock-optional', value: true }]);
     await h.settle();
 
-    // 1. 无任何任务/服务/商店/描述/目标资格的纯摆设严禁被选中或点名交互
     assert.equal(h.selectInteractionTargetAt('camp', { x: 24, y: 136 }), null);
     const pillar = h.visibleEntities('camp').find(e => e.id === 'silent-pillar')!;
     await assert.rejects(() => h.interactWithEntity(pillar, 'camp'), /无任何正式交互资格/);
 
-    // 2. 接取号角支线后，同坐标(64,64)上 stacked-horn 为 0 档（推进目标），captain 为 1 档（进行中标记）：
-    //    目标未满前站在(64,80)必须选中 stacked-horn，且严禁跨过它直接选中被遮蔽的 captain
     h.queueChoices('yes');
     await h.interactByIdentity('captain', 'npc-captain');
     assert.equal(h.session.status('q-optional-offer'), 'active');
@@ -775,7 +749,6 @@ test('正式世界交互选目标竞争与柜台距离：同坐标目标未满�
     await h.interactWithEntity(stackedHornEnt, 'camp');
     assert.equal(h.session.quests.get('q-optional-offer')?.goals.horn, 1);
 
-    // 去猎场吹响第 2 只号角记满目标后，q-optional-offer 变为 ready：同坐标(64,64)上 captain 升为 0 档（待交付），stacked-horn 退为 2 档
     const wildsHorn = stackedContent.maps.get('wilds')!.entities.find(e => e.actor === 'horn')!;
     await h.interactWithEntity(wildsHorn, 'wilds');
     assert.equal(h.session.status('q-optional-offer'), 'ready');
@@ -789,7 +762,6 @@ test('正式世界交互选目标竞争与柜台距离：同坐标目标未满�
 });
 
 test('跨图出口物理路障与同图传送阵先后顺序：出口未上锁但被在场守卫物理封死严禁换图，同图传送阵入口被堵严禁借传送终点绕后', async () => {
-  // 1. camp -> wilds 出口未设 exitRules 锁，但在场动态障碍把出口框(144,64,16,32)物理堵死：严禁换图、找人或刷怪；正式清障后恢复通行
   const exitGuardContent = {
     ...miniContent,
     campaign: {
@@ -835,7 +807,6 @@ test('跨图出口物理路障与同图传送阵先后顺序：出口未上锁�
     assert.throws(() => hExit.travelToMapEntrance('wilds'), /禁止穿墙换图/);
     assert.throws(() => hExit.locateSpawnedEnemy('enemy-reagents-1', ['wilds']), /找不到已启用的敌人/);
 
-    // 授予通行条件后，跨图交互自动走正式清障事件移除出口路障，随后合法抵达 wilds
     hExit.session.applyStoryCommands([{ type: 'flag', flag: 'exit-pass-granted', value: true }]);
     const wildsHorn = exitGuardContent.maps.get('wilds')!.entities[0]!;
     await hExit.interactByIdentity('horn', 'npc-horn', ['wilds']);
@@ -845,11 +816,8 @@ test('跨图出口物理路障与同图传送阵先后顺序：出口未上锁�
     hExit.dispose();
   }
 
-  // 2. 同图传送阵（destination === 'camp'）：密室四周全被地形墙封死，唯一进法是踩进(16,128)的同图传送阵落到(24,24)；
-  //    当传送阵入口(16,128)被动态障碍堵死时，密室内的目标严禁被判为可达！
   const campOrig = miniContent.maps.get('camp')!;
   const blockedVault = [...campOrig.blocked];
-  // 用地形墙围出左上角 3×3 封闭密室（列 0..3, 行 0..3 外圈封墙，内部格 (1,1)=24,24 与 (2,1)=40,24 留空）
   for (let cx = 0; cx <= 3; cx++) blockedVault[3 * 10 + cx] = true;
   for (let cy = 0; cy <= 3; cy++) blockedVault[cy * 10 + 3] = true;
   const teleporterCamp = {
@@ -881,10 +849,8 @@ test('跨图出口物理路障与同图传送阵先后顺序：出口未上锁�
   const hWarp = createQuestE2EHarness(warpContent);
   try {
     const vaultHorn = teleporterCamp.entities.find(e => e.id === 'vault-horn')!;
-    // 传送阵入口畅通时：可踩进(16,128)传送至(40,24)接近密室号角
     assert.doesNotThrow(() => hWarp.assertEntityApproachable('camp', vaultHorn, 'warp-open'));
 
-    // 将同图传送阵入口(16,128)用路障围死后：严禁无条件把传送阵终点(40,24)当作初始起点绕过路障
     hWarp.session.applyStoryCommands([
       { type: 'world', command: { kind: 'place', entity: { id: 'wp-1', map: 'camp', actor: 'sealstone', x: 8, y: 120, visible: true } } },
       { type: 'world', command: { kind: 'place', entity: { id: 'wp-2', map: 'camp', actor: 'sealstone', x: 24, y: 120, visible: true } } },

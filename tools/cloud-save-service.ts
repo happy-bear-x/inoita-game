@@ -44,9 +44,7 @@ interface CloudSaveServiceOptions {
   dataDir: string;
   now?: () => number;
   allowedOrigins?: readonly string[];
-  /** `false` 关闭限流；测试或内网部署可关。 */
   rateLimit?: false | CloudRateLimitOptions;
-  /** 测试用：注入 store，或缩小配额避免造大文件。 */
   store?: CloudSaveStore;
   saveQuotaBytes?: number;
   sessionTtlMs?: number;

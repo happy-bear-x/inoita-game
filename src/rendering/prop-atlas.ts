@@ -21,7 +21,6 @@ export function propRef(key: string): PropRef {
 }
 
 const pageAssets = new Map<string, PendingAsset>();
-/** 同一页的 descriptor 必须完全一致；冻结后所有地图/舞台共用同一个对象。 */
 function propAtlasPageAsset(key: string): PendingAsset {
   const cached = pageAssets.get(key);
   if (cached) return cached;

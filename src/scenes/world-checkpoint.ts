@@ -108,7 +108,6 @@ export class WorldCheckpointPolicy {
     if (now < this.nextPeriodicCheckAt || now - this.lastCheckpointAt < PERIODIC_CHECKPOINT_INTERVAL_MS) return false;
     const signature = this.progressSignature();
     if (signature === this.lastCheckpointProgress) {
-      // Idle throtling avoids rebuilding signatures every frame while reacting within 1s of new progress.
       this.nextPeriodicCheckAt = now + PERIODIC_IDLE_RECHECK_MS;
       return false;
     }

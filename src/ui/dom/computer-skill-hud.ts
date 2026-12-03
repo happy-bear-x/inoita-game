@@ -12,7 +12,6 @@ const FRAME_SIZE = 80, ICON_SIZE = 64, GAP = 8;
 const ROW_WIDTH = SHORTCUT_SLOT_COUNT * FRAME_SIZE + (SHORTCUT_SLOT_COUNT - 1) * GAP;
 interface Cell { icon: DomImage; cooldown: DomCooldown; quantity: HTMLElement; file?: string; state?: string }
 
-/** 电脑模式的只读技能行；整行拦截指针，按键仍由统一路由执行。 */
 export class DomComputerSkillHud extends DomComponent {
   private readonly cells: Cell[] = [];
   private readonly assets: DomAssets;

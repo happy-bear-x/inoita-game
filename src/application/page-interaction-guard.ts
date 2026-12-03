@@ -32,14 +32,12 @@ export function installPageInteractionGuard(): void {
     if (event.ctrlKey || event.metaKey) event.preventDefault();
   }, { passive: false });
 
-  // 桌面浏览器 Ctrl/⌘ + `+`、`-`、`0` 的整页缩放。
   window.addEventListener('keydown', event => {
     if (!(event.ctrlKey || event.metaKey)) return;
     if (event.key === '+' || event.key === '-' || event.key === '=' || event.key === '0')
       event.preventDefault();
   });
 
-  // 长按选择、图片拖动和右键菜单；输入框保留原生的粘贴和编辑菜单。
   for (const type of ['contextmenu', 'selectstart', 'dragstart'])
     document.addEventListener(type, event => {
       if (!editable(event.target)) event.preventDefault();

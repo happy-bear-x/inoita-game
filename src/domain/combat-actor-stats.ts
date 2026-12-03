@@ -99,10 +99,6 @@ export interface CombatActorStatsPort {
   random?(): number;
 }
 
-/**
- * 纯领域战斗属性、被动修正、技能表与基础攻击装配求值器（零 Phaser 依赖）。
- * 统一管理每名参战角色的装备词条、被动、反应定义与 AI 蓝耗缓存。
- */
 export class CombatActorStats {
   private readonly port: CombatActorStatsPort;
   private readonly passivesCache = new Map<string, { key: string; value: PassiveModifier[] }>();
@@ -152,7 +148,6 @@ export class CombatActorStats {
     const configuration = this.skillConfiguration(id, member);
     if (!configuration) return [];
     const growth = memberSkillGrowth(id);
-    // 血量只在跨过 30% 阈值时影响组队被动；用布尔值做键，避免每次受击都重建。
     const lowHealth = member.player.health <= Math.floor(member.player.maxHealth * LOW_HEALTH_THRESHOLD_PERCENT / 100) ? 1 : 0;
     const stealthed = this.port.conditions.hasState(id, 'stealthed') ? 1 : 0;
     const party = this.port.party?.();
@@ -180,19 +175,16 @@ export class CombatActorStats {
     return value;
   }
 
-  /** 读取角色所属队伍的光环/组队修饰符。 */
   groupModifiers(): Partial<Record<string, number>> {
     return this.port.party?.()?.groupModifiers() ?? {};
   }
 
-  /** 读取角色技能配置中未经过资源裁切的原始技能等级（供召唤物嘲讽等规则使用）。 */
   skillLevel(id: string, skillId: string): number | undefined {
     const member = this.port.memberOf(id);
     if (!member) return undefined;
     return this.skillConfiguration(id, member)?.draft(this.port.battleCatalog, member.classId).levels[skillId];
   }
 
-  /** 技能定义只在配置或资源准备范围变化时重建；事件与随机结果仍在各次命中时结算。 */
   reactionSkills(id: string): ReactionSkillEntry | undefined {
     const member = this.port.memberOf(id);
     if (!member) return;
@@ -244,7 +236,6 @@ export class CombatActorStats {
     if (!skills) return;
     const level = skills.loadout.levels[skillId];
     if (!level || level < 1) {
-      // 破甲类被动（如龙枪武士「穿甲枪劲」）共享 armor-penetration 反应类型，已按 preparedSkills 过滤。
       if (skillId === 'armor-penetration') {
         const fallback = skills.reactions.find(reaction => reaction.kind === 'armor-penetration');
         return fallback && 'buff' in fallback ? fallback.buff : undefined;
@@ -428,7 +419,6 @@ export class CombatActorStats {
     });
   }
 
-  /** 当前角色是否为前排坦克职责（供 AI 嘲讽纪律与召唤物按需护主共用）。 */
   isTankRole(id: string): boolean {
     return !!this.port.memberOf(id) && this.actorAttribute(id, 'threatGenerationRate') >= TANK_THREAT_RATE_THRESHOLD;
   }
@@ -526,13 +516,11 @@ export class CombatActorStats {
         : resolvedAction;
     const gate = action?.minHealthRatePerThousand ?? skill.action.minHealthRatePerThousand;
     if (gate !== undefined) {
-      // 严格大于：等于门槛不可起手。也要求自己的生命上限缓存有效。
       const member = this.port.memberOf(id);
       const maxHealth = member ? this.readResourceCapacity(id, 'maxHealth') : 0;
       const health = member?.player.health ?? 0;
       if (!(maxHealth > 0) || health <= Math.trunc((maxHealth * gate) / 1000)) return false;
     }
-    // 原版条件 37：没有自己的活动召唤就不能起手，判定放在扣蓝与冷却之前。
     if ((action?.requiresActiveSummon ?? skill.action.requiresActiveSummon) && !(this.port.activeSummonCount?.(id) ?? 0)) {
       return false;
     }
@@ -614,10 +602,6 @@ export class CombatActorStats {
     return value;
   }
 
-  /**
-   * 队友 AI 的蓝耗缓存。临时属性或按时间增长的蓝耗修正会让结果随时变化，
-   * 这两种情况直接返回 undefined，调用方改为每次现算，避免拿旧值。
-   */
   aiSkillCosts(
     id: string,
     member: BattleCharacter | CompanionMember,
@@ -658,7 +642,6 @@ export class CombatActorStats {
     const member = this.port.memberOf(id);
     const costs = member ? this.aiSkillCosts(id, member, latest) : undefined;
     for (const skill of latest) {
-      // 蓝耗按当前属性更新；频率保留玩家设置，施法和留蓝判断共用这个费用。
       skill.manaCost = costs ? this.cachedAiSkillCost(costs, id, skill) : this.skillManaCost(id, skill.id, skill.level);
       skill.frequency = frequencies?.get(skill.id) ?? 1;
     }
@@ -693,7 +676,6 @@ export class CombatActorStats {
       );
     }
     if (this.actorAttribute(id, 'frenzyAttackChance') <= 0) return normalStep();
-    // 先掷点再读属性：原生读取顺序被战斗测试固定，不能为了复用判定函数调换。
     const roll = nativeChanceRoll(random());
     if (roll >= this.actorAttribute(id, 'frenzyAttackChance')) return normalStep();
     const recipe = costumeRecipe(this.port.wardrobe, this.port.items, member.bag.equipmentItems(member.bag.equipmentFor(id)));
@@ -714,14 +696,12 @@ export class CombatActorStats {
       : { kind: 'animation-unavailable', durationFrames };
   }
 
-  /** 双手主武器判定：供命中反应链读取。 */
   isTwoHanded(id: string): boolean {
     const member = this.port.memberOf(id);
     const main = member?.bag.equipmentItems(member.bag.equipmentFor(id))['main-hand'];
     return !!(main && this.port.items.items[main]?.equipment?.twoHanded);
   }
 
-  /** 副手物理攻击力重算：保留主手与副手装备实例读数。 */
   offhandPhysicalAttackFor(id: string, basePhysicalAttack: number): number | undefined {
     const member = this.port.memberOf(id);
     if (!member) return undefined;

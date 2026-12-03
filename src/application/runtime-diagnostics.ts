@@ -155,7 +155,6 @@ export class RuntimeDiagnosticsController {
     if (!textures) return { count: 0, estimatedBytes: null };
     try {
       const now = this.now();
-      // 事件记录可能每秒多条；纹理名单一秒最多取一次，避免每条记录都分配一个键数组。
       if (this.cachedTextureCount < 0 || now - this.cachedTextureCountAt > TEXTURE_COUNT_TTL_MS) {
         const keys = textures.getTextureKeys();
         this.cachedTextureCount = keys.length;
@@ -188,7 +187,6 @@ export class RuntimeDiagnosticsController {
       void storage.estimate().then(estimate => {
         this.cachedStorage = { quota: estimate.quota ?? null, usage: estimate.usage ?? null };
       }).catch(() => {
-        // 失败也记下结果：否则缓存一直是 null，每条诊断都会重新发起一次估算。
         this.cachedStorage = { unavailable: true };
       });
     } catch {
@@ -300,8 +298,6 @@ export class RuntimeDiagnosticsController {
     this.diagnosticFrames = framesNow.frames;
     const target = displaySettings.frameRateLimit;
     const now = this.now();
-    // 切后台或长停顿后窗口里可能只有帧间隔、还没有每秒帧率样本；此时 avg/min 都是 0，
-    // 不能当成明显掉帧，否则会写一条假记录并占掉接下来 5 分钟的上报额度。
     const degraded = framesNow.samples >= 30 && framesNow.secondSamples > 0 && frameDelta > 0
       && (framesNow.avgFps < target * 0.8 || framesNow.minFps < target * 0.5 || longDelta >= 5);
     if (degraded && now - this.lastLowFpsAt > LOW_FPS_COOLDOWN_MS) {

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
-// 只替换 Phaser 的运行边界；正式界面场景的提示透明度缓存跑真实代码。
 const hook = registerHooks({ resolve(specifier, context, next) {
   return specifier === 'phaser' ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(`
     export default {

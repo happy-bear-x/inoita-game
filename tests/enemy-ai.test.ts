@@ -169,7 +169,6 @@ test('unreachable targets back off 180 ms while chasing, then resume after an ob
   const run=setup();let blocked=true,calls=0;
   const original=run.port.canStand;run.port.canStand=point=>{calls++;return !blocked&&original(point);};
   run.advance();const first=calls;assert.ok(first>0);assert.equal(run.waypoint(),undefined);
-  // 追活人时按重寻路间隔退避（180 毫秒 = 3 帧），退避期内不再撞同一堵墙。
   run.advance(2);assert.equal(calls,first,'180 毫秒退避期内不重试');
   blocked=false;
   run.advance(2);assert.ok(run.waypoint(),'退避结束后重新寻路');
@@ -200,14 +199,12 @@ test('a pending search caches its straight-line check in the navigation snapshot
 });
 
 test('a cross-frame search spends the shared budget and waits for a path when the straight line is blocked',()=>{
-  // 移动速度放到接近 0：只看搜索期间是否原地等、完成后是否换用路径点。
   const run=setup({moveSpeedPxPerSecond:1});let grants=0;
   const free=run.port.canStand;
   run.port.canStand=point=>free(point)&&!(point.x>=48&&point.x<=56&&point.y<72);
   run.port.pathBudget={take:(_owner,limit)=>{grants++;return Math.min(limit,4);}};
   run.advance();
   assert.ok(grants>0,'从共享预算领取扩展');
-  // 直线走不通时不能硬撞墙；先原地等，等路径算完再走。
   assert.equal(run.waypoint(),undefined,'直线被挡时原地等');
   for(let frame=0;frame<400&&run.waypoint()===undefined;frame++)run.advance();
   const next=run.waypoint();
@@ -218,7 +215,6 @@ test('a body stalled by physics replans after 180 ms even when the next segment 
   const run=setup();let queries=0;
   run.port.navigationBounds=()=>{queries++;return {x:8,y:8,width:144,height:80};};
   run.ai.update(60);assert.equal(queries,1);assert.ok(run.waypoint());
-  // 不推进实体坐标，模拟物理碰撞或其他角色把它挤在原地。
   run.ai.update(120);assert.equal(queries,1);
   run.ai.update(60);assert.equal(queries,2);
   run.ai.update(120);assert.equal(queries,2);run.ai.update(60);assert.equal(queries,3);

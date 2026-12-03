@@ -421,7 +421,6 @@ test('coin and non-quest item pickups do not rescan map NPC markers, while quest
   assert.equal(loadoutRefreshes,1);
   const revisionAfterInit=host.interactionRevision;
 
-  // 连续捡金币：既不重扫地图 NPC，也不重画快捷栏。
   for(let coin=1;coin<=10;coin++){
     session.money+=coin;
     host.refreshState();
@@ -430,14 +429,12 @@ test('coin and non-quest item pickups do not rescan map NPC markers, while quest
   assert.equal(loadoutRefreshes,1,'纯金币变化不应重画技能/消耗品快捷栏');
   assert.equal(host.interactionRevision,revisionAfterInit);
 
-  // 捡普通非任务消耗品/装备：只刷新快捷栏一次，不重扫全图 NPC。
   session.bag.revision++;
   host.refreshState();
   assert.equal(loadoutRefreshes,2,'背包变化立即同步快捷栏数量');
   assert.equal(markerQueries,1,'非任务物品变化不应重扫全图 NPC');
   assert.equal(host.interactionRevision,revisionAfterInit);
 
-  // 捡到任务目标物品推进 questBook.version：先经 session.refresh() 推进版本，随后立即刷新 NPC 标记。
   session.bag.revision++;
   pendingQuestItem=true;
   host.refreshState();

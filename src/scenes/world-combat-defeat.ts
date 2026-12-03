@@ -162,7 +162,6 @@ export class WorldCombatDefeatCoordinator implements WorldCombatDefeatOwner {
           runDefeatCleanup('cancel-runtime', () => host.runtime.cancel(`defeat:${key}`));
           runDefeatCleanup('cancel-death', () => host.outcomes.cancelDeath(key));
           runDefeatCleanup('notify-result', () => result?.notify());
-          // Restore spawn vitals when settlement rolled back so quest drops remain obtainable.
           if (phase === 'settle' && spawn) {
             runDefeatCleanup('restore-spawn-vitals', () => {
               session.setEnemyVitals(spawn.id, Math.max(1, snapshot.health), snapshot.mana);

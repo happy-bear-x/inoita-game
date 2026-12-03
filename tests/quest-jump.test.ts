@@ -26,7 +26,6 @@ test('跳到《无耻的强盗》时已经接取《追击圣女3》，向前跳�
   assert.equal(sideQuest.progress.get('quest-195'),'active');
 });
 
-/** 用正式进图与舞台解析流程预演接取演出。 */
 function resolveAcceptStage(session: Session, stage: StoryStage) {
   const map = headlessContent.maps.get(stage.map)!;
   const scene = prepareSceneVisit({
@@ -143,7 +142,6 @@ test('applying a plan keeps the running pool exactly in sync with active and rea
       const shouldRun = state.status === 'active' || state.status === 'ready';
       assert.equal(running.has(id), shouldRun, `${id} 的运行池状态`);
     }
-    // 调试状态必须还能被正式的读档校验接受，不能造出一份只有调试层认的现场。
     const sandbox = h.session.createStorySandbox();
     sandbox.restoreState(h.session.captureState());
     assert.equal(sandbox.status('quest-11'), 'available');
@@ -292,7 +290,6 @@ test('quest-153 replay follows the accept stage map instead of the destination',
     assert.equal(plan.destination?.map, 'kamuran-wilderness-d37060c8');
     assert.ok(plan.worldCommands.some(command => command.type === 'world'
       && command.command.kind === 'place' && command.command.entity.id === 'quest-npc-located-npc-246'));
-    // npc-82 没有 worldEntityId，只能按舞台地图匹配；只补目的地会漏掉它。
     assert.ok(plan.worldCommands.some(command => command.type === 'world'
       && command.command.kind === 'place' && command.command.entity.id === 'quest-npc-located-npc-82'));
 
@@ -378,7 +375,6 @@ test('a quest-gated placement that should stay hidden does not warn about a miss
 test('a current accept-event place does not override the quest start location', () => {
   const h = playthrough();
   try {
-    // event-341/342 的 place 是 current（跟随前置任务完成位置），不能把跳转起点留在当前图。
     assert.deepEqual(planQuestStart(h.session.campaign, h.session, 'quest-307').destination,
       { map: 'hunter-s-house-41096fbb', x: 232, y: 152, facing: 'south' });
     assert.equal(planQuestStart(h.session.campaign, h.session, 'quest-306').destination?.map,
@@ -418,7 +414,6 @@ test('rewinding the knight pursuit reopens its recorded followups through succes
     for (const id of ['event-178', 'event-179', 'event-180', 'event-181', 'event-182', 'event-183'])
       assert.ok(!h.session.runtimeState.completedEvents.includes(id), id);
     assert.equal(h.session.runtimeState.occurrenceSequences.length, 0);
-    // 因果历史只保留到达目标所必需的事件；与目标无关的旧记录一并清掉。
     assert.ok(!h.session.runtimeState.completedEvents.includes('event-19'));
     assert.equal(h.session.status('quest-148'), 'available');
     assert.equal(h.session.status('quest-149'), 'available');
@@ -530,7 +525,6 @@ test('跳转到后章发布人/近身支线与赏金支线时投影前序主线�
   const h = playthrough();
   try {
     h.director.holdTriggers();
-    // 1. 终章后贝勒塞首都支线（街边的小混混1 / 3）必须清除序章遗留的广场出口木栅栏 npc-120
     for (const qid of ['quest-493', 'quest-500']) {
       applyQuestStartPlan(h.session, planQuestStart(h.session.campaign, h.session, qid, 'available'));
       assert.equal(
@@ -540,7 +534,6 @@ test('跳转到后章发布人/近身支线与赏金支线时投影前序主线�
       );
     }
 
-    // 2. 永恒之森6返程支线（被打磨的剑）与比奥利安赏金支线（quest-348）清除沿途主线路障，不把无关主线塞进 completedEvents
     applyQuestStartPlan(h.session, planQuestStart(h.session.campaign, h.session, 'quest-304', 'available'));
     assert.equal(h.session.storyWorld.actorVisible('eternal-forest-4-b171b16c', 'sealed-dungeon-barrier-eaae1bdd', 'npc-410'), false);
     assert.equal(h.session.storyWorld.actorVisible('eternal-forest-4-b171b16c', 'spider-web-6ea8390d', 'npc-97'), false);
@@ -549,12 +542,10 @@ test('跳转到后章发布人/近身支线与赏金支线时投影前序主线�
     assert.equal(h.session.storyWorld.actorVisible('maze-of-death-2-6cf130f6', 'fence-7de349c8', 'npc-219'), false);
     assert.equal(h.session.runtimeState.completedEvents.includes('event-219'), false);
 
-    // 3. 皮肤保养（quest-281）要求前置「老鼠的晚餐」（quest-248）仍处于进行中，严禁提前清除 quest-248 完成后才开的北风之林巨石
     applyQuestStartPlan(h.session, planQuestStart(h.session.campaign, h.session, 'quest-281', 'available'));
     assert.equal(h.session.status('quest-248'), 'active');
     assert.equal(h.session.storyWorld.actorVisible('northern-winds-forest-9e4c10fe', 'boulder3-dc017f0f', 'npc-101'), true);
 
-    // 4. 后章任务自动关闭已过期的第1章日志外路障（quest-180），终章任务链后续环节重放首环激活时的专属刷怪开关，共战首领任务预先开启同伴任务
     applyQuestStartPlan(h.session, planQuestStart(h.session.campaign, h.session, 'quest-171', 'available'));
     assert.equal(h.session.status('quest-180'), 'completed');
 

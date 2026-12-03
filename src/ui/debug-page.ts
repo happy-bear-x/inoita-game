@@ -43,13 +43,10 @@ export interface DebugPageHost {
   sync(): void;
 }
 
-/** 菜单内的 GM 调试页控制器，托管 GM 面板缓存、调试文字与物品详情预览层。 */
 export class DebugPage {
   private readonly host: DebugPageHost;
-  /** GM 面板按当前的动作层实例缓存；换会话（动作层重建）时一起换掉。 */
   private gmPanel?: GmPanel;
   private gmPanelOwner?: GmActions;
-  /** GM 调试页这一轮绘制收集到的文字。 */
   private gmTextSpecs: MenuTextSpec[] = [];
   private gmDetailTextSpecs: MenuTextSpec[] = [];
   private gmDetailOpen = false;
@@ -66,9 +63,7 @@ export class DebugPage {
     this.gmPanel?.layoutSearch(body);
   }
 
-  /** 将调试页与详情弹层收集到的 DOM 文字写入菜单文字层。 */
   renderText(writer: MenuTextWriter): void {
-    // 物品详情只盖住左侧一块：矩形外的调试页文字继续显示。
     for (const spec of this.gmTextSpecs) {
       if (!this.gmDetailOpen || !this.descriptionCovers(spec)) writer.add(spec);
     }
@@ -81,7 +76,6 @@ export class DebugPage {
     const gm = this.host.app.gm;
     const session = this.host.session();
     if (!gm || !session) return;
-    // 面板按当前动作层实例缓存：同一会话里保留过滤与选中，换会话就重建。
     if (this.gmPanelOwner !== gm) {
       const assets = this.host.app.menuPanels.assets;
       this.gmPanel = new GmPanel(
@@ -166,16 +160,11 @@ export class DebugPage {
     this.host.sync();
   }
 
-  /** GM 调试页的物品详情固定在左侧，高 392；只让出这块矩形里的文字。 */
   private descriptionCovers(spec: MenuTextSpec): boolean {
     const rect = descriptionPanel(BAG_DESCRIPTION_WIDTH);
     return spec.x >= 60 && spec.x <= 60 + rect.width && spec.y >= rect.y && spec.y <= rect.y + 392;
   }
 
-  /**
-   * GM 道具页的详情层：用背包同一套说明面板与正文生成器，画在独立的说明画布（深度 300）上，
-   * 因此表现为盖在道具页右侧的弹出层。物品可能还没进背包，所以用一份基础实例预览。
-   */
   private renderItemDetail(itemId: string, close: () => void): void {
     const v = this.host.description;
     const session = this.host.session();
@@ -184,7 +173,6 @@ export class DebugPage {
     const item = catalog.items[itemId];
     if (!item) return;
     this.gmDetailOpen = true;
-    // 未持有的物品没有掷出的实例数值；用目录默认值与最大孔数预览，避免详情里全是 0。
     const defaults = this.host.app.characterStats.equipment[itemId];
     const entry: ItemInstance = {
       id: 'gm-preview',
@@ -206,15 +194,12 @@ export class DebugPage {
           }
         : {}),
     };
-    // 详情层停在左侧、底边抬到底部按钮之上：右侧数量/发放按钮与底部金币按钮始终可点。
     const panel = descriptionPanel(BAG_DESCRIPTION_WIDTH);
     const left = 60;
     const top = panel.y;
     const panelHeight = 392;
-    // 透明拦截层挡住被盖住的道具格，避免点到看不见的物品；右侧与底部不在它范围内。
     v.rect(left, top, panel.width, panelHeight, 0x000000, 0).setInteractive();
     drawDescriptionPanel(v, this.host.app.menuPanels.assets, left, top, panel.width, panelHeight);
-    // 每次打开都从正文顶部开始，不沿用上一件物品的滚动位置。
     this.host.scrollOffsets.delete('debug:item');
     const body = itemDescriptionBody({
       item,
@@ -227,7 +212,6 @@ export class DebugPage {
       gemNames: entry.gems.map(id => catalog.items[id]?.name),
       skill: entry.skill ? catalog.skillDescriptions?.[entry.skill] : undefined,
     });
-    // 名字换行时正文区整体下移，底边仍停在原面板内。
     const titleOverflow = descriptionTitleOverflow(v, body.title, panel.width, panel.title.y, panel.scroll.y, panel.scroll.height);
     const scrollX = left + panel.scroll.x;
     const scrollY = top + panel.scroll.y + titleOverflow;

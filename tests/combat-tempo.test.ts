@@ -19,7 +19,6 @@ const phaser=registerHooks({resolve(specifier,context,next){
 const {CombatPresenter}=await import('../src/rendering/combat-presenter.ts');phaser.deregister();
 const catalog:BattleCatalog=JSON.parse(readFileSync(new URL('../public/content/battle.json',import.meta.url),'utf8'));
 const knight=catalog.classes.find(character=>character.id==='dark-knight')!;
-/** 用例自己伪造动作帧数；动态贴图（file 为空）是唯一允许脱离图集帧数的播放路径。 */
 const dynamicKnight=structuredClone(knight.actor);
 for(const clip of Object.values(dynamicKnight.clips))for(const layer of clip!.layers)layer.file='';
 const caster:Combatant={id:'knight',team:'party',position:{x:0,y:0},bounds:{x:0,y:0,width:16,height:16}};
@@ -44,7 +43,6 @@ function playback(skillId?:string,onFrame?:(index:number)=>void,basicOverrides?:
     }}} as unknown as Phaser.Scene;
   const action:ActionPlayback={caster,facing:'south',basicAttack:{...resolveBasicAttack(catalog,knight),...basicOverrides},getAttackSpeedRate:()=>speed,
     ...(definition?{skill:{id:definition.id,action:definition.action!,level:1}}:{})};
-  // 重播技能借用同长度测试素材，事件计划仍来自实际技能定义。
   if(definition)action.skill!.clips={north:'attack-north',south:'attack-south',east:'attack-east',west:'attack-west'};
   const presenter=new CombatPresenter(scene,catalog,()=>character,()=>[]);
   const frames:number[]=[];

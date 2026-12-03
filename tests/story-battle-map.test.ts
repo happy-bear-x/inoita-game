@@ -15,7 +15,6 @@ const published=read<Campaign>('campaign'),world=read<WorldIndex>('world');
 const trial=read<WorldMap>('maps/room-of-trials-14ea25e4'),road=read<WorldMap>('maps/road-of-truth-4458f0db');
 const stages=(event:number)=>published.scripts['event-'+event].nodes.flatMap(node=>node.presentation).filter(action=>action.type==='stage');
 
-// Isolate the formal battle aftermath: no preceding chapter state or fabricated exits.
 test('371 inherits its actual battlefield, clears the trial-room barriers and keeps the native road exit reachable',async()=>{
   const campaign:Campaign={...published,events:[],questGroups:[],placements:[],mapEntryPlacements:[]};
   const session=new Session(campaign);
@@ -68,8 +67,6 @@ test('battle stage inheritance preserves an explicit later native map change',()
   const declaration=stages(371)[0];assert.equal(declaration.mapFromWorld,true);
   const actual:StoryStage={type:'stage',map:trial.id,x:264,y:232,facing:'south',playerVisible:true,cast:[]};
   assert.equal(resolveStoryScene(declaration,stageSnapshot(actual).scene).map,trial.id);
-  // 402 changes maps after the seal battle. `resolveStoryScene` 以传入场景为准，所以旧地图的
-  // 缓存不能冒充目标图；presenter 会在 `resetActors` 时为目标图重新准备 source。
   const destination=stages(402).find(stage=>stage.map==='elven-sanctuary-entrance-36976f1d'&&stage.resetActors);assert.ok(destination);
   assert.equal(destination.mapFromWorld,undefined);
   assert.equal(resolveStoryScene(destination,stageSnapshot(actual).scene).map,trial.id,'旧地图缓存不会把舞台带到新图');

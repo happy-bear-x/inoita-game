@@ -118,8 +118,6 @@ export function attachGmSessionBridge(input: GmSessionBridgeInput): GmActions | 
       return director.script(accept.script);
     },
     settled: async (accept: QuestAcceptCandidate) => {
-      // `play` 在遇到剧情战斗等待时会先返回；等这条 run 真正结束再交接，
-      // 避免在战斗前就清掉强制状态或提前恢复自动存档。
       while (activeSession()) {
         const active = director.runtime.snapshot().runs.some(run =>
           (run.status === 'running' || run.status === 'waiting') &&
@@ -132,12 +130,10 @@ export function attachGmSessionBridge(input: GmSessionBridgeInput): GmActions | 
     restore: async (snapshot: GmStoryJumpSnapshot) => {
       const scene = worldScene();
       if (!scene) throw new Error('不在游戏场景里');
-      // 恢复期间任务簿会变化，不能让它顺手触发剧情。
       director.holdTriggers();
       try {
         session.restoreState(snapshot.session);
         await scene.restoreStoryWorld(snapshot.world, signal);
-        // await 期间可能已经回标题/读档；身份不对时不能再写全局检查点。
         if (!activeSession()) throw new Error('会话已经关闭');
         director.acknowledgeWorldRestored();
         app.checkpoint.install(snapshot.checkpoint as CheckpointSnapshot<StoryWorldViewSnapshot> | undefined);
@@ -160,8 +156,6 @@ export function attachGmSessionBridge(input: GmSessionBridgeInput): GmActions | 
     },
   };
 
-  // GM 动作层在会话装配好之后才建（它要 session 与 director）；开关关闭时**不建也不挂**，
-  // 这样「默认关闭」是结构上的保证，而不是靠调用方自觉。
   app.gm = gmOn() ? createGmActions({
     session,
     campaign,
@@ -196,7 +190,6 @@ export function attachGmSessionBridge(input: GmSessionBridgeInput): GmActions | 
         const scene = worldScene();
         return scene ? scene.setInvincible(id, enabled) : { ok: false, reason: '不在游戏场景里' };
       },
-      // 开关存在会话上，换图重建战斗后仍然有效，所以读取不必经过场景。
       isInvincible: id => session.isInvincible(id),
       setInfiniteMana: (id, enabled) => {
         const scene = worldScene();

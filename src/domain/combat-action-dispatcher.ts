@@ -16,7 +16,6 @@ interface CombatActionPort {
   candidates(): Combatant[];
   hasLineOfAttack?(from: Point, to: Point): boolean;
   random(): number;
-  /** 镜头可见范围的地图像素尺寸；与画布采样倍率无关。 */
   viewport(): { width: number; height: number };
   pose(action: ActionPlayback, index: number): void;
   visualEffect?(effect: SkillVisualEffect, variant: string, actor: Combatant): void;
@@ -25,13 +24,11 @@ interface CombatActionPort {
   screen(transparency: number): void;
   notify(name: string, data: Record<string, unknown>): void;
   canSummonAt(position: Point, bounds: CollisionBox): boolean;
-  /** 召唤落点：preferred 可达就原样使用，否则从主人位置找最近的整盒可站点。 */
   nearestSummonSpot(position: Point, bounds: CollisionBox, preferred?: Point): Point | undefined;
   beginSummons(ownerId: string): void;
   summon(ownerId: string, enemyId: string, position: Point): string | undefined;
 }
 
-/** 在逻辑帧中派发动作；投射物抵达由运行器决定，表现接口只接收输出。 */
 export class CombatActionDispatcher {
   private readonly port: CombatActionPort;
   constructor(port: CombatActionPort) { this.port = port; }
@@ -162,10 +159,8 @@ export class CombatActionDispatcher {
       const placement = event.placement, offset = placement.offsetChoices[Math.floor(p.random() * placement.offsetChoices.length)];
       const base = planSummonSpot(action.caster.position, action.caster.bounds, action.facing, placement, point => p.canSummonAt(point, bounds));
       const jitter = () => Math.floor(p.random() * (placement.jitterPx * 2 + 1)) - placement.jitterPx;
-      // 位移候选点要复核，不过关就退回搜索带给出的点。
       const candidate = base && { x: base.x + offset.x + jitter(), y: base.y + offset.y + jitter() };
       const preferred = candidate && p.canSummonAt(candidate, bounds) ? candidate : base;
-      // 最终落点必须从主人处走到；preferred 只在可达时保留，否则在可达区域里就近兜底。
       const spot = p.nearestSummonSpot(action.caster.position, bounds, preferred);
       if (!spot) continue;
       const id = p.summon(action.caster.id, creature.enemyId, spot);

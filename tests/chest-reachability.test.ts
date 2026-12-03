@@ -15,7 +15,6 @@ const hero=world.actors[campaign.start.actor];
 
 function navigationFor(map:WorldMap):NavigationWorld {
   const navigation=new NavigationWorld(map);
-  // 所有原始实体同时占位，比随机摆放后更保守；沿用游戏的脚底范围与地形检查。
   for(const entity of map.entities)navigation.register({
     shape:()=>({collision:mirroredCollision(world.actors[entity.actor].collision,entity.flip)}),
     position:()=>entity,enabled:()=>true
@@ -39,7 +38,6 @@ test('85 treasure placements can be approached from map entrances; two entrance-
     const chests=map.entities.filter(entity=>world.actors[entity.actor].chest);
     if(!chests.length)continue;
     const navigation=navigationFor(map);
-    // 入口被实体占住时，与实际落位一样寻找最近的合法位置。
     const starts=(entrances.get(map.id)??[]).map(point=>navigation.nearest(hero,point));
     for(const chest of chests) {
       if(!starts.length) {withoutEntrance.push(`${map.id}/${chest.id}`);continue;}

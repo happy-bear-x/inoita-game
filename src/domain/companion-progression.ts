@@ -22,9 +22,7 @@ export interface CompanionGenerationRules {
 export interface GeneratedCompanion { level: number; baseAttributes: PrimaryAttributes; skillCaps: Record<string, number>; groupSkills: CompanionGroupEffect[]; }
 export const MERCENARY_CLASS_ORDER = ['dark-knight', 'assassin', 'warlock', 'priest', 'ranger', 'warrior'] as const;
 
-/** 品质 2 起算稀有佣兵：使用固定技能、稀有属性骰，并多带一个组队技能。 */
 const RARE_COMPANION_QUALITY = 2;
-/** 随机技能上限：4..7 个保持满上限，接着 2..6 个降 1 级，其余降 2 级。 */
 const FULL_CAP_SKILL_MIN_COUNT = 4;
 const FULL_CAP_SKILL_MAX_COUNT = 7;
 const REDUCED_CAP_SKILL_MIN_COUNT = 2;
@@ -77,7 +75,6 @@ export function generateCompanion(rules: CompanionGenerationRules, definition: {
   return { level, baseAttributes, skillCaps: caps, groupSkills };
 }
 
-/** 每名佣兵独立记录普通分配、实际花费和历史补点。 */
 export interface MercenarySkillPoints {
   allocations: Record<string, number>;
   spentPoints: number;
@@ -91,7 +88,6 @@ export interface MercenarySkillContext {
   clearShortcuts: () => void;
 }
 
-/** 训练表按角色等级算出的自然技能等级。 */
 function autoSkillLevel(training: CompanionGenerationRules['training'], id: string, cap: number, level: number): number {
   return training[id]?.requiredLevels.slice(0, cap).filter(required => level >= required).length ?? 0;
 }
@@ -99,7 +95,6 @@ function autoSkillLevel(training: CompanionGenerationRules['training'], id: stri
 export class CompanionSkillProgression extends SkillConfiguration {
   private levels: Record<string, number> = {};
   private bookLevels: Record<string, number> = {};
-  /** 剧情伙伴保存解锁等级，手动培养的佣兵只保存开放资格。 */
   private unlocked: Record<string, number> = {};
   private pointState: MercenarySkillPoints = { allocations: {}, spentPoints: 0, legacyBonusPoints: 0 };
   private characterLevel = 1;
@@ -141,7 +136,6 @@ export class CompanionSkillProgression extends SkillConfiguration {
   }
   level(id: string): number { this.skill(id); return this.skillLevels()[id] ?? 0; }
   points(): number { return this.manual ? (this.characterLevel - 1) * this.context!.pointsPerLevel + this.pointState.legacyBonusPoints - this.pointState.spentPoints : 0; }
-  /** 仅给手动培养佣兵补充额外技能点（写入历史补点字段，便于存档校验与重置保留）。 */
   grantBonusPoints(amount: number): void {
     if (!this.manual || !Number.isSafeInteger(amount) || amount <= 0) return;
     this.pointState.legacyBonusPoints += amount; this.markChanged();
@@ -184,8 +178,6 @@ export class CompanionSkillProgression extends SkillConfiguration {
         catalog && (!catalog.classes.find(entry => entry.id === this.context!.classId)?.skills.includes(id) ||
           value > this.normalMaximum(id, catalog))) throw new Error('佣兵技能分配无效');
       if (catalog) {
-        // 普通加点和技能书提升共用等级，且加点的先后无法从终态还原：
-        // 没有技能书时花费固定；有技能书时只能校验可能区间的上下限。
         const books = this.bookLevels[id] ?? 0,
           costs = catalog.skills[id].ranks.slice(0, value + books).map(rank => rank.pointCost).sort((a, b) => a - b);
         minimumSpent += costs.slice(0, value).reduce((sum, cost) => sum + cost, 0);
@@ -237,7 +229,6 @@ export class CompanionSkillProgression extends SkillConfiguration {
     if ((skill.companion?.ranks.length ?? skill.ranks.length) < 1) throw new Error('技能已达到最高等级');
     this.unlocked[id] = this.manual ? 0 : 1; this.markChanged(); return this.unlocked[id];
   }
-  /** GM 调试提升独立记录为免费等级，初始化时清除，不计入可返还的普通技能点。 */
   maxAll(catalog: BattleCatalog, classId: string): { learned: number; maxed: number } {
     const character = catalog.classes.find(entry => entry.id === classId); if (!character) throw new Error('职业不存在');
     const before = this.skillLevels(); let learned = 0, maxed = 0;

@@ -60,7 +60,6 @@ test('party-ally keeps the three-slot search but never returns the caster',()=>{
     .map(actor=>actor.id),['ally']);
 });
 
-/** 面板只给出一项物防，其余按默认值；保护者的有效防御由此算得。 */
 function panel(baseDefense:number,defenseRate:number){
   return defaultTestPanel({
     physicalAttack:0,magicAttack:0,baseDefense,defenseRate,maxHealth:1000,maxMana:100,
@@ -111,7 +110,6 @@ function fixture({rate=275,protector=true,health=1000}={}){
 test('physical transfer keeps the remainder on the victim and applies the protector defense',()=>{
   const f=fixture();
   assert.equal(f.run('physical'),73,'100 按 275‰ 转走 27，受击者留 73');
-  // 保护者有效防御 100，10 级时物理减伤 trunc(1000*100/(100+20*13)) = 277‰，27 点实收 19。
   assert.deepEqual(f.hits,[{targetId:'guard',damage:19}]);
 });
 

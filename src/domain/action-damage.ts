@@ -3,7 +3,6 @@ import type { ActionDamageSource } from './combat-damage-source.ts';
 import { PRIMARY_STATS } from './character-stats.ts';
 import { applyCombatOperation } from './combat-operation.ts';
 
-/** 内容里的属性权重以 0.1 为单位：权重 12 表示该属性贡献 1.2 倍。 */
 const ATTRIBUTE_WEIGHT_TENTHS_PER_UNIT = 10;
 
 export interface PreparedActionDamage {
@@ -13,7 +12,6 @@ export interface PreparedActionDamage {
   readonly operation: Readonly<CombatOperation>;
 }
 
-/** 每个单元固定公式与五维贡献；伤害来源保留为逐目标读取的名字。 */
 export function prepareActionDamage(unit: NumericCombatUnit, rank: number,
   primaryAttributes: Readonly<ActionDamageSource['primaryAttributes']>): PreparedActionDamage | undefined {
   const formula = unit.ranks[Math.min(unit.ranks.length - 1, Math.max(0, rank - 1))];
@@ -31,7 +29,6 @@ export function resolvePreparedActionDamage(prepared: PreparedActionDamage, curr
   return applyCombatOperation(base + prepared.weightedAddition + prepared.fixedAddition, prepared.operation);
 }
 
-/** 只有一个目标的入口可直接准备并结算。 */
 export function actionDamage(unit: NumericCombatUnit, rank: number, caster: ActionDamageSource): number {
   const prepared = prepareActionDamage(unit, rank, caster.primaryAttributes);
   if (!prepared) return 0;

@@ -25,7 +25,6 @@ export class StoryEventWatcher {
   private observedQuestVersion?: number;
   private observedItems = new Map<string, number>();
   private observedBagRevision?: number;
-  // Track write counts rather than values so re-selecting the same choice still counts as a new write.
   private observedChoiceWrites = new Map<string, number>();
   private observedEncounters = new Map<string, string>();
   private observedChoiceRevision?: number;
@@ -117,7 +116,6 @@ export class StoryEventWatcher {
   ): boolean {
     if (after >= before || maximum <= 0) return false;
     const threshold = Math.trunc((maximum * 3) / 10);
-    // Capture lethal blows even if the target was already weakened below 30%.
     const capture = after <= 0 || (before > threshold && after <= threshold);
     if (source && capture && host.session.weakenQuestTarget(enemy, source)) {
       host.queueProjection();

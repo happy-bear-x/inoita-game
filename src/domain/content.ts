@@ -50,7 +50,6 @@ export interface AnimationClip {
   originX: number;
   originY: number;
   frameRate: number;
-  /** 素材面向西，向东绘制时镜像。 */
   mirrorX: boolean;
   layers: AnimationLayer[];
 }
@@ -74,7 +73,6 @@ export interface ActorDefinition {
   clips: Partial<Record<ClipName, AnimationClip>>;
   portrait: string | null;
   collision?: CollisionBox;
-  /** 静态地图机关是否阻挡攻击视线（门、栅栏、路障、巨石、未开宝箱等）；由内容显式声明。 */
   lineOfAttackBarrier?: boolean;
   effectAnchor?: { x: number; y: number };
   headAnchor?: { x: number; y: number };
@@ -148,12 +146,10 @@ export interface VisibilityRules {
 
 export interface EntityPlacement extends VisibilityRules {
   actor: string;
-  /** 缺省时由 placementAuthority 按 ID 兼容解码。 */
   authority?: PlacementAuthority;
   characterId?: string;
   x: number;
   y: number;
-  /** 单视图素材左右镜像标志（面向东）。 */
   flip?: boolean;
   name?: string;
   hint?: string;
@@ -166,7 +162,6 @@ export interface EntityPlacement extends VisibilityRules {
 }
 
 export interface EnemySpawn {
-  /** 仅允许 false（标记一次性敌人不刷新）。 */
   respawn?: false;
   id: string;
   enemyId: string;

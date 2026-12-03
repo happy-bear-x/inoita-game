@@ -22,7 +22,6 @@ function fixture() {
   let allyRank = 8;
   let rankVersion = 0;
   let allyRankVersion = 0;
-  // 技能配置的版本随等级变化，和正式 SkillConfiguration 一样让被动与反应缓存失效。
   const configuration = (value: () => number, version: () => number) => ({
     get version() {
       return version();
@@ -117,7 +116,6 @@ test('all learned Soul’s Thirst ranks feed real party attributes but alone nev
     assert.equal(f.hero.player.health, 1);
     assert.equal(f.hero.player.mana, 0);
   }
-  // 灵魂之渴望本身不抽签；物理命中只消耗残影那一次无条件抽签。
   assert.equal(rolls, 8);
   assert.equal(f.order.length, 0);
 });
@@ -135,7 +133,6 @@ test('each learned rank augments one shared strict roll and restores fixed MP in
     f.learn(index + 1);
     const threshold = 200 + chances[index];
     assert.equal(f.harness.stats.actorAttribute('player', 'bloodThirstChance'), threshold);
-    // 一个是本项自己的抽签，另一个是残影的无条件抽签。
     f.reset();
     roll = threshold;
     let before = rolls;

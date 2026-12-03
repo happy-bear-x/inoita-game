@@ -140,7 +140,6 @@ export class StoryContentBootstrap {
     const { app, gmOn, audioCatalog } = this.host;
     if (app.campaign) return Promise.resolve();
     if (this.storyPreparation) return this.storyPreparation;
-    // 内容目录是公共资源，不随某个入口的取消信号中止；调用方拿到结果后再检查自己的信号。
     const signal = this.contentRequest.signal;
     const task = (async () => {
       recordStartPhase('story-fetch-start', { trusted: app.content.trusted, gm: gmOn() });
@@ -180,8 +179,6 @@ export class StoryContentBootstrap {
       recordStartPhase('story-fetched');
       signal.throwIfAborted();
       await app.content.prepareTownPoses(wardrobe, signal);
-      // 生产构建信任构建期校验：不重复跑语义校验，也不为校验 fetch 281 张剧情地图。
-      // dev/测试/?gm 仍走完整路径。
       if (!app.content.trusted) {
         validateMenuClasses(panels, battle);
         validateWardrobe(wardrobe, items, battle);
@@ -219,7 +216,6 @@ export class StoryContentBootstrap {
         crafting,
       });
       recordStartPhase('story-assigned');
-      // 商店装备表在进游戏前就开始取，走路到商人时通常已经就绪；首次打开不再等这一下。
       if (!Object.keys(shops.equipment).length) {
         void app.content.shopEquipment(signal).then(equipment => {
           shops.equipment = equipment;
@@ -271,7 +267,6 @@ export class StoryContentBootstrap {
         if (this.menuPreparation === next) this.menuPreparation = undefined;
         throw error;
       };
-      // 图标图集一次加载：物品/技能图标在世界 HUD 上就要用，不能被后台补图拖成空白。
       const coreFiles = [...groups.core, ...Object.values(controlSkin), UI_ICON_ATLAS_FILE];
       next.core = uiAssets.preloadResident([
         ...coreFiles,
@@ -285,7 +280,6 @@ export class StoryContentBootstrap {
         ? uiAssets.preloadResident(extra, signal, value => report(value, 0.6, 0.4))
           .then(() => recordStartPhase('menu-extra-loaded'))
         : undefined).catch(fail);
-      // 只等 core 的调用方不会观察 all；挂一个空处理，避免后台失败变成未处理拒绝。
       void next.all.catch(() => {});
       state = next;
     }
@@ -373,7 +367,6 @@ export class StoryContentBootstrap {
         }
         app.commonAssetLeases.push(lease);
         this.commonPreloadIndex += 1;
-        // 让出一拍，菜单输入和动画不被连续下载占满。
         await new Promise<void>(resolve => setTimeout(resolve, 0));
       }
     } catch (error) {

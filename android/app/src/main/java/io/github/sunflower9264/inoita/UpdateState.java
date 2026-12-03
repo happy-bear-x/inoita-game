@@ -48,7 +48,6 @@ final class UpdateState {
     private static final String COMPLETE_MARKER = ".complete";
     private static final int READ_BUFFER_BYTES = 4096;
 
-    /** setLastCheck 的持久化结果；更新器和页面靠这些值判断检查状态。 */
     static final String CHECK_RESULT_ERROR = "error";
     static final String CHECK_RESULT_NONE = "none";
     static final String CHECK_RESULT_AVAILABLE = "available";
@@ -270,7 +269,6 @@ final class UpdateState {
                 .commit();
     }
 
-    /** 回到 APK 自带资源。 */
     void clearActive() {
         preferences.edit()
                 .remove(KEY_ACTIVE)

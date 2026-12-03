@@ -2,9 +2,7 @@ import type { BattleCatalog, SkillGrowthProfile, SkillLoadout } from './battle.t
 import type { CompanionGroupEffect } from './companion-progression.ts';
 import { passiveModifiers, type PassiveModifier } from './passive-skills.ts';
 
-/** 百分比换算基数。 */
 const PERCENT_SCALE = 100;
-/** 生命低于上限 30% 时触发佣兵团低血量抗性。 */
 const LOW_HEALTH_THRESHOLD_PERCENT = 30;
 /** 佣兵团概率效果沿用原版 1..999 掷点，严格小于千分比阈值才成功。 */
 const NATIVE_CHANCE_ROLL_MAX = 999;

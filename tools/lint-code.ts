@@ -20,7 +20,6 @@ export const FILE_LINE_RATCHET: Readonly<Record<string, number>> = {};
 /** Temporary ratchet limits for oversized functions (0 remaining). */
 export const FUNCTION_LINE_RATCHET: Readonly<Record<string, number>> = {};
 
-/** Explicit complexity ratchets for remaining legacy hotspots (only decrease, never grow). */
 export const COMPLEXITY_RATCHET: Readonly<Record<string, number>> = {
   'src/application/story-reference-validation.ts:validateStoryReferences': 94,
   'src/domain/party-tactics.ts:choosePartyAction': 77,

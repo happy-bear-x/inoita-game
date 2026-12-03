@@ -10,7 +10,6 @@ interface CombatStateCapabilities {
   canUseSkillShortcuts: boolean;
 }
 
-/** 状态限制彼此独立；敌对选取的隐身限制不影响盟友治疗。 */
 export function combatStateCapabilities(states: Iterable<BattleStateKey>, hostile = true): CombatStateCapabilities {
   const active = new Set(states);
   const canAct = !active.has('sleep') && !active.has('stun');

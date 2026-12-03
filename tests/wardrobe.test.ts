@@ -88,7 +88,6 @@ test('restoring the WebGL context repaints cached outfit textures in place',asyn
   for(const key of outfit.textures){const op=run.ops.get(key)!;assert.equal(op.clears,1);assert.equal(op.renders,1);}
   run.renderer.emit('restorewebgl');
   for(const key of outfit.textures){const op=run.ops.get(key)!;assert.equal(op.clears,2,'恢复后先清空旧的显存内容');assert.equal(op.renders,2,'恢复后重新画进原纹理键');}
-  // 动画帧和纹理键不换，场景里已有的角色和动画继续引用同一份外观。
   assert.deepEqual([...run.textures],[...outfit.textures]);
   run.wardrobe.destroy();
   run.renderer.emit('restorewebgl');

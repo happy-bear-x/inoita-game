@@ -66,7 +66,6 @@ function fixture({ rank = 8, targetTarget = 'someone-else' as string | undefined
     },
     health: 100,
     maxHealth: 100,
-    // 目标当前在打谁，就是这项技能唯一的条件。
     targetId: targetTarget,
   });
   const harness = createCombatTestHarness({
@@ -110,7 +109,6 @@ function fixture({ rank = 8, targetTarget = 'someone-else' as string | undefined
     magicResistance: 0,
   });
   harness.settlement.resolveHitReactions = () => {};
-  // attack-contact 处理器里读到的物理命中参数：把额外伤害率记下来即可判断有没有加成。
   harness.settlement.settleHit = (_event, hit: PhysicalHit) => {
     hits.push({ damageKind: magic ? 'magic' : 'physical', extra: hit.damage });
   };
@@ -123,7 +121,6 @@ test('the bonus applies when the target is not attacking the attacker', t => {
   const run = fixture({ targetTarget: 'someone-else' });
   run.contact();
   assert.equal(run.hits.length, 1, '命中确实结算了');
-  // 目标在打别人：额外伤害率 320‰ 生效，普攻基数 100 → 132。
   assert.equal(run.hits[0]!.extra, 132);
 });
 
@@ -135,7 +132,6 @@ test('the bonus disappears once the target turns on the attacker, and magic neve
   const noTarget = fixture({ targetTarget: undefined });
   noTarget.contact();
   assert.equal(noTarget.hits[0]!.extra, 132, '目标没有目标也算');
-  // 魔法根本不会去读这一项：直接看它有没有被调用。
   const spell = fixture({ targetTarget: 'someone-else', magic: true });
   let reads = 0;
   spell.settlement.rearPenetrationBonus = () => {

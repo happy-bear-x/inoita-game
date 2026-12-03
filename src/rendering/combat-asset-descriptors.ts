@@ -50,7 +50,6 @@ export function characterAssets(actor: ActorDefinition, clipNames?: Iterable<Cli
       if (!layer.file) continue;
       const atlas = characterAtlasEntry(layer.file);
       if (atlas) {
-        // 只加载这个动作实际用到的帧所在页；长条图跨页时不会多带后面的页。
         for (let index = 0; index < clip.frames; index++) {
           const frame = characterFrame(layer.file, index);
           if (!frame) throw new Error(`角色图集缺少帧：${layer.file} 第 ${index} 帧`);
@@ -84,7 +83,6 @@ export function characterSceneClips(actor: ActorDefinition, current?: ClipName):
 }
 
 const effectPageAssets = new Map<number, PendingAsset>();
-/** 同一图集页的 descriptor 必须完全一致；所有特效共用同一个对象。 */
 function effectPageAsset(index: number): PendingAsset {
   const cached = effectPageAssets.get(index);
   if (cached) return cached;
@@ -148,7 +146,6 @@ export function effectAssets(effects: Readonly<Record<string, EffectClipSet | un
   ];
 }
 
-/** 玩家和怪物共用的普攻资源收集。 */
 export function basicAttackEffects(catalog: BattleCatalog, attack: BasicAttackDefinition): EffectMap {
   const names = new Set([...attack.swings, ...attack.impacts, ...(attack.targetEffects ?? []).map(effect => effect.effect)]);
   for (const effect of attack.dispatch?.casterEffects ?? []) names.add(effect.effect);

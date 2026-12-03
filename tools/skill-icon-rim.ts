@@ -7,7 +7,6 @@ export const SKILL_RIM_INNER_RADIUS = 34.82;
 const SKILL_OUTER_SOLID_RADIUS = 38.3;
 const SKILL_INNER_SHADOW_START = 33.8;
 
-/** 三张底色截然不同的原版技能图标，用于多图共识提取标准青铜圆框与透明边界，杜绝误选破框单图。 */
 export const CANONICAL_RIM_SAMPLES = [
   'assets/skills/dark-strike.png',
   'assets/skills/spirit-of-nature.png',
@@ -17,7 +16,6 @@ export const CANONICAL_RIM_SAMPLES = [
 export interface CanonicalSkillRim {
   readonly width: number;
   readonly height: number;
-  /** 半径 r >= SKILL_RIM_INNER_RADIUS 的标准圆框 RGBA；透明像素 RGB 统一归零。 */
   readonly rgba: Uint8Array;
 }
 
@@ -62,7 +60,7 @@ export function extractCanonicalSkillRim(samples: readonly PNG[]): CanonicalSkil
         throw new Error(`技能圆框样本圆外存在非透明像素于 (${x},${y}) r=${r.toFixed(2)} alpha=${alpha}`);
       }
       if (r >= SKILL_RIM_INNER_RADIUS) {
-        if (alpha === 0) continue; // 保持 (0,0,0,0)，避免缩放采样出现不可见白边
+        if (alpha === 0) continue;
         const r0 = first.data[idx]!;
         const g0 = first.data[idx + 1]!;
         const b0 = first.data[idx + 2]!;
@@ -91,7 +89,6 @@ export function extractCanonicalSkillRim(samples: readonly PNG[]): CanonicalSkil
   return { width: SKILL_ICON_SIZE, height: SKILL_ICON_SIZE, rgba };
 }
 
-/** 将 75×75 原画封装进校验通过的标准青铜圆框，内缘仅对原画自身做黑槽压暗，不混入任何外部图颜色。 */
 export function composeSkillIcon(rawRgba: Uint8Array, rim: CanonicalSkillRim): PNG {
   if (rawRgba.length !== SKILL_ICON_SIZE * SKILL_ICON_SIZE * 4) {
     throw new Error(`技能图标原画缓冲区长度异常：${rawRgba.length}`);

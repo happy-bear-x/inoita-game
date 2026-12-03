@@ -5,24 +5,17 @@ export interface HealCandidate extends PlacedRect { id: string; team: string }
 
 export interface HealSlot<T extends HealCandidate> {
   actor: T;
-  /** 原版 situation 1：仍在场上；HP 归零但还在等判定的也算。 */
   active: boolean;
-  /** 有显示形态才参与候选。 */
   hasDisplay: boolean;
-  /** 原版评分，越低越优先；省略表示这个槽不参与治疗候选。 */
   score?: number;
 }
 
-/** 治疗评分以生命百分比为基数。 */
 const HEALTH_PERCENT_SCALE = 100;
-/** 打出过伤害的角色权重放大到 13/10，优先于只受过伤的角色。 */
 const DAMAGED_TARGET_WEIGHT = 13;
 const UNDAMAGED_TARGET_WEIGHT = 10;
 const TARGET_SCORE_DIVISOR = 10;
-/** 没有候选时使用；任何真实评分都比它低。 */
 const NO_CANDIDATE_SCORE = Number.POSITIVE_INFINITY;
 
-/** 原版治疗选人评分：生命百分比，打出过伤害的角色按 13/10 放大。 */
 export function healTargetScore(health: number, maxHealth: number, hasDealtDamage: boolean): number {
   if (maxHealth === 0) return 0;
   return Math.trunc(Math.trunc(health * HEALTH_PERCENT_SCALE / maxHealth) * (hasDealtDamage ? DAMAGED_TARGET_WEIGHT : UNDAMAGED_TARGET_WEIGHT) / TARGET_SCORE_DIVISOR);

@@ -7,7 +7,6 @@ import { mapPlacementCandidates } from '../domain/map-placement.ts';
 import { NavigationWorld, type NavigationActor, type Placement } from '../domain/navigation-world.ts';
 import { findUnexpectedMarkup } from '../domain/text-markup.ts';
 
-/** 防止脚本分支环路导致构建期检查无限遍历的上限。 */
 const MAX_BRANCH_VISITS = 100_000;
 
 interface ScriptValidationMember {
@@ -227,7 +226,6 @@ function visitPerformanceAction(ctx: ScriptValidationContext, action: Performanc
       ctx.cameraFocus = beforeCamera ? { ...beforeCamera } : undefined;
       ctx.freshAppears.clear(); for (const [id, entry] of beforeFresh) ctx.freshAppears.set(id, entry);
     };
-    // 各路线共用同一起点分别校验，再统一落位终点，避免依赖子动作顺序。
     for (const child of children) { resetSubState(); visitPerformanceAction(ctx, child, false); }
     resetSubState();
     for (const child of children) applyActionPosition(ctx, child);
@@ -351,7 +349,6 @@ function validateScriptPerformance(
   let visits = 0;
   while (pending.length) {
     const { reference, state, stack } = pending.pop()!;
-    // 不同来路携带各自演员集合分开校验，不能跨分支借用角色。
     const identity = JSON.stringify([reference.script, reference.node, stack, state]);
     if (seen.has(identity)) continue;
     seen.add(identity);

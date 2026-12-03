@@ -62,24 +62,17 @@ export interface AudioCatalog {
 
 /** 两个通道各自保存 0–1 的音量；0 表示静音。 */
 interface AudioPreferences { music: number; effects: number }
-/** 保留上一首 BGM 的解码缓存：往回走一张图时不用重新解码（约 25 MB/首）。 */
 const MUSIC_CACHE_RETENTION = 1;
 export interface StoryAudioState { music: string | null; ambience: string | null }
 const STORAGE_KEY = 'inotia4.audio.v1';
 /** 升级音效不在目录结构的任何索引里，只能按资源名直接引用。 */
 const LEVEL_UP_EFFECT = 'Common_LevelUp';
-/** 预加载分批大小：批次越短，加载期间到达的冷音效排在队尾的时间越短。 */
 const PRELOAD_BATCH = 6;
-/** 音效缓存键前缀：加载器与 BGM 共用同一个音频缓存，靠它区分一次性音效。 */
 const EFFECT_KEY_PREFIX = 'se:';
-/** 通道主音量：音乐和氛围声压低，给界面与战斗音效留动态范围。 */
 const MUSIC_MASTER_VOLUME = 0.65;
 const AMBIENCE_MASTER_VOLUME = 0.45;
-/** 一次性音效的主音量。 */
 const EFFECT_MASTER_VOLUME = 0.75;
-/** 32 位无符号随机数的取值个数；用它把随机整数换算成 0–1 的比例。 */
 const UINT32_RANGE = 2 ** 32;
-/** 音效加载失败后冷却这么久再允许重试，避免每次触发都重新排队。 */
 const FAILED_SOUND_RETRY_MS = 5000;
 
 /** 兼容旧存档：布尔值 true/false 分别迁到满音量和静音。 */
@@ -100,23 +93,19 @@ function preferences(): AudioPreferences {
   );
 }
 
-/** The audio scene owns loading; Phaser's SoundManager owns playback across scene changes. */
 export class GameAudio {
   readonly catalog: AudioCatalog;
   readonly settings = preferences();
   private readonly scene: Phaser.Scene;
   private readonly isSuspended: () => boolean;
   private readonly pending = new Map<string, Promise<boolean>>();
-  /** 已停止但仍保留在缓存里的 BGM key（最多 MUSIC_CACHE_RETENTION 首）。 */
   private readonly retainedMusic: string[] = [];
   private readonly queued = new Map<string, { path: string; resolve: (loaded: boolean) => void }>();
-  /** 正在等待加载完成、准备补播的音效；同一条只补播一次。 */
   private readonly replayQueued = new Set<string>();
   private readonly residentEffects: Set<string>;
   private combatEffects = new Set<string>();
   private storyEffects = new Set<string>();
   private readonly loadedEffects = new Set<string>();
-  /** 当前 Loader 批次仍在加载/解码中的键；批次 complete 前不删缓存，防止误报加载失败。 */
   private readonly loadingKeys = new Set<string>();
   private readonly playingEffects = new Map<string, Set<Phaser.Sound.BaseSound>>();
   private loading = false;
@@ -129,7 +118,6 @@ export class GameAudio {
   private ambienceId: string | null = null;
   private musicRevision = 0;
   private ambienceRevision = 0;
-  /** 每次切换菜单、故事或地图都递增；未加载完的音效据此放弃补播。 */
   private contextRevision = 0;
   private readonly failedUntil = new Map<string, number>();
 
@@ -219,7 +207,6 @@ export class GameAudio {
       if (!this.isSuspended()) this.playEffect(key, volume);
       return;
     }
-    // 音效要等到加载完成才响；同一次加载期间重复触发只补播一次，免得到货瞬间叠放几遍。
     if (this.replayQueued.has(key)) return;
     this.replayQueued.add(key);
     const context = this.contextRevision;
@@ -314,7 +301,6 @@ export class GameAudio {
     finally { signal?.removeEventListener('abort', cancel); }
   }
 
-  /** 按批预加载音效名；分批让加载期间到达的冷音效最多只等一批，而不是等整批排干。 */
   private async prepareKeys(keys: Set<string>, current: () => boolean): Promise<void> {
     const wanted = [...keys];
     for (let index = 0; index < wanted.length && current(); index += PRELOAD_BATCH)
@@ -351,9 +337,7 @@ export class GameAudio {
     current?.stop(); current?.destroy();
     if (music) { this.music = undefined; this.playingMusicKey = undefined; }
     else { this.ambience = undefined; this.playingAmbienceKey = undefined; }
-    // 马上要播的这一首不算历史；否则 A→B→A 会在加载前先把 A 淘汰掉。
     if (music && key) this.dropRetainedMusic(key);
-    // 解码后的 BGM 很大，但往回切图很常见；保留上一首，超出的再释放。
     if (previousKey) {
       if (music) this.retainMusic(previousKey);
       else this.releaseAbandonedKey(previousKey);
@@ -362,7 +346,6 @@ export class GameAudio {
     void this.load(key, path).then(loaded => {
       const current = music ? this.settings.music : this.settings.effects;
       if (!loaded || revision !== (music ? this.musicRevision : this.ambienceRevision) || current <= 0) {
-        // 本次不再播放：把刚解码出来、又没有其他主人的缓存一并释放。
         if (loaded) this.releaseAbandonedKey(key);
         return;
       }
@@ -374,7 +357,6 @@ export class GameAudio {
     });
   }
 
-  /** 当前通道想播的缓存键；静音或没有配置时为空。 */
   private desiredKey(channel: 'music' | 'ambience'): string | undefined {
     const music = channel === 'music';
     const id = music ? this.musicId : this.ambienceId;
@@ -383,10 +365,6 @@ export class GameAudio {
     return volume > 0 && id && path ? `${music ? 'bgm' : 'se'}:${id}` : undefined;
   }
 
-  /**
-   * 一次加载被放弃后释放它的解码缓存。仍在播、仍被当前通道需要、或留给回切的 key 不删。
-   * 同一 key 可能被前后两代请求共用（A→B→A），所以按「现在还有谁要它」判断，而不是按 revision。
-   */
   private releaseAbandonedKey(key: string): void {
     if (this.loadingKeys.has(key)) return;
     if (this.residentEffects.has(key) || this.combatEffects.has(key) || this.storyEffects.has(key)) return;

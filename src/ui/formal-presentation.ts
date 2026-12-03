@@ -3,7 +3,6 @@ import type { GameUI } from './game-ui.ts';
 type PresentationState = Pick<GameUI, 'mode' | 'ready' | 'suspended' | 'worldRebuildCover' | 'skipBackdrop' | 'loadingState' | 'defeatState' | 'defeated' | 'choices' | 'quest' | 'dialogueLine'>;
 export type FormalPanel = 'portrait' | 'loading' | 'defeat' | 'choice' | 'dialogue' | 'none';
 
-/** 只选择显示内容，不修改剧情状态，也不完成任何等待中的剧情动作。 */
 export function formalPresentation(ui: PresentationState, portrait: boolean, directorCanSkip: boolean) {
   const cover = ui.worldRebuildCover;
   const panel: FormalPanel = portrait ? 'portrait' : ui.loadingState ? 'loading' : ui.defeatState ? 'defeat' :

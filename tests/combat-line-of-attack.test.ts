@@ -61,7 +61,6 @@ const rockyMountain = JSON.parse(
 const unitBox = { x: -8, y: -8, width: 16, height: 16 };
 
 function makeShortWallMap(): CollisionMap {
-  // 16x16 瓦片地图（20x12）：第 6 列（x=96..112）在 row 0..5（y=0..96）封墙，row 6..11（y=96..192）留通道可绕行
   const columns = 20, rows = 12;
   const blocked = Array<boolean>(columns * rows).fill(false);
   for (let row = 0; row < 6; row++) blocked[row * columns + 6] = true;
@@ -72,20 +71,17 @@ test('piolren rocky mountain blocks line-of-attack across parallel cliff terrace
   const nav = new NavigationWorld(rockyMountain);
   nav.prepareTerrainRouting();
 
-  // 第 25 行 col=10 (x=168,y=408) 与 col=12 (x=200,y=408) 仅隔 1 格崖壁 col=11，但经盘山弯道同属一个连通块
   const lowerPath = { x: 168, y: 408 };
   const middleTerrace = { x: 200, y: 408 };
   assert.equal(nav.sameTerrainRegion(lowerPath, middleTerrace), true, '盘山路上下层连通块相同');
   assert.equal(nav.hasLineOfAttack(lowerPath, middleTerrace), false, '隔着 1 格石山崖壁不可直击');
 
-  // 对角线阶梯崖壁夹角：col=10..11, row=24..25 为 (# .) / (. #)
   const diagLower = { x: 168, y: 408 };
   const diagUpper = { x: 184, y: 392 };
   assert.equal(nav.hasLineOfAttack(diagLower, diagUpper), false, '精确经过对角崖壁交点不可穿透');
   assert.equal(nav.hasLineOfAttack({ x: 168.001, y: 408 }, diagUpper), false, '亚像素偏右仍被阶梯崖壁拦截');
   assert.equal(nav.hasLineOfAttack({ x: 167.999, y: 408 }, diagUpper), false, '亚像素偏左仍被阶梯崖壁拦截');
 
-  // 同一平台通道内畅通无阻
   assert.equal(nav.hasLineOfAttack({ x: 168, y: 408 }, { x: 168, y: 440 }), true, '同层山道内正常命中');
 });
 
@@ -105,14 +101,12 @@ test('static map obstacles block attacks until disabled while combatants and bre
   const west = { x: 80, y: 128 };
   const east = { x: 176, y: 128 };
   assert.equal(nav.hasLineOfAttack(west, east), false, '关闭的铁门/路障阻挡攻击');
-  // 贴着路障西侧外沿平行射击或向外射击不误挡
   assert.equal(nav.hasLineOfAttack({ x: 112, y: 96 }, { x: 112, y: 160 }), true, '贴外沿平行不阻挡');
   assert.equal(nav.hasLineOfAttack({ x: 112, y: 128 }, { x: 64, y: 128 }), true, '背靠障碍向外射击不阻挡');
 
   gateClosed = false;
   assert.equal(nav.hasLineOfAttack(west, east), true, '机关解除或宝箱打开后立即放行');
 
-  // 战斗单位（前排队友、敌人、不可移动罐子）不阻挡后排射击
   const tank: NavigationActor = {
     shape: () => ({ collision: unitBox }),
     position: () => ({ x: 112, y: 128 }),
@@ -140,7 +134,6 @@ test('area shapes, splashes, projectiles in flight, and rear-teleport all respec
   const behindWallEnemy: Combatant = { id: 'behind-wall', team: 'hostile', position: { x: 128, y: 48 }, bounds: unitBox, facing: 'east' };
   const pool = [caster, sameSideEnemy, behindWallEnemy];
 
-  // 圆形 AoE、直线、扇形、十字、前方圆均不得穿过第 6 列墙壁打到 behindWallEnemy
   for (const cue of [
     { target: 'area' as const, targetRangePx: 96 },
     { target: 'area' as const, targetRangePx: 96, areaShape: { kind: 'line' as const, lengthPx: 96, halfWidthPx: 32 } },
@@ -152,7 +145,6 @@ test('area shapes, splashes, projectiles in flight, and rear-teleport all respec
     assert.equal(hitIds.includes('behind-wall'), false, `${cue.areaShape?.kind ?? 'circle'} 不得穿墙命中`);
   }
 
-  // 目标溅射：中心在墙西侧 (88,48)，不得把伤害溅射到墙东侧 (120,48)
   const centerSelection = selectAttackSplashCenter(caster, [behindWallEnemy, sameSideEnemy], 12, {
     currentTargetId: behindWallEnemy.id,
     hasLineOfAttack: hasLine,
@@ -161,7 +153,6 @@ test('area shapes, splashes, projectiles in flight, and rear-teleport all respec
   const splashed = attackSplashTargets(caster, { x: 88, y: 48 }, [sameSideEnemy, { ...behindWallEnemy, position: { x: 120, y: 48 } }], 8, hasLine);
   assert.deepEqual(splashed.map(a => a.id), ['same-side'], '爆炸溅射不得穿透薄墙');
 
-  // 背后瞬移：目标面向东、背贴第 6 列墙东侧 (x=120,y=48)，正后方 (x=96/88,y=48) 落在墙西侧，必须拒绝穿墙落点并改落同侧上下方
   const wallBackedTarget: Combatant = { id: 'backed', team: 'hostile', position: { x: 120, y: 48 }, bounds: unitBox, facing: 'east' };
   const landing = rearLanding(caster, wallBackedTarget, {
     canPlaceBody: point => nav.canPlaceBody({ collision: unitBox }, point),
@@ -173,7 +164,6 @@ test('area shapes, splashes, projectiles in flight, and rear-teleport all respec
   assert.ok(landing.x >= 112, `瞬移落点不得穿入墙西侧房间，实际 x=${landing.x}`);
   assert.equal(nav.hasLineOfAttack(landing, wallBackedTarget.position), true);
 
-  // 追踪箭矢飞行途中目标躲入墙后：抵达时不结算普攻伤害，且受控角色对墙后目标按技能不会锁死在 approaching
   let frame = 0;
   let contacts = 0;
   const runtime = new CombatRuntime(() => frame);
@@ -222,13 +212,11 @@ test('area shapes, splashes, projectiles in flight, and rear-teleport all respec
   const controller = new CombatController(caster.id, basic, port);
   runtime.registerActor(caster.id, controller);
   assert.equal(controller.requestTarget(movingTarget.id), 'started');
-  // 推进到猎手第 10 帧射出箭矢后，目标立刻躲到墙东侧封闭段 (128, 48)
   for (let i = 0; i < 11; i++) runtime.step(++frame);
   movingTarget.position = { x: 128, y: 48 };
   for (let i = 0; i < 20 && !runtime.idle; i++) runtime.step(++frame);
   assert.equal(contacts, 0, '箭矢飞行途中目标躲到墙后不应穿墙命中');
 
-  // 受控角色无自动寻路器，对墙后目标请求主动技能直接返回 no-target，不滞留 approaching 锁死摇杆
   const starterSkill = battleCatalog.skills[rangerClass.skills[0]!]!;
   const manualResult = controller.requestManualSkill(
     { id: rangerClass.skills[0]!, action: starterSkill.action!, level: 1, manaCost: 0 },
@@ -246,7 +234,6 @@ test('ranged monster, companion, and friendly summon do not fire through walls a
   const hasLine = (from: Point, to: Point) => nav.hasLineOfAttack(from, to);
   const rangerAttack = resolveBasicAttack(battleCatalog, battleCatalog.classes.find(c => c.id === 'ranger')!);
 
-  // 1) 怪物 AI：隔墙不主动发现；接战后即使直线距离（48px=6格）小于弓箭射程（12格），也不隔墙射箭，而是绕过 y>=96 墙角后再出手
   const monster: Combatant = { id: 'archer-mob', team: 'hostile', position: { x: 80, y: 48 }, bounds: unitBox };
   const hero: Combatant = { id: 'player', team: 'party', position: { x: 128, y: 48 }, bounds: unitBox };
   const monsterPlays: ActionPlayback[] = [];
@@ -291,7 +278,6 @@ test('ranged monster, companion, and friendly summon do not fire through walls a
   assert.equal(scores.has(hero.id), false, '普通怪物不隔墙主动发现玩家');
   assert.equal(monsterPlays.length, 0);
 
-  // 模拟已被激怒接战：怪物绕过 y>=96 墙底取得畅通视线后才拉弓
   scores.set(hero.id, 10);
   enemyAi.onThreatAdded();
   for (let step = 0; step < 60 && !monsterPlays.length; step++) {
@@ -302,7 +288,6 @@ test('ranged monster, companion, and friendly summon do not fire through walls a
   assert.equal(monsterPlays.length, 1, '绕过短墙取得视线后正常出招');
   assert.equal(hasLine(monster.position, hero.position), true, '出手瞬间必须具备畅通攻击视线');
 
-  // 2) 伙伴 AI：玩家仅点选未交战的墙后怪物时不盲目出击；一旦该怪正在攻击我方，伙伴绕过墙角后再射击且不在墙后空放技能
   const ally: Combatant = { id: 'ally-ranger', team: 'party', position: { x: 80, y: 48 }, bounds: unitBox };
   const leader: Combatant = { id: 'leader', team: 'party', position: { x: 64, y: 48 }, bounds: unitBox };
   const targetMob: Combatant = { id: 'wall-mob', team: 'hostile', position: { x: 128, y: 48 }, bounds: unitBox };
@@ -363,7 +348,6 @@ test('ranged monster, companion, and friendly summon do not fire through walls a
   assert.equal(hasLine(ally.position, targetMob.position), true, '伙伴出手位置具备畅通视线');
   assert.ok(attackDistance(ally.position, ally.bounds, targetMob.position, targetMob.bounds) <= rangerAttack.approachDistanceUnits);
 
-  // 3) 友方召唤物 AI：隔墙不自索敌，受主人接战引导时绕墙取得视线后攻击
   const summon: Combatant = { id: 'summon-1', team: 'party', position: { x: 80, y: 48 }, bounds: unitBox };
   const summonPlays: ActionPlayback[] = [];
   let summonWaypoint: (() => Point | undefined) | undefined;
@@ -403,7 +387,6 @@ test('ranged monster, companion, and friendly summon do not fire through walls a
 });
 
 test('WorldCombat scene integration on piolren rocky mountain prevents cross-cliff attacks and allows same-path combat', async t => {
-  // 命中判定按 0–999 掷骰，低掷会 miss；固定高掷，让这段只验证攻击视线而不是命中率。
   t.mock.method(Math, 'random', () => 0.999);
   const stats = loadCharacterStatsCatalog();
   const items = loadItemCatalog();
@@ -420,8 +403,6 @@ test('WorldCombat scene integration on piolren rocky mountain prevents cross-cli
   const enemyDef = battleCatalog.enemies.find(
     e => rockyEnemyIds.has(e.id) && e.basicAttack !== null && e.behavior.aggression === 'active',
   ) ?? battleCatalog.enemies.find(e => rockyEnemyIds.has(e.id) && e.basicAttack !== null)!;
-  // 1 级角色打 47 级怪会因等级差偶尔只造成 0 伤害，命中与否变成掷骰；把测试角色升到怪物等级，
-  // 让这段只验证攻击视线，而不是等级压制。
   let experience = 0;
   for (let level = 1; level < (enemyDef.level ?? 1); level++) experience += stats.experience[level - 1] ?? 0;
   hero.addExperience(experience);
@@ -442,15 +423,12 @@ test('WorldCombat scene integration on piolren rocky mountain prevents cross-cli
   const initialEnemyHp = roster.enemySnapshot(placed.key, enemyDef, hero.level)!.health;
   const initialHeroHp = hero.player.health;
 
-  // 玩家在 (168,408)，怪物在隔着石山崖壁的 (200,408)：无论玩家按键还是推进逻辑帧，双方均不能隔崖伤血
   fixture.combat.selectEnemy(placed.key);
   fixture.combat.attack();
   for (let i = 0; i < 30; i++) fixture.combat.update(60, true);
   assert.equal(roster.enemySnapshot(placed.key, enemyDef, hero.level)!.health, initialEnemyHp, '玩家不能隔着石山崖壁打伤上层怪物');
   assert.equal(hero.player.health, initialHeroHp, '上层怪物不能隔着石山崖壁打伤下层玩家');
 
-  // 先让跨崖那次动作与射后节奏锁结束，再把玩家移到同层 12 格射程边缘。
-  // 复用同一场景会带着上一轮在途箭矢与普攻节奏锁，直接按攻击可能被拒绝。
   for (let i = 0; i < 60 && (fixture.combat.attackState !== 'idle' || fixture.combat.basicLocked); i++) fixture.combat.update(60, true);
 
   movement.place(fixture.playerVisual, { x: 200, y: 504 });
@@ -477,7 +455,6 @@ test('world barrier classification, four-wall terrain symmetry, sub-epsilon ray 
   assert.equal(actorBlocksLineOfAttack({ lineOfAttackBarrier: true }), true);
   assert.equal(actorBlocksLineOfAttack({}), false);
 
-  // 2) 四周封墙房间 [16,48]x[16,48]：紧贴东/西/南/北四面墙外沿平行射击完全对称放行，亚阈值跨格穿入阻挡格精确拦截
   const roomBlocked = Array<boolean>(16).fill(true);
   for (const r of [1, 2]) for (const c of [1, 2]) roomBlocked[r * 4 + c] = false;
   const room: CollisionMap = { name: 'room', tileSize: 16, columns: 4, rows: 4, blocked: roomBlocked };
@@ -491,7 +468,6 @@ test('world barrier classification, four-wall terrain symmetry, sub-epsilon ray 
   const pillarMap: CollisionMap = { name: 'pillar', tileSize: 16, columns: 3, rows: 3, blocked: centerPillarBlocked };
   assert.equal(segmentBlockedByTerrain(pillarMap, 0, 0, { x: 16 - 4e-8, y: 8 }, { x: 16 + 4e-8, y: 40 }), true, '亚阈值跨格穿入阻挡格必须拦截');
 
-  // 3) 共享流场在比奥利安石山不得跨对角阶梯崖壁向崖下播撒 0 距离种子
   const nav = new NavigationWorld(rockyMountain);
   const flow = createFlowField(
     { x: 184, y: 392 },
@@ -510,7 +486,6 @@ test('charge avoids stopping behind thin walls, locked target is never hijacked,
   const nav = new NavigationWorld(makeShortWallMap());
   const hasLine = (from: Point, to: Point) => nav.hasLineOfAttack(from, to);
 
-  // 1) 冲锋技能（狂暴突进）：斜角冲向短墙东侧怪物时，不会停在墙西侧 (88,88) 空挥，而是绕过 y=96 墙端落到具备攻击视线的格子
   const rush = battleCatalog.skills['rush-of-anger']!.action!;
   const warrior: Combatant = { id: 'warrior', team: 'party', position: { x: 94, y: 128 }, bounds: unitBox, facing: 'north' };
   const wallEastMob: Combatant = { id: 'mob-east', team: 'hostile', position: { x: 119, y: 92 }, bounds: unitBox };
@@ -523,7 +498,6 @@ test('charge avoids stopping behind thin walls, locked target is never hijacked,
   assert.ok(plan, '冲锋绕过短墙末端找到合法落点');
   assert.equal(hasLine(plan.destination, wallEastMob.position), true, '冲锋落点对目标具备无阻挡攻击视线');
 
-  // 2) 手动锁定目标（selectedId）被墙遮挡时按技能快捷键，绝不静默改打旁边小怪吞掉大招冷却
   let frame = 0;
   let contacts = 0;
   let impactEvents = 0;
@@ -585,19 +559,16 @@ test('charge avoids stopping behind thin walls, locked target is never hijacked,
   assert.equal(controller.selectedTargetId(), 'boss', '锁定目标不被篡改为旁边小怪');
   assert.equal(controller.skillReady(starterId), true, '受阻未出手不扣技能冷却');
 
-  // 3) 射后进掩体（launchOrigin）正常命中；目标进掩体则伤害与受击通知双双拦截
   caster.position = { x: 80, y: 120 };
   nearbyTrash.position = { x: 144, y: 120 };
   assert.equal(controller.selectTarget('trash'), true);
   assert.equal(controller.request(), 'started');
   for (let i = 0; i < 11; i++) runtime.step(++frame);
-  // 箭已离弦，射手立刻退入墙西封闭段 (80, 48)，目标仍站在空地 (144, 120)
   caster.position = { x: 80, y: 48 };
   for (let i = 0; i < 20 && !runtime.idle; i++) runtime.step(++frame);
   assert.equal(contacts, 1, '合法射出的箭矢在射手退入掩体后仍正常命中原地目标');
   assert.equal(impactEvents, 1);
 
-  // 反之：射手在空地射出箭矢后，目标躲入墙东封闭段 (128, 48)，既无伤害也不播穿墙受击通知
   caster.position = { x: 80, y: 120 };
   assert.equal(controller.requestTarget('trash'), 'started');
   for (let i = 0; i < 11; i++) runtime.step(++frame);
@@ -606,7 +577,6 @@ test('charge avoids stopping behind thin walls, locked target is never hijacked,
   assert.equal(contacts, 1, '目标躲入墙后不造成穿墙伤害');
   assert.equal(impactEvents, 1, '目标躲入墙后不触发穿墙受击特效通知');
 
-  // 4) 驻留地面法阵（火之祭奠 fire-offering）：施法后术士拐进墙后，已在空地生成的火柱仍正常灼烧目标
   caster.position = { x: 80, y: 120 };
   nearbyTrash.position = { x: 144, y: 120 };
   const fireOffering = battleCatalog.skills['fire-offering']!.action!;
@@ -625,7 +595,6 @@ test('immobile bosses retarget visible threats, rooted companions fight back, pr
   const meleeAttack = resolveBasicAttack(battleCatalog, battleCatalog.classes.find(c => c.id === 'warrior')!);
   const rangerAttack = resolveBasicAttack(battleCatalog, battleCatalog.classes.find(c => c.id === 'ranger')!);
 
-  // 1) 不可移动首领：最高仇恨主坦躲在墙东 (128,48)，脆皮输出贴脸站在首领旁 (80,56)，首领不发呆也不清表，立即转打贴脸输出并能释放纯召唤技
   const boss: Combatant = { id: 'immobile-boss', team: 'hostile', position: { x: 80, y: 48 }, bounds: unitBox };
   const hiddenTank: Combatant = { id: 'tank', team: 'party', position: { x: 128, y: 48 }, bounds: unitBox };
   const exposedDps: Combatant = { id: 'dps', team: 'party', position: { x: 80, y: 56 }, bounds: unitBox };
@@ -668,7 +637,6 @@ test('immobile bosses retarget visible threats, rooted companions fight back, pr
   assert.equal(bossPlays.length, 1, '不可移动首领在主坦躲墙后时立即攻击眼前的次仇恨目标');
   assert.equal(bossPlays[0]!.target?.id, 'dps');
 
-  // 2) 伙伴 AI：连续 1.667px/帧真实物理步绕墙角（含 combatAnchor 侧翼锚点与 0.5px 末航点保护）不会卡死在墙角外 0.4px，定身时也会还击贴脸怪
   const ally: Combatant = { id: 'ally', team: 'party', position: { x: 64, y: 48 }, bounds: unitBox };
   const leader: Combatant = { id: 'leader', team: 'party', position: { x: 136, y: 88 }, bounds: unitBox };
   const cornerMob: Combatant = { id: 'corner-mob', team: 'hostile', position: { x: 128, y: 80 }, bounds: unitBox };
@@ -708,7 +676,6 @@ test('immobile bosses retarget visible threats, rooted companions fight back, pr
 
   for (let tick = 0; tick < 80 && !allyPlays.length; tick++) {
     allyAi.update(60);
-    // 模拟每 60ms 内 3.6 个 60fps 物理小步（每步 1.667px），复现真实擦角亚像素到达
     for (let sub = 0; sub < 4; sub++) {
       const wp = nextWp?.();
       if (!wp) break;
@@ -720,7 +687,6 @@ test('immobile bosses retarget visible threats, rooted companions fight back, pr
   assert.ok(allyPlays.length > 0, '带侧翼锚点的佣兵在连续物理微步下顺利绕过短墙出手，不罚站死锁');
   assert.equal(hasLine(ally.position, cornerMob.position), true);
 
-  // 定身佣兵在集火目标躲墙后时立即反击贴脸怪 bruiser
   allyPlays.length = 0;
   allyCombat.cancel(true);
   ally.position = { x: 64, y: 48 };
@@ -730,7 +696,6 @@ test('immobile bosses retarget visible threats, rooted companions fight back, pr
   assert.equal(allyPlays.length, 1, '被定身佣兵不死锁墙后怪，立即还击贴脸近战怪');
   assert.equal(allyPlays[0]!.target?.id, 'bruiser');
 
-  // 3) 祭司站在墙西 (80,88)，主坦站在墙角通道 (96,104) 被墙东怪物 (128,88) 围攻残血：祭司虽看不见怪物，仍释放耀眼的闪光与圣徒之牺牲救场
   const priest: Combatant = { id: 'priest', team: 'party', position: { x: 80, y: 88 }, bounds: unitBox };
   const frontTank: Combatant = { id: 'front-tank', team: 'party', position: { x: 96, y: 104 }, bounds: unitBox };
   const eastAttacker: Combatant = { id: 'east-mob', team: 'hostile', position: { x: 128, y: 88 }, bounds: unitBox };

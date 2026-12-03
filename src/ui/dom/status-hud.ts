@@ -27,7 +27,6 @@ interface MemberPanel {
   icons: BuffIcon[]; id?: string; portraitKey?: string;
 }
 
-/** 状态栏所有图片、文字、槽位与点击共用 DOM 容器和屏幕坐标。 */
 export class DomStatusHud extends DomComponent {
   private readonly skin: StatusHudSkin;
   private readonly sources: StatusHudSources;

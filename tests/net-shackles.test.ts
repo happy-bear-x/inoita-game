@@ -39,7 +39,6 @@ test('the root stops movement but not attacks, and expires with its buff',()=>{
   assert.equal(conditions.canMove('target'),false);
   assert.equal(conditions.canAct('target'),true);
   assert.equal(conditions.canTarget('target'),true);
-  // 上限是含端点的第 30 帧：第 31 步仍有效，第 32 步处理时才移除。
   conditions.update(30*60);
   assert.equal(conditions.hasState('target','immobilized'),true);
   conditions.update(60);

@@ -1,7 +1,6 @@
 import type { Cooldown } from '../../domain/combat.ts';
 import { DomComponent } from './components.ts';
 
-/** 冷却取游戏时间的数据，SVG 与文字只在对应值变化时更新。 */
 export class DomCooldown extends DomComponent {
   private readonly svg: SVGSVGElement;
   private readonly fill: SVGPathElement;

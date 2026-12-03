@@ -349,7 +349,6 @@ test('分毫之差读档折返哈肯沙漠，往返跳转只恢复因果现场',
     await h.idle();
     restored = harness({}, reloadState(h));
     const game = restored.h;
-    // 因果历史只恢复到达 quest-28 必需的事件；没有因果关系的旧任务保持未完成。
     assert.equal(game.session.status('quest-18'), 'available');
     assert.equal(game.session.status('quest-24'), 'available');
     assert.equal(game.session.status('quest-26'), 'available');

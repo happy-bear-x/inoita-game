@@ -7,12 +7,10 @@ import { signBytes, tryReadUpdateKey, verifyBytes, writePublicKey } from './upda
 export { signBytes, verifyBytes };
 
 const MIN_SHELL = 2;
-/** 短指纹（buildId/assetVersion/contentVersion）的十六进制长度。 */
 const SHORT_HASH_HEX_LENGTH = 16;
 const HEX16 = /^[0-9a-f]{16}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 const UPDATE_DIR = 'update';
-/** 清单校验失败时最多列出的问题数。 */
 const MAX_REPORTED_PROBLEMS = 5;
 
 /** 热更清单的逐文件记录；字段名是线上格式：p=相对路径，h=内容指纹，s=字节数。 */
@@ -195,7 +193,6 @@ export function parseManifest(value: unknown): UpdateManifest {
   return { schema: 1, buildId, assetVersion, contentVersion, files };
 }
 
-/** 生成并（有私钥时）签名清单与两个指针；没有私钥只跳过签名，不影响构建成功。 */
 export async function writeUpdateArtifacts(rootDir: string, input: UpdateBuildInput): Promise<UpdateBuildResult> {
   const manifest = await manifestFromDirectory(rootDir, input.assetVersion, input.contentVersion);
   const manifestBytes = Buffer.from(serialize(manifest));
@@ -238,7 +235,6 @@ export async function verifyManifestFiles(rootDir: string, manifest: UpdateManif
   return { checked: manifest.files.length };
 }
 
-/** 差量：基线里没有、指纹或大小不同、以及被删除的文件。 */
 export function diffManifests(base: UpdateManifest | undefined, remote: UpdateManifest): UpdateDiff {
   const baseline = new Map((base?.files ?? []).map(file => [file.p, file]));
   const changed = remote.files.filter(file => {

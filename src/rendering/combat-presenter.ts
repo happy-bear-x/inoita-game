@@ -37,7 +37,6 @@ export class CombatPresenter {
   }
   play(action: ActionPlayback): () => void {
     const character = this.visual(action.caster.id)!;
-    // 待机等待动作不改画面，只把起手时的图层收起来，收尾再放出来。
     const hidden = action.basicAttackWait ? character.layers.map(layer => ({ layer, visible: layer.visible })) : [];
     if (action.basicAttackWait) for (const { layer } of hidden) layer.setVisible(false);
     else {
@@ -52,7 +51,6 @@ export class CombatPresenter {
     const layers = character.layers;
     return () => {
       this.clearPose(); this.screenTint?.setVisible(false);
-      // 数组身份代表起手的动作批次；Sprite 已由新动作接手时，旧收尾放手。
       if (!isCurrentLayers(character, layers)) return;
       for (const { layer, visible } of hidden) layer.setVisible(visible);
       for (const layer of layers) layer.anims.stop();
@@ -94,7 +92,6 @@ export class CombatPresenter {
       const flight = this.flights.get(event.id); if (!flight) return;
       if (event.kind === 'end') { flight.visual.destroy(); this.flights.delete(event.id); return; }
       this.scene.tweens.killTweensOf(flight.visual);
-      // 方向没变时只平移，不销毁重画整组特效 Sprite。
       if (flight.directional && flight.heading !== event.heading) {
         flight.heading = event.heading;
         setEffectClip(this.scene, flight.visual, this.catalog.attackEffects[flight.effect].clips[`heading-${event.heading}`], true);
@@ -115,7 +112,6 @@ export class CombatPresenter {
     const flipped = clipMirrored(clip, character.actor, character.entity);
     for (const [index, sprite] of character.layers.entries()) {
       const source = clip.layers[index]; if (!source) continue;
-      // 各图层由 Phaser 依次更新；替换局部动画前先保存各自进度。
       const startFrame = Math.max(0, currentAnimationFrame(sprite.anims));
       const elapsed = sprite.anims.accumulator, nextTick = sprite.anims.nextTick;
       playCharacterLayerSequence(this.scene, character, sprite, source, sequence, frameDurationMs, startFrame);
@@ -129,7 +125,6 @@ export class CombatPresenter {
     const camera = this.scene.cameras.main;
     this.screenTint ??= this.scene.add.rectangle(0, 0, camera.width, camera.height, 0xffffff)
       .setOrigin(0, 0).setScrollFactor(0).setDepth(Number.MAX_SAFE_INTEGER - 2).setName('skill-screen-fill');
-    // 视口会随窗口变化，每次按当前可见范围摆一次，避免拉伸出屏幕外。
     this.screenTint.setSize(camera.width, camera.height).setVisible(true).setAlpha((100 - fillTransparency) / 100);
   }
   private pose(playback: ActionPlayback, index: number): void {
@@ -141,7 +136,6 @@ export class CombatPresenter {
     if (trail?.frame !== index) return;
     const container = this.scene.add.container(0, 0).setName('action-afterimages');
     this.afterimages = container;
-    // South-facing copies draw in front of the body; the other facings draw behind it.
     character.container.addAt(container, facing === 'south' ? character.layers.length : 0);
     const distances = facing === 'south' ? [...trail.distancesPx].reverse() : trail.distancesPx;
     for (const distance of distances) for (const sprite of character.layers) {

@@ -29,7 +29,6 @@ export function findUnexpectedMarkup(value: string): string[] {
   return remaining.match(/\$[A-Za-z0-9]?|&[A-Za-z0-9]?/g) ?? [];
 }
 
-/** 基础色缺省为白色——任务窗口的口径；对白框要传自己的字色。 */
 const DEFAULT_BASE = '#ffffff';
 
 /** 把一段原版文本切成带颜色的片段；换行以 `\n` 落在片段文本里。 */
@@ -71,7 +70,6 @@ export function visibleIndex(value: string): { text: string; offsets: number[] }
     const start = raw; raw += token.length;
     if (token === '&N' || token === '&P') { characters.push('\n'); offsets.push(start); continue; }
     if (token === '&C' || token[0] === '$' && token.length === 2) continue;
-    // 同一段里的字符下标各不相同，按 UTF-16 长度逐个推进。
     let offset = start;
     for (const character of Array.from(token)) { characters.push(character); offsets.push(offset); offset += character.length; }
   }

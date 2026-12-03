@@ -13,7 +13,6 @@ import type { StoryStageSnapshot } from './story-performance.ts';
  */
 export function toPlaybackCheckpoint(runtime: StoryRuntimeSnapshot): StoryRuntimeSnapshot {
   let hasStage = false;
-  // 写时复制：只有带演员外观的舞台才需要新的 run / 舞台 / 场景对象，其余保持引用。
   const runs = runtime.runs.map(run => {
     if (!run.stage) return run;
     hasStage = true;

@@ -8,7 +8,6 @@ interface ManaMember {
 }
 export function recoverManaPickup(pickup: ManaPickup, members: readonly ManaMember[], collectorId: string): { amount: number; effects: string[] } | undefined {
   const collector = members.find(member => member.id === collectorId);
-  // 结算失败只表示这枚宝石暂时收不了；不能从帧回调和剧情准备里抛异常。
   if (!collector || collector.player.health <= 0) return;
   const amount = Math.floor(collector.player.maxMana * pickup.percentOfCollectorMaxMana / 100);
   const restored: string[] = [], effects: string[] = [];
@@ -22,7 +21,6 @@ export function recoverManaPickup(pickup: ManaPickup, members: readonly ManaMemb
   return { amount, effects };
 }
 
-/** One roll per damaging contact; ongoing conditions and secondary procs do not call this. */
 export function rollManaGem(pickup: ManaPickup, damage: number, rule: 'skill' | 'weapon', weaponKind: string | undefined,
   target: Point, reachable: (point: Point) => boolean, random = Math.random): { x: number; y: number; direction: number } | undefined {
   if (damage <= 0) return;

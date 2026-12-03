@@ -35,7 +35,6 @@ test('host keeps physical block, attacker success and defender receipt in native
   for (const outcome of ['weapon-block', 'shield-block'] as const) {
     phases.length = 0;
     harness.settlement.resolveHitReactions({ casterId: 'ally', targetId: 'enemy' }, { kind: outcome, damage: 12 }, 'physical', 'basic-attack');
-    // 普攻不发 skill-attack-success；技能才发（见下面那两条魔法用例）。
     assert.deepEqual(phases, ['physical-block:enemy', 'attack-success:ally', 'physical-flare:ally', 'attack-effects:ally', 'physical-hit-received:enemy', 'wake', 'attribute-effects']);
   }
   for (const [damageKind, kind] of [

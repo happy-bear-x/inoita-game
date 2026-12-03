@@ -44,7 +44,6 @@ export interface GmStoryJumpPort {
   dispose(): void;
 }
 
-/** 脱困结果带前后位置，面板与 agent 都能确认搬到了哪里。 */
 interface GmRescueResult extends GmResult { from?: unknown; to?: unknown; moved?: boolean }
 
 export type GmItemFilter = 'all' | ItemCategory;
@@ -451,7 +450,6 @@ function createInventoryGmActions(ctx: GmActionContext): Pick<GmActions, 'items'
 
 function settleJumpSession(ctx: GmActionContext): void {
   const { ports, session, director } = ctx;
-  // override 释放产生的任务变化仅更新观察表，避免移除过滤器后补演正式剧情。
   director?.holdTriggers();
   try {
     session.questBook.clearDebugOverrides();

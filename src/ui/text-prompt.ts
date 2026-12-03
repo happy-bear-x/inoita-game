@@ -4,7 +4,6 @@ import { SAVE_NAME_MAX_LENGTH, sanitizeSaveName } from '../domain/save-game.ts';
 interface TextPromptOptions {
   title: string;
   initial: string;
-  /** 当前菜单画布的屏幕倍率；确认/取消据此和同屏菜单按钮同尺寸。 */
   scale?: () => number;
   onConfirm(value: string): void;
   onCancel(): void;
@@ -84,7 +83,6 @@ export class TextPrompt {
     input.select();
   }
 
-  /** 摘掉输入框，不回调；场景关闭或页面切走时用。 */
   close(): void {
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('pagehide', this.cancelOnHide);

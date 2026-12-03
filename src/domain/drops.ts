@@ -12,7 +12,6 @@ const ITEM_CHANCE_PER_MILLE = 1_000;
 const NATIVE_PERCENT_ROLL_MAX = 999;
 const FORTUNATE_BOX_MAX_ROLL = 49;
 const UNIQUE_BONUS_WEIGHT = 1_000;
-/** 物品等级上限与原版角色等级上限一致。 */
 const MAX_ITEM_LEVEL = 105;
 const EQUIPMENT_CLASS_ROLL_SIZE = 100;
 const WEAPON_CLASS_THRESHOLD = 20;
@@ -42,7 +41,6 @@ export interface EnemyDropRule {
   pool: string;
   rolls: number;
   threat?: 'normal' | 'elite' | 'boss';
-  /** 仅关闭普通掉落，任务掉落仍保留。 */
   noNormalDrops?: boolean;
   paidDropEligible?: boolean;
   chances: Record<DropChance, number>;
@@ -60,7 +58,6 @@ interface ChapterBand {
 export interface PityConfig extends LootPityConfig {
   bossGuarantee: { equipment: boolean; minRarity: number };
 }
-/** 独立紫装判定：没有这个配置时紫装随机路径完全关闭。 */
 interface EpicDropsConfig {
   enemyChance: number;
   chestChance: number;
@@ -75,7 +72,6 @@ interface ReservedDropEntry {
   sources: ReservedDropSource[];
   weight: number;
   once: boolean;
-  /** 超过建议等级后权重衰减但不归零，避免一次性道具永久错过。 */
   softMax?: boolean;
 }
 export interface ReservedDropConfig {
@@ -99,7 +95,6 @@ export interface DropCatalog {
   chapterBands?: ChapterBand[];
   pity?: PityConfig;
   epicDrops?: EpicDropsConfig;
-  /** 付费道具的独立掉落通道：只有精英/Boss 来源，普通池不参与。 */
   reservedDrops?: ReservedDropConfig;
 }
 interface ChestDropRule extends Omit<EnemyDropRule, 'level' | 'threat' | 'noNormalDrops'> {
@@ -116,7 +111,6 @@ export type DropReward =
 const chanceKinds: readonly DropChance[] = ['money', 'equipment', 'consumable', 'upgrade', 'crafting', 'misc', 'unique', 'fixed'];
 const poolKinds: readonly DropCategory[] = ['consumable', 'upgrade', 'crafting', 'misc'];
 
-/** The source files are parsed offline; the game only sees named enemies and items. */
 const parsedDropCatalogs = new WeakMap<object, WeakMap<ItemCatalog, WeakMap<readonly { id: string }[], DropCatalog>>>();
 
 export function cachedDropCatalog(value: unknown, items: ItemCatalog, enemies: readonly { id: string }[]): DropCatalog {
@@ -360,7 +354,6 @@ function validateReservedDrops(config: ReservedDropConfig, items: ItemCatalog): 
     throw new Error('保留掉落表必须覆盖全部保留道具');
 }
 
-/** 保留道具等待单独获取设计；解析后从所有随机掉落入口移除，池子权重保持原样。 */
 function filterReservedDrops(catalog: DropCatalog, reserved: ReadonlySet<string>): DropCatalog {
   if (!reserved.size) return catalog;
   const filtered = structuredClone(catalog);
@@ -394,7 +387,6 @@ function draw(random: () => number, max: number): number {
 }
 
 function success(base: number, monsterLevel: number, playerLevel: number, random: () => number, bonus = 0, itemChance = 0): boolean {
-  // 普通加成不能开启基础为 0 的槽位；保底/首杀的 10000 加值是明确的必中。
   if (!base && bonus < DROP_CHANCE_UNIT) return false;
   const rate = Math.floor(Math.floor(2 * base * monsterLevel / (monsterLevel + playerLevel)) * (ITEM_CHANCE_PER_MILLE + itemChance) / ITEM_CHANCE_PER_MILLE);
   if (rate + bonus >= DROP_CHANCE_UNIT) return true;
@@ -485,7 +477,6 @@ function baseLegendaryReward(catalog: DropCatalog, stats: CharacterStatsCatalog,
   return { item, grade: { grade: index, gradeName: variant.name, attack: variant.attack, defense: variant.defense, optionCount: variant.optionCount, socketLimit: variant.socketLimit }, sockets: true, unique: false };
 }
 
-/** 非唯一传说武器命中后按 uniqueBonus 追加升级唯一装备判定。 */
 export function rollLegendaryWeapon(catalog: DropCatalog, stats: CharacterStatsCatalog, mapLevel: number, random: () => number, uniqueBonus = 0): LegendaryReward | undefined {
   const base = baseLegendaryReward(catalog, stats, mapLevel, random);
   if (base?.unique) return base;
@@ -518,9 +509,6 @@ interface ReservedDropRollResult {
   forced: boolean;
 }
 
-/**
- * 保留道具每次全队击杀只结算一次。装备及礼盒按怪物等级筛选，其他道具按主角等级筛选。
- */
 export function rollReservedDrops(catalog: DropCatalog, stats: CharacterStatsCatalog, options: ReservedDropRollOptions): ReservedDropRollResult {
   const config = catalog.reservedDrops;
   const misses = options.unlockMisses ?? 0;
@@ -570,9 +558,6 @@ export function rollReservedDrops(catalog: DropCatalog, stats: CharacterStatsCat
 
 interface SpecialDropEligibility { cap: number; withinWindow: boolean; unique: boolean; epic: boolean }
 
-/**
- * 黄装/紫装的候选范围按来源等级决定，withinWindow 决定本次是否累计保底。
- */
 export function specialDropEligibility(catalog: DropCatalog, playerLevel: number, contentLevel: number, chapterLevel: number): SpecialDropEligibility {
   const band = chapterBand(catalog, chapterLevel);
   const cap = itemLevelCap(contentLevel, playerLevel, band?.maxItemLevel);
@@ -584,7 +569,6 @@ export function specialDropEligibility(catalog: DropCatalog, playerLevel: number
   return { cap, withinWindow, unique, epic };
 }
 
-/** One task item at most, using the native inclusive 1..99 roll and strict threshold. */
 export function rollQuestDrops(catalog: DropCatalog, enemyId: string, quests: readonly (readonly QuestDropRequirement[])[], random: () => number = Math.random): DropReward[] {
   const rules = catalog.questItems[enemyId] ?? [];
   for (const goals of quests) for (const goal of goals) {
@@ -596,7 +580,6 @@ export function rollQuestDrops(catalog: DropCatalog, enemyId: string, quests: re
   return [];
 }
 
-/** 容器结算将玩家等级封顶到容器等级，防止高等级开低级箱掉率归零。 */
 function containerScaleLevel(level: number, playerLevel: number): number {
   return level > 0 ? Math.min(playerLevel, level) : playerLevel;
 }
@@ -622,7 +605,6 @@ export function rollBreakableLoot(catalog: DropCatalog, stats: CharacterStatsCat
     });
 }
 
-/** 首杀保底只在配置显式打开时生效；关闭时仍由普通 pity 计算加成。 */
 export function firstBossGuarantee(pity: PityConfig | undefined, firstDefeat: boolean): { equipmentBonus: number; minRarity?: number } {
   if (!firstDefeat || !pity?.bossGuarantee.equipment) return { equipmentBonus: 0 };
   return { equipmentBonus: DROP_CHANCE_UNIT, minRarity: pity.bossGuarantee.minRarity };
@@ -634,22 +616,16 @@ interface LootContext {
   maxItemLevel?: number;
   equipmentBonus?: number;
   uniqueBonus?: number;
-  /** 下一次黄装槽是否必中。 */
   uniqueGuarantee?: boolean;
-  /** v3 敌人：每个击杀只判定一次黄装槽。 */
   uniqueOncePerKill?: boolean;
-  /** v3 黄装的物品等级上限；不传时沿用旧的 min(level,maxItemLevel)。 */
   uniqueCap?: number;
-  /** 独立紫装判定；没有该字段时紫装路径关闭。 */
   epic?: { chance: number; bonus?: number; guaranteed?: boolean };
   epicCap?: number;
-  /** 队伍物品掉率乘数（千分比），只放大槽位命中率。 */
   itemChance?: number;
 }
 
 const equipmentOf = (context: LootContext | undefined, item: string | undefined) => item ? context?.stats?.equipment?.[item] : undefined;
 
-/** 装备实例的品级快照：随机装备按稀有度抽，固定/unique 用静态品级。 */
 function gradeFor(context: LootContext | undefined, item: string | undefined, random: () => number, sockets: boolean, staticOnly = false): DropRoll | undefined {
   const equipment = equipmentOf(context, item);
   if (!context?.stats || !equipment?.gradeVariants) return undefined;
@@ -678,9 +654,7 @@ function rollDropRule(catalog: DropCatalog, rule: EnemyDropRule, playerLevel: nu
   const uniqueOnce = loot?.uniqueOncePerKill ?? false;
   for (let repeat = 0; repeat < rule.rolls; repeat++)for (const kind of chanceKinds) {
     if (repeat > 0 && (kind === 'equipment' || kind === 'unique')) continue;
-    // 宝箱怪位于材料槽之后、稀有装备槽之前，保留原表随机抽取次序。
     if (kind === 'unique' && spawn && success(spawn.chance, level, playerLevel, random)) result.enemies.push(spawn.enemyId);
-    // v3 敌人：黄装槽每个击杀只判定第一轮，避免三连怪重复吃黄装概率。
     if (kind === 'unique' && uniqueOnce && repeat > 0) continue;
     const baseBonus = kind === 'equipment' ? modifiers['equipment-drop'] : kind === 'upgrade' ? modifiers['scroll-drop'] : kind === 'crafting' ? modifiers['material-drop'] : 0;
     const uniqueExtra = kind === 'unique'
@@ -698,7 +672,6 @@ function rollDropRule(catalog: DropCatalog, rule: EnemyDropRule, playerLevel: nu
       for (const choice of rule.fixed) { sum += choice.weight; if (roll < sum) { add(choice.item, false, true); break; } }
     } else add(pickPool(pool[kind] ?? [], level, random));
   }
-  // 独立紫装判定：每个击杀/每次开箱最多一次，放在普通 8 槽循环之后。
   if (loot?.epic && !result.rewards.some(reward => reward.kind === 'item' && reward.roll?.rarity === RARITY_EPIC)) {
     const epic = loot.epic;
     if (epic.guaranteed || success(epic.chance, level, level, random, epic.bonus ?? 0, loot.itemChance ?? 0))
@@ -707,7 +680,6 @@ function rollDropRule(catalog: DropCatalog, rule: EnemyDropRule, playerLevel: nu
   return result;
 }
 
-/** 章节带：按物品等级找到稀有度缩放与装备等级上限。 */
 export function chapterBand(catalog: DropCatalog, level: number): ChapterBand | undefined {
   return catalog.chapterBands?.find(band => level >= band.minLevel && level <= band.maxLevel);
 }
@@ -718,23 +690,15 @@ function profileFor(catalog: DropCatalog, band: ChapterBand | undefined, threat:
   return { weights, rarityScale: band?.rarityScale, minRarity, maxGrade: MAX_RANDOM_EQUIPMENT_GRADE, luck: band?.luck };
 }
 
-/** 怪物掉落：来源等级决定装备范围，品级在掉落前生成。 */
 interface EnemyLootOptions {
   sourceLevel?: number;
   firstDefeat?: boolean;
-  /** 温和保底：装备槽的绝对加值（万分比）。 */
   equipmentBonus?: number;
-  /** 温和保底：黄装槽的绝对加值。 */
   uniqueBonus?: number;
-  /** 下一次合格击杀的黄装槽必中。 */
   uniqueGuarantee?: boolean;
-  /** 温和保底：紫装判定的绝对加值。 */
   epicBonus?: number;
-  /** 下一次合格击杀的紫装判定必中。 */
   epicGuarantee?: boolean;
-  /** Boss 首杀/宝箱品质下限。 */
   minRarity?: number;
-  /** 队伍物品掉率乘数（千分比），0 表示与基础掉率一致。 */
   itemChance?: number;
 }
 export function rollEnemyLoot(catalog: DropCatalog, stats: CharacterStatsCatalog, enemyId: string, playerLevel: number, chapterLevel: number, random: () => number = Math.random, modifiers: DropModifiers = {}, options: EnemyLootOptions = {}): ChestOpenResult {
@@ -770,7 +734,6 @@ export function rollEnemyLoot(catalog: DropCatalog, stats: CharacterStatsCatalog
   return result;
 }
 
-/** 宝箱掉落：有效等级由地图导出时补齐，品质下限只影响装备槽成功后的品级。 */
 export function rollChestLoot(catalog: DropCatalog, stats: CharacterStatsCatalog, kind: ChestKind, level: number, playerLevel: number, random: () => number = Math.random, modifiers: DropModifiers = {}, options: { equipmentBonus?: number } = {}): ChestOpenResult {
   if (!Number.isSafeInteger(level) || level < 1 || level > 255) throw new Error('宝箱掉落等级无效');
   const rule = catalog.chests[kind]; if (!rule) throw new Error(`宝箱掉落规则缺失：${kind}`);

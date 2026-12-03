@@ -87,7 +87,7 @@ test('owner selection and focus alone never admit an enemy outside the summon ow
 
 test('autonomous acquisition still respects the 128px owner leash',()=>{
   const run=setup();run.actor.position={x:80,y:0};
-  run.enemy('far-from-owner',{x:151,y:0}); // 距召唤物 71px（警戒内），距主人 151px
+  run.enemy('far-from-owner',{x:151,y:0});
   for(let frame=0;frame<20;frame++)run.advance(1,false);
   assert.equal(run.ai.snapshot().targetId,undefined);
   assert.equal(run.actions.length,0);

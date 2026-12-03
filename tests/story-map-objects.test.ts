@@ -53,7 +53,6 @@ test('a removed map object disappears from the projection and comes back on regi
   assert.equal(storyWorld.projectEntities(map, base).some(entity => entity.id === id), false, '撤下之后地图上不再有它');
   storyWorld.apply({ kind: 'show', id });
   assert.ok(storyWorld.projectEntities(map, base).some(entity => entity.id === id), '再登记回来');
-  // 存档口径：这些覆盖随世界状态一起存取，读回之后仍然生效。
   storyWorld.apply({ kind: 'remove', id });
   const restored = new StoryWorldState();
   restored.restoreState(storyWorld.captureState());

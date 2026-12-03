@@ -47,10 +47,8 @@ export interface ResidentCombatInput {
   feedbackOnly?: boolean;
 }
 
-/** 会话常驻的战斗视觉资源：一次加载，切图与战斗结束都不释放。 */
 interface CombatAssetPack {
   assets: PendingAsset[];
-  /** 计划覆盖的特效名，构建期用它核对运行时引用。 */
   effectNames: Set<string>;
   actorIds: Set<string>;
 }
@@ -108,7 +106,6 @@ export function residentCombatAssets(input: ResidentCombatInput): CombatAssetPac
   for (const name of COMBAT_OUTCOME_EFFECTS) effectNames.add(name);
   addAssets(combatOutcomeAssets(battle));
   addAssets(combatFeedbackAssets(battle));
-  // 脚下选中圈在探索和战斗里都用，体量很小，随标题页公共批次常驻，进图不再等它。
   addAssets(targetFocusAssets);
   if (input.feedbackOnly) return { assets: [...assets.values()], effectNames, actorIds };
   const selectedClasses = input.classIds === undefined ? undefined : new Set(input.classIds);
@@ -116,7 +113,6 @@ export function residentCombatAssets(input: ResidentCombatInput): CombatAssetPac
     if (!battle.classes.some(character => character.id === id)) throw new Error(`常驻战斗包职业不存在：${id}`);
   for (const character of battle.classes)
     if (!selectedClasses || selectedClasses.has(character.id)) addClass(character.id);
-  // 伙伴基础动作全部常驻，招募后立刻能进场；技能动作与特效按使用者装载。
   const selectedCompanions = input.ownedCompanionIds === undefined ? undefined : new Set(input.ownedCompanionIds);
   if (selectedCompanions) for (const id of selectedCompanions)
     if (!companions.definitions[id]) throw new Error(`常驻战斗包伙伴不存在：${id}`);

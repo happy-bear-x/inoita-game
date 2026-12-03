@@ -9,10 +9,8 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const FOLLOW_FORWARD: Record<Facing, Point> = {
   north: { x: 0, y: -1 }, south: { x: 0, y: 1 }, east: { x: 1, y: 0 }, west: { x: -1, y: 0 },
 };
-/** 队长转身朝近身伙伴走来时的让路半径与夹角余弦（约 41°）；远距离或同向前排不触发急停。 */
 const LEADER_TOWARDS_MAX_GAP_PX = 64;
 const LEADER_TOWARDS_MIN_COS = 0.75;
-/** 跨帧 A* 搜索期间，若队长目标点已漂移超过该距离则放弃过时搜索重新规划。 */
 const STALE_SEARCH_GOAL_DRIFT_PX = 48;
 
 /** 跟随状态不存档；跨图、读档和控制者变化后从当前人物位置重建。 */
@@ -20,7 +18,6 @@ export class PartyFollow {
   private clock = 0;
   private nextDecision = 0;
   private search?: ReturnType<typeof createPathSearch>;
-  /** 本次跨帧搜索已经花掉的时间起点；暂停等待不累计。 */
   private searchSince?: number;
   private path: Point[] = [];
   private routeAroundActors = false;
@@ -67,7 +64,6 @@ export class PartyFollow {
       this.returning = false; this.softSince = this.hardSince = this.nearSince = undefined; this.leaderTowardsAlly = false;
       this.lastLeader = leader.id;
       if (relocated) {
-        // 瞬移拉回已经把角色落到队长身旁；不再拿瞬移前的旧坐标算距离，避免当帧误记远距或从旧起点搜路。
         this.lastLeaderPoint = { ...leader.position };
         this.stanceFacing = this.port.leaderFacing?.() ?? this.stanceFacing;
         this.settled = true;
@@ -104,7 +100,6 @@ export class PartyFollow {
     this.progress = undefined;
     this.stalled = 0;
     this.attemptStalled = 0;
-    // 暂停或不能移动期间的等待不算无进展；下次继续搜索时重新计时。
     this.searchSince = undefined;
   }
   /** 切入追击、救援、撤步或施法攻击等非跟随动作时清掉过期路线与停滞统计，保留队长距离记忆。 */
@@ -114,7 +109,6 @@ export class PartyFollow {
     this.routeAroundActors = false; this.settled = false;
   }
   move(actor: Combatant, leader: Combatant, stance: CompanionStance, delta: number): void {
-    // 队长转身朝近身伙伴走来时原地等待（前排伙伴在同向推进时应继续领路，不能停步等被超越）。
     if (this.leaderTowardsAlly && !this.returning && !(stance === 'front' && (this.port.leaderFacing?.() ?? this.stanceFacing) === this.stanceFacing)) {
       this.routeAroundActors = false;
       this.attemptStalled = 0;
@@ -126,13 +120,11 @@ export class PartyFollow {
       this.stalled = 0;
       this.attemptStalled = 0;
       this.failures = 0;
-      // 搜索期间一旦真的走动，走过的这段就不算无进展；失败时只补最后停住的一段。
       if (this.search) this.searchSince = this.clock;
     } else if (!this.search) {
       this.stalled += delta;
       this.attemptStalled += delta;
     }
-    // 先结束走不动的旧路线，再给下一次恢复完整的移动机会。
     if (this.attemptStalled >= 1000 && !this.search && this.clock >= this.nextRetry) {
       this.path = [];
       this.routeAroundActors = true;
@@ -147,13 +139,11 @@ export class PartyFollow {
       const slot = this.port.followSlot?.() ?? 0;
       const offset = followOffset(this.stanceFacing, stance, slot);
       const preferred = { x: leader.position.x + offset.x, y: leader.position.y + offset.y };
-      // 职业站位只能选队长走得到的点，墙内目标退回队长附近。
       const preferredOk = free(preferred) && canTraverse(leader.position, preferred, free);
       let goal: Point;
       if (this.returning) goal = leader.position;
       else if (preferredOk) goal = preferred;
       else {
-        // 站位点放不下时按槽位在队长身后前后错开，窄道里也不会挤成一个点。
         const narrowOffset = narrowFollowOffset(this.stanceFacing, slot);
         const narrow = { x: leader.position.x + narrowOffset.x, y: leader.position.y + narrowOffset.y };
         goal = free(narrow) && canTraverse(leader.position, narrow, free) ? narrow : leader.position;
@@ -167,7 +157,6 @@ export class PartyFollow {
       this.settled = false;
       if (this.search && this.goal && distance(this.goal, goal) >= 8) {
         if (canTraverse(actor.position, goal, free)) {
-          // 跨帧搜索中途队长已回到直线可达位置：立刻取消旧 A* 直接迈步，避免站桩等旧搜索跑完。
           this.search = undefined; this.searchSince = undefined;
           this.goal = { ...goal }; this.path = [{ ...goal }]; this.routeAroundActors = false;
         } else if (distance(this.goal, goal) >= STALE_SEARCH_GOAL_DRIFT_PX) {
@@ -185,14 +174,12 @@ export class PartyFollow {
             this.path = [{ ...goal }];
             this.routeAroundActors = false;
           } else if (this.port.sameTerrainRegion && !this.port.sameTerrainRegion(actor.position, leader.position) && !this.port.sameTerrainRegion(actor.position, goal)) {
-            // 被关门或地形断层彻底隔开时直接记不可达，免去大地图两轮全区域泛洪拖慢 4 秒保底拉回。
             this.failures++;
             if (!this.routeAroundActors) this.path = [];
             this.attemptStalled = 0;
             this.nextRetry = this.clock + 600;
             this.diagnostics.recoveries++;
           } else {
-            // 迈不出去时把当前挡路的人物纳入这次搜索，后续重试重新取占位。
             const snapshot = this.routeAroundActors
               ? this.port.navigationSnapshot?.()
               : (this.port.followNavigationSnapshot ?? this.port.navigationSnapshot)?.();
@@ -210,7 +197,6 @@ export class PartyFollow {
       }
     }
     if (this.search) {
-      // 搜索仍在进行时算“等待寻路”，不累计无进展；第一次推进时开始计时。
       this.searchSince ??= this.clock;
       const allowance = this.port.pathBudget?.take(this.id, 48) ?? 384;
       if (allowance > 0) {
@@ -237,10 +223,7 @@ export class PartyFollow {
           }
           else {
             this.failures++;
-            // 人物占位只属于这次搜索；旧路线仍逐步查实时碰撞，挡路者移开后可以继续走。
             if (!this.routeAroundActors) this.path = [];
-            // 失败前的搜索时间同样是没走动的真实时间，计入累计无进展；
-            // 本次恢复仍从零开始，旧路线保留到真正迈不动时再清理。
             this.stalled += elapsed;
             this.attemptStalled = 0;
             this.nextRetry = this.clock + 600;

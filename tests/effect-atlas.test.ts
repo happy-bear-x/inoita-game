@@ -117,7 +117,6 @@ test('所有战斗特效的每个图层都进入图集，映射覆盖各自的�
   for (const effect of Object.values(world.storyEffects ?? {}))
     for (const clip of Object.values(effect.clips))
       for (const layer of clip.layers) if (layer.file) sourceFiles.add(layer.file);
-  // 掉落拾取特效来自 items.json；第一次掉落时才播放，漏收不会在进图时暴露。
   const items = read<{ items: Record<string, { pickup?: { hitDrop?: { directions?: { clip: EffectClip }[] } } }> }>('content/items.json');
   for (const item of Object.values(items.items))
     for (const direction of item.pickup?.hitDrop?.directions ?? [])

@@ -11,20 +11,14 @@ import sharp from 'sharp';
  */
 export const ATLAS_IMAGE_EXTENSION = 'webp';
 
-/** 编码强度 0–6：越高越小越慢；抽样 5 页时 6 比 4 小 3%、多 30% 时间，图集只在构建时编码，取 6。 */
 const WEBP_EFFORT = 6;
 
-/** 把 RGBA 像素编码成无损 WebP。 */
 export function encodeAtlasImage(pixels: Buffer, width: number, height: number): Promise<Buffer> {
   return sharp(pixels, { raw: { width, height, channels: 4 } })
     .webp({ lossless: true, exact: true, effort: WEBP_EFFORT })
     .toBuffer();
 }
 
-/**
- * 限制同时编码的页数。生成脚本在拼下一页像素前先 `await ready()`，
- * 让驻留内存的原始像素页最多是 CPU 核数那么多，而不是整套图集（角色图集解码后约 400 MB）。
- */
 export class AtlasImageQueue {
   private readonly active = new Set<Promise<unknown>>();
   private readonly limit = Math.max(1, availableParallelism());

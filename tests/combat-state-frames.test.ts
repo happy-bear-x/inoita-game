@@ -6,7 +6,6 @@ import type {BattleBuffEffect} from '../src/domain/battle.ts';
 const pulse:BattleBuffEffect={durationMs:600,tickMs:60,simulationFrames:{lastActiveFrame:9,pulseIntervalFrames:1},
   states:[],modifiers:[],periodic:[{kind:'fixed-damage',amount:1}]};
 
-// 空的增益/状态表会让 update 直接返回、不推进共享余量；用一条长寿命增益让时钟保持推进。
 const clockAnchor={durationMs:60000,tickMs:0,states:[],modifiers:[],periodic:[]};
 
 test('standalone state frames begin at the shared next boundary and keep inclusive age zero',()=>{

@@ -122,7 +122,6 @@ test('the GM no-cooldown switch keeps skills ready and writes no deadline',()=>{
   assert.equal(actor.isReady('strike'),true);
   assert.deepEqual(actor.snapshot(),{});
   assert.deepEqual(store.captureState(),{actors:[]},'调试开关不写存档');
-  // 关闭后下一次施放才重新计时，不会冒出关闭前留下的截止帧。
   store.setFree('player',false);
   actor.start('strike',90);
   assert.equal(actor.isReady('strike'),false);
@@ -145,6 +144,5 @@ test('restoring a cooldown snapshot does not clear the GM switch',()=>{
   store.restoreState(saved);
   assert.equal(store.isFree('player'),true);
   assert.deepEqual(store.forActor('player').snapshot(),{});
-  // 输入契约不因调试开关放宽。
   assert.throws(()=>store.forActor('player').start('strike',-1),RangeError);
 });

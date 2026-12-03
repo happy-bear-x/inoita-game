@@ -1,4 +1,3 @@
-/** 需要监听场景激活/暂停变化以同步 DOM HUD 显隐的宿主契约。 */
 export interface SceneActivitySource {
   readonly sys: { isActive(): boolean };
   readonly events: {
@@ -7,10 +6,6 @@ export interface SceneActivitySource {
   };
 }
 
-/**
- * 监听所属游戏场景的暂停、睡眠与唤醒事件并通知 DOM HUD 组件，
- * 替代过去常驻空转的 `ControlsScene` 与 `rendering/hud.ts`。
- */
 export class SceneActivity {
   private readonly owner: SceneActivitySource;
   private readonly listeners = new Set<(active: boolean) => void>();

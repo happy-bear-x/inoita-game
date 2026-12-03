@@ -32,7 +32,6 @@ function scriptNodes(id: string): CampaignScriptNode[] {
   return value.nodes;
 }
 
-/** 首都两名 NPC 和黑暗教团 NPC 的重复任务：接取一次后不再重复弹出。 */
 const offers = [
   { event: 'event-595', acceptEvent: 'event-596', npc: '拉宾斯', base: 'quest-492', followUp: 'quest-499' },
   { event: 'event-597', acceptEvent: 'event-598', npc: '米莉儿', base: 'quest-494', followUp: 'quest-500' },
@@ -88,7 +87,6 @@ test('accept scripts take the same follow-up quest their branch checks', () => {
     assert.equal(branch.exit.condition.type, 'quest');
     assert.equal((branch.exit.condition as { quest: string }).quest, offer.followUp,
       `${offer.acceptEvent} 的分支应判断 ${offer.followUp}`);
-    // "accepted" 覆盖进行中、待交付和已完成；只有可接或未解锁才进入接取分支。
     for (const status of ['active', 'ready', 'completed', 'available', 'locked'] as const) {
       const accepted = status === 'active' || status === 'ready' || status === 'completed';
       assert.equal(evaluateStoryCondition(branch.exit.condition, context({ [offer.followUp]: status })), accepted,

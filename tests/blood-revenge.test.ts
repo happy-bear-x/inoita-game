@@ -32,7 +32,6 @@ test('a successful hit stacks one layer on the holder itself, without a chance r
     assert.deepEqual(resolveSkillReactions(rank,{kind:'blood-revenge',ownerId:'ally',opponentId:'enemy',
       damageKind,outcome},noBuff),
       [{kind:'apply-buff',sourceId:'ally',targetId:'ally',buff:reaction.buff}],`${damageKind}/${outcome}`);
-  // 落空与魔法盾挡不算成功；概率端口给的是「一抽就中」，仍然不产生额外命令。
   assert.deepEqual(resolveSkillReactions(rank,{kind:'blood-revenge',ownerId:'ally',opponentId:'enemy',
     damageKind:'physical',outcome:'miss'},noBuff),[]);
   assert.deepEqual(resolveSkillReactions(rank,{kind:'blood-revenge',ownerId:'ally',opponentId:'enemy',
@@ -75,15 +74,12 @@ function fixture(t:test.TestContext){
 test('a hit on a party member or its summon stacks every holder by its own rank',t=>{
   const {conditions,order,hit}=fixture(t);
   hit('first','physical','hit');
-  // 三个活动槽各判一次，但只有学过的人给自己叠；第四名成员不在槽位里。
   assert.deepEqual(order,['blood-revenge:first','blood-revenge:second','blood-revenge:idle']);
-  // Buff13 原式 trunc((400+(10+20*b)*10)/40)：佣兵 b=2/12 得 22/72。
   assert.equal(conditions.attribute('first','physicalDamageRate',0),22,'一级一层');
   assert.equal(conditions.attribute('second','physicalDamageRate',0),72,'八级一层');
   assert.equal(conditions.snapshot('first')[0]?.sourceId,'first','来源是自己');
   assert.equal(conditions.snapshot('idle').length,0);
   assert.equal(conditions.snapshot('extra').length,0);
-  // 同队召唤物挨打同样算同阵营。
   order.length=0;
   hit('pawn','magic','hit');
   assert.deepEqual(order,['blood-revenge:first','blood-revenge:second','blood-revenge:idle']);
@@ -107,7 +103,6 @@ test('ten layers cap and a zero-damage physical success still stacks',t=>{
     assert.equal(conditions.attribute('first','physicalDamageRate',0),22*Math.min(block,10),`第 ${block} 次`);
   }
   assert.equal(conditions.snapshot('first')[0]?.stackCount,10);
-  // 计算后 0 伤（本用例的伤害一直是 0）照样叠，已在上面覆盖。
   conditions.update(135*60);assert.equal(conditions.hasBuff('first','blood-revenge'),true);
   conditions.update(60);assert.equal(conditions.hasBuff('first','blood-revenge'),true);
   conditions.update(60);

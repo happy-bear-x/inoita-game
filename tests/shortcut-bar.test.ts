@@ -7,7 +7,6 @@ import { parseItemCatalog } from '../src/application/content-validation.ts';
 
 const read=(name:string)=>JSON.parse(fs.readFileSync(new URL(`../public/content/${name}.json`,import.meta.url),'utf8'));
 const catalog=parseItemCatalog(read('items'));
-/** 只留两瓶药水的小背包：默认行是空的，测的是落格本身而不是开局配置。 */
 const create=()=>{
   const bag=new Bag(()=>{},catalog,'dark-knight');
   bag.add('healing-potion-s',3);bag.add('healing-potion-m',2);
@@ -18,7 +17,6 @@ const bar=(bag:Bag,owner='player')=>ShortcutBar.for(bag,owner,[]);
 test('a fresh member gets a six-slot row per group; the consumable sits in the sixth slot',()=>{
   const row=defaultShortcutRow(['a','b','c','d','e','f','g'],'potion');
   assert.equal(row.length,SHORTCUT_ENTRY_COUNT);
-  // 技能只排每组前五格，第六格留给消耗品；第六门技能因此落在第二组第一格。
   assert.deepEqual(row.slice(0,6),[
     {kind:'skill',id:'a'},{kind:'skill',id:'b'},{kind:'skill',id:'c'},{kind:'skill',id:'d'},{kind:'skill',id:'e'},{kind:'item',id:'potion'}]);
   assert.deepEqual(row.slice(6),[ {kind:'skill',id:'f'}, {kind:'skill',id:'g'}, null, null, null, null]);
@@ -29,7 +27,6 @@ test('the row is materialised on first read and then stays authoritative',()=>{
   assert.deepEqual(shortcuts.page(0)[0],{kind:'skill',id:'dark-strike'});
   assert.deepEqual(shortcuts.page(0)[5],{kind:'item',id:catalog.startingShortcut});
   assert.equal(bag.ensureShortcuts('player',emptyShortcutRow()).length,SHORTCUT_ENTRY_COUNT);
-  // 之后学会的技能不会自己跳上来，得在登记屏里放。
   const later=ShortcutBar.for(bag,'player',['dark-strike','phantom-clash']);
   assert.equal(later.page(0)[1],null);
 });

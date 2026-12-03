@@ -20,7 +20,6 @@ test('边境关口迎宾员选暂不付钱后保留头顶对话气泡、小地�
   try {
     session.gainMoney(106_980);
 
-    // 1. 复现污染神殿大厅确认推进（清空旧支线 + 接取《前往人类领地》）-> 进边境关口完成《前往人类领地》 -> 迎宾员首次问答选第 2 项
     session.accept('quest-130');
     h.choices(['option-0']);
     session.applyStoryCommands([{ type: 'choice', choice: 'choice-5', value: 'option-0' }]);
@@ -34,13 +33,11 @@ test('边境关口迎宾员选暂不付钱后保留头顶对话气泡、小地�
     await director.enterRegion('event-121', 'noxious-sanctum-chapel-0f48cdaf');
     await h.idle();
 
-    // 此时《前往人类领地》已完成、旧支线已清空、迎宾员第 1 次选了 option-1：尚未接取《潘德利村的贝恩》
     assert.equal(session.status('quest-129'), 'completed');
     assert.equal(session.status('quest-75'), 'available');
     assert.equal(session.questBook.runningQuestIds.length, 0);
     assert.equal(session.currentQuest(), undefined, '未接取的 quest-75 不能被当成 currentQuest');
 
-    // 2. 空任务面板在左栏中心渲染「暂无进行中的任务」兜底文字
     const panelSpecs: { key: string; text: string }[] = [];
     const panelView = {
       text: () => ({ height: 20, context: { measureText: (v: string) => v.length * 10 }, setOrigin() { return this; }, setAlign() { return this; }, destroy() {} }),
@@ -54,7 +51,6 @@ test('边境关口迎宾员选暂不付钱后保留头顶对话气泡、小地�
     panel.renderText({ add: spec => panelSpecs.push({ key: spec.key, text: spec.text }) });
     assert.deepEqual(panelSpecs, [{ key: 'quest-empty', text: '暂无进行中的任务' }]);
 
-    // 3. 迎宾员（npc-240）在边境关口就绪 near 事件：头顶挂 talk.png、小地图标交互圆环、站在 18px 处可直接选中并反复按键对话
     const borderMap = { id: 'border-gateway-67e044a2', tileSize: 16, columns: 40, rows: 30 };
     const projected = session.storyWorld.projectEntities('border-gateway-67e044a2', [], campaign.placements);
     const toutEntity = projected.find(entity => entity.characterId === 'npc-240');
@@ -119,7 +115,6 @@ test('边境关口迎宾员选暂不付钱后保留头顶对话气泡、小地�
     assert.equal(markerFile, 'assets/ui/minimap/talk.png', '迎宾员头顶显示原版对话气泡图标');
     assert.deepEqual(minimapInteractions.map(item => item.id), [toutEntity.id], '小地图标出迎宾员交互圆环');
 
-    // 4. 玩家无需退开 25px，站在原地按交互键即可连续选 option-1（重复运行期间气泡隐藏、结束后立即恢复），再按一次选 option-0 付 5 银币接取《潘德利村的贝恩》
     const moneyBefore = session.money;
     h.choices(['option-1']);
     await director.interact(toutEntity, toutActor);
@@ -142,7 +137,6 @@ test('边境关口迎宾员选暂不付钱后保留头顶对话气泡、小地�
     assert.equal(markerFile, undefined, '接取任务后迎宾员近身事件不再就绪，头顶气泡自动消失');
     unsubscribeScene();
 
-    // 5. 零命令一次性近身事件（哥布林根据地3 牢笼 event-41）完成后通过会话通知立即收起头顶气泡
     const prison = playthrough();
     try {
       prison.session.applyStoryCommands([

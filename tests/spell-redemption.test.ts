@@ -34,7 +34,6 @@ test('the buff raises the shared mana cost rate and expires after the inclusive 
   conditions.update(180*60);
   assert.equal(conditions.hasBuff('hero','spell-redemption'),true);
   assert.equal(calculateManaCost(10,conditions.attribute('hero','manaCostRate',1000),0),14);
-  // 上限是含端点的第 180 帧：第 181 步仍有效，第 182 步处理时才移除。
   conditions.update(60);
   assert.equal(conditions.hasBuff('hero','spell-redemption'),true);
   assert.equal(calculateManaCost(10,conditions.attribute('hero','manaCostRate',1000),0),14);

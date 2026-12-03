@@ -16,9 +16,7 @@ import type { DomLabel, DomUi } from '../dom/dom-ui.ts';
 import { controlViewport } from '../viewport.ts';
 import { GOLD, UiSurface } from '../widgets.ts';
 
-/** 白色选中框离控件边缘的距离（屏幕像素）。 */
 const SELECTION_BLEED = 4;
-/** 四角把手只做视觉提示，拖动的含义由工具栏的移动/缩放模式决定。 */
 const HANDLE_SIZE = 16;
 const TOOLBAR_RESET_WIDTH = 220, TOOLBAR_MODE_WIDTH = 120, TOOLBAR_HEIGHT = 66, TOOLBAR_GAP = 12;
 type EditMode = 'move' | 'scale';
@@ -26,16 +24,12 @@ type EditMode = 'move' | 'scale';
 interface ScaleDrag {
   pointer: UiPointer;
   id: ControlId;
-  /** 缩放只改倍率，中心位置沿用拖动前的归一化坐标。 */
   point: ControlPoint;
   center: ControlPoint;
-  /** 倍率为 1 时，控件中心到角的距离。 */
   radius: number;
-  /** 控件完整留在安全区内允许的最大倍率。 */
   max: number;
 }
 
-/** 移动拖动开始时取一次屏幕视口、偏好和画框；拖动期间控件尺寸不变，直接复用。 */
 interface MoveDrag {
   pointer: UiPointer;
   point?: ControlPoint;
@@ -45,7 +39,6 @@ interface MoveDrag {
   placement: ControlPlacement;
 }
 
-/** 编辑的是独立预览；实际战斗控件继续由菜单锁暂停。 */
 export class ControlLayoutEditor {
   private readonly canvas: UiSurface;
   private readonly toolbar: UiSurface;
@@ -61,7 +54,6 @@ export class ControlLayoutEditor {
   private moveButton?: UiNode;
   private scaleButton?: UiNode;
   private mode: EditMode = 'move';
-  /** 缩放拖动时把完整重排合并到下一帧；只在有待处理任务时安排，不常驻循环。 */
   private layoutFrame?: number;
   private slots: readonly ShortcutSlot[] = [];
   private active = false;
@@ -73,7 +65,6 @@ export class ControlLayoutEditor {
   private readonly assets: Record<string, string>;
   private readonly closeEditor: () => void;
   private readonly dom?: Pick<DomUi, 'label'>;
-  /** 工具栏按钮文字和物品格数量文字的 DOM 标签；底图与命中区仍由 Phaser 画。 */
   private readonly toolbarLabels = new Map<string, DomLabel>();
   private readonly quantityLabels = new Map<ControlId, DomLabel>();
   private quantities: { id: ControlId; text: string; fit: number }[] = [];
@@ -102,7 +93,6 @@ export class ControlLayoutEditor {
   }
 
   layout(): void {
-    // 同步重排时不再保留上一帧排队的任务，避免同一状态算两遍。
     this.cancelLayoutFrame();
     const viewport = controlViewport(), key = JSON.stringify(viewport);
     if (key !== this.viewportKey) { this.viewportKey = key; this.cancelDrags(); }
@@ -124,7 +114,6 @@ export class ControlLayoutEditor {
     this.placeQuantityText();
   }
 
-  /** 缩放拖动期间同一帧的多个 pointermove 只触发一次完整重排。 */
   private requestLayout(): void {
     if (this.layoutFrame !== undefined) return;
     if (typeof requestAnimationFrame !== 'function') { this.layout(); return; }
@@ -148,7 +137,6 @@ export class ControlLayoutEditor {
     this.placeQuantityText();
   }
 
-  /** 预览框与实战一样按移动样式取尺寸：十字键 274，摇杆 210。 */
   private moveSize(): { width: number; height: number } {
     return controlSettings.moveStyle === 'dpad' ? CONTROL_SIZES.moveDpad : CONTROL_SIZES.move;
   }
@@ -177,7 +165,6 @@ export class ControlLayoutEditor {
     return resolveControlLayout(viewport, this.previewOverrides(), this.moveSize());
   }
 
-  /** 工具栏一次画出关闭、恢复默认和移动/缩放两个模式钮；选中的模式常驻高亮。 */
   private paintToolbar(): void {
     this.toolbar.clear();
     this.toolbar.button('', 12, 12, 67, 67, this.closeEditor, { image: this.assets.close, pressed: this.assets['close-pressed'] }).setData('label', '关闭控件位置');
@@ -189,7 +176,6 @@ export class ControlLayoutEditor {
       () => this.setMode('scale'), { selected: this.mode === 'scale' }).setData('label', '缩放');
   }
 
-  /** 工具栏文字、按钮底图与命中区共用画框内的 CSS 坐标。 */
   private placeToolbarText(): void {
     const dom = this.dom, shown = this.toolbar.root.visible, font = Math.min(22, TOOLBAR_HEIGHT * .42), seen = new Set<string>();
     const entries: [string, string, UiNode | undefined, number][] = [
@@ -209,7 +195,6 @@ export class ControlLayoutEditor {
     for (const [key, label] of this.toolbarLabels) { if (seen.has(key)) continue; label.remove(); this.toolbarLabels.delete(key); }
   }
 
-  /** 物品格左上角数量文字：位置和字号取控件容器的世界变换。 */
   private placeQuantityText(): void {
     const dom = this.dom, shown = this.canvas.root.visible, seen = new Set<ControlId>();
     for (const quantity of this.quantities) {
@@ -232,7 +217,6 @@ export class ControlLayoutEditor {
     this.scaleButton?.getData('setSelected')?.(mode === 'scale'); this.layout();
   }
 
-  /** 缩放拖动期间用预览倍率参与解析，松手前不写存储。 */
   private previewOverrides(): ControlLayoutOverrides {
     const positions = this.preferences.snapshot(), preview = this.preview;
     return preview ? { ...positions, [preview.id]: { ...preview.point, scale: preview.scale } } : positions;
@@ -242,7 +226,6 @@ export class ControlLayoutEditor {
     this.cancelDrags();
     this.canvas.clear(); this.controls.clear(); this.quantities = [];
     this.selectionFrame = undefined; this.handles.length = 0; this.placements = undefined;
-    // 点击空白处取消选中；这层透明底板垫在控件下面，不会抢控件的点击。
     const background = this.canvas.rect(-4000, -4000, 8000, 8000, 0, 0).setInteractive();
     background.on('pointerdown', () => this.select(undefined));
     this.canvas.root.addAt(background, 0);
@@ -280,7 +263,6 @@ export class ControlLayoutEditor {
           image(this.skin['quantity-badge'], QUANTITY_BADGE.width, QUANTITY_BADGE.height,
             QUANTITY_BADGE.centerX - QUANTITY_BADGE.width / 2, QUANTITY_BADGE.centerY - QUANTITY_BADGE.height / 2);
           const text = String(slot!.quantity);
-          // 优先走 Canvas 测宽；测试替身仅提供 text() 时回退探针。
           const textWidth = typeof this.canvas.measureText === 'function'
             ? this.canvas.measureText(text, QUANTITY_BADGE.fontSize)
             : (() => { const probe = this.canvas.text(text, 0, 0, 0, QUANTITY_BADGE.fontSize, '#ffffff'); const w = probe.width; probe.destroy(); return w; })();
@@ -288,21 +270,18 @@ export class ControlLayoutEditor {
           this.quantities.push({ id, text, fit });
         }
       }
-      // 控件以中心定位，热区覆盖中心两侧的完整图片。
       object.setSize(width, height).setInteractive({ x: -width / 2, y: -height / 2, width, height },
         (area: { x: number; y: number; width: number; height: number }, x: number, y: number) => this.active && this.canvas.root.visible && x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height);
       object.draggable();
       object.on('pointerdown', () => this.select(id));
       object.on('dragstart', (pointer: UiPointer) => {
         if (!this.active || !this.canvas.root.visible) return;
-        // 整次拖动做什么由工具栏当前模式决定，拖动中不会切换。
         if (this.mode === 'scale') {
           const placement = this.placements?.[id];
           if (placement) this.beginScale(pointer, id, placement);
           return;
         }
         if (this.drags.has(id)) return;
-        // 拖动期间只移动一个控件：视口、偏好和本控件画框只在这里取一次。
         const viewport = controlViewport(), positions = this.preferences.snapshot(), moveSize = this.moveSize();
         const placement = this.placements?.[id] ?? resolveControlLayout(viewport, positions, moveSize)[id];
         this.drags.set(id, { pointer, viewport, positions, moveSize, placement });
@@ -310,7 +289,6 @@ export class ControlLayoutEditor {
       object.on('drag', (pointer: UiPointer, x: number, y: number) => {
         if (this.scaleDrag?.id === id) { this.updateScale(pointer); return; }
         const drag = this.drags.get(id); if (!drag || drag.pointer.id !== pointer.id) return;
-        // 归一化直接用缓存画框算尺寸，只解析一次整表拿到新位置。
         drag.point = normalizeControlPosition(drag.viewport, id, { x, y }, drag.positions, drag.moveSize, drag.placement);
         const position = resolveControlLayout(drag.viewport, { ...drag.positions, [id]: drag.point }, drag.moveSize)[id];
         drag.placement = position;
@@ -330,7 +308,6 @@ export class ControlLayoutEditor {
     this.createSelectionLayer();
   }
 
-  /** 白色空心框和四个角把手；把手只做视觉提示，拖动统一由控件本体按落点分派。 */
   private createSelectionLayer(): void {
     this.selectionFrame = this.canvas.rect(0, 0, 1, 1, 0, 0).setVisible(false);
     this.canvas.root.add(this.selectionFrame);
@@ -355,7 +332,6 @@ export class ControlLayoutEditor {
   private drawSelection(placement?: ControlPlacement): void {
     const frame = this.selectionFrame;
     if (!frame) return;
-    // 白框和四角只在缩放模式出现；移动时直接拖控件，不需要选中提示。
     if (!this.active || !placement || this.mode !== 'scale') {
       frame.setVisible(false);
       for (const handle of this.handles) handle.setVisible(false);
@@ -363,13 +339,11 @@ export class ControlLayoutEditor {
     }
     const halfWidth = placement.width / 2 + SELECTION_BLEED, halfHeight = placement.height / 2 + SELECTION_BLEED;
     const left = placement.x - halfWidth, top = placement.y - halfHeight, right = left + halfWidth * 2, bottom = top + halfHeight * 2;
-    // 缩放模式下线加粗，明确告诉玩家现在拖动改的是大小。
     frame.setPosition(left, top).setSize(halfWidth * 2, halfHeight * 2).setStrokeStyle(3, 0xffffff, 1).setVisible(true);
     const corners = [[left, top], [right, top], [left, bottom], [right, bottom]];
     corners.forEach(([x, y], index) => this.handles[index]?.setPosition(x, y).setVisible(true));
   }
 
-  /** 记住当前中心和“1 倍时的中心到角距离”，拖动中只换算倍率。 */
   private beginScale(pointer: UiPointer, id: ControlId, placement: ControlPlacement): void {
     const viewport = controlViewport(), overrides = this.preferences.snapshot(), moveSize = this.moveSize();
     const point = normalizeControlPosition(viewport, id, { x: placement.x, y: placement.y }, overrides, moveSize);
@@ -394,7 +368,6 @@ export class ControlLayoutEditor {
   private endScale(pointer: UiPointer): void {
     const drag = this.scaleDrag;
     if (!drag || drag.pointer.id !== pointer.id) return;
-    // 松手当帧就按最后的预览倍率重排并提交，不能把旧位置留到下一帧。
     this.cancelLayoutFrame();
     const scale = this.preview?.scale ?? 1;
     this.scaleDrag = undefined; this.preview = undefined;
@@ -405,7 +378,6 @@ export class ControlLayoutEditor {
   private cancelDrags(): void {
     this.cancelLayoutFrame();
     for (const [id] of this.drags) {
-      // 先释放原生指针捕获，再恢复控件的命中区。
       const object = this.controls.get(id); object?.disableInteractive(); object?.setInteractive();
     }
     this.drags.clear();

@@ -33,7 +33,6 @@ interface PendingDrag {
   ghost?: DragGhost;
 }
 
-/** 背包和合成共用的长按手势；落点与物品规则由当前页面处理。 */
 export class MenuItemDrag {
   private readonly host: DragHost;
   private pending?: PendingDrag;

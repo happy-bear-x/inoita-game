@@ -194,7 +194,6 @@ export function settleSessionEnemyDefeat(
         };
         if (result.breakable) {
           add(input.x, input.y, result.breakable.rewards);
-          // 只保存本次可能覆盖的衍生怪状态，不复制其他地图的死亡历史。
           host.atomic(() => {
             for (const spawn of host.chests.spawns) {
               if (spawn.id.startsWith('breakable:') && spawn.id.includes(':' + input.key + ':')) remember(spawn.id);

@@ -12,9 +12,7 @@
 export class PathBudget {
   private readonly perFrame: number;
   private remaining: number;
-  /** 当前这一帧出现过的发起者；同一发起者只记录一次。 */
   private readonly seen = new Set<string>();
-  /** 上一帧的发起者数；没有请求的渲染帧不会把它清零。 */
   private participants = 0;
   private readonly granted = new Map<string, number>();
   private share: number;
@@ -22,7 +20,6 @@ export class PathBudget {
     this.perFrame = perFrame; this.remaining = perFrame; this.share = this.shareFor(0);
   }
   reset(): void {
-    // 补帧时一个渲染帧可能推进两个逻辑帧，但总上限仍按渲染帧重置，总量不变。
     if (this.seen.size) this.participants = this.seen.size;
     this.seen.clear(); this.granted.clear();
     this.remaining = this.perFrame; this.share = this.shareFor(this.participants);
@@ -39,7 +36,6 @@ export class PathBudget {
     return granted;
   }
   private shareFor(participants: number): number {
-    // 还没有历史时按 4 个发起者预留：单个单位第一帧不能领走整份预算。
     return Math.max(1, Math.floor(this.perFrame / Math.max(1, participants || 4)));
   }
 }

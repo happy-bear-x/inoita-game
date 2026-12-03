@@ -22,7 +22,6 @@ test('eight ranks feed one thousandth rate to both the beast and the nature spir
     passive.ranks,
     rates.map(amount => ({ kind: 'add', amount })),
   );
-  // 两条链读的是同一个属性，只是各自换算；属性名对不上就会静默失效。
   assert.equal(beast.lifetimeFromOwner.attribute, passive.attribute);
   assert.deepEqual(beast.lifetimeFromOwner, { attribute: 'summonDurationBonus', perPoint: 150, base: 150000 });
   for (const rank of nature.ranks) {
@@ -31,15 +30,12 @@ test('eight ranks feed one thousandth rate to both the beast and the nature spir
 });
 
 test('the beast chain rounds twice and the nature chain rounds once', () => {
-  // 兽：先把比例折进 150 的寿命输入，再乘 15/10 成帧。
   assert.equal(summonLifetimeFrames(beast.lifetimeFromOwner, 0), 225);
   assert.equal(summonLifetimeFrames(beast.lifetimeFromOwner, rates[0]!), 292);
   assert.equal(summonLifetimeFrames(beast.lifetimeFromOwner, rates[7]!), 517);
-  // 自然之精灵：直接在上限帧上乘比例，只取整一次。
   assert.equal(ownerRateFrames(90, 0), 90);
   assert.equal(ownerRateFrames(90, rates[0]!), 117);
   assert.equal(ownerRateFrames(90, rates[7]!), 207);
-  // 非整值：90×1297/1000=116.73 截断成 116；兽同值 194.55→194 再 ×1.5=291。
   assert.equal(ownerRateFrames(90, 297), 116);
   assert.equal(summonLifetimeFrames(beast.lifetimeFromOwner, 297), 291);
 });
@@ -68,7 +64,6 @@ test('the caster attribute decides the applied lifetime and its end frame', () =
   assert.equal(conditions.hasBuff('ally', buff), true);
   conditions.update(60);
   assert.equal(conditions.hasBuff('ally', buff), false);
-  // 没学亲和精灵时回到 90 帧上限；别人的加成不影响，来源自己算。
   const plain = new CombatConditions();
   const plainHarness = createCombatTestHarness({ battleCatalog: catalog, conditions: plain });
   plainHarness.stats.actorAttribute = () => 0;

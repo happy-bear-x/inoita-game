@@ -48,7 +48,6 @@ declare global {
   var gm: GmActions | undefined;
 }
 
-/** 当前模式对应的场景键。写成 `Record<GameMode, …>`：新增模式时必须在这里表态。 */
 const MODE_SCENES: Record<GameMode, string> = {
   menu: SCENE_KEYS.menu,
   'class-select': SCENE_KEYS.classSelect,
@@ -74,7 +73,6 @@ const addressParams = new URLSearchParams(location.search);
 const gmFromAddress = addressParams.has('gm');
 const gmOn = (): boolean => gmFromAddress || app.gmMode.on;
 app.isDebugMode = gmOn;
-// 生产构建信任构建期校验；?gm 或持久 GM 强制走完整校验。
 app.content.trusted = trustedContentNow() && !gmOn();
 
 function worldScene(): WorldScene | undefined {
@@ -85,7 +83,6 @@ function currentScene(): Phaser.Scene | undefined {
   return app.game?.scene.getScene(MODE_SCENES[app.mode]);
 }
 
-/** 进图/读档完成后的刷新率补测；由 boot() 装配，场景就绪时调用。 */
 let remeasureRefreshAfterStart: (() => void) | undefined;
 let modeRequest = new AbortController();
 
@@ -213,7 +210,6 @@ function boot(): void {
   app.captureSaveWorld = () => app.pressureMode
     ? { ok: false, reason: 'pressure' }
     : worldScene()?.captureSaveWorld() ?? { ok: false, reason: 'not-ready' };
-  // 只读 Phaser 画布，存档页和其他 DOM 界面不在快照里。
   app.captureSaveThumbnail = () => saveThumbnails.capture(app.game);
   app.latestSaveThumbnail = () => saveThumbnails.latest;
   app.autoSave = () => autoSave.request();
@@ -273,7 +269,6 @@ function boot(): void {
   });
   app.game = game;
 
-  // 每交付一帧只做一次整数加减；统计器不分配对象，也不读场景状态。
   game.events.on(Phaser.Core.Events.POST_STEP, () => diagnostics.frame(performance.now()));
   game.events.once(Phaser.Core.Events.DESTROY, () => {
     disposeViewportLayout();
@@ -350,7 +345,6 @@ function boot(): void {
   if (gmFromAddress) {
     globalThis.storyApp = app;
     globalThis.render_game_to_text = () => {
-      // GM 打开时返回与面板、上报同一份摘要：agent 读到的就是人看到的。
       if (app.gm) return JSON.stringify({ ...app.gm.digest(), coordinates: 'map pixels; x right, y down; player position is foot anchor' });
       const scene = app.mode === 'game' ? worldScene() : undefined;
       return JSON.stringify({

@@ -1,25 +1,3 @@
-/**
- * 长枪样板原创像素特效源数据（全部逐格像素网格 + 量化色板，代码导出透明 PNG）。
- *
- * 全套包含 15 套原创像素特效（全部采用 normal 底光 + add 炽核双层，适配深色/游戏/浅色画布）：
- * 第一批：
- * 1. spear-thrust-beam        （6 帧）：基础直刺的蓝青柳叶贯通枪芒
- * 2. spear-basic-thrust       （3 帧）：普通攻击第一段 · 素银轻刺破风线
- * 3. spear-basic-flick        （3 帧）：普通攻击第二段 · 素银极薄小月牙拨光
- * 4. spear-heavy-pierce       （5 帧）：狂龙穿心破 · 赤金炽白重刺破甲芒（带向后喷射破甲气锥）
- * 5. spear-slam-arc           （4 帧）：伏龙震 · 暗金土黄纵向重劈弧光 + 地面震裂冲击环
- * 第二批：
- * 6. spear-flower-spin        （6 帧）：虬龙扫暴阵前半段 · 真 3D 俯视投影左右双侧枪花（/ 🧍 \，近粗亮远细暗 + 红缨纵深流光）
- * 7. spear-gale-sweep         （6 帧）：虬龙扫暴阵主体 · 四向 180° 青白月牙狂风横扫枪芒
- * 8. spear-flurry-needles     （8 帧）：连环点枪前两段 · 暴雨梨花奇偶交替扇形针芒幻影（带红缨残影）
- * 9. spear-flurry-finisher    （4 帧）：连环点枪第三段 · 炽青加粗定音主刺芒 + 十字爆闪
- * 10A. spear-sovereign-dome-back（12 帧）：万圣龙王破第一幕底层 · 扣地半球后半圈贴地柔光流与背面螺旋真气风流（F10..F11 原大原地渐隐）
- * 10B. spear-sovereign-dome   （12 帧）：万圣龙王破第一幕前层 · 薄边柔光扣地半球 + 全程持续旋转攀升的表面螺旋气流（触碰脉冲，结束不收缩直接渐隐）
- * 10C. spear-sovereign-charge （4 帧）：万圣龙王破第二幕 · 立枪蓄势十字星芒闪光（无向内收缩环）
- * 10D. spear-sovereign-beam   （10 帧）：万圣龙王破第三幕 · 东/西/南/北四向纯粹破空月牙冲击波（无龙头，保留蓝金双螺旋 + 层叠音爆弧）
- * 11. spear-spin-storm        （14 帧）：旋风枪舞 · 360° 俯视椭圆冷钢青白刃环 + 飞舞朱红红缨流光 + 末圈气浪爆散
- * 12. spear-basic-lift        （3 帧）：普通攻击第三段 · 素银由下而上轻量上挑弧光（无控制）
- */
 
 export type RgbaPalette = Readonly<Record<string, readonly [number, number, number, number]>>;
 
@@ -42,11 +20,7 @@ export interface DirectionalEffectSource {
   addFrames: readonly EffectFrameGrid[];
 }
 
-// ---------------------------------------------------------------------------
-// 量化调色板族（冷青贯气 / 素银普攻 / 赤金破甲 / 暗金纵劈）
-// ---------------------------------------------------------------------------
 
-/** 1. 蓝青柳叶枪芒色板（破阵枪 / 龙王破族） */
 export const BEAM_BASE_PALETTE: RgbaPalette = {
   '.': [0, 0, 0, 0],
   d: [0x10, 0x38, 0x7e, 135],
@@ -69,7 +43,6 @@ export const BEAM_ADD_PALETTE: RgbaPalette = {
   g: [0xff, 0xee, 0xb0, 245],
 };
 
-/** 2. 素银普攻色板（轻灵克制，不抢技能风头） */
 export const SILVER_BASE_PALETTE: RgbaPalette = {
   '.': [0, 0, 0, 0],
   d: [0x36, 0x48, 0x60, 115],
@@ -92,16 +65,15 @@ export const SILVER_ADD_PALETTE: RgbaPalette = {
   g: [0xff, 0xf4, 0xd4, 230],
 };
 
-/** 3. 赤金/炽白重刺破甲色板（狂龙穿心破） */
 export const HEAVY_BASE_PALETTE: RgbaPalette = {
   '.': [0, 0, 0, 0],
-  d: [0x6c, 0x12, 0x08, 135], // 深赤暗焰
-  D: [0xb4, 0x26, 0x0e, 205], // 赤红烈边
-  B: [0xe8, 0x5c, 0x18, 232], // 炽橙主光
-  C: [0xff, 0xa8, 0x30, 244], // 烈金内光
-  L: [0xff, 0xe4, 0x86, 250], // 亮金白锋
-  W: [0xff, 0xfc, 0xf0, 255], // 炽白核心
-  g: [0xff, 0xf0, 0x98, 235], // 破甲金火星
+  d: [0x6c, 0x12, 0x08, 135],
+  D: [0xb4, 0x26, 0x0e, 205],
+  B: [0xe8, 0x5c, 0x18, 232],
+  C: [0xff, 0xa8, 0x30, 244],
+  L: [0xff, 0xe4, 0x86, 250],
+  W: [0xff, 0xfc, 0xf0, 255],
+  g: [0xff, 0xf0, 0x98, 235],
 };
 
 export const HEAVY_ADD_PALETTE: RgbaPalette = {
@@ -115,16 +87,15 @@ export const HEAVY_ADD_PALETTE: RgbaPalette = {
   g: [0xff, 0xf6, 0xb8, 245],
 };
 
-/** 4. 暗金/土黄纵向重劈色板（伏龙震 · 力劈华山） */
 export const SLAM_BASE_PALETTE: RgbaPalette = {
   '.': [0, 0, 0, 0],
-  d: [0x44, 0x28, 0x0e, 145], // 深土褐边
-  D: [0x7e, 0x4c, 0x16, 210], // 暗青铜金
-  B: [0xbe, 0x7c, 0x22, 232], // 土金主弧
-  C: [0xe8, 0xb4, 0x44, 244], // 琥珀金
-  L: [0xff, 0xe2, 0x8c, 250], // 亮金刃脊
-  W: [0xff, 0xf8, 0xdc, 255], // 白金砸击锋芒
-  g: [0xff, 0xd2, 0x62, 235], // 碎岩金星
+  d: [0x44, 0x28, 0x0e, 145],
+  D: [0x7e, 0x4c, 0x16, 210],
+  B: [0xbe, 0x7c, 0x22, 232],
+  C: [0xe8, 0xb4, 0x44, 244],
+  L: [0xff, 0xe2, 0x8c, 250],
+  W: [0xff, 0xf8, 0xdc, 255],
+  g: [0xff, 0xd2, 0x62, 235],
 };
 
 export const SLAM_ADD_PALETTE: RgbaPalette = {
@@ -142,20 +113,19 @@ const COLOR_RANK: Record<string, number> = {
   '.': 0, d: 1, D: 2, r: 2, B: 3, R: 4, C: 4, G: 5, P: 5, L: 5, g: 6, W: 7,
 };
 
-/** 9. 万圣龙王破（《流星蝴蝶剑》100% 满怒大招）：亮蓝/冰青真气 + 皇室圣金龙纹 + 绯红枪缨流火 */
 export const SOVEREIGN_BASE_PALETTE: RgbaPalette = {
   '.': [0, 0, 0, 0],
-  d: [0x0d, 0x34, 0x7c, 138], // 深渊王蓝外晕
-  D: [0x1c, 0x6c, 0xe0, 206], // 龙王亮蓝气边
-  B: [0x42, 0xb6, 0xff, 234], // 苍青真气主光
-  C: [0x8c, 0xea, 0xff, 246], // 冰青锐利锋弧
-  L: [0xdc, 0xfa, 0xff, 252], // 炽银亮白内脊
-  W: [0xff, 0xff, 0xff, 255], // 纯白极光核心
-  G: [0xe0, 0x9c, 0x24, 234], // 皇金龙鳞暗纹
-  g: [0xff, 0xe4, 0x78, 248], // 圣金龙角亮芒
-  r: [0x8e, 0x16, 0x14, 188], // 枪缨暗火
-  R: [0xe4, 0x32, 0x28, 236], // 枪缨朱红流丝
-  P: [0xff, 0x86, 0x68, 248], // 枪缨高光芯
+  d: [0x0d, 0x34, 0x7c, 138],
+  D: [0x1c, 0x6c, 0xe0, 206],
+  B: [0x42, 0xb6, 0xff, 234],
+  C: [0x8c, 0xea, 0xff, 246],
+  L: [0xdc, 0xfa, 0xff, 252],
+  W: [0xff, 0xff, 0xff, 255],
+  G: [0xe0, 0x9c, 0x24, 234],
+  g: [0xff, 0xe4, 0x78, 248],
+  r: [0x8e, 0x16, 0x14, 188],
+  R: [0xe4, 0x32, 0x28, 236],
+  P: [0xff, 0x86, 0x68, 248],
 };
 
 export const SOVEREIGN_ADD_PALETTE: RgbaPalette = {
@@ -173,12 +143,11 @@ export const SOVEREIGN_ADD_PALETTE: RgbaPalette = {
   P: [0xff, 0xa8, 0x8a, 230],
 };
 
-/** 5. 枪花/暴雨梨花带红缨残影的银青色板 */
 export const FLOWER_BASE_PALETTE: RgbaPalette = {
   ...SILVER_BASE_PALETTE,
-  r: [0x8c, 0x1a, 0x1a, 185], // 红缨暗影
-  R: [0xd6, 0x32, 0x2a, 230], // 甩动红缨正红
-  P: [0xff, 0x7a, 0x62, 245], // 红缨亮丝
+  r: [0x8c, 0x1a, 0x1a, 185],
+  R: [0xd6, 0x32, 0x2a, 230],
+  P: [0xff, 0x7a, 0x62, 245],
 };
 
 export const FLOWER_ADD_PALETTE: RgbaPalette = {
@@ -188,7 +157,6 @@ export const FLOWER_ADD_PALETTE: RgbaPalette = {
   P: [0xff, 0x9c, 0x82, 225],
 };
 
-/** 6. 虬龙扫暴阵：青白狂风气浪色板 */
 export const GALE_BASE_PALETTE: RgbaPalette = {
   '.': [0, 0, 0, 0],
   d: [0x0f, 0x46, 0x70, 130],
@@ -211,7 +179,6 @@ export const GALE_ADD_PALETTE: RgbaPalette = {
   g: [0xe0, 0xff, 0xf8, 240],
 };
 
-/** 7. 暴雨梨花（连环点枪）：冰青银芒 + 红缨幻影色板 */
 export const FLURRY_BASE_PALETTE: RgbaPalette = {
   ...BEAM_BASE_PALETTE,
   r: [0x8c, 0x1a, 0x1a, 180],
@@ -226,19 +193,18 @@ export const FLURRY_ADD_PALETTE: RgbaPalette = {
   P: [0xff, 0xa2, 0x86, 220],
 };
 
-/** 8. 旋风枪舞（360° 旋枪风暴）：锐利银青冷钢刃弧 + 醒目朱红红缨流光 + 淡金火星 */
 export const SPIN_BASE_PALETTE: RgbaPalette = {
   '.': [0, 0, 0, 0],
-  d: [0x12, 0x3a, 0x6e, 128], // 深冷青风尾
-  D: [0x22, 0x66, 0xb2, 196], // 冷青暗刃
-  B: [0x4c, 0xa8, 0xe8, 226], // 苍青风弧
-  C: [0x96, 0xe4, 0xff, 242], // 银青主光
-  L: [0xd8, 0xf6, 0xff, 248], // 炽银亮锋
-  W: [0xf8, 0xfe, 0xff, 255], // 纯白尖锋
-  g: [0xff, 0xdf, 0x82, 232], // 破风金火星
-  r: [0x8c, 0x16, 0x14, 190], // 红缨暗红拖尾
-  R: [0xdf, 0x2f, 0x26, 236], // 红缨正朱红
-  P: [0xff, 0x82, 0x64, 248], // 红缨高光丝
+  d: [0x12, 0x3a, 0x6e, 128],
+  D: [0x22, 0x66, 0xb2, 196],
+  B: [0x4c, 0xa8, 0xe8, 226],
+  C: [0x96, 0xe4, 0xff, 242],
+  L: [0xd8, 0xf6, 0xff, 248],
+  W: [0xf8, 0xfe, 0xff, 255],
+  g: [0xff, 0xdf, 0x82, 232],
+  r: [0x8c, 0x16, 0x14, 190],
+  R: [0xdf, 0x2f, 0x26, 236],
+  P: [0xff, 0x82, 0x64, 248],
 };
 
 export const SPIN_ADD_PALETTE: RgbaPalette = {
@@ -310,7 +276,6 @@ function drawArcCurve(
   for (let i = 0; i <= steps; i++) {
     const f = i / steps;
     const rad = ((startDeg + (endDeg - startDeg) * f) * Math.PI) / 180;
-    // 尾部细尖入，中前段饱满，头部锐利收锋
     const taper = Math.sin(Math.pow(f, brightHead ? 0.72 : 1.0) * Math.PI);
     const thick = Math.max(0.4, maxThickness * taper);
     const ca = Math.cos(rad);
@@ -336,9 +301,6 @@ function drawArcCurve(
   }
 }
 
-// ===========================================================================
-// 1. 破阵枪 / 基础直刺：蓝青柳叶贯通枪芒（spear-thrust-beam，6 帧，保持既有表现）
-// ===========================================================================
 
 function drawLanceAxis(
   base: string[][],
@@ -589,9 +551,6 @@ function buildDirectionalLinearEffect(options: {
   };
 }
 
-// ===========================================================================
-// 2. 普通攻击第一段：素银轻量短刺光（spear-basic-thrust，3 帧）
-// ===========================================================================
 
 function drawBasicThrustAxis(
   base: string[][],
@@ -602,7 +561,6 @@ function drawBasicThrustAxis(
   putPt: (grid: string[][], along: number, across: number, ch: string) => void,
 ): void {
   if (frameIndex === 0) {
-    // 锐利银白短刺尖
     const end = Math.round(axisLength * 0.72);
     for (let u = 2; u <= end; u++) {
       const f = (u - 2) / Math.max(1, end - 2);
@@ -618,7 +576,6 @@ function drawBasicThrustAxis(
     return;
   }
   if (frameIndex === 1) {
-    // 峰值：细长锐利的素银破风刺线 + 极克制的小气环
     const end = axisLength - 1;
     for (let u = 4; u <= end; u++) {
       const f = (u - 4) / Math.max(1, end - 4);
@@ -631,21 +588,18 @@ function drawBasicThrustAxis(
         else { putPt(base, u, centerV + v, 'B'); putPt(add, u, centerV + v, 'D'); }
       }
     }
-    // 吞口一圈轻巧小气纹
     for (let v = -6; v <= 6; v++) {
       const norm = Math.abs(v) / 6;
       const ru = 14 - Math.round(norm * norm * 5);
       putPt(base, ru, centerV + v, norm < 0.5 ? 'L' : 'B');
       putPt(add, ru, centerV + v, norm < 0.5 ? 'W' : 'C');
     }
-    // 两侧轻灵拉丝
     for (let u = 12; u <= end - 8; u++) {
       putPt(add, u, centerV - 4, u > end - 14 ? 'L' : 'B');
       putPt(add, u, centerV + 4, u > end - 14 ? 'L' : 'B');
     }
     return;
   }
-  // Frame 2：迅速消散的 3 道银丝与 2 点微星
   for (const [s, e, v, ch] of [[16, axisLength - 2, 0, 'C'], [12, axisLength - 14, -3, 'B'], [14, axisLength - 12, 3, 'B']] as const) {
     for (let u = s; u <= e; u += 2) { putPt(base, u, centerV + v, 'D'); putPt(add, u, centerV + v, ch); }
   }
@@ -653,14 +607,10 @@ function drawBasicThrustAxis(
   plotSpark(base, add, Math.round(axisLength * 0.55), centerV + 5, 'C', putPt, false);
 }
 
-// ===========================================================================
-// 3. 普通攻击第二段：素银紧凑四正方向水平横扫弧光（spear-basic-flick，3 帧）
-// ===========================================================================
 
 function buildBasicFlick(direction: 'west' | 'south' | 'north'): DirectionalEffectSource {
   const baseFrames: EffectFrameGrid[] = [];
   const addFrames: EffectFrameGrid[] = [];
-  // 紧凑克制的四正方向水平横扫素银月牙（腰胸中心 (0,-12)，rx=34, ry=22，厚度 2.2~3.2px，不抢技能风头）
   const cfg = direction === 'south'
     ? { w: 84, h: 52, ox: 42, oy: 20, cx: 42, cy: 8, rx: 34, ry: 22, arcs: [[168, 95, 2.2], [168, 12, 3.2], [95, 10, 1.6]] as const }
     : direction === 'west'
@@ -673,7 +623,6 @@ function buildBasicFlick(direction: 'west' | 'south' | 'north'): DirectionalEffe
     const [a0, a1, thick] = cfg.arcs[i];
     drawArcCurve(base, add, cfg.cx, cfg.cy, cfg.rx, cfg.ry, a0, a1, thick, i !== 2, 120);
     if (i === 1) {
-      // 外缘补一条极细银丝增强水平横扫锐度
       drawArcCurve(base, add, cfg.cx, cfg.cy, cfg.rx + 4, cfg.ry + 3, a0 + (a1 - a0) * 0.25, a1, 0.85, true, 90);
     }
     baseFrames.push({ id: `spear-basic-flick-${direction}-base-${i}`, rows: base.map(r => r.join('')) });
@@ -693,9 +642,6 @@ function buildBasicFlick(direction: 'west' | 'south' | 'north'): DirectionalEffe
   };
 }
 
-// ===========================================================================
-// 4. 狂龙穿心破：赤金炽白重刺破甲芒 + 向后喷射破甲气锥（spear-heavy-pierce，5 帧）
-// ===========================================================================
 
 function drawHeavyPierceAxis(
   base: string[][],
@@ -706,7 +652,6 @@ function drawHeavyPierceAxis(
   putPt: (grid: string[][], along: number, across: number, ch: string) => void,
 ): void {
   if (frameIndex === 0) {
-    // 压缩赤金爆燃尖锥 + 枪锋十字爆闪
     const end = 34;
     for (let u = 2; u <= end; u++) {
       const f = (u - 2) / (end - 2);
@@ -735,7 +680,6 @@ function drawHeavyPierceAxis(
     const end = isPeak ? axisLength - 1 : axisLength - 8;
     const maxW = isPeak ? 9.6 : 8.2;
 
-    // 1. 短而极度凝实的重型赤金破甲钻头枪芒（头部厚重饱满、脊线炽白）
     for (let u = start; u <= end; u++) {
       const f = (u - start) / (end - start);
       let halfW: number;
@@ -766,7 +710,6 @@ function drawHeavyPierceAxis(
       }
     }
 
-    // 2. 向后喷射的破甲气锥（从枪锋后缘沿 V 字形猛烈向后喷射火焰激波！）
     const cones = isPeak
       ? [{ apex: 38, span: 16, backLen: 30, thick: 2.2 }, { apex: 22, span: 12, backLen: 20, thick: 1.5 }]
       : [{ apex: 30, span: 14, backLen: 24, thick: 2.0 }];
@@ -786,7 +729,6 @@ function drawHeavyPierceAxis(
       }
     }
 
-    // 3. 锋尖破甲十字爆闪 + 烈焰金火星
     const tipU = Math.round(start + (end - start) * 0.76);
     const starR = isPeak ? 11 : 7;
     for (let s = -starR; s <= starR; s++) {
@@ -802,7 +744,6 @@ function drawHeavyPierceAxis(
   }
 
   if (frameIndex === 3) {
-    // 气锥大幅后爆扩散 + 核心收细拉火线
     const start = 14;
     const end = axisLength - 1;
     for (let u = start; u <= end; u++) {
@@ -816,7 +757,6 @@ function drawHeavyPierceAxis(
         else if ((u + v) % 2 === 0) { putPt(base, u, centerV + v, 'B'); putPt(add, u, centerV + v, 'D'); }
       }
     }
-    // 断裂扩散的 V 形破甲火气
     for (let f = 0.25; f <= 1; f += 0.04) {
       const u = 36 - f * 32;
       const spread = 4 + f * 16;
@@ -832,7 +772,6 @@ function drawHeavyPierceAxis(
     return;
   }
 
-  // Frame 4：炽红金星散落
   for (const [su, sv, ch, big] of [
     [14, -14, 'B', false], [26, 13, 'C', false], [40, -10, 'g', true], [52, 8, 'L', false], [axisLength - 6, -3, 'W', true],
   ] as const) {
@@ -840,9 +779,6 @@ function drawHeavyPierceAxis(
   }
 }
 
-// ===========================================================================
-// 5. 伏龙震（力劈华山）：暗金/土黄纵向重劈下砸弧光 + 地面震裂环（spear-slam-arc，4 帧）
-// ===========================================================================
 
 function drawGroundShockRing(
   base: string[][],
@@ -899,7 +835,6 @@ function buildSlamArc(direction: 'west' | 'south' | 'north'): DirectionalEffectS
   const addFrames: EffectFrameGrid[] = [];
 
   if (direction === 'west') {
-    // 92×92，角色脚底 (0,0) 在 (68, 72)，落地点在 (-28, +2) -> 像素 (40, 74)
     const w = 92;
     const h = 92;
     const ox = 68;
@@ -910,14 +845,11 @@ function buildSlamArc(direction: 'west' | 'south' | 'north'): DirectionalEffectS
       const base = blank(w, h);
       const add = blank(w, h);
       if (i === 0) {
-        // 过顶高速下劈弧（从头顶正上方 -92° 猛劈至正西下方 -185°）
         drawArcCurve(base, add, 66, 62, 42, 46, -88, -172, 4.4, true, 96);
         drawArcCurve(base, add, 66, 62, 34, 38, -96, -168, 1.8, false, 64);
       } else if (i === 1) {
-        // 砸地峰值！纵向重劈大弧砸穿地面 + 地面金土冲击椭圆环 + 飞溅碎石星芒
         drawArcCurve(base, add, 66, 62, 42, 46, -108, -196, 5.2, true, 96);
         drawGroundShockRing(base, add, impX, impY, 22, 9, 2.2, false);
-        // 砸击点冲天金柱爆裂
         for (let s = -12; s <= 12; s++) {
           plotMax(add, impX + s, impY, Math.abs(s) <= 4 ? 'W' : 'L');
           plotMax(base, impX + s, impY, Math.abs(s) <= 4 ? 'W' : 'C');
@@ -931,14 +863,12 @@ function buildSlamArc(direction: 'west' | 'south' | 'north'): DirectionalEffectS
           plotSpark(base, add, sx, sy, 'g', plotMax, big);
         }
       } else if (i === 2) {
-        // 冲击波大幅外扩 + 余弧消散 + 碎岩高溅
         drawArcCurve(base, add, 66, 62, 43, 47, -145, -195, 2.0, false, 56);
         drawGroundShockRing(base, add, impX, impY, 31, 13, 1.8, true);
         for (const [sx, sy, big] of [[impX - 26, impY - 14, true], [impX + 24, impY - 12, false], [impX - 14, impY - 26, false], [impX + 12, impY - 22, true], [impX - 4, impY - 16, false]] as const) {
           plotSpark(base, add, sx, sy, 'g', plotMax, big);
         }
       } else {
-        // 末段碎石金尘沉降
         drawGroundShockRing(base, add, impX, impY, 35, 14, 1.0, true);
         for (const [sx, sy] of [[impX - 28, impY - 8], [impX + 25, impY - 6], [impX - 12, impY - 20], [impX + 10, impY - 16]] as const) {
           plotSpark(base, add, sx, sy, 'C', plotMax, false);
@@ -961,7 +891,6 @@ function buildSlamArc(direction: 'west' | 'south' | 'north'): DirectionalEffectS
     };
   }
 
-  // 南向（82×96） / 北向（82×104，上方预留劈弧空间防裁切）：纵向正中力劈 + 落点地面震波环
   const w = 82;
   const isSouth = direction === 'south';
   const h = isSouth ? 96 : 104;
@@ -974,11 +903,9 @@ function buildSlamArc(direction: 'west' | 'south' | 'north'): DirectionalEffectS
     const base = blank(w, h);
     const add = blank(w, h);
     if (i === 0) {
-      // 从头顶高空竖直劈落
       drawVerticalCleaver(base, add, impX, isSouth ? 8 : 14, impY - 4, 4.6);
       drawArcCurve(base, add, impX, impY - 24, 14, 24, -120, -60, 2.0, true, 40);
     } else if (i === 1) {
-      // 砸地峰值：粗重暗金劈光砸进地面 + 宽椭圆震裂冲击环 + 冲天裂纹与碎石
       drawVerticalCleaver(base, add, impX, 16, impY + 2, 5.4);
       drawGroundShockRing(base, add, impX, impY, 26, 11, 2.3, false);
       for (let s = -15; s <= 15; s++) {
@@ -1017,12 +944,8 @@ function buildSlamArc(direction: 'west' | 'south' | 'north'): DirectionalEffectS
   };
 }
 
-// ===========================================================================
-// 6. 虬龙扫暴阵前半段：真 3D 俯视投影左右双侧枪花（spear-flower-spin，6 帧，/ 🧍 \）
-// ===========================================================================
 
 function projectFlower3D(x: number, y: number, z: number): { sx: number; sy: number; depth: number } {
-  // 模拟艾诺迪亚 4 约 32°~35° 俯视镜头：位于 (0, +82, +132) 望向角色腰胸 (0, 0, 0)
   const camY = 82;
   const camZ = 132;
   const fov = 152;
@@ -1074,7 +997,6 @@ function draw3DSideFlowerWheel(
   isFade: boolean,
   frameIdx: number,
 ): void {
-  // 真实 3D 垂直圆环（位于 Y-Z 平面 X = sideX，近镜前缘微微外展形成自然 / 🧍 \ 俯视透视）
   const coneFlare = sideX < 0 ? 3.2 : -3.2;
   const steps = 260;
   const mainSpan = isFade ? 86 : isHit ? 162 : 142;
@@ -1106,13 +1028,12 @@ function draw3DSideFlowerWheel(
     samples.push({ depth: p.depth, sx: cx + p.sx, sy: cy + p.sy, qx: cx + q.sx, qy: cy + q.sy, rel });
   }
 
-  // 严格按深度由远及近排序绘制（远后半环退暗、近前半环高亮清晰盖在前方！）
   samples.sort((a, b) => b.depth - a.depth);
   const dMin = 128;
   const dMax = 178;
 
   for (const sp of samples) {
-    const ff = Math.max(0, Math.min(1, (dMax - sp.depth) / (dMax - dMin))); // 0 = 远景后弧，1 = 近景前弧
+    const ff = Math.max(0, Math.min(1, (dMax - sp.depth) / (dMax - dMin)));
     const inMain = sp.rel < mainSpan;
     const inSub = sp.rel >= 180 && sp.rel < 180 + subSpan;
     if (inMain || inSub) {
@@ -1121,7 +1042,6 @@ function draw3DSideFlowerWheel(
       const taper = Math.sin((1 - local / span) * Math.PI);
       const thick = (isFade ? 0.45 : 0.55) + (isFade ? 0.65 : (inMain ? 1.55 : 1.05)) * ff * (0.45 + 0.75 * taper);
 
-      // 近景粗亮炽白/亮银，远景细暗冷蓝退远，一眼看出 3D 纵深！
       let baseCh: string;
       let addCh: string | null;
       if (inMain) {
@@ -1134,7 +1054,6 @@ function draw3DSideFlowerWheel(
         else { baseCh = 'D'; addCh = null; }
       }
 
-      // 外边冷暗描边 + 亮心双笔触
       if (thick > 1.15 && ff > 0.4) {
         drawDisc(base, sp.sx, sp.sy, thick, inMain ? 'C' : 'B', false);
         drawDisc(base, sp.sx, sp.sy, Math.max(0.5, thick * 0.52), baseCh, ff > 0.55);
@@ -1144,7 +1063,6 @@ function draw3DSideFlowerWheel(
       if (addCh) drawDisc(add, sp.sx, sp.sy, Math.max(0.45, thick * 0.62), addCh, false);
     }
 
-    // 枪尖侧：随 3D 圆环前后明暗变化的醒目朱红红缨流光带！
     if (isSpearHead && sp.rel < tasselSpan) {
       const tf = 1 - sp.rel / tasselSpan;
       const taper = Math.sin(Math.pow(tf, 0.72) * Math.PI);
@@ -1155,7 +1073,6 @@ function draw3DSideFlowerWheel(
     }
   }
 
-  // F2 / F4 命中帧：在最靠前外缘（z = +radius 处）爆出左右双侧横向打击火星与外切亮锋
   if (isHit) {
     const frontMid = projectFlower3D(sideX + coneFlare * 1.15, 0, radius + 3);
     const frontHi = projectFlower3D(sideX + coneFlare, radius * 0.58, radius * 0.82);
@@ -1165,7 +1082,6 @@ function draw3DSideFlowerWheel(
     plotSpark(base, add, cx + frontLo.sx, cy + frontLo.sy, isSpearHead ? 'g' : 'C', plotMax, false);
   }
 
-  // 旋转领先尖端高光点（位于前侧时放大闪烁，位于远后侧时微弱）
   const leadRad = (rotDeg * Math.PI) / 180;
   const leadP = projectFlower3D(sideX + coneFlare * Math.cos(leadRad), radius * Math.sin(leadRad), radius * Math.cos(leadRad));
   const leadFront = leadP.depth < 152;
@@ -1173,8 +1089,6 @@ function draw3DSideFlowerWheel(
 }
 
 function buildFlowerSpin(): DirectionalEffectSource {
-  // 112×98：角色脚底 (0,0) 在 (56, 60)，3D 旋转中心落在腰胸 (56, 46)（y = -14）
-  // 西/南/北三向视觉完全一致，仅生成 1 份 west 源帧并由 south/north 复用，东向自动镜像
   const w = 112;
   const h = 98;
   const ox = 56;
@@ -1191,14 +1105,11 @@ function buildFlowerSpin(): DirectionalEffectSource {
     const radius = 25.5 * scales[i];
     const isHit = i === 2 || i === 4;
     const isFade = i === 5;
-    // F0..F2 枪尖红缨在左、枪尾冷银在右；F3..F5 翻腕互换（枪尖在右、枪尾在左）
     const headOnLeft = i <= 2;
     const leftRot = -50 + i * 95;
-    const rightRot = 130 + i * 95; // 与左侧反相上下交替运动
+    const rightRot = 130 + i * 95;
 
-    // 左侧 3D 透视枪花轮（/ 倾角，与标准 52px 长枪左端 x=-25 严丝合缝）
     draw3DSideFlowerWheel(base, add, cx, cy, -25.5, radius, leftRot, headOnLeft, isHit, isFade, i);
-    // 右侧 3D 透视枪花轮（\ 倾角，与标准 52px 长枪右端 x=+25 严丝合缝）
     draw3DSideFlowerWheel(base, add, cx, cy, +25.5, radius, rightRot, !headOnLeft, isHit, isFade, i);
 
     baseFrames.push({ id: `spear-flower-spin-west-base-${i}`, rows: base.map(r => r.join('')) });
@@ -1220,20 +1131,14 @@ function buildFlowerSpin(): DirectionalEffectSource {
   };
 }
 
-// ===========================================================================
-// 7. 虬龙扫暴阵主体：四向 180° 青白月牙狂风枪芒（spear-gale-sweep，6 帧）
-// ===========================================================================
 
 function buildGaleSweep(direction: 'west' | 'south' | 'north'): DirectionalEffectSource {
   const baseFrames: EffectFrameGrid[] = [];
   const addFrames: EffectFrameGrid[] = [];
 
-  // 四向 180° 水平俯视椭圆统一口径（rx=50, ry=32，弧心严格对齐腰胸 y=-12）：
-  // 每向峰值帧（f2）精确对称于各自正方向（南 +90° / 西 -180° / 北 -90° / 东 0°），杜绝西/东向下垂偏斜与南/北左右偏心
   const cfg = direction === 'south'
     ? {
         w: 144, h: 76, ox: 72, oy: 24, cx: 72, cy: 12, rx: 50, ry: 32,
-        // 南向：从正西(180°)水平横扫过正南(+90°)到正东(0°)
         frames: [
           { a0: 180, a1: 110, thick: 4.6, rAdd: 0, gusts: 1 },
           { a0: 178, a1: 30, thick: 7.4, rAdd: 2, gusts: 2 },
@@ -1246,7 +1151,6 @@ function buildGaleSweep(direction: 'west' | 'south' | 'north'): DirectionalEffec
     : direction === 'west'
       ? {
           w: 104, h: 104, ox: 86, oy: 64, cx: 82, cy: 52, rx: 50, ry: 32,
-          // 西向（东向自动镜像）：从正北(-90°)水平横扫过正西(-180°)到正南(-270°)
           frames: [
             { a0: -90, a1: -160, thick: 4.6, rAdd: 0, gusts: 1 },
             { a0: -92, a1: -240, thick: 7.4, rAdd: 2, gusts: 2 },
@@ -1258,7 +1162,6 @@ function buildGaleSweep(direction: 'west' | 'south' | 'north'): DirectionalEffec
         }
       : {
           w: 144, h: 76, ox: 72, oy: 64, cx: 72, cy: 52, rx: 50, ry: 32,
-          // 北向：从正东(0°)水平横扫过正北(-90°)到正西(-180°)
           frames: [
             { a0: 0, a1: -70, thick: 4.6, rAdd: 0, gusts: 1 },
             { a0: -2, a1: -150, thick: 7.4, rAdd: 2, gusts: 2 },
@@ -1276,13 +1179,10 @@ function buildGaleSweep(direction: 'west' | 'south' | 'north'): DirectionalEffec
     const rx = cfg.rx + f.rAdd;
     const ry = cfg.ry + Math.round(f.rAdd * 0.72);
 
-    // 主半圈狂风月牙刃（高密度平滑采样消除径向断纹）
     drawArcCurve(base, add, cfg.cx, cfg.cy, rx, ry, f.a0, f.a1, f.thick, i <= 2, 340);
-    // 内圈副气刃增强风浪层次
     if (i <= 3) {
       drawArcCurve(base, add, cfg.cx, cfg.cy, rx - 9, ry - 7, f.a0 + (f.a1 - f.a0) * 0.14, f.a1, Math.max(1.0, f.thick * 0.35), i <= 2, 240);
     }
-    // 外推狂风流线（明确交代向外推开敌人的风压感）
     for (let g = 0; g < f.gusts; g++) {
       const gr = rx + 5 + g * 3;
       const gry = ry + 4 + g * 2;
@@ -1290,7 +1190,6 @@ function buildGaleSweep(direction: 'west' | 'south' | 'north'): DirectionalEffec
       const subEnd = f.a0 + (f.a1 - f.a0) * Math.min(1, 0.72 + g * 0.14);
       drawArcCurve(base, add, cfg.cx, cfg.cy, gr, gry, subStart, subEnd, 1.05, true, 180);
     }
-    // 沿弧线外甩的风压星火
     const sparkCount = i === 2 ? 6 : i <= 3 ? 4 : 3;
     for (let s = 0; s < sparkCount; s++) {
       const t = (s + 0.5) / sparkCount;
@@ -1319,9 +1218,6 @@ function buildGaleSweep(direction: 'west' | 'south' | 'north'): DirectionalEffec
   };
 }
 
-// ===========================================================================
-// 8. 连环点枪前两段：暴雨梨花扇形错位针芒幻影（spear-flurry-needles，8 帧）
-// ===========================================================================
 
 function drawFanNeedle(
   base: string[][],
@@ -1340,7 +1236,6 @@ function drawFanNeedle(
   const nx = -uy;
   const ny = ux;
 
-  // 细锐高速针芒本体
   const steps = Math.round(length * 2.5);
   for (let s = 0; s <= steps; s++) {
     const f = s / steps;
@@ -1363,7 +1258,6 @@ function drawFanNeedle(
     }
   }
 
-  // 针芒根部一点跳跃红缨残影，体现枪影如雨
   if (withTassel) {
     for (let k = 0; k < 5; k++) {
       const px = startX + ux * (startDist + 2 - k * 1.1) + nx * (k % 2 === 0 ? 1.2 : -1.2);
@@ -1374,7 +1268,6 @@ function drawFanNeedle(
     }
   }
 
-  // 枪尖瞬时点刺星闪
   if (bright) {
     const tx = startX + ux * (startDist + length - 2);
     const ty = startY + uy * (startDist + length - 2);
@@ -1392,7 +1285,6 @@ function buildFlurryNeedles(direction: 'west' | 'south' | 'north'): DirectionalE
       ? { w: 66, h: 102, ox: 36, oy: 12, sx: 33, sy: 24, baseDeg: 90 }
       : { w: 66, h: 108, ox: 33, oy: 102, sx: 33, sy: 76, baseDeg: -90 };
 
-  // 奇偶帧交替闪烁的 6 组扇形角位：每帧亮 3~4 道错落针芒，干净锐利且像暴雨连刺！
   const patterns: readonly (readonly { deg: number; s: number; len: number; w: number; bright: boolean; tassel: boolean }[])[] = [
     [{ deg: -22, s: 6, len: 46, w: 1.6, bright: true, tassel: true }, { deg: 2, s: 12, len: 52, w: 1.9, bright: true, tassel: false }, { deg: 18, s: 2, len: 40, w: 1.3, bright: false, tassel: true }],
     [{ deg: -12, s: 10, len: 54, w: 1.8, bright: true, tassel: false }, { deg: 10, s: 6, len: 48, w: 1.6, bright: true, tassel: true }, { deg: 25, s: 4, len: 44, w: 1.4, bright: false, tassel: false }, { deg: -26, s: 2, len: 38, w: 1.2, bright: false, tassel: true }],
@@ -1429,9 +1321,6 @@ function buildFlurryNeedles(direction: 'west' | 'south' | 'north'): DirectionalE
   };
 }
 
-// ===========================================================================
-// 9. 连环点枪第三段：加粗高亮主刺芒 + 十字爆闪（spear-flurry-finisher，4 帧）
-// ===========================================================================
 
 function drawFlurryFinisherAxis(
   base: string[][],
@@ -1446,7 +1335,6 @@ function drawFlurryFinisherAxis(
     const end = isPeak ? axisLength - 1 : axisLength - 10;
     const maxW = isPeak ? 8.0 : 5.8;
 
-    // 居中收束爆发的高亮定音主刺芒
     for (let u = 2; u <= end; u++) {
       const f = (u - 2) / (end - 2);
       const halfW = f < 0.2 ? 1.0 + (f / 0.2) * (maxW * 0.45)
@@ -1463,7 +1351,6 @@ function drawFlurryFinisherAxis(
       }
     }
 
-    // 锋尖巨型十字星闪（定音「破」字诀！）
     const starU = Math.round(end * (isPeak ? 0.78 : 0.72));
     const crossV = isPeak ? 15 : 10;
     const crossU = isPeak ? 12 : 8;
@@ -1485,7 +1372,6 @@ function drawFlurryFinisherAxis(
       }
     }
 
-    // 吞口一圈紧凑激波环
     for (let v = -11; v <= 11; v++) {
       const norm = Math.abs(v) / 11;
       const ru = 18 - Math.round(norm * norm * 8);
@@ -1524,18 +1410,10 @@ function drawFlurryFinisherAxis(
   }
 }
 
-// ===========================================================================
-// 10. 万圣龙王破（《流星蝴蝶剑.net》↓↑↑A 三幕式满怒必杀特效群）：
-//   10A. spear-sovereign-dome-back（12 帧）：第一幕底层 · 扣地半球后半圈贴地柔光流与背面螺旋真气
-//   10B. spear-sovereign-dome     （12 帧）：第一幕前层 · 扣地半球与表面旋转螺旋气流
-//   10C. spear-sovereign-charge   （4 帧）：第二幕 · 立枪蓄势十字星芒闪光
-//   10D. spear-sovereign-beam     （10 帧）：第三幕 · 东/西/南/北四向全屏破空冲击波
-// ===========================================================================
 
 const DOME_ALPHA_CHARS = 'abcdefghijklmnop';
 const DOME_GOLD_CHARS = 'ABCDEFGH';
 
-/** 半球气罩专用连续低透明度纯亮青色板（零深蓝暗底，在工作台 #777c79 灰底/草地/暗底上一律清透轻盈、绝无塑料粗黑框） */
 export const DOME_BASE_PALETTE: RgbaPalette = {
   '.': [0, 0, 0, 0],
   ...Object.fromEntries(
@@ -1627,9 +1505,6 @@ function quantizeDomeBuffers(
 }
 
 function buildSovereignDomePair(): readonly [DirectionalEffectSource, DirectionalEffectSource] {
-  // 148×112：角色脚底 (0,0) 在 (74, 76)，半球底面平扣在脚底地面 (groundY = 75)
-  // - 绝无厚重暗蓝粗边：采用薄雾透光 + 持续旋转攀升的 6 道表面螺旋真气气流！
-  // - 结束绝不向内收缩：F10 -> F11 保持 R = 52px 原大尺寸与原地位置直接柔和渐隐消失！
   const w = 148;
   const h = 112;
   const ox = 74;
@@ -1654,12 +1529,10 @@ function buildSovereignDomePair(): readonly [DirectionalEffectSource, Directiona
 
     const isPulse = i === 3 || i === 6 || i === 9;
     const isAfterPulse = i === 4 || i === 7;
-    // F0 快速撑开 (0.90 -> 1.00)，F1..F11 全程保持 1.00 原尺寸绝不内缩！F10(0.50) -> F11(0.18) 原地渐隐消散！
     const R = i === 0 ? 47 : 52;
     const ryG = R * sinPitch;
     const opacity = i === 0 ? 0.76 : i === 10 ? 0.50 : i === 11 ? 0.18 : 1.0;
 
-    // 1. 极薄蝉翼柔光半球底膜（仅保留 u > 0.72 的轻柔光雾与 1px 丝边，零实心反光斑、零厚边）
     for (let dy = -R - 2; dy <= Math.ceil(ryG + 3); dy++) {
       for (let dx = -R - 2; dx <= R + 2; dx++) {
         const r = Math.hypot(dx, dy);
@@ -1670,8 +1543,8 @@ function buildSovereignDomePair(): readonly [DirectionalEffectSource, Directiona
         if (zFront < 0) continue;
 
         const u = r / R;
-        const fresnel = Math.pow(Math.min(1, u), 6.2); // 中心完全清透，仅贴近外壁柔光渐升
-        const hairline = Math.max(0, 1 - Math.abs(r - (R - 0.35)) / 1.05); // 仅 1px 极细丝感轮廓
+        const fresnel = Math.pow(Math.min(1, u), 6.2);
+        const hairline = Math.max(0, 1 - Math.abs(r - (R - 0.35)) / 1.05);
         const addA = (5 + fresnel * (isPulse ? 56 : 36) + hairline * (isPulse ? 68 : 42)) * opacity;
         const baseA = (fresnel * 16 + hairline * 24) * opacity;
         const gx = cx + dx;
@@ -1684,20 +1557,19 @@ function buildSovereignDomePair(): readonly [DirectionalEffectSource, Directiona
       }
     }
 
-    // 2. 全程持续旋转攀升的 6 道半球表面螺旋真气风流（i * 24° 连续无缝旋转，前后半圈按真实 3D 深度分层！）
     const streamCount = 6;
     const rotRad = (i * 24 * Math.PI) / 180;
     for (let k = 0; k < streamCount; k++) {
       const baseLon = rotRad + (k * 2 * Math.PI) / streamCount;
       const isGoldStream = isPulse && k % 2 === 0;
       for (let st = 0; st <= 110; st++) {
-        const f = st / 110; // 0 = 贴地底圈 Z=0，1 = 半球穹顶极点 Z≈R
+        const f = st / 110;
         const elev = f * (Math.PI * 0.485);
-        const lon = baseLon + f * 1.48; // 沿半球表面顺势盘旋上升
+        const lon = baseLon + f * 1.48;
         const rHoriz = R * Math.cos(elev);
         const z3 = R * Math.sin(elev);
         const x3 = rHoriz * Math.cos(lon);
-        const y3 = rHoriz * Math.sin(lon); // y3 >= 0 为人物前景半球壁，y3 < 0 为人物后景半球壁
+        const y3 = rHoriz * Math.sin(lon);
         const sx = cx + x3;
         const sy = groundY + y3 * sinPitch - z3 * cosPitch;
         const streamEnv = Math.sin(Math.pow(f, 0.72) * Math.PI);
@@ -1721,12 +1593,10 @@ function buildSovereignDomePair(): readonly [DirectionalEffectSource, Directiona
       }
     }
 
-    // 3. 贴地旋转气流底沿（后半圈在人物脚后 back 层、前半圈在人物脚前 front 层，柔光薄沿扣住地面）
     for (let deg = 0; deg < 360; deg += 1.2) {
       const rad = (deg * Math.PI) / 180;
       const gx = cx + R * Math.cos(rad);
       const gy = groundY + ryG * Math.sin(rad);
-      // 随螺旋气流同步流转的呼吸明暗波，避免死板粗白线
       const wave = 0.52 + 0.48 * Math.sin(rad * 3 - rotRad * 3);
       const isFront = deg <= 180;
       if (isFront) {
@@ -1738,7 +1608,6 @@ function buildSovereignDomePair(): readonly [DirectionalEffectSource, Directiona
       }
     }
 
-    // 4. 触碰伤害脉冲（f3/f6/f9 及余波 f4/f7）：沿地面荡开一圈轻灵薄光涟漪，绝不加厚罩边
     if (isPulse || isAfterPulse) {
       const exp = isPulse ? 5.5 : 10.5;
       const mul = (isPulse ? 1.0 : 0.42) * opacity;
@@ -1796,7 +1665,6 @@ function buildSovereignDomePair(): readonly [DirectionalEffectSource, Directiona
 const [SOVEREIGN_DOME_BACK_SOURCE, SOVEREIGN_DOME_FRONT_SOURCE] = buildSovereignDomePair();
 
 function buildSovereignCharge(): DirectionalEffectSource {
-  // 96×96：能量罩原地渐隐消失后（不向内收缩！），F12..F15 仅在提枪中心点亮干净的蓄势十字星芒，预示四向冲击波齐发
   const w = 96;
   const h = 96;
   const ox = 48;
@@ -1811,7 +1679,6 @@ function buildSovereignCharge(): DirectionalEffectSource {
     const add = blank(w, h);
     const coreR = [3.2, 4.4, 5.6, 6.4][i]!;
 
-    // 1. 干净紧凑的圣金冰青核心星点（已彻底移除原先模拟护罩向内缩小的外圈圆环！）
     for (let dy = -Math.ceil(coreR + 1); dy <= Math.ceil(coreR + 1); dy++) {
       for (let dx = -Math.ceil(coreR + 1); dx <= Math.ceil(coreR + 1); dx++) {
         const dist = Math.hypot(dx, dy);
@@ -1824,7 +1691,6 @@ function buildSovereignCharge(): DirectionalEffectSource {
       }
     }
 
-    // 2. 十字四方破防预兆星芒（预示 F16 顿枪朝东/西/南/北四个方向同时轰出冲击波）
     const rayLen = [11, 15, 20, 24][i]!;
     for (let s = -rayLen; s <= rayLen; s++) {
       const n = Math.abs(s) / rayLen;
@@ -1859,9 +1725,6 @@ function buildSovereignCharge(): DirectionalEffectSource {
   };
 }
 
-/**
- * 万圣龙王破第三幕：纯粹四向破空真气冲击波（彻底去除具象龙头，保留蓝金双螺旋 + 流线锥形高压气束 + 前锋大曲率破空月牙气浪刃 + 后掠音爆弧）
- */
 function drawShockwaveCrescentFront(
   base: string[][],
   add: string[][],
@@ -1903,11 +1766,9 @@ function makeSovereignBeamDrawer(foreshortened: boolean) {
     centerV: number,
     putPt: (grid: string[][], along: number, across: number, ch: string) => void,
   ): void {
-    // 适配全屏级长度（东西 320px、南北 228..230px），保持匀称舒展的蓝金双螺旋螺距
     const waveFreq = foreshortened ? 0.115 : 0.095;
 
     if (frameIndex === 0) {
-      // f0（F16）：顿枪破膛起爆 —— 初生高速流线气束喷涌而出 + 蓝金螺旋起卷 + 前锋双层破空新月气浪（零龙头！）
       const end = Math.round(axisLength * 0.36);
       for (let u = 2; u <= end; u++) {
         const f = (u - 2) / Math.max(1, end - 2);
@@ -1939,14 +1800,12 @@ function makeSovereignBeamDrawer(foreshortened: boolean) {
     }
 
     if (frameIndex >= 1 && frameIndex <= 5) {
-      // f1..f5（F17..F21）：全屏高压气束贯通四方 + 全程连续蓝金双股螺旋 + 多道后掠音爆环 + 前锋破空月牙气刃
       const reachByFrame = [Math.round(axisLength * 0.76), axisLength - 2, axisLength - 1, axisLength - 1, axisLength - 1];
       const end = reachByFrame[frameIndex - 1]!;
       const start = frameIndex >= 4 ? 6 : 1;
       const maxW = [9.0, 11.0, 11.4, 9.6, 6.8][frameIndex - 1]!;
       const isPeak = frameIndex === 2 || frameIndex === 3;
 
-      // 1. 五层通透渐变全屏冲击波束（主体饱满贯通全屏，最末端顺滑收束为锐利气尖）
       for (let u = start; u <= end; u++) {
         const f = (u - start) / Math.max(1, end - start);
         const halfW = f < 0.06 ? 2.2 + (f / 0.06) * (maxW * 0.72)
@@ -1973,7 +1832,6 @@ function makeSovereignBeamDrawer(foreshortened: boolean) {
         }
       }
 
-      // 2. 全屏贯通蓝金双股交织螺旋（两端顺滑收束，中段全程饱满盘绕）
       const phase = frameIndex * 1.45;
       const helixEnd = end - 8;
       for (let u = start + 4; u <= helixEnd; u += 0.45) {
@@ -1990,7 +1848,6 @@ function makeSovereignBeamDrawer(foreshortened: boolean) {
         }
       }
 
-      // 3. 沿全屏走廊分布的推进破风月牙音爆环
       const ringFracs = foreshortened ? [0.14, 0.36, 0.58, 0.78] : [0.10, 0.28, 0.46, 0.64, 0.82];
       for (let ri = 0; ri < ringFracs.length; ri++) {
         const ru0 = Math.round(axisLength * ringFracs[ri]!) + frameIndex * 5;
@@ -2010,7 +1867,6 @@ function makeSovereignBeamDrawer(foreshortened: boolean) {
         }
       }
 
-      // 4. 最前锋：干净凌厉的大曲率破空新月冲击波刃面（无龙头！）
       if (frameIndex <= 4) {
         const frontRad = foreshortened ? (isPeak ? 23 : 20) : (isPeak ? 26 : 23);
         const sweepBack = foreshortened ? 14 : 18;
@@ -2027,7 +1883,6 @@ function makeSovereignBeamDrawer(foreshortened: boolean) {
         drawShockwaveCrescentFront(base, add, end - 1, centerV, foreshortened ? 18 : 20, 12, 2.3, putPt);
       }
 
-      // 5. 沿全屏伴飞的金青冲击碎火
       const sparkCount = foreshortened ? 8 : 11;
       const sparkStep = Math.floor((axisLength - 28) / sparkCount);
       for (let k = 0; k < sparkCount; k++) {
@@ -2039,8 +1894,7 @@ function makeSovereignBeamDrawer(foreshortened: boolean) {
       return;
     }
 
-    // f6..f9（F22..F25）：四帧全屏蓝金螺旋余威、前锋残余激波弧与离子拉丝消散
-    const fadeIdx = frameIndex - 6; // 0..3
+    const fadeIdx = frameIndex - 6;
     if (fadeIdx <= 1) {
       const start = 16 + fadeIdx * 16;
       const end = axisLength - 2;
@@ -2090,9 +1944,6 @@ function makeSovereignBeamDrawer(foreshortened: boolean) {
   };
 }
 
-// ===========================================================================
-// 11. 旋风枪舞：360° 俯视椭圆冷钢青白刃环 + 飞舞红缨流光 + 末圈爆散（spear-spin-storm，14 帧）
-// ===========================================================================
 
 function drawTasselRibbon(
   base: string[][],
@@ -2106,10 +1957,9 @@ function drawTasselRibbon(
   halfWidth: number,
   phaseSeed: number,
 ): void {
-  // 高密度采样（每度至少 1.5 步），彻底消除外圈断齿并画出双股飘逸红缨丝感
   const steps = Math.max(220, Math.ceil(Math.abs(headDeg - tailDeg) * 1.6));
   for (let s = 0; s <= steps; s++) {
-    const f = s / steps; // 0 = 飘尾，1 = 靠近枪颈红缨头
+    const f = s / steps;
     const deg = tailDeg + (headDeg - tailDeg) * f;
     const rad = (deg * Math.PI) / 180;
     const flutter = Math.sin(f * Math.PI * 3.5 + phaseSeed) * 1.35 * (1 - f * 0.4);
@@ -2131,7 +1981,6 @@ function drawTasselRibbon(
         clippedEffectPixels++;
       }
     }
-    // 副股细红缨飘丝（略偏外侧、反相波动，增强真丝甩尾质感）
     if (f > 0.12 && f < 0.92) {
       const f2 = Math.sin(f * Math.PI * 4.5 + phaseSeed + 2.1) * 1.5;
       const px2 = cx + (rx + 3.2 + f2) * ca;
@@ -2150,14 +1999,12 @@ function drawTasselRibbon(
 }
 
 function buildSpinStorm(direction: 'west' | 'south' | 'north'): DirectionalEffectSource {
-  // 140×112：角色脚底 (0,0) 在 (70, 64)，旋风中心在 (70, 52)（腰胸高度 y = -12），末圈外扩气浪零裁切
   const w = 140;
   const h = 112;
   const ox = 70;
   const oy = 64;
   const cx = 70;
   const cy = 52;
-  // 起始角度与 source.ts 四向起旋严丝合缝咬合，每帧逆时针旋转 -90°（东向由西向自动镜像成顺时针）
   const startDeg = direction === 'south' ? 90 : direction === 'west' ? 180 : -90;
   const baseFrames: EffectFrameGrid[] = [];
   const addFrames: EffectFrameGrid[] = [];
@@ -2168,26 +2015,22 @@ function buildSpinStorm(direction: 'west' | 'south' | 'north'): DirectionalEffec
     const tipDeg = startDeg - i * 90;
 
     if (i < 12) {
-      // 阶段 1..3：三整圈旋枪递进（第 1 圈起势 → 第 2 圈满速 → 第 3 圈极限狂舞）
-      const turn = Math.floor(i / 4); // 0, 1, 2
+      const turn = Math.floor(i / 4);
       const progress = i / 11;
-      const scale = 0.88 + progress * 0.22; // 0.88 → 1.10
+      const scale = 0.88 + progress * 0.22;
       const rx = 50 * scale;
       const ry = 36.5 * scale;
       const mainThick = turn === 0 ? 3.5 + i * 0.28 : turn === 1 ? 5.1 : 5.8;
       const trailSpan = turn === 0 ? 200 + i * 10 : turn === 1 ? 245 : 265;
 
-      // 1. 外圈主枪锋寒芒（高密 440 步平滑连续绘制，彻底无断齿，前锋炽白紧咬枪尖）
       drawArcCurve(base, add, cx, cy, rx, ry, tipDeg + trailSpan, tipDeg, mainThick, true, 440);
 
-      // 2. 180° 对侧平衡风刃弧（维持 360° 连续旋风感，比主锋更薄不抢方向）
       drawArcCurve(
         base, add, cx, cy, rx + 2.5, ry + 1.9,
         tipDeg + 180 + (turn === 0 ? 110 : 140), tipDeg + 180 - 10,
         turn === 0 ? 1.5 : 2.1, false, 240,
       );
 
-      // 3. 第 2~3 圈追加外缘破风丝线，拉满高速离心张力
       if (turn >= 1) {
         drawArcCurve(base, add, cx, cy, rx + 5.8, ry + 4.2, tipDeg + 175, tipDeg + 14, 1.15, true, 260);
       }
@@ -2195,10 +2038,8 @@ function buildSpinStorm(direction: 'west' | 'south' | 'north'): DirectionalEffec
         drawArcCurve(base, add, cx, cy, rx + 9.2, ry + 6.5, tipDeg + 135, tipDeg + 20, 0.95, false, 220);
       }
 
-      // 4. 内圈枪杆带起的气旋细丝（保持中心镂空，绝不遮挡角色头脸与盔甲）
       drawArcCurve(base, add, cx, cy, rx - 18, ry - 13, tipDeg + 215, tipDeg + 35, 1.05, false, 220);
 
-      // 5. 长枪灵魂标识：紧贴枪头内侧高速甩飞的双股朱红红缨流光带！
       drawTasselRibbon(
         base, add, cx, cy, rx - 8.5, ry - 6.2,
         tipDeg + (turn === 0 ? 136 : 168), tipDeg + 8,
@@ -2206,7 +2047,6 @@ function buildSpinStorm(direction: 'west' | 'south' | 'north'): DirectionalEffec
         i * 1.4,
       );
 
-      // 6. 枪尖破空十字亮锋 + 沿外缘甩出的金青火星
       const tipRad = (tipDeg * Math.PI) / 180;
       plotSpark(base, add, cx + rx * Math.cos(tipRad), cy + ry * Math.sin(tipRad), 'W', plotMax, true);
       const sparkCount = turn === 0 ? 3 : turn === 1 ? 5 : 7;
@@ -2218,14 +2058,11 @@ function buildSpinStorm(direction: 'west' | 'south' | 'north'): DirectionalEffec
         plotSpark(base, add, cx + sr * Math.cos(sRad), cy + sry * Math.sin(sRad), s % 2 === 0 ? 'g' : 'C', plotMax, turn === 2 && s % 3 === 0);
       }
     } else if (i === 12) {
-      // Frame 12（对应动画 F14）：三圈收满归位！360° 平滑扩环气浪 + 切向甩飞破风流丝 + 枪尖爆闪
       const rx = 58;
       const ry = 42;
       drawArcCurve(base, add, cx, cy, rx, ry, tipDeg + 356, tipDeg - 4, 4.2, true, 540);
       drawArcCurve(base, add, cx, cy, rx - 8.5, ry - 6.2, tipDeg + 315, tipDeg + 15, 1.85, false, 360);
-      // 末圈甩开的红缨收尾光弧
       drawTasselRibbon(base, add, cx, cy, rx - 11.5, ry - 8.4, tipDeg + 190, tipDeg + 6, 1.95, 4.2);
-      // 6 道顺旋转方向切向甩离的破风气丝（取代生硬直角射线，更有离心爆发张力）
       for (let k = 0; k < 6; k++) {
         const aStart = tipDeg + k * 60 + 28;
         const aEnd = tipDeg + k * 60 - 10;
@@ -2251,7 +2088,6 @@ function buildSpinStorm(direction: 'west' | 'south' | 'north'): DirectionalEffec
           k === 0 || k % 2 === 0,
         );
       }
-      // 归位枪尖强十字爆闪
       const homeRad = (tipDeg * Math.PI) / 180;
       const hx = cx + rx * Math.cos(homeRad);
       const hy = cy + ry * Math.sin(homeRad);
@@ -2263,7 +2099,6 @@ function buildSpinStorm(direction: 'west' | 'south' | 'north'): DirectionalEffec
         plotMax(add, hx, hy + d, ch);
       }
     } else {
-      // Frame 13（对应动画 F15）：外圈断续余风与零星金青火星轻盈消散
       const rx = 62;
       const ry = 44.5;
       for (const offset of [0, 120, 240]) {
@@ -2293,17 +2128,11 @@ function buildSpinStorm(direction: 'west' | 'south' | 'north'): DirectionalEffec
   };
 }
 
-// ===========================================================================
-// 12. 普通攻击第三段：素银由下而上轻量上挑弧光（spear-basic-lift，3 帧，无控制）
-// ===========================================================================
 
 function buildBasicLift(direction: 'west' | 'south' | 'north'): DirectionalEffectSource {
   const baseFrames: EffectFrameGrid[] = [];
   const addFrames: EffectFrameGrid[] = [];
 
-  // 仿原版《艾诺迪亚4》heavy-swing-3 透视：
-  // - 西向（东向镜像）：左下(130°) 顺时针挑至左上(250°)
-  // - 南/北向：~19° 窄椭圆 J 形 3D 透视立弧（rx=11..12, ry=34），自正前低位贴身兜挑至头顶上方，不外飘成横斜且不硬化为 0° 直线
   const cfg = direction === 'west'
     ? {
         w: 68, h: 76, ox: 52, oy: 56, cx: 46, cy: 38, rx: 30, ry: 30,
@@ -2353,12 +2182,8 @@ function buildBasicLift(direction: 'west' | 'south' | 'north'): DirectionalEffec
   };
 }
 
-// ===========================================================================
-// 汇总全套 15 组原创特效源（export.ts 自动打包到 spear-effects.png）
-// ===========================================================================
 
 export const SPEAR_EFFECT_SOURCES: readonly DirectionalEffectSource[] = [
-  // 1. 蓝青直刺枪芒（基础直刺原型对照）
   buildDirectionalLinearEffect({
     effectId: 'spear-thrust-beam', direction: 'west', frameCount: 6,
     width: 110, height: 36, originPx: [98, 29], startAlongPx: 86, axisLength: 84, centerCrossPx: 18,
@@ -2375,7 +2200,6 @@ export const SPEAR_EFFECT_SOURCES: readonly DirectionalEffectSource[] = [
     basePalette: BEAM_BASE_PALETTE, addPalette: BEAM_ADD_PALETTE, drawer: drawLanceAxis,
   }),
 
-  // 2. 普通攻击第一段 · 素银轻刺破风线（3 帧）
   buildDirectionalLinearEffect({
     effectId: 'spear-basic-thrust', direction: 'west', frameCount: 3,
     width: 72, height: 22, originPx: [62, 22], startAlongPx: 50, axisLength: 48, centerCrossPx: 11,
@@ -2392,17 +2216,14 @@ export const SPEAR_EFFECT_SOURCES: readonly DirectionalEffectSource[] = [
     basePalette: SILVER_BASE_PALETTE, addPalette: SILVER_ADD_PALETTE, drawer: drawBasicThrustAxis,
   }),
 
-  // 3. 普通攻击第二段 · 素银极薄小月牙拨光（3 帧）
   buildBasicFlick('west'),
   buildBasicFlick('south'),
   buildBasicFlick('north'),
 
-  // 3B. 普通攻击第三段 · 素银由下而上轻量上挑弧光（3 帧，无控制）
   buildBasicLift('west'),
   buildBasicLift('south'),
   buildBasicLift('north'),
 
-  // 4. 狂龙穿心破 · 赤金炽白重刺破甲芒（5 帧，贴紧原地出枪身位）
   buildDirectionalLinearEffect({
     effectId: 'spear-heavy-pierce', direction: 'west', frameCount: 5,
     width: 104, height: 42, originPx: [96, 32], startAlongPx: 84, axisLength: 68, centerCrossPx: 21,
@@ -2419,25 +2240,20 @@ export const SPEAR_EFFECT_SOURCES: readonly DirectionalEffectSource[] = [
     basePalette: HEAVY_BASE_PALETTE, addPalette: HEAVY_ADD_PALETTE, drawer: drawHeavyPierceAxis,
   }),
 
-  // 5. 伏龙震（力劈华山）· 暗金土黄纵向重劈下砸弧光 + 地面震裂环（4 帧）
   buildSlamArc('west'),
   buildSlamArc('south'),
   buildSlamArc('north'),
 
-  // 6. 虬龙扫暴阵前半段 · 四向前置延长枪花绞杀涡轮（6 帧，西/南/北共用源帧，东向自动镜像）
   buildFlowerSpin(),
 
-  // 7. 虬龙扫暴阵主体 · 四向 180° 青白月牙狂风枪芒（6 帧）
   buildGaleSweep('west'),
   buildGaleSweep('south'),
   buildGaleSweep('north'),
 
-  // 8. 连环点枪前两段 · 暴雨梨花扇形错位针芒幻影（8 帧）
   buildFlurryNeedles('west'),
   buildFlurryNeedles('south'),
   buildFlurryNeedles('north'),
 
-  // 9. 连环点枪第三段 · 炽青加粗定音主刺芒 + 十字爆闪（4 帧，贴紧原地出枪身位）
   buildDirectionalLinearEffect({
     effectId: 'spear-flurry-finisher', direction: 'west', frameCount: 4,
     width: 98, height: 40, originPx: [90, 31], startAlongPx: 78, axisLength: 72, centerCrossPx: 20,
@@ -2454,14 +2270,11 @@ export const SPEAR_EFFECT_SOURCES: readonly DirectionalEffectSource[] = [
     basePalette: BEAM_BASE_PALETTE, addPalette: BEAM_ADD_PALETTE, drawer: drawFlurryFinisherAxis,
   }),
 
-  // 10A/10B. 万圣龙王破第一幕 · 扣地柔光半球 + 全程持续旋转表面螺旋气流（结束原大原地渐隐，不向内收缩）
   SOVEREIGN_DOME_BACK_SOURCE,
   SOVEREIGN_DOME_FRONT_SOURCE,
 
-  // 10C. 万圣龙王破第二幕 · 能量罩消散后提枪蓄势十字星芒（4 帧，无收缩环）
   buildSovereignCharge(),
 
-  // 10D. 万圣龙王破第三幕 · 东/西/南/北四向全屏级破空冲击波（10 帧，参考祭司 blinding-flash 666×666 全屏口径：水平 660px 跨度、垂直 476px 跨度）
   buildDirectionalLinearEffect({
     effectId: 'spear-sovereign-beam', direction: 'west', frameCount: 10,
     width: 344, height: 64, originPx: [334, 44], startAlongPx: 324, axisLength: 320, centerCrossPx: 32,
@@ -2478,7 +2291,6 @@ export const SPEAR_EFFECT_SOURCES: readonly DirectionalEffectSource[] = [
     basePalette: SOVEREIGN_BASE_PALETTE, addPalette: SOVEREIGN_ADD_PALETTE, drawer: makeSovereignBeamDrawer(true),
   }),
 
-  // 11. 旋风枪舞 · 360° 俯视椭圆冷钢青白刃环 + 朱红红缨流光 + 末圈爆散（14 帧，东向由西向自动镜像同步）
   buildSpinStorm('west'),
   buildSpinStorm('south'),
   buildSpinStorm('north'),

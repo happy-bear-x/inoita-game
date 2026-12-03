@@ -41,8 +41,6 @@ test('both physical blocks hand the party a layer while misses and magic blocks 
   assert.deepEqual(resolveSkillReactions(rank, { kind: 'physical-block', ownerId: 'player' }, noBuff), [
     { kind: 'apply-party-buff', sourceId: 'player', buff: reaction.buff },
   ]);
-  // 这个事件本身就是「物理格挡发生了」：落空与魔法盾挡在派发处就不发这个事件，
-  // 所以不在这里重复判 outcome，改由下面走 resolveHitReactions 的用例覆盖。
 });
 
 function fixture(rank = 1) {
@@ -83,7 +81,6 @@ function fixture(rank = 1) {
       onBuffApplication: (_source: string, id: string) => sent.push(id),
     },
   });
-  // 第三名同链角色血量 0 但还没结算完，仍算 active；第四名不在固定三槽里。
   harness.fallen.add('fallen-one');
   harness.settlement.attackProc = () => {};
   const hit = (damageKind: 'physical' | 'magic', kind: 'hit' | 'miss' | 'weapon-block' | 'shield-block') =>
@@ -109,7 +106,6 @@ test('a block gives each of the three slots a layer, at any distance and includi
   }
   assert.equal(conditions.snapshot('extra').length, 0, '不在三槽里');
   assert.equal(conditions.snapshot('fallen-one').length, 0);
-  // 三层封顶：再挡两次仍是一级的三倍，不会到第四层。
   hit('physical', 'shield-block');
   hit('physical', 'weapon-block');
   assert.equal(conditions.attribute('player', 'physicalDamageRate', 0), 195);
@@ -123,7 +119,6 @@ test('a stronger rank refills the layers and the buff ends on its inclusive last
   const { conditions, hit, setRank } = fixture();
   hit('physical', 'weapon-block');
   setRank(8);
-  // 落空不给层；换成八级后的一次格挡按共用的「更强等级替换并叠一层」处理。
   hit('physical', 'miss');
   assert.equal(conditions.attribute('player', 'physicalDamageRate', 0), 65);
   hit('physical', 'shield-block');

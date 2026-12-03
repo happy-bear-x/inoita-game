@@ -1,7 +1,6 @@
 import type { Bag } from './bag.ts';
 import { LOGIC_FRAME_MS } from './battle.ts';
 
-/** 药效减半（虚弱）与佣兵团恢复加成 +10%。 */
 const WEAKENED_RECOVERY_DIVISOR = 2;
 const RECOVERY_BONUS_DIVISOR = 10;
 
@@ -64,7 +63,6 @@ export class RecoveryItems {
     if (!entry || !bag.entries.some(item => item.id === entryId) || !usable || !user || user.player.health <= 0)
       return { used: false, reason: 'unavailable' };
     if (modifiers.sleeping) return { used: false, reason: 'blocked' };
-    // 持续回复与一次性回复各有各的门槛：它没有共用冷却，靠自身时限与物品消耗约束。
     if (kind === 'regenerate') {
       const regeneration = use!.regenerate!;
       this.regeneration = {
@@ -74,11 +72,9 @@ export class RecoveryItems {
       bag.take(entryId, 1);
       return { used: true, amount: 0, healed: [], effects: members.filter(member => member.player.health > 0).map(member => member.id) };
     }
-    // 药水病只影响一次性恢复，再生药水已经在上面返回。
     if (modifiers.potionSickness) return { used: false, reason: 'blocked' };
     if (this.tick <= this.nextTick) return { used: false, reason: 'cooldown' };
     const recovery = use!.recovery!;
-    // amount：在区间内随机**一次**，全队同一数值。rate：各按自己的上限算，所以逐人计算。
     const rolled = recovery.mode === 'amount'
       ? recovery.minHealth + Math.floor(Math.max(0, Math.min(1 - Number.EPSILON, random())) * (recovery.maxHealth - recovery.minHealth + 1))
       : 0;
@@ -99,7 +95,6 @@ export class RecoveryItems {
       if ((healthAmount > 0 && nextHealth > health) || nextMana > mana) {
         healed.push(member.id); changes.push({ member, health: nextHealth, mana: nextMana });
       }
-      // 队伍按槽位顺序处理；出现实际回复后，后续存活队员也播放恢复效果。
       if (healed.length) effects.push(member.id);
     }
     if (!healed.length) return { used: false, reason: 'full-health' };
@@ -107,7 +102,6 @@ export class RecoveryItems {
     this.nextTick = this.tick + Math.floor(Math.max(0, recovery.cooldownMs - (modifiers.cooldownReductionMs ?? 0)) / LOGIC_FRAME_MS);
     bag.take(entryId, 1);
     for (const change of changes) { change.member.setHealth(change.health); if (change.mana !== change.member.player.mana) change.member.setMana(change.mana); }
-    // 报告的是实际生效的数值：弱点减半与佣兵团加成之后的那一个（比例式回复逐人计算，没有单值可报）。
     return { used: true, amount: recovery.mode === 'amount' ? scaled(rolled) : 0, healed, effects };
   }
 }

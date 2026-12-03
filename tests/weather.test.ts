@@ -65,7 +65,6 @@ const { WorldScene } = await import('../src/scenes/world-scene.ts');
 hook.deregister();
 
 test('weather drift direction matches native midpoint split and only drifts fog/cloud-shadow', () => {
-  // 地图宽 640，中线 320：< 320 向东（+1），>= 320 向西（-1）。
   assert.equal(weatherDriftDirection('fog', 160, 640), 1);
   assert.equal(weatherDriftDirection('fog', 319, 640), 1);
   assert.equal(weatherDriftDirection('fog', 320, 640), -1);
@@ -89,9 +88,9 @@ test('weather instances cap at 32, drift at 1px/120ms, wrap at [-50, width + 50]
   assert.equal(createWeatherInstances(many, 640).length, WEATHER_MAX_COUNT);
 
   const instances = createWeatherInstances([
-    { kind: 'fog', x: 100, y: 80 },           // 向东（+1）
-    { kind: 'cloud-shadow', x: 350, y: 120 }, // 向西（-1）
-    { kind: 'sunbeam', x: 128, y: 200 },      // 静止（0）
+    { kind: 'fog', x: 100, y: 80 },
+    { kind: 'cloud-shadow', x: 350, y: 120 },
+    { kind: 'sunbeam', x: 128, y: 200 },
   ], 400);
 
   // 原版每 2 帧（120 ms）移动 1 像素。
@@ -101,17 +100,14 @@ test('weather instances cap at 32, drift at 1px/120ms, wrap at [-50, width + 50]
   assert.equal(instances[2]!.x, 128);
   assert.equal(WEATHER_DRIFT_SPEED, 1000 / 120);
 
-  // 向东越过 mapWidth + 50 时绕回 -50。
   instances[0]!.x = 400 + WEATHER_WRAP_MARGIN - 0.5;
-  advanceWeatherInstances(instances, 120, 400); // +1 px → 越过 450
+  advanceWeatherInstances(instances, 120, 400);
   assert.ok(Math.abs(instances[0]!.x - (-WEATHER_WRAP_MARGIN + 0.5)) < 1e-6);
 
-  // 向西越过 -50 时绕回 mapWidth + 50。
   instances[1]!.x = -WEATHER_WRAP_MARGIN + 0.5;
-  advanceWeatherInstances(instances, 120, 400); // -1 px → 越过 -50
+  advanceWeatherInstances(instances, 120, 400);
   assert.ok(Math.abs(instances[1]!.x - (400 + WEATHER_WRAP_MARGIN - 0.5)) < 1e-6);
 
-  // 非法或非正时间增量、非法地图宽度、空数组、纯静止数组均不推进且不产生 NaN。
   const snapshot = instances.map(item => item.x);
   for (const badDelta of [0, -10, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
     assert.equal(advanceWeatherInstances(instances, badDelta, 400), false, `非法 deltaMs=${badDelta} 不得推进`);
@@ -126,23 +122,18 @@ test('weather instances cap at 32, drift at 1px/120ms, wrap at [-50, width + 50]
 });
 
 test('weatherCropRect clips weather sprites to map bounds across all edges and hides out-of-bounds sprites', () => {
-  // 完全落在 400×480 地图内：不裁切
   const inside = weatherCropRect('fog', 200, 240, 400, 480);
   assert.deepEqual(inside, { x: 0, y: 0, width: 197, height: 159, full: true, empty: false });
 
-  // 黑暗骑士团营地真实摆放（400×480，fog 在 x=352, y=240）：left=234, right=431 → 右侧裁掉 31px
   const rightClip = weatherCropRect('fog', 352, 240, 400, 480);
   assert.deepEqual(rightClip, { x: 0, y: 0, width: 166, height: 159, full: false, empty: false });
 
-  // 左侧溢出：x=50 → left=-68, cropX=68, width=129
   const leftClip = weatherCropRect('fog', 50, 240, 400, 480);
   assert.deepEqual(leftClip, { x: 68, y: 0, width: 129, height: 159, full: false, empty: false });
 
-  // 上下同时溢出：sunbeam(97×140, originY=70/140) 在 y=20、高 80 地图上 → top=-50, cropY=50, cropHeight=80
   const verticalClip = weatherCropRect('sunbeam', 100, 20, 400, 80);
   assert.deepEqual(verticalClip, { x: 0, y: 50, width: 97, height: 80, full: false, empty: false });
 
-  // 完全在地图外或非法尺寸：返回 empty
   for (const rect of [
     weatherCropRect('fog', -200, 240, 400, 480),
     weatherCropRect('fog', 600, 240, 400, 480),
@@ -243,7 +234,7 @@ function createFakeScene(options: {
         gl: { DST_COLOR: 0x0306, ONE: 0x0001, FUNC_ADD: 0x8006 },
         blendModes,
         addBlendMode(func: number[], equation: number): number {
-          if (options.ignorePush) return 0; // 指向不匹配的空槽位 {}
+          if (options.ignorePush) return 0;
           const storedEquation = options.badEquation ? 0x800a : equation;
           const index = blendModes.push({ func, equation: storedEquation }) - 1;
           // 模拟 Phaser 4.2.1 源码里 `return index - 1` 的 off-by-one 缺陷。
@@ -311,12 +302,10 @@ test('resolveColorDodgeBlendMode handles Phaser 4.2.1 off-by-one bug, normal ren
   assert.equal(buggy.blendModes.length, 29);
   assert.deepEqual(buggy.blendModes[28]!.func, [0x0306, 0x0001]);
 
-  // 缓存槽位若被外部清空或篡改，再次解析不能盲信旧槽位。
   buggy.blendModes[28] = {};
   assert.equal(resolveColorDodgeBlendMode(buggy.scene), 29);
   assert.equal(buggy.blendModes.length, 30);
 
-  // 无 off-by-one 缺陷的渲染器同样正常工作。
   const clean = createFakeScene({ buggyAddBlendMode: false });
   assert.equal(resolveColorDodgeBlendMode(clean.scene), 28);
   assert.equal(resolveColorDodgeBlendMode(clean.scene), 28);
@@ -347,7 +336,6 @@ test('createMapWeather renders above canopy, clips to map bounds, uses two passe
     ],
   };
   const handle = createMapWeather(run.scene, map, { enabled: true });
-  // lantern-glow 双层 + 2 团 fog = 4 个精灵
   assert.equal(run.images.length, 4);
   assert.equal(run.createdCanvasCount(), 2, '同一类型跨实例复用一张程序化纹理');
   assert.ok(run.images.every(image => image.depth === MAP_WEATHER_DEPTH));
@@ -355,19 +343,16 @@ test('createMapWeather renders above canopy, clips to map bounds, uses two passe
   assert.equal(run.images[1]!.key, weatherTextureKey('lantern-glow'));
   assert.equal(run.images[0]!.blend, 28);
   assert.equal(run.images[2]!.blend, 3); // SCREEN
-  // 东侧 fog 在 x=352 处超出 400px 地图右边界，必须被裁切到宽 166px；其余完全在图内的精灵不裁切
   assert.equal(run.images[0]!.crop, null);
   assert.equal(run.images[2]!.crop, null);
   assert.deepEqual(run.images[3]!.crop, { x: 0, y: 0, width: 166, height: 159 });
 
-  // 推进 120ms：西侧 fog（160）向东 +1，东侧 fog（352）向西 -1，lantern-glow 不动
   handle.update(120);
   assert.equal(run.images[0]!.x, 176);
   assert.ok(Math.abs(run.images[2]!.x - 161) < 1e-6);
   assert.ok(Math.abs(run.images[3]!.x - 351) < 1e-6);
   assert.deepEqual(run.images[3]!.crop, { x: 0, y: 0, width: 167, height: 159 });
 
-  // 东侧 fog 再向西漂移 31px 至 x=320（right=399 <= 400）：自动解除裁切，后续完全在图内不再重复调 setCrop
   handle.update(31 * 120);
   assert.ok(Math.abs(run.images[3]!.x - 320) < 1e-6);
   assert.equal(run.images[3]!.crop, null, '完全回到地图内时调用 setCrop() 恢复全图');
@@ -375,32 +360,27 @@ test('createMapWeather renders above canopy, clips to map bounds, uses two passe
   handle.update(120);
   assert.equal(run.images[3]!.cropCalls, cropCallsAfterUncrop, '完全在图内漂移不重复调用 setCrop()');
 
-  // 关闭天气：立即隐藏且不再推进坐标
   const xBeforeDisable = run.images[2]!.x;
   handle.setEnabled(false);
   assert.ok(run.images.every(image => !image.visible));
   handle.update(600);
   assert.equal(run.images[2]!.x, xBeforeDisable);
 
-  // 重新开启：恢复显示并继续推进
   handle.setEnabled(true);
   assert.ok(run.images.every(image => image.visible));
   handle.update(120);
   assert.ok(Math.abs(run.images[2]!.x - (xBeforeDisable + 1)) < 1e-6);
 
-  // 幂等销毁：销毁精灵但不删除共享的程序化纹理
   handle.destroy();
   handle.destroy();
   assert.ok(run.images.every(image => image.destroyed));
   assert.deepEqual(run.removedTextures, []);
-  // 二次进图复用已缓存纹理
   assert.equal(ensureWeatherTexture(run.scene, 'fog'), weatherTextureKey('fog'));
   assert.equal(run.createdCanvasCount(), 2);
 });
 
 test('createMapWeather keeps out-of-bounds sprites hidden across toggles until they drift back inside', () => {
   const run = createFakeScene();
-  // 宽 400px、高 480px，fog 起点 x=-120（left=-238, right=-41 < 0，完全在左边界外，方向 +1 向东漂）
   const handle = createMapWeather(run.scene, {
     width: 400,
     height: 480,
@@ -408,12 +388,10 @@ test('createMapWeather keeps out-of-bounds sprites hidden across toggles until t
   });
   assert.equal(run.images[0]!.visible, false, '完全越界的天气精灵初始化隐藏');
 
-  // 开关关闭再打开，仍处于界外时不能误显示
   handle.setEnabled(false);
   handle.setEnabled(true);
   assert.equal(run.images[0]!.visible, false, '重新开启天气时界外精灵仍保持隐藏');
 
-  // 向东漂移 50px 到 x=-70（left=-188, right=9 > 0）：重新进入图内并按左边界裁切显示
   handle.update(50 * 120);
   assert.equal(run.images[0]!.visible, true);
   assert.deepEqual(run.images[0]!.crop, { x: 188, y: 0, width: 9, height: 159 });
@@ -427,7 +405,6 @@ test('createMapWeather defers texture and sprite allocation when created disable
     weather: [{ kind: 'fog', x: 100, y: 100 }, { kind: 'sunbeam', x: 200, y: 150 }],
   };
 
-  // 关闭状态下创建再直接销毁：全程零纹理、零精灵
   const neverEnabled = createFakeScene();
   const cold = createMapWeather(neverEnabled.scene, map, { enabled: false });
   cold.update(120);
@@ -438,7 +415,6 @@ test('createMapWeather defers texture and sprite allocation when created disable
   assert.equal(neverEnabled.createdCanvasCount(), 0);
   assert.equal(neverEnabled.images.length, 0);
 
-  // 关闭状态下首次开启时若建图抛错，回滚半成品且状态回到 disabled，问题消除后重试可正常开启
   const retryRun = createFakeScene({ failOnAdd: 2 });
   const lazy = createMapWeather(retryRun.scene, map, { enabled: false });
   assert.equal(retryRun.createdCanvasCount(), 0);
@@ -450,7 +426,6 @@ test('createMapWeather defers texture and sprite allocation when created disable
   assert.equal(retryRun.images.filter(image => !image.destroyed).length, 2);
   lazy.destroy();
 
-  // 开启状态下构造失败同样回滚已建精灵
   const eagerRun = createFakeScene({ failOnAdd: 2 });
   assert.throws(() => createMapWeather(eagerRun.scene, map), /模拟精灵创建失败/);
   assert.equal(eagerRun.images.length, 1);
@@ -610,13 +585,11 @@ test('StoryStageScene renders static weather, skips weatherless subscription, to
   Object.assign(scene, fake.host);
   scene.create();
 
-  // 1) 无天气地图不挂全局天气订阅
   const plainStage = stageSnapshot({ type: 'stage', map: 'plain', x: 64, y: 64, facing: 'south', playerVisible: true, cast: [] });
   await scene.showStage(plainStage, new AbortController().signal, playerAppearance);
   assert.equal(subscribeSpy.mock.callCount(), 0, '无天气地图不订阅 displaySettings.weather');
   assert.equal(fake.images.filter(image => image.depth === MAP_WEATHER_DEPTH).length, 0);
 
-  // 2) 有天气地图渲染并按地图边界裁切，实时响应开关变化
   const weatherStage = stageSnapshot({ type: 'stage', map: 'camp', x: 64, y: 64, facing: 'south', playerVisible: true, cast: [] });
   await scene.showStage(weatherStage, new AbortController().signal, playerAppearance);
   assert.equal(subscribeSpy.mock.callCount(), 1);
@@ -628,7 +601,6 @@ test('StoryStageScene renders static weather, skips weatherless subscription, to
   displaySettings.setWeather(true);
   assert.equal(fogImages[0]!.visible, true);
 
-  // 3) 换幕中途失败必须回滚 nextWeather，且不破坏现有已展示舞台
   failRegister = true;
   await assert.rejects(
     () => scene.showStage(weatherStage, new AbortController().signal, playerAppearance),
@@ -639,7 +611,6 @@ test('StoryStageScene renders static weather, skips weatherless subscription, to
   assert.equal(leakedWeather.length, 1, '失败的新天气层已销毁，旧舞台天气层保持完整');
   assert.equal(leakedWeather[0], fogImages[0]);
 
-  // 4) SHUTDOWN 销毁天气层并退订全局监听
   fake.events.emit('shutdown');
   assert.equal(fogImages[0]!.destroyed, true);
   displaySettings.setWeather(false);
@@ -700,28 +671,23 @@ test('WorldScene advances weather only while canCombatControl is true and cleans
     unsubscribeWeather: trackedUnsub,
   });
 
-  // 正常游玩状态：update 推进天气 120ms → 向东 +1px
   scene.update(0, 120);
   assert.ok(Math.abs(fake.images[0]!.x - 161) < 1e-6);
 
-  // 锁定/菜单/剧情状态（canCombatControl=false）：天气停在原地不漂移
   locked = true;
   scene.update(120, 120);
   assert.ok(Math.abs(fake.images[0]!.x - 161) < 1e-6);
   locked = false;
 
-  // 环境开关实时生效
   displaySettings.setWeather(false);
   assert.equal(fake.images[0]!.visible, false);
   displaySettings.setWeather(true);
   assert.equal(fake.images[0]!.visible, true);
 
-  // init() 清理前一张图的天气与订阅
   scene.init({ map: 'next', x: 16, y: 16, facing: 'south' });
   assert.equal(unsubscribed, 1);
   assert.equal(fake.images[0]!.destroyed, true);
 
-  // 真实 create() 注册的 shutdown 回调同样清理天气与订阅
   const secondHandle = createMapWeather(scene as unknown as Phaser.Scene, {
     width: 400,
     height: 480,
@@ -774,7 +740,6 @@ test('all 416 maps carry exact native weather placements (129 maps, 465 instance
     sunspot: 114,
   });
 
-  // 核对代表性地图：黑暗骑士团营地、浓雾村庄
   const shadowCamp = JSON.parse(fs.readFileSync(new URL('../public/content/maps/shadow-camp.json', import.meta.url), 'utf8')) as WorldMap;
   assert.equal(shadowCamp.weather?.length, 3);
   assert.equal(shadowCamp.weather?.filter(item => item.kind === 'fog').length, 2);

@@ -59,7 +59,6 @@ const NEUTRAL_AXIS = { x: 0, y: 0 };
 const FPS_WINDOW_MS = 1000;
 const FPS_RESET_AFTER_IDLE_MS = 2000;
 
-/** 一次地图访问的屏幕控件；会话、订阅和节点随本次访问一起释放。 */
 export class WorldHud {
   private readonly owner: WorldHudOwner;
   private readonly domUi?: DomUi;
@@ -129,7 +128,6 @@ export class WorldHud {
     this.lastState = state;
     const enabled = state.enabled && this.active();
     const visible = state.backgroundVisible && this.active();
-    // 每次应用实际显隐，确保新建的控件也采纳当前状态。
     this.stick?.setVisible(enabled);
     this.controls?.setVisible(enabled && controlSettings.mode !== 'keyboard');
     this.skillHud?.setVisible(enabled && controlSettings.mode === 'keyboard');
@@ -176,10 +174,8 @@ export class WorldHud {
       this.fpsFrameBase = this.owner.game.loop.frame;
       this.fpsActualFrames = 0;
     }
-    // updateFps 每个真正交付到画面的游戏帧调用一次，所以直接数调用次数。
     this.fpsActualFrames++;
     const elapsed = now - this.fpsWindowStart;
-    // 挂起、演出遮挡等长时间不更新后，先以当前帧重新开窗，避免把停顿算成一次超低值。
     if (elapsed > FPS_RESET_AFTER_IDLE_MS) {
       this.fpsWindowStart = now; this.fpsFrameBase = this.owner.game.loop.frame; this.fpsActualFrames = 0; return;
     }

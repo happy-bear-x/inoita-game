@@ -68,7 +68,6 @@ function defaultBroadcastChannel(name: string): SaveSyncChannel | undefined {
       },
     };
   } catch {
-    // 忽略受限浏览器环境不支持或禁止跨标签页通道。
     return undefined;
   }
 }
@@ -443,7 +442,6 @@ export class IndexedDbSaveStorage implements SaveStorage {
       });
       return false;
     }
-    // 保留此前搬迁失败留在 localStorage 里的未搬迁旧档，避免刷新把旧档清成空槽。
     for (const [key, legacyRaw] of collectLegacyEntries(this.legacy, this.prefix)) {
       const dbRaw = entries.get(key);
       if (dbRaw === undefined || readSavedAt(legacyRaw) > readSavedAt(dbRaw)) {

@@ -8,7 +8,6 @@ interface Probe {
   calls:string[];
 }
 
-/** `damageImmune` 对应原版状态 14；`debugInvincible` 对应 GM 调试无敌；`debugInfiniteMana` 对应 GM 调试无限蓝。 */
 function probe(options:{damageImmune?:boolean;debugInvincible?:boolean;debugInfiniteMana?:boolean}):{executor:CombatEffectExecutor;state:Probe} {
   const state:Probe={mana:{player:50,enemy:0},calls:[]};
   const side=(id:string)=>id==='player';

@@ -9,7 +9,6 @@ const campaign=JSON.parse(readFileSync(new URL('../public/content/campaign.json'
 const exit=(x:number,y:number):MapExit=>({x,y,width:16,height:16,destination:'test-map',spawn:{x:0,y:0},exitFacing:'any',facing:'south'});
 const boundary=(overrides:Partial<MapBoundary>={}):MapBoundary=>({width:560,height:480,exits:[exit(48,48)],...overrides});
 
-/** 用原版出口坐标越界时的样子：落点 (616,88) 超出 560x480。 */
 const placeAt=(session:Session,x:number,y:number):void=>{
   session.applyStoryCommands([{type:'travel',destination:{map:'test-map',x,y,facing:'south'}}]);
 };

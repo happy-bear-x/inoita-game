@@ -1,7 +1,6 @@
 import { CLOUD_ACCOUNT_MAX_LENGTH, CLOUD_PASSWORD_MAX_LENGTH, sanitizeCloudAccountInput } from '../domain/cloud-save.ts';
 import { FONT } from './text-style.ts';
 
-/** 画框内的 CSS 矩形；由页面的 UiSurface 根变换计算。 */
 export interface CredentialInputRect {
   left: number;
   top: number;
@@ -34,7 +33,6 @@ export class CloudCredentialsInput {
     this.options = options;
   }
 
-  /** 输入框获得焦点时，场景键盘处理器要让路，避免 Escape 同时退出页面。 */
   get focused(): boolean {
     if (typeof document === 'undefined') return false;
     return document.activeElement === this.accountInput || document.activeElement === this.passwordInput;
@@ -132,7 +130,6 @@ export class CloudCredentialsInput {
     });
     password.addEventListener('keydown', event => {
       if (event.key !== 'Enter') return;
-      // 回车只收起键盘，不替玩家选登录还是注册；注册时误按回车不会被当成一次登录失败。
       event.preventDefault();
       event.stopPropagation();
       this.blur();

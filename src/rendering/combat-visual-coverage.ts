@@ -22,15 +22,10 @@ interface CoverageInput extends ResidentCombatInput {
 }
 
 interface CoverageGaps {
-  /** 运行时可能播放、但常驻包没有登记的特效名。 */
   effects: string[];
-  /** 常驻包里缺少的特效纹理键。 */
   layers: string[];
-  /** 常驻包缺少的角色图层键。 */
   actorLayers: string[];
-  /** 内容里根本不存在的特效定义。 */
   definitions: string[];
-  /** 可招募佣兵无法通过按需路径加载外观。 */
   companions: string[];
 }
 
@@ -111,8 +106,6 @@ export function residentCombatCoverageGaps(input: CoverageInput): CoverageGaps {
         }
       }
   };
-  // 职业 actor 不在 world.actors 里，必须直接检查 battle.classes[].actor；
-  // 伙伴外观只核对已拥有的成员，未拥有的走按需路径。
   for (const character of classes) addActorLayers(character.actor);
   const ownedCompanions = input.ownedCompanionIds === undefined ? undefined : new Set(input.ownedCompanionIds);
   for (const [id, definition] of Object.entries(companions.definitions)) {
@@ -120,7 +113,6 @@ export function residentCombatCoverageGaps(input: CoverageInput): CoverageGaps {
     const actor = world.actors[definition.actor];
     if (actor) addActorLayers(actor);
   }
-  // 未拥有的佣兵不进常驻包，但招募后必须能只靠按需路径装好外观。
   const unusableCompanions: string[] = [];
   for (const definition of Object.values(companions.definitions)) {
     if ((definition.source ?? 'mercenary') !== 'mercenary' || definition.recruitable === false) continue;
@@ -132,7 +124,6 @@ export function residentCombatCoverageGaps(input: CoverageInput): CoverageGaps {
       if (expected.some(asset => !loaded.has(asset.key))) unusableCompanions.push(definition.id);
     } catch { unusableCompanions.push(definition.id); }
   }
-  // 职业召唤物是另一个独立资源闭包，不能只靠职业 actor 覆盖。
   for (const character of classes) for (const id of classSummonEnemyIds(battle, character.id, learnedSkills)) {
     const definition = battle.enemies.find(enemy => enemy.id === id);
     if (!definition) { definitions.add(`summon:${id}`); continue; }

@@ -149,7 +149,6 @@ test('the attack key interacts with a nearby object before attacking',()=>{
   scene.attackKey();
   assert.deepEqual(calls,['interact','attack'],'身边没有可交互物才落普攻');
   assert.equal(scene.autoAttack.active,true);
-  // 身边有可交互物、但这一下交互没成（例如目标这一刻不能交互）也落回普攻。
   interactResult=false;
   scene.near=nearby;
   scene.attackKey();

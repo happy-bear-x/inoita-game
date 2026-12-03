@@ -44,18 +44,14 @@ test('a region event sharing the doorway cell is reached before the exit telepor
 });
 
 test('the steel orc village entrance reaches its cutscene area before the return exit re-arms',()=>{
-  // 回归：进图落点曾被推离出口 24 像素，正好越过 event-91 的触发区；事件改在南门补播，
-  // 收尾把哨所的 npc-250 一起删掉。落点必须留在出口给的坐标上，让村口剧情先触发。
   const event=campaign.events.find(value=>value.id==='event-91');
   const arrival=swamp.exits.find(exit=>exit.destination==='steel-orc-village-57c67f8c');
   const back=village.exits.find(exit=>exit.destination==='steel-swamp-2-2dae7d1a');
   assert.ok(event?.region&&arrival&&back);
   const gate=new ExitTrigger([back],arrival.spawn);
-  // 落点正压在回程出口上；往村里走一步先进入 event-91，此时出口仍锁着。
   const step={x:arrival.spawn.x,y:arrival.spawn.y-1};
   assert.equal(overlapsFootRect(step,event.region),true);
   assert.equal(gate.update(step,true),null);
-  // 走出 80 像素缓冲区后出口才重新武装；走回来才允许离开。
   const clear={x:arrival.spawn.x,y:arrival.spawn.y-96};
   assert.equal(overlapsFootRect(clear,event.region),false);
   assert.equal(gate.update(clear,true),null);

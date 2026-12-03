@@ -18,7 +18,6 @@ const HOLD_MS = 2000;
 const FADE_OUT_MS = 400;
 const TICK_MS = 16;
 
-/** 地图入场提示与附近交互对象共用的屏幕名称条；文字只由 DOM 层绘制。 */
 export class NameBanner {
   private readonly scene: NameBannerHost;
   private readonly mapName: string;
@@ -60,7 +59,6 @@ export class NameBanner {
     this.domLabel.setStyle({ width: `${width}px` }).setPosition(bounds.width / 2, safe.top + 24);
   }
 
-  /** 输入被流程接管时暂停提示；恢复后先重新判断当前目标。 */
   sync(enabled: boolean, targetName: string | null): void {
     if (!this.domLabel) return;
     if (enabled !== this.enabled) {

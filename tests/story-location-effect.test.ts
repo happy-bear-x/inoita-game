@@ -24,7 +24,6 @@ test('the authored performances carry every native location effect and map switc
   // 事件 64 的第 12 条命令是 `0x4b`：效果 52、地图像素 (56,88)。打包坐标拆出来就是格中心。
   const event64 = storyScriptActions(campaign, 'event-64').filter(action => action.type === 'location-effect');
   assert.ok(event64.some(action => action.effect === 'story-burst-gold' && action.x === 56 && action.y === 88), '事件 64 的地点特效应落在 (56,88)');
-  // 四个事件各一开一关，切图夹在中间；顺序与原版命令一致。
   for (const name of ['event-116', 'event-117', 'event-119', 'event-265']) {
     const switches = storyScriptActions(campaign, name).filter(action => action.type === 'map-effect');
     assert.deepEqual(switches.map(action => action.enabled), [true, false], `${name} 的开关应一开一关`);

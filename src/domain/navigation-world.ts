@@ -86,7 +86,6 @@ function addOccupancy(cells: Map<number, GameRectangle[]>, box: GameRectangle): 
     if (bucket) bucket.push(box); else cells.set(key, [box]);
   }
 }
-/** 遍历查询包围盒覆盖的所有广相格后用 overlapsAt 精确判交。 */
 function blockedInOccupancyXY(cells: Map<number, GameRectangle[]>, collision: GameRectangle, pointX: number, pointY: number): boolean {
   const x = pointX + collision.x, y = pointY + collision.y;
   const left = Math.floor(x / OCCUPANCY_CELL_SIZE), right = Math.floor((x + collision.width) / OCCUPANCY_CELL_SIZE);
@@ -105,7 +104,6 @@ export function mirroredCollision(box: GameRectangle | undefined, flip = false):
   return box && { ...box, x: flip ? -box.x - box.width : box.x };
 }
 
-/** 通行查询读当前占位；同一次批量落位先检查整组结果，再由调用方提交。 */
 export class NavigationWorld {
   readonly bounds: GameRectangle;
   readonly name: string;
@@ -113,22 +111,17 @@ export class NavigationWorld {
   private readonly water?: Uint8Array;
   private readonly actors = new Set<NavigationActor>();
   private readonly contentActors = new Set<NavigationActor>();
-  /** 内容机关按 16px 格子索引：格子键 → 碰撞盒压在这格上的机关，供附近查询收集候选。 */
   private readonly contentCells = new Map<number, NavigationActor[]>();
-  /** 每个机关当前登记的格子键；刷新时先撤掉旧格，位置变化不会留下重复或过期登记。 */
   private readonly contentActorCells = new Map<NavigationActor, number[]>();
-  /** 候选去重标记：每轮查询取一个新号，同一机关跨多格只判一次；嵌套查询各自取号，不会串用。 */
   private contentQueryStamp = 0;
   private readonly contentQueryStamps = new WeakMap<NavigationActor, number>();
   private terrainComponents?: { cols: number; rows: number; labels: Int32Array };
   constructor(terrain: CollisionMap | { name: string; bounds: GameRectangle }) {
     this.name = terrain.name;
     this.terrain = 'tileSize' in terrain ? terrain : undefined;
-    // 地形在整张地图的生命周期内不变；冻结后寻路快照可以直接共享，不必每次搜索复制。
     if (this.terrain) Object.freeze(this.terrain.blocked);
     this.bounds = 'bounds' in terrain ? { ...terrain.bounds } : { x: 0, y: 0, width: terrain.columns * terrain.tileSize, height: terrain.rows * terrain.tileSize };
     if (this.terrain?.water?.length) {
-      // 内容用索引列表存水格，查询时只读这张同尺寸的位图。
       this.water = new Uint8Array(this.terrain.columns * this.terrain.rows);
       for (const cell of this.terrain.water) this.water[cell] = 1;
     }
@@ -250,8 +243,6 @@ export class NavigationWorld {
   blockedByContent(shape: NavigationShape, point: Point, ignore?: NavigationActor): boolean {
     const box = collisionAt(shape, point);
     if (!box) return false;
-    // 查询盒覆盖的每一格都要检查，大机关可能从相邻格伸进来；同一机关跨多格时用查询号去重。
-    // 查询号是本次调用的局部值，嵌套查询会取到新号，不会把外层的候选误当成已检查。
     const stamp = ++this.contentQueryStamp;
     let hit = false;
     const left = Math.floor(box.x / CONTENT_INDEX_CELL_SIZE);
@@ -360,7 +351,6 @@ export class NavigationWorld {
       if (strict
         ? this.terrainFree(point) && this.canPlaceBody(actor.shape(), point, actor, others)
         : this.canPlace(actor.shape(), point, actor, others)) continue;
-      // 队伍单位要让位的点也必须过整盒 + 脚点两关，否则 placeAll 收尾仍会判它非法。
       const position = strict
         ? this.nearestSettledBody(actor.shape(), point, actor, others) ?? point
         : this.nearest(actor.shape(), point, actor, others);
@@ -378,7 +368,6 @@ export class NavigationWorld {
   }
   /** 演出开始走位前选定终点，正常播放和跳过都使用它。 */
   storyWalkDestination(shape: NavigationShape, from: Point, target: Point, dynamicMap: boolean): Point | undefined {
-    // 舞台演员之间可以穿行，脚下仍须有路。直路直接通过，绕路复用本图的地形连通区域。
     const free = (point: Point) => this.terrainFree(point);
     const fromIsFree = free(from);
     if (fromIsFree && free(target) && (canTraverse(from, target, free) || this.terrainRoute(from, target))) return target;
@@ -388,7 +377,6 @@ export class NavigationWorld {
       const reachable = this.scanNearest(point => canLand(point) && this.sameTerrainRegion(from, point), target);
       return reachable ?? (canLand(from) ? from : undefined);
     }
-    // 沿用当前地图时连出场坐标也可能在墙里，此时从目标附近恢复到能放下角色的位置。
     return this.scanNearest(canLand, target);
   }
 
@@ -398,7 +386,6 @@ export class NavigationWorld {
    * 避免同一个起点因为「在墙里」与「已被修正」走进两套不同的兜底约束。
    */
   storyWalkOrigin(shape: NavigationShape, from: Point): Point {
-    // 与 placeAll 的非 strict 落位同口径：地形可站但压住其他单位时也要就近修正。
     if (this.canPlace(shape, from)) return from;
     const landing = this.scanNearest(point => this.canPlace(shape, point), from);
     return landing ?? from;
@@ -463,8 +450,6 @@ export class NavigationWorld {
       heuristic: () => 0,
     });
     const result = search.step(PLACEMENT_SEARCH_BUDGET);
-    // 预算耗尽和真的不可达要分开：前者可能只是落点很远，记录一次再交给调用方回退；
-    // 后者说明整张可达区域没有能放下整个身体的位置。
     if (result.status === 'pending') {
       emitDomainDiagnostic('placement-search-budget', {
         map: this.name, origin, shape: shape.collision ?? null, budget: PLACEMENT_SEARCH_BUDGET
@@ -511,7 +496,6 @@ export class NavigationWorld {
       const reachable = new Set(fromLabels);
       return toLabels.some(label => reachable.has(label));
     }
-    // 极边缘或没有相邻网格点时才退回精确搜索；正常落点不会走到这里，仍加同一预算兜底。
     return findPath(from, {
       bounds: this.bounds,
       canStand: free,
@@ -540,7 +524,6 @@ export class NavigationWorld {
       heuristic: point => Math.max(0, Math.hypot(point.x - to.x, point.y - to.y) - PATH_GRID_SIZE),
     }, PLACEMENT_SEARCH_BUDGET) !== null;
   }
-  /** 惰性建立 8 px 地形连通块；建表成本只发生在第一次落点/召唤查询。 */
   private terrainLabelsAt(point: Point): number[] {
     const components = this.terrainComponents ??= this.buildTerrainComponents();
     const step = PATH_GRID_SIZE, epsilon = 1e-6;
@@ -585,7 +568,6 @@ export class NavigationWorld {
           if (nextColumn < 0 || nextRow < 0 || nextColumn >= cols || nextRow >= rows) continue;
           const next = nextRow * cols + nextColumn;
           if (labels[next] !== -1 || !free[next]) continue;
-          // 斜向只允许在两个正交邻居都可走时通过，和 canTraverse 的角规则一致。
           if (dx && dy && (!free[row * cols + nextColumn] || !free[nextRow * cols + column])) continue;
           labels[next] = label; queue.push(next);
         }
@@ -600,7 +582,6 @@ export class NavigationWorld {
     if (standable(point)) return { ...point };
     let best: Point | undefined, distance = Infinity;
     const b = this.bounds;
-    // 半格步长：位移技能按 8px 栅格选点，只扫 16px 瓦片中心会漏掉一半合法落点。
     const step = Math.max(4, Math.floor((this.terrain?.tileSize ?? PATH_GRID_SIZE) / 2));
     for (let y = b.y + step / 2; y < b.y + b.height; y += step) for (let x = b.x + step / 2; x < b.x + b.width; x += step) {
       const d = (x - point.x) ** 2 + (y - point.y) ** 2;

@@ -1,8 +1,6 @@
-/* 在游戏模块之前安装：所有诊断先写入本地日志，再由后台协程上传。 */
 (() => {
   if (window.storyDiagnostics) return;
   const SCHEMA_VERSION = 1;
-  /** 本地日志数据库；IDB 不可用时退回 localStorage 队列。 */
   const DB_NAME = 'inotia4.diagnostics';
   const DB_STORE = 'entries';
   const LEGACY_KEY = 'inotia4.diagnostics.pending.v1';
@@ -10,7 +8,6 @@
   const FATAL_KEY = 'inotia4.diagnostics.fatal.v1';
   /** 页面隐藏时写入的结束标记单独存一份，不占用致命错误的两个应急槽位。 */
   const SESSION_END_KEY = 'inotia4.diagnostics.session-end.v1';
-  /** 独立记录最近会话的生命周期状态（active/hidden/ended），与上传后会被删除的队列解耦。 */
   const SESSION_STATE_KEY = 'inotia4.diagnostics.session-state.v1';
   const MAX_BATCH_ENTRIES = 20;
   /** 批量预算按编码后的字节算；服务端和 keepalive 都按字节限制。 */
@@ -19,12 +16,9 @@
   const MAX_LOCAL_ENTRIES = 5000;
   const MAX_LOCAL_AGE_MS = 7 * 24 * 60 * 60 * 1000;
   const MAX_FALLBACK_ENTRIES = 200;
-  /** 同一种错误在这个窗口内只记第一条，其余计数到下一批。 */
   const RATE_WINDOW_MS = 5_000;
-  /** 错误/警告总量上限，防止每条都不同的报错风暴拖垮主线程。 */
   const RATE_TOTAL_LIMIT = 120;
   const RATE_TOTAL_WINDOW_MS = 60_000;
-  /** IndexedDB 操作超时后走降级队列，避免一个卡住的事务让上报永久停住。 */
   const IDB_TIMEOUT_MS = 5_000;
   const RECENT_EXPORT_LIMIT = 200;
   const session = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
@@ -69,7 +63,6 @@
   let snapshot = () => null, metrics = () => null;
   const textEncoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 
-  /** UTF-8 字节数；没有 TextEncoder 时手算，避免把中文按字符数当成字节数。 */
   function utf8Bytes(text) {
     if (textEncoder) return textEncoder.encode(text).byteLength;
     let bytes = 0;
@@ -102,7 +95,6 @@
     });
   }
 
-  // 限制深度和长度；错误对象、循环引用和带异常 getter 的对象都能记录。
   function safe(value, depth = 0, seen = new WeakSet()) {
     try {
       if (value == null || typeof value === 'boolean' || typeof value === 'number') return value;
@@ -157,10 +149,6 @@
     };
   }
 
-  /**
-   * 本地日志：优先 IndexedDB；打不开时退回 localStorage 队列。
-   * 上传成功后删除已确认的记录，崩溃或刷新后下次启动继续上传。
-   */
   function createQueue() {
     let dbPromise;
     function openDb() {
@@ -195,7 +183,6 @@
       try { localStorage.setItem(LEGACY_KEY, JSON.stringify(fallback)); } catch { /* 手机可能禁用存储。 */ }
     }
     let fallbackTimer = 0;
-    /** 降级队列的写入合并到一秒一次，避免每条事件都同步序列化整份数组。 */
     function fallbackSaveSoon() {
       if (fallbackTimer) return;
       fallbackTimer = setTimeout(() => { fallbackTimer = 0; fallbackSave(); }, 1000);
@@ -204,7 +191,6 @@
       if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = 0; }
       fallbackSave();
     }
-    /** 正在上传的批次；清理时跳过，避免把发送中的记录删掉。 */
     const inFlight = new Set();
     function idbAdd(db, entry) {
       const operation = new Promise(resolve => {
@@ -230,7 +216,6 @@
             if (!cursor || out.length >= limit) { resolve(out); return; }
             const entry = cursor.value;
             const size = utf8Bytes(JSON.stringify(entry)) + 1;
-            // 首条即使超预算也要放行；否则整条队列永远读不出东西。
             if (bytes + size > maxBytes && out.length) { resolve(out); return; }
             out.push(entry); bytes += size;
             cursor.continue();
@@ -245,13 +230,11 @@
       flushFallback,
       async ready() { await openDb(); },
       async add(entry) {
-        // 单条超过批量预算时任何一批都装不下，服务端也会拒收；直接丢弃，避免堵住队列。
         if (utf8Bytes(JSON.stringify(entry)) > MAX_BATCH_BYTES) return;
         const db = await openDb();
         if (db && await idbAdd(db, entry)) return;
         fallback.push(entry);
         if (fallback.length > MAX_FALLBACK_ENTRIES) {
-          // 与 prune 同一口径：正在上传、尚未确认的记录不能删，只淘汰最旧的非在途记录。
           const excess = fallback.length - MAX_FALLBACK_ENTRIES;
           const dropped = new Set();
           for (const item of fallback) {
@@ -264,12 +247,10 @@
       },
       async readBatch(limit, maxBytes) {
         const db = await openDb();
-        // 运行中写 IndexedDB 失败会落到降级队列；读批次时先把它带上，不能只等下次启动迁移。
         const out = [];
         let bytes = 0;
         for (const entry of fallback) {
           const size = utf8Bytes(JSON.stringify(entry)) + 1;
-          // 首条即使超预算也要放行；否则 flush 永远拿到空批，后面的记录全部积压。
           if (bytes + size > maxBytes && out.length) break;
           out.push(entry); bytes += size;
           if (out.length >= limit) break;
@@ -413,7 +394,6 @@
         const sessionEnd = emergencyEntries(SESSION_END_KEY);
         const stashed = [...fatal, ...sessionEnd];
         if (!db) {
-          // 没有 IndexedDB 时应急副本也必须能补传：并入降级队列，上传成功后随 remove 清除。
           const known = new Set(fallback.map(item => item.id));
           for (const entry of stashed) if (!known.has(entry.id)) fallback.push(entry);
           if (fallback.length > MAX_FALLBACK_ENTRIES) fallback = fallback.slice(-MAX_FALLBACK_ENTRIES);
@@ -428,7 +408,6 @@
           return;
         }
         const movedIds = new Set();
-        // 单个事务已经各自有 5 秒超时；整个迁移再设总时限，避免 IDB 卡死时 ready 等上几分钟。
         const deadline = Date.now() + IDB_TIMEOUT_MS * 2;
         for (const entry of [...legacy, ...stashed]) {
           if (Date.now() > deadline) break;
@@ -482,7 +461,6 @@
     void queue.prune();
     void flush();
   })();
-  /** 定时把待发记录送出去；不依赖游戏帧循环。两秒一次，空闲时只做一次空读。 */
   setInterval(() => { void flush(); }, 2000);
   setInterval(() => { void queue.prune(); }, 10 * 60 * 1000);
 
@@ -490,7 +468,6 @@
   /** 413 后先缩到单条隔离毒记录；400 视为全局问题，保留并退避。 */
   let batchEntryLimit = MAX_BATCH_ENTRIES;
   let blockedUntil = 0;
-  /** 连续被服务端以 400 拒绝的次数；到上限后隔离或丢弃，避免协议错位时永久重试。 */
   let consecutiveRejections = 0;
   /** 与 server 分流口径一致；错误类默认附完整快照，也参与全局限流。 */
   function isErrorKind(kind) {
@@ -512,7 +489,6 @@
   function repeatOf(kind, details) {
     if (!isErrorKind(kind)) return { limited: false, repeats: 0 };
     const now = Date.now();
-    // 先卡总量：每条都不同的报错风暴也不会无限写日志。
     if (now - rateWindowStart >= RATE_TOTAL_WINDOW_MS) { rateWindowStart = now; rateWindowCount = 0; }
     rateWindowCount += 1;
     if (rateWindowCount > RATE_TOTAL_LIMIT) return { limited: true, repeats: 0 };
@@ -625,7 +601,6 @@
         await queue.remove(batch);
       } else if (status === 413) {
         consecutiveRejections = 0;
-        // 先缩到单条：确认是某一条太大就丢掉它，不让整条队列永久卡住。
         if (batch.length > 1) batchEntryLimit = 1;
         else {
           await queue.remove(batch);
@@ -669,7 +644,6 @@
     if (entries.length) record('slow-resources', { entries }, false);
   }, 10_000);
 
-  // 抓栈比较贵；用惰性字段，只有真正写入日志时才构造错误对象，被限流压掉的重复错误不付这份开销。
   const originalError = console.error;
   console.error = function (...args) {
     record('console-error', { args, get callStack() { return new Error('console.error').stack; } });

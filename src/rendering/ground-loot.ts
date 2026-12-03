@@ -6,7 +6,6 @@ import { effectAssets } from './combat-asset-descriptors.ts';
 import type { PendingAsset } from './scene-assets.ts';
 
 const MONEY_SPRITE: GroundItemSprite = { file: 'assets/ui/items/money-ground.png', width: 16, height: 12, anchorX: 7, anchorY: 4 };
-/** 掉落物画在场地之上、地面特效（0.4）和人物（脚点 y + 0.5）之下。 */
 const GROUND_LOOT_DEPTH = 0.3;
 const textureKey = (file: string): string => `ground:${file}`;
 
@@ -20,7 +19,6 @@ export function groundLootAssets(items: ItemCatalog): PendingAsset[] {
 export class GroundLootView {
   private readonly visuals = new Map<string, Phaser.GameObjects.Image | Phaser.GameObjects.Container>();
   private readonly flying = new Set<string>();
-  /** 当前暂停状态；值没变时不再遍历飞行掉落。 */
   private paused = false;
   private readonly createFlight: (clip: EffectClip, x: number, y: number) => Phaser.GameObjects.Container;
   private readonly layer: Phaser.GameObjects.Layer;

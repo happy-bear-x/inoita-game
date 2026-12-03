@@ -25,11 +25,9 @@ test('zealot lowers the wearer physical resistance by its own proportion',()=>{
   const base=fighter({defense:500,defenseRate:0});
   const without=conditions.fighter('plain',base);
   const withZealot=conditions.fighter('zealot',{...base,zealotRate:200});
-  // 1000*500/(500+20*(10+3)) = 657；657 - trunc(657*200/1000) = 526。
   assert.equal(without.physicalResistance,657);
   assert.equal(withZealot.physicalResistance,526);
   assert.equal(withZealot.zealotRate,200);
-  // 防御侧生效后，同一次攻击对装备者造成更多伤害。
   const plainDamage=rollPhysicalHit(fighter(),without,middle,1000).damage;
   const zealotDamage=rollPhysicalHit(fighter(),withZealot,middle,1000).damage;
   assert.ok(zealotDamage>plainDamage);

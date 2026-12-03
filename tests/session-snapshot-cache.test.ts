@@ -58,7 +58,6 @@ test('restoring a snapshot clears the cache so the next capture is fresh',()=>{
 test('a kill that changes no quest still refreshes the saved fact sequence',()=>{
   const {session}=fixture();
   const before=session.capturePersistentState(),questVersion=session.questBook.version;
-  // 与进行中任务无关的击杀：任务进度版本不动，但新的事件序号必须进存档，否则读档后同一序号会被重复计数。
   session.recordQuestFact('defeat','enemy-wolf-1','combat');
   assert.equal(session.questBook.version,questVersion,'任务没变时进度版本不推进');
   const after=session.capturePersistentState();

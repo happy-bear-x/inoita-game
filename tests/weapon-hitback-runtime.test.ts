@@ -394,7 +394,6 @@ test('member and monster consumers halve raw physical and magic sources once bef
 
 test('newest-first buff operations preserve older additions instead of applying a final damage-halving pass', () => {
   const f = fixture([actor('enemy')]);
-  // Isolate shared modifier order; this synthetic probe is not a claim about Guardian's actual attributes.
   const addition: BattleBuffEffect = {
     durationMs: 10000,
     tickMs: 0,
@@ -462,7 +461,6 @@ test('reflected lethal damage waits for both same-frame waves after the complete
     if (id === 'player' && key === 'stealthed') f.order.push('break-stealth');
     return remove(id, key);
   };
-  // No Dark Sense is learned by this warrior; its dispatch hook still runs before sound.
   f.harness.settlement.react = () => {};
   assert.equal(f.start(), 'started');
   f.frame(2);

@@ -22,7 +22,6 @@ import type { StoryMenuPage } from './story-ui-signature.ts';
 import type { SystemPage } from './system-page.ts';
 import type { UiSurface } from './widgets.ts';
 
-/** 正式菜单挂载在场景上的绘制表面、遮罩与文字层容器。 */
 export class StoryUiSurfaces {
   surface?: UiSurface;
   body?: UiSurface;
@@ -85,7 +84,6 @@ export class StoryUiSurfaces {
   }
 }
 
-/** 正式菜单全部页签、临时弹板与编辑器的集中注册表（组合模式）。 */
 export class StoryUiPageRegistry {
   bagPage?: BagPage;
   statusPage?: StatusPage;

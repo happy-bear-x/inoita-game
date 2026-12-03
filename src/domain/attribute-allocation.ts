@@ -2,7 +2,6 @@ import { PRIMARY_STATS, type CharacterPanel, type PrimaryAttributes, type Primar
 
 const empty = (): PrimaryAttributes => ({ strength: 0, dexterity: 0, vitality: 0, intelligence: 0, mentality: 0 });
 
-/** Only this visit's additions can be undone; committed points belong to the character. */
 export class AttributeAllocation {
   private readonly hero: {statPoints:number;panel:CharacterPanel;commitAllocation(delta:PrimaryAttributes):void};
   private additions = empty();
@@ -15,7 +14,6 @@ export class AttributeAllocation {
     return this.hero.statPoints - PRIMARY_STATS.reduce((sum, stat) => sum + this.additions[stat], 0);
   }
   get attributes(): PrimaryAttributes {
-    // 面板是角色的派生数据，预览只能改副本；不能把本轮加点写回角色缓存。
     const values = { ...this.hero.panel.attributes };
     for (const stat of PRIMARY_STATS) values[stat] += this.additions[stat];
     return values;
@@ -28,7 +26,6 @@ export class AttributeAllocation {
     this.additions[stat] += delta;
   }
 
-  /** 一次把某项待确认的点数设为 N；先整体校验，失败不改现有分配。 */
   set(stat: PrimaryStat, points: number): void {
     if (!PRIMARY_STATS.includes(stat) || !Number.isSafeInteger(points) || points < 0) throw new Error('属性操作无效');
     const maximum = this.additions[stat] + this.remainingPoints;

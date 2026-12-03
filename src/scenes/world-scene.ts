@@ -97,7 +97,6 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
   facing: Facing = 'south';
   movement?: MovementWorld;
   /** @internal */ lastPlayerPosition?: { x: number; y: number };
-  // Wait for directional input to center after map change so held movement does not walk straight back through the exit.
   /** @internal */ entryInputGate = false;
   /** @internal */ mapLayers?: MapLayerHandles;
   /** @internal */ mapWeather?: MapWeatherHandle;
@@ -168,7 +167,6 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.movement = undefined;
     this.lastPlayerPosition = undefined;
     this.combat = undefined;
-    // Queue a safe-idle checkpoint only on fresh entry or map transitions; checkpoint restores keep their source snapshot.
     this.checkpointPolicy.reset(!options.checkpoint && !options.fromCheckpoint);
     this.shortcuts.reset();
     this.dropCatalog = undefined;
@@ -685,7 +683,6 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
 
   handleCombatDefeat(): void { this.showCombatDefeat(); }
   private showCombatDefeat(): void {
-    // Cancel active story if defeat triggers mid-normalization so 'game' input lock is released for defeat recovery UI.
     if (this.app.director?.busy) this.app.director.cancel();
     this.app.ui.showDefeat({
       load: () => this.app.openDefeatLoad?.() ?? false,

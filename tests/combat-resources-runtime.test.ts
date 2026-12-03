@@ -191,7 +191,6 @@ test('the controlled skill slot reads the live mana cost after resource changes'
   });
   scene.refreshCombatHud();
   member.player.mana=4;scene.refreshCombatHud();
-  // 每次都用当前这一帧的实时耗蓝重新判定：50 点蓝付得起 38，掉到 4 点就该置灰。
   assert.deepEqual(shown.map(slot=>({entry:slot.entry,enabled:slot.enabled})),
     [{entry:{kind:'skill',id:'dark-strike'},enabled:true},{entry:{kind:'skill',id:'dark-strike'},enabled:false}]);
 });

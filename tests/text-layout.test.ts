@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { wrapText } from '../src/ui/text-layout.ts';
 
-/** 老写法：逐字累加，量到第一处放不下就换行。拿它当行为基准。 */
 function referenceWrap(text: string, width: number, measure: (text: string) => number): string[] {
   const lines: string[] = []; let line = '';
   for (const character of Array.from(text)) {
@@ -13,7 +12,6 @@ function referenceWrap(text: string, width: number, measure: (text: string) => n
   lines.push(line); return lines;
 }
 
-// 按码点定宽，宽度随字符数单调增加，和真实字形测量一致。
 const measure = (text: string): number => Array.from(text).reduce((sum, character) => sum + (character.codePointAt(0)! % 7) + 6, 0);
 
 function* samples(): Generator<string> {

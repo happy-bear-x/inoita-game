@@ -36,7 +36,6 @@ export function resolveSkillUnitSequence(
     for (const targetId of targets) {
       const outcome = !bypassFailure && failedTargets.includes(targetId)
         ? 'skipped' : port.unit(cueIndex, targetId);
-      // 无视失败状态的单位可以再次失败；重复的目标同样占用名额。
       if (outcome === 'failure' && failedTargets.length < MAX_SKILL_TARGETS) failedTargets.push(targetId);
       const result = { cueIndex, targetId, outcome };
       results.push(result);

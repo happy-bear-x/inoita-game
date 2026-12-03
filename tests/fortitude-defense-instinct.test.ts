@@ -80,7 +80,6 @@ test('the threshold is drawn strictly and an unlearned passive never draws',t=>{
   assert.equal(draws[0].count,0,'a zero threshold must not draw at all');
   t.mock.restoreAll();
 
-  // 原表 u03 八级 b=12；(b+4)*10 = 160。
   const f=fixture(8),threshold=160;
   t.mock.method(Math,'random',()=>(threshold-.5)/999);
   f.strike('miss');

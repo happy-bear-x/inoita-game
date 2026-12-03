@@ -5,7 +5,6 @@ import type { GameRectangle, Point } from './navigation.ts';
 const GRID_SIZE = 8;
 const GAP = 8;
 const DIRECTIONS: Facing[] = ['south', 'west', 'north', 'east'];
-/** 落点搜索顺序：背后 → 一侧 → 另一侧 → 正面。 */
 const REAR_FIRST_TURN_ORDER = [0, 1, 3, 2] as const;
 
 /** 黑暗奇袭依次寻找背后、两侧和正面的可达位置。 */

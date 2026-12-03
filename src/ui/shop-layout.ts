@@ -1,9 +1,7 @@
 import { bagLayout } from './bag-layout.ts';
-/** 说明面板与背包共用同一套矩形，只在 bag-layout 里维护一份。 */
 import { MONEY, SLOT, SLOT_STRIDE } from './item-layout.ts';
 import { TEXT_COLORS } from './text-style.ts';
 
-/** 商店面板参考像素布局（原点取左右外框左上角）。 */
 interface ShopRect { x: number; y: number; width: number; height: number }
 export interface ShopLayout {
   leftFrame: ShopRect;
@@ -23,7 +21,6 @@ export interface ShopLayout {
 const TRADE_INSET = 35;
 const QUANTITY_PLATE_WIDTH = 323;
 const MESSAGE_PLATE_WIDTH = 377;
-/** 弹层九宫边框参数：四角向外探出 46px，内沿与黑底内缩 35px 对齐。 */
 export const POPUP_FRAME = {
   corner: { size: 81, outer: 46, inner: 35 },
   horizontal: { height: 81, top: -46, bottom: 45, inset: 35 },
@@ -62,7 +59,6 @@ export function tradeMessageLayout(lines: number, hasMoney: boolean, contentHeig
   };
 }
 
-/** 确认框正文超长时的滚动区布局。 */
 export function tradeMessageScrollLayout(contentHeight: number, hasMoney: boolean) {
   const width = 450, height = 350, buttonHeight = 55;
   const bodyTop = TRADE_INSET, bodyBottom = hasMoney ? 197 : 235, plateY = hasMoney ? 201 : bodyBottom;
@@ -109,7 +105,6 @@ export function shopLayout(classified: boolean): ShopLayout {
   };
 }
 
-/** 商店内容原点上方的独立操作区，不占背包格子。 */
 export const cleanupLayout = {
   back: { x: 85, y: -150, width: 150, height: 48 }, sell: { x: 700, y: -150, width: 179, height: 48 },
   summary: { x: 460, y: -126, width: 440 },

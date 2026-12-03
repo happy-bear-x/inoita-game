@@ -36,7 +36,6 @@ function missingUiAtlasPage(file: string, page: number): Error {
   return new Error(`界面图集缺页：${file} 映射到第 ${page} 页，但该页不存在`);
 }
 
-/** 图片与数据请求按资源共享，调用者取消只释放自己的持有权。 */
 export class DomAssets {
   private readonly entries = new Map<string, ImageEntry>();
   private readonly loader: DomImageLoader;
@@ -90,7 +89,6 @@ export class DomAssets {
         const data = await abortable(this.atlas(dataFile, current.controller), signal);
         const atlasFrame = data.frames[frameName]?.frame;
         if (!atlasFrame) throw new Error(`界面图集缺少图片：${file}`);
-        // 图集 JSON 用 `w`／`h` 存宽高，这里转成界面使用的 `width`／`height`。
         const { x: frameX, y: frameY, w: frameWidth, h: frameHeight } = atlasFrame;
         result = { ...source, frame: { x: frameX, y: frameY, width: frameWidth, height: frameHeight } };
       }
@@ -147,7 +145,6 @@ const browserImageLoader: DomImageLoader = {
     signal.addEventListener('abort', cancel, { once: true });
     image.onload = () => {
       image.onload = null; image.onerror = null;
-      // 解码完成后再交给调用方；只拿到宽高不够，下一次显示仍会重新解码。
       const decoded = typeof image.decode === 'function' ? image.decode() : Promise.resolve();
       void decoded.catch(() => { }).then(() => {
         if (signal.aborted) { image.removeAttribute('src'); reject(signal.reason); return; }
@@ -174,5 +171,4 @@ const browserImageLoader: DomImageLoader = {
   }
 };
 
-/** 同一页面的所有屏幕组件共享图片和图集下载。 */
 export const domAssets = new DomAssets();

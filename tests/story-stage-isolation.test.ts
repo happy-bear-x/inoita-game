@@ -121,7 +121,6 @@ test('the stage backdrop turns opaque only after a map is drawn and transparent 
   const stage = stageSnapshot({ type: 'stage', map: 'small', x: 16, y: 16, facing: 'south', playerVisible: true, cast: [] });
   const content = app.content as unknown as { map: (file: string, signal?: AbortSignal) => Promise<WorldMap> };
   try {
-    // 首张地图加载失败：舞台仍透明，正式世界应保持可见。
     content.map = async () => { throw new Error('load failed'); };
     await assert.rejects(scene.showStage(stage, new AbortController().signal, appearance));
     assert.ok(!colors.includes(STAGE_BACKDROP_COLOR));
@@ -142,7 +141,6 @@ test('the stage backdrop turns opaque only after a map is drawn and transparent 
     assert.equal(scene.player,previousPlayer);assert.equal(scene.player!.container.x,99,'补充物件不打断既有走位');
     assert.ok(scene.characters.has('entity:door'));
 
-    // 已有舞台时下一张图失败：保留已经画好的遮罩，不能露出世界。
     content.map = async () => { throw new Error('load failed'); };
     await assert.rejects(scene.showStage({ ...stage, map: 'other' }, new AbortController().signal, appearance));
     assert.equal(colors.at(-1), STAGE_BACKDROP_COLOR);
@@ -256,7 +254,6 @@ function harness(map = openStageMap('home'), playerAppearance = appearance) {
     placeAll(values: { visual: ReturnType<typeof visual>; position: { x: number; y: number }; enabled?: boolean }[]) {
       placeAllGroups.push(values.length);
       for (const value of values) {
-        // 与 MovementWorld.placeAll 一样：真正移动过的角色落在阻挡格时就近修正。
         const current = { x: value.visual.container.x, y: value.visual.container.y };
         const position = current.x === value.position.x && current.y === value.position.y
           ? value.position : navigation.nearest({ collision: mirroredCollision(value.visual.actor.collision) }, value.position);
@@ -347,7 +344,6 @@ test('cinematic travel retains formal world and only explicit bindings become wo
 test('a single-frame stage animation never writes NaN progress into the captured scene', async () => {
   const run = harness(), signal = new AbortController().signal;
   await run.presenter.begin(signal);
-  // 完整外观才能通过快照校验；这里只关心进度字段。
   run.stage.player!.actor = { id: 'hero', name: 'Hero', description: '', portrait: null, clips: {} };
   // Phaser 单帧动画的 getProgress() 是 NaN；舞台快照必须把它收敛成 undefined。
   run.stage.player!.layers.push({ anims: { currentAnim: {}, getProgress: () => NaN, isPlaying: true } } as never);
@@ -380,17 +376,14 @@ test('交还操作权时重新应用正式世界的地图音乐，回菜单后�
 
 test('deferred first stage inherits the world actor instead of resolving against its own declaration', async () => {
   const run = harness(), signal = new AbortController().signal;
-  // 正式世界已经在洞穴入口，圣女是事件 3 登记在藏身处的世界实体。
   (run.world as unknown as { map: { id: string }; player: { container: { x: number; y: number } } }).map = { id: 'depths' };
   run.world.player!.container.x = 40; run.world.player!.container.y = 168;
   (run.world as unknown as { characters: unknown[] }).characters = [{
     entity: { id: 'quest-npc-located-npc-79', characterId: 'npc-79', actor: 'saint', x: 360, y: 136 },
     actor: { id: 'saint' }, container: { x: 360, y: 136, visible: true }, clipName: 'idle-south'
   }];
-  // 上一段演出留下的最后一帧还停在同一张图、同一个旧坐标；它不是本段主角的起点。
   (run.stage as unknown as { map: { id: string } }).map = { id: 'depths' };
   run.stage.player!.container.x = 200; run.stage.player!.container.y = 184;
-  // 这一幕自己的声明把圣女写成「位置未知、从现场继承」，主角坐标只是兜底锚点。
   const action: StoryStage = { type: 'stage', map: 'depths', x: 200, y: 184, facing: 'south', playerVisible: false,
     retainPlayerPosition: true, cast: [{ id: 'saint', actor: 'saint', characterId: 'npc-79', x: 2048, y: 2048,
       facing: 'south', visible: false, unpositioned: true, inheritPosition: true }] };
@@ -547,7 +540,6 @@ test('cancelled or superseded resource loading releases the late lease without r
     if (cancellation === 'abort') abort.abort(new DOMException('cancelled', 'AbortError'));
     else scene.releaseStage();
     const rejected = assert.rejects(running, { name: 'AbortError' });
-    // An abort returns before a pending loader settles; superseding a stage also rejects when its old loader finally returns.
     if (cancellation === 'abort') await rejected;
     for (const key of pending) { frames.add(key); textureEvents.emit('addtexture', key); }
     load.emit('complete'); await rejected; await new Promise(resolve => setImmediate(resolve));
@@ -600,7 +592,6 @@ test('skipping a loading stage frees the shared texture queue for another scene'
 test('retainPlayerPosition continues from the formal world player when the stage has not shown that map yet', async () => {
   const run = harness(), signal = new AbortController().signal;
   await run.presenter.begin(signal);
-  // 本段演出的第一镜：舞台场景还没放过任何一张图（map 为空），位置只能从正式世界取。
   (run.stage as unknown as { map?: unknown }).map = undefined;
   run.stage.player!.container.x = 50; run.stage.player!.container.y = 60;
   run.world.player!.container.x = 12; run.world.player!.container.y = 34;
@@ -608,7 +599,6 @@ test('retainPlayerPosition continues from the formal world player when the stage
     { signal, skipSignal: signal });
   const stage = run.presenter.captureStage()!;
   assert.deepEqual({ x: stage.x, y: stage.y, facing: stage.facing }, { x: 12, y: 34, facing: 'south' });
-  // 没有 retainPlayerPosition 时仍用脚本坐标：台上演员各就各位，主角回到脚本写的位置。
   await run.presenter.execute({ type: 'stage', map: 'home', x: 999, y: 999, facing: 'north', playerVisible: true, cast: [] },
     { signal, skipSignal: signal });
   assert.deepEqual({ x: run.presenter.captureStage()!.x, y: run.presenter.captureStage()!.y }, { x: 999, y: 999 });
@@ -669,7 +659,6 @@ test('an emote is not drawn for a character that is not on screen', async () => 
   await run.presenter.execute({ type: 'stage', map: 'home', x: 10, y: 20, facing: 'south', playerVisible: true,
     cast: [{ id: 'hidden', actor: 'guard', x: 80, y: 90, facing: 'south', visible: false }] },
     { signal, skipSignal: signal });
-  // 隐藏角色身上的表情不再单独绘制；素材缺失也不会因此报错。
   await assert.doesNotReject(run.presenter.execute({ type: 'effect', target: 'hidden', effect: 'story-startle' },
     { signal, skipSignal: signal }));
   await run.presenter.finish(true, signal);
@@ -924,7 +913,6 @@ test('a dynamic stage keeps its walk fallback after rebuilding from a snapshot',
   await run.presenter.begin(signal);
   await run.presenter.execute({ type: 'stage', mapFromWorld: true, map: 'home', x: 10, y: 20,
     facing: 'south', playerVisible: true, cast: [] }, playback);
-  // 按快照重建（town-pose / refresh-appearance 走这条路）；快照里没有 mapFromWorld。
   const checkpoint = run.presenter.captureStage()!;
   await run.presenter.execute(checkpoint, playback);
   const movement = run.stage.movement as unknown as { walkTo(): { state: string; error?: Error } };

@@ -54,10 +54,6 @@ function drawStatus(
   view.text(text, left, y, width, 22, color, parent);
 }
 
-/**
- * 云存档页：账号/密码输入、登录注册，或已登录后的上传/下载/退出。
- * 传入 `domMode` 时显式收集 DOM 文字规格与控件句柄，无需宿主篡改 `view.text`/`view.button`。
- */
 export function drawCloudSavePage(
   view: UiSurface,
   state: CloudPageState,
@@ -169,7 +165,6 @@ export function drawCloudSavePage(
   });
   emitPageText(`cloud-${serial++}`, '云存档', 600, CLOUD_PAGE.titleY, 760, 49, GOLD, 0.5, 0);
   const panel = CLOUD_PAGE.panel;
-  // 原版图框先画，内容全部落在金线内侧的滚动区里。
   view.image(assets.frame, panel.x, panel.y, panel.width, panel.height);
   const left = CLOUD_PAGE.content.left;
   const width = CLOUD_PAGE.content.width;
@@ -178,7 +173,6 @@ export function drawCloudSavePage(
   if (!state.loggedIn) {
     emitPageText(`cloud-${serial++}`, '账号', CLOUD_PAGE.accountLabel.x, CLOUD_PAGE.accountLabel.y, 80, 28);
     emitPageText(`cloud-${serial++}`, '密码', CLOUD_PAGE.passwordLabel.x, CLOUD_PAGE.passwordLabel.y, 80, 28);
-    // 两个输入框由 DOM 覆盖层直接盖在标签右侧，不再有单独的输入弹层和入口按钮。
     emitButton('登录', CLOUD_PAGE.login.x, CLOUD_PAGE.login.y, CLOUD_PAGE.login.width, CLOUD_PAGE.login.height,
       actions.login, { fontSize: 30, disabled });
     emitButton('注册', CLOUD_PAGE.register.x, CLOUD_PAGE.register.y, CLOUD_PAGE.register.width, CLOUD_PAGE.register.height,

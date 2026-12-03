@@ -68,7 +68,6 @@ export function buildSettlementThreatActor(host: CombatSettlementHost, id: strin
   const position = active?.position ?? host.port.displayPosition?.(id) ?? { x: 0, y: 0 };
   if (!bounds) return;
   const friendly = !!(member || host.port.memberOf(enemy?.summonedBy ?? ''));
-  // Check 'player' before generic member since memberOf('player') is also truthy.
   const role: CombatThreatRole = id === 'player' ? 'player' : member ? 'member' : friendly ? 'summon' : 'enemy';
   return {
     id,

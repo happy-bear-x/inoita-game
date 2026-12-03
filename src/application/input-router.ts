@@ -66,7 +66,6 @@ export class InputRouter {
 
   /** 把原始键盘事件交给最高优先级的作用域；返回值表示这次按键是否被消费。 */
   dispatch(event: KeyboardEvent): boolean {
-    // 输入框有焦点时，按键由 DOM 自己处理；游戏层全部让路。
     if (this.textInputFocused()) {
       const handler = this.activeIn('text-input').at(0)?.handler;
       if (handler) handler(event);
@@ -75,7 +74,6 @@ export class InputRouter {
     for (const scope of INPUT_SCOPES) {
       if (scope === 'text-input') continue;
       for (const registration of this.activeIn(scope)) {
-        // 取出来再调用，处理器不依赖 `this`；适配器需要状态时自己用箭头函数包一层。
         const handler = registration.handler;
         if (handler(event)) return true;
         if (registration.exclusive()) return false;

@@ -50,7 +50,6 @@ export class SummonCombatAwareness {
         if (target?.team === 'party') this.contact(entry.actor, target, nowMs);
       }
     }
-    // 名单里只有醒着的敌人；已结束的交战按时间过期，敌人死亡由 forget 立刻清掉。
     for (const [id, at] of this.engaged) if (nowMs - at > RECENT_CONTACT_MS) this.engaged.delete(id);
     for (const [key, entry] of this.attacks) if (nowMs - entry.at > RECENT_CONTACT_MS) this.attacks.delete(key);
     for (const [id, entry] of this.friendlyTargets) if (nowMs - entry.at > RECENT_CONTACT_MS) this.friendlyTargets.delete(id);

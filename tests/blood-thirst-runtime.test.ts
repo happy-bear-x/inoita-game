@@ -96,7 +96,6 @@ test('zero damage physical outcomes still trigger the effect and positive mana a
     let rolls=0;t.mock.method(Math,'random',()=>{rolls++;return 0;});f.contact(outcome,damageKind,0);
     const accepts=damageKind==='physical'&&outcome!=='miss';
     assert.deepEqual(f.order,accepts?['health:0','life-drain','mana:7','mana-recovery']:[],`${damageKind}:${outcome}`);
-    // 物理成功还会消耗残影那两次无条件抽签里的一次（另一支手别才抽第二次）。
     assert.equal(rolls,accepts?2:0);assert.equal(f.player.player.mana,accepts?57:50);
   }
 });

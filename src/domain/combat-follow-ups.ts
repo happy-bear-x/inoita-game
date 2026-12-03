@@ -14,7 +14,6 @@ export interface CombatFollowUpPort {
   execute(casterId: string, targetId: string | undefined, skillId: string, level: number, action: SkillAction, origin: Point | undefined): void;
 }
 
-/** 私有追击沿原版顺序抽样；其延迟与主动作分开持有，不再消耗蓝量和冷却。 */
 export function combatFollowUp(kind: 'god-of-justice' | 'lightning-of-hell', casterId: string, targetId: string, port: CombatFollowUpPort): void {
   const learned = port.loadout(casterId); if (!learned) return;
   const reaction = learnedSkillReactions(port.catalog, learned.classId, learned.skills, memberSkillGrowth(casterId)).find(reaction => reaction.kind === kind);

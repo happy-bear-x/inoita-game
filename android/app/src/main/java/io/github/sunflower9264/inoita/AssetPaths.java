@@ -11,7 +11,6 @@ import java.util.Locale;
  */
 final class AssetPaths {
 
-    /** 构建产物文件名带内容哈希，可以按 immutable 缓存一年。 */
     private static final long IMMUTABLE_CACHE_MAX_AGE_SECONDS = 365L * 24 * 60 * 60;
 
     private AssetPaths() {}

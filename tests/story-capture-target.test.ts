@@ -21,7 +21,6 @@ const neighbor=read<WorldMap>('maps/'+map.exits[0].destination);
 const returnExit=neighbor.exits.find(exit=>exit.destination===map.id)!;
 const quest=published.quests.find(quest=>quest.id==='quest-248')!,enemyId='enemy-jagged-teeth-rats-1';
 const definition=battle.enemies.find(enemy=>enemy.id===enemyId)!;
-// 使用正式任务、敌人、生成点和出口，隔离本条捕捉规则，无需重跑前十章。
 const content:Campaign={...published,quests:[quest],questGroups:[],events:[]};
 const ui:StoryUI={async dialogue(){},async choice(_prompt,options){return options[0];},async questPopup(){},
   closeDialogue(){},skipDialogue(){}};

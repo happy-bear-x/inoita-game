@@ -136,7 +136,6 @@ function packEffects(): {
       allFrames.push({ file: strip.file, indexInFile, grid, palette: strip.palette, width: strip.width, height: strip.height });
     });
   }
-  // 按高度降序排列以最大化货架紧凑度
   allFrames.sort((a, b) => b.height - a.height || b.width - a.width);
 
   const placed: PlacedFrame[] = [];
@@ -391,14 +390,11 @@ function insertSpearIntoFrame(
     const frontSpearArms = armsWithLayer.filter(a => a.layer === 'front-of-spear').map(a => a.part);
 
     if (insertMode === 'back') {
-      // 北向攻击 / 南向过顶蓄势：长枪在身前（镜头背面），behind-spear 手臂覆于枪杆之上且位于躯干/披风之后
       return [...behindTorsoArms, shiftedSpear, ...behindSpearArms, ...backList, torsoOut, ...frontSpearArms, ...afterList];
     }
     if (insertMode === 'front') {
-      // 南向前景挥扫 / 上挑：长枪与实握前手位于身体及头脸前方
       return [...backList, ...behindTorsoArms, torsoOut, ...behindSpearArms, ...afterList, shiftedSpear, ...frontSpearArms];
     }
-    // 默认双手实握遮挡顺序（西/东向与南向腰胸高度招式）：头脸压在肩上，前手实握于枪杆前方
     return [...backList, ...behindTorsoArms, torsoOut, ...behindSpearArms, shiftedSpear, ...frontSpearArms, ...afterList];
   }
 
@@ -438,7 +434,6 @@ function insertSpearIntoFrame(
     if (idx >= 0) { stripped.splice(idx, 0, shiftedSpear); return stripped; }
   }
   if (insertMode === 'before-right-arm-south') {
-    // 南向单手持枪：插入在胸甲 coat-front[0] 与握枪右臂（scaleX=-1）之前，使手后配重杆自然收在右肩后、右手握于木杆之上、手前长杆与枪头伸于右前
     const armIdx = stripped.findIndex(part => part.part === 'coat-front' && (part.piece === 9 || part.piece === 5) && part.scaleX === -1);
     const torsoIdx = stripped.findIndex(part => part.part === 'coat-front' && part.piece < 5);
     const candidates = [armIdx, torsoIdx].filter(i => i >= 0);
@@ -449,7 +444,6 @@ function insertSpearIntoFrame(
     return [shiftedSpear, ...stripped];
   }
   if (insertMode === 'before-right-arm-north') {
-    // 北向单手持枪：左臂保持原版自然垂摆，右臂（scaleX=1）微曲执握 ~45% 黄金重心位，长枪插在右臂与披风之前（铁镦收在右脚外侧 x>=5 零漏枪把）
     const upgraded = stripped.map(part => (
       part.part === 'coat-front' && isCoatFrontArm(part) && part.scaleX === 1
         ? { ...part, piece: 7, x: 3, y: part.y - 2, scaleX: 1, scaleY: 1, angle: 0 }
@@ -465,13 +459,11 @@ function insertSpearIntoFrame(
     return [shiftedSpear, ...upgraded];
   }
   if (insertMode === 'single-hand-west') {
-    // 西/东向单手持枪：近侧握枪手自然垂在肩正下方实握 ~48% 黄金重心位（左右 1:1 平衡），远侧空手在躯干后方自然呼吸/摆臂且绝不与枪杆穿模
     const bodyNoArms = stripped.filter(part => !(part.part === 'coat-front' && isCoatFrontArm(part)));
     const torsoIdx = bodyNoArms.findIndex(part => part.part === 'coat-front');
     const torso = bodyNoArms[torsoIdx];
     const isWalk = torso ? torso.x < 0 : false;
     const torsoDy = torso?.y ?? 0;
-    // 从 shiftedSpear.x 反推迈步水平微摆（idle baseX=5 -> 0，walk F0..F3=0 / F4..F7=-1）
     const strideDx = isWalk ? (shiftedSpear.x - 5) : 0;
     const farEmptyArm: CostumePart = {
       part: 'coat-front',
@@ -519,7 +511,6 @@ function insertSpearIntoFrame(
     return [shiftedSpear, ...stripped];
   }
   if (insertMode === 'on-back-north') {
-    // 北向脱战背枪：压在背部盔甲与披风表面，但位于颈脸与头发/头盔之下，避免枪杆横切后脑勺头发
     const headIdx = stripped.findIndex(part => part.part === 'body' || part.part === 'head-front' || part.part === 'head-back');
     if (headIdx >= 0) { stripped.splice(headIdx, 0, shiftedSpear); return stripped; }
     stripped.push(shiftedSpear);
@@ -651,7 +642,6 @@ function run(): void {
   const poses: Record<string, CostumePose> = {};
   const stancePoses: Record<string, string> = {};
 
-  // 1. 基础动作（持枪待机 / 持枪行走 / 脱战斜背待机与行走 / 基础直刺与横扫原型 / 立枪对照）
   for (const recipe of SPEAR_CYCLE_RECIPES.filter(r =>
     r.clip.startsWith('idle-') || r.clip.startsWith('walk-')
     || r.clip.startsWith('town-idle-') || r.clip.startsWith('town-walk-'))) {
@@ -662,13 +652,11 @@ function run(): void {
     poses[recipe.id] = buildKeyframedPose(wardrobe, recipe);
     stancePoses[recipe.clip] = recipe.id;
   }
-  // 游龙步与疾风枪势共用同一套「立枪聚气」四向姿态（不重复冗余导出姿态 JSON）
   for (const facing of ['south', 'west', 'north', 'east'] as const) {
     const buffPoseId = `prototype-spear-buff-cast-${facing}`;
     stancePoses[`skill-dragon-step-${facing}`] = buffPoseId;
     stancePoses[`skill-gale-stance-${facing}`] = buffPoseId;
   }
-  // 长枪阵亡：西/北向共用南向倒地，东向镜像（与原版 sharedPoses.die-* 口径一致）
   stancePoses['spear-die-west'] = 'prototype-spear-die-south';
   stancePoses['spear-die-north'] = 'prototype-spear-die-south';
 

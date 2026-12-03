@@ -5,7 +5,6 @@ import { validateStoryStageSnapshot, type StoryStage, type StoryStageSnapshot } 
 import { encounterSpawnId } from './story-world.ts';
 import { freezeSnapshot, storyDevMode } from './dev-mode.ts';
 
-/** 一次连续执行最多推进的剧情节点数，防止条件环让播放停不下来。 */
 const MAX_STORY_EXECUTION_STEPS = 1000;
 const STORY_EXECUTION_TRACE_SIZE = 12;
 /** 遭遇结果记账只保留最近这么多次，避免快照无限增长。 */
@@ -101,7 +100,6 @@ interface PreparedStory {
 }
 const preparedStories = new WeakMap<StoryGraph, PreparedStory>();
 
-/** 内容身份稳定；播放器、存档校验和预演共用隔离后的只读脚本与索引。 */
 function prepareStory(source: StoryGraph): PreparedStory {
   const cached = preparedStories.get(source);
   if (cached) return cached;
@@ -212,10 +210,8 @@ export class StoryRuntime {
   private readonly port: StoryRuntimePort;
   private readonly nodes: ReadonlyMap<string, StoryNode>;
   private readonly eventIndex: ReadonlyMap<StoryTriggerSource, readonly StoryEvent[]>;
-  /** 可信检查点的廉价校验查这张表，不再线性扫事件。 */
   private readonly eventIds: ReadonlySet<string>;
   private state: StoryRuntimeSnapshot = emptySnapshot();
-  /** 按数组引用缓存的完成事件集合；状态不可变，数组换了才重建。 */
   private completedEventCache?: { events: readonly string[]; values: Set<string> };
   private queue: PendingWork[] = [];
   private controller = new AbortController();
@@ -239,10 +235,6 @@ export class StoryRuntime {
     this.port = port;
   }
   get busy(): boolean { return this.playing; }
-  /**
-   * 进入「接管游戏」状态。筛选阶段不调用；只有确定要执行节点时才调用。
-   * 一次 drain 至多进入一次，因此队列里几经反复也只有一对 `onBusy`。
-   */
   private enterPlayback(): void {
     if (this.playing) return;
     this.playing = true;
@@ -262,7 +254,6 @@ export class StoryRuntime {
     if (run) return run.status as 'running' | 'waiting';
     return this.completedEvents().has(id) ? 'completed' : 'idle';
   }
-  /** 按数组引用缓存完成事件集合；`completedEvents` 每次变化都会换一根新数组。 */
   private completedEvents(): Set<string> {
     const cached = this.completedEventCache;
     if (cached?.events === this.state.completedEvents) return cached.values;
@@ -272,7 +263,6 @@ export class StoryRuntime {
   }
   /** 状态不可变，快照直接共享引用；开发/测试模式在这里递归冻结，写坏快照会立刻报错。 */
   snapshot(): StoryRuntimeSnapshot { return freezeSnapshot(this.state); }
-  /** 运行时自己的写入口：状态已经由本类产出，只冻结引用，不再校验。 */
   private install(snapshot: StoryRuntimeSnapshot): StoryRuntimeSnapshot {
     this.state = freezeSnapshot(snapshot);
     return this.state;
@@ -311,7 +301,6 @@ export class StoryRuntime {
     this.validateRestoreSnapshot(result);
     return result;
   }
-  /** 读档级全量校验；只给外部存档/检查点入口和开发模式的内部检查点用。 */
   private validateRestoreSnapshot(result: StoryRuntimeSnapshot): void {
     if ((result.version !== 2 && result.version !== 3) || !Number.isSafeInteger(result.sequence) || result.sequence < 0) throw new Error('剧情检查点版本或序号无效');
     const ids = new Set<string>();
@@ -354,7 +343,6 @@ export class StoryRuntime {
   }
   restore(snapshot: StoryRuntimeSnapshot): void {
     const next = this.prepareRestore(snapshot);
-    // Explicit restoration replaces the old baseline; cancel only its pending playback.
     this.active = undefined; this.cancel(); this.install(next);
   }
   cancel(): void {
@@ -365,7 +353,6 @@ export class StoryRuntime {
       this.pending?.work.resolve(false); this.pending = undefined;
       this.epoch++; this.controller = new AbortController();
       for (const pending of this.queue.splice(0)) pending.resolve(false);
-      // `leavePlayback` 只在真的在播放时才通知端口，因此取消一次纯筛选不会放掉别人的锁。
       this.draining = false; this.leavePlayback();
     }
   }
@@ -385,7 +372,6 @@ export class StoryRuntime {
           if (!this.current(epoch, signal) || this.isAbort(error)) pending.resolve(false);
           else {
             pending.reject(error);
-            // Keep occurrences in the checkpoint; recovery first resumes the failed node.
             for (const queued of this.queue.splice(0)) queued.resolve(false);
             break;
           }
@@ -426,25 +412,18 @@ export class StoryRuntime {
       this.guard(epoch, signal);
       if (this.port.validOccurrence?.(occurrence) === false) break;
       const event = events[index];
-      // 存储剩余候选；当前节点由 runs 独立恢复。
       this.install({
         ...this.state, pendingOccurrences: this.state.pendingOccurrences.map(pending =>
           this.occurrenceKey(pending.occurrence) === key ? { ...pending, nextEventIndex: index + 1 } : pending)
       });
-      // 调试焦点只影响自动派发；显式 start/script 不经过这里。被过滤的事件也推进游标，
-      // 之后解除过滤时同一发生不会回头补演。
       if (this.port.eventAllowed?.(event) === false) continue;
-      // 地图实体上报已选定的近身事件；旧检查点里的靠近通知只带人物编号。
       const expectedKey = event.source === 'near' && occurrence.entity !== undefined ? event.id : event.key ?? (event.source === 'near' ? event.nearCharacterId ?? event.near : event.source === 'region' ? event.id : undefined);
       if ((expectedKey !== undefined && expectedKey !== occurrence.key) || (event.map !== undefined && event.map !== occurrence.map)
         || (event.entity !== undefined && event.entity !== occurrence.entity) || this.handled(event, occurrence)
         || (event.condition && !this.port.evaluate(event.condition))) continue;
-      // 走到这里说明这次通知真的匹配到了事件：从这一刻起剧情要接管游戏。
       this.enterPlayback();
       const run = this.createRun(event.script, event.id, occurrence.id, occurrence);
       played = await this.execute(run.id, signal, epoch) || played;
-      // 一次选择只执行一条选择事件；新的选择会作为新的发生排进队列。
-      // 否则同一次发生会继续扫描后面的候选，把玩家刚选出的下一条分支也顺手跑掉。
       if (occurrence.source === 'choice') break;
     }
     this.install({ ...this.state, pendingOccurrences: this.state.pendingOccurrences.filter(pending => this.occurrenceKey(pending.occurrence) !== key) });
@@ -468,8 +447,6 @@ export class StoryRuntime {
   }
   resume(): Promise<boolean> {
     return this.enqueue(async (signal, epoch) => {
-      // 只有真的有节点在跑才需要接管（重试失败节点就是这种情况）。空恢复——比如读档进场——
-      // 不该闪一次锁；待处理的候选由下面的 `processOccurrence` 在自己匹配时进入。
       if (this.state.runs.some(run => run.status === 'running')) this.enterPlayback();
       await this.port.recover?.({ signal, epoch, runId: 'recovery' }); this.guard(epoch, signal);
       let played = false;
@@ -537,12 +514,10 @@ export class StoryRuntime {
         else command.command.map = map;
         delete command.command.mapFromStage;
       }
-      // 只替换这一条 run，其余运行和顶层字段保持引用；快照不再整份深拷贝。
       let nextRun: StoryRun = { ...run, stage: result.stage ?? run.stage };
       switch (node.exit.type) {
         case 'next': {
           nextRun.cursor = node.exit.target;
-          // 有调用栈时下一节点可能只是弹栈返回，不能当作事件结束。
           if (!nextRun.stack?.length && this.emptyEndNode(node.exit.target)) nextRun.status = 'completed';
           break;
         }
@@ -568,14 +543,12 @@ export class StoryRuntime {
         }
         case 'defer': nextRun.status = 'deferred'; break;
         case 'end': {
-          // 返回栈来自共享快照，先切出新数组再退一层。
           const stack = nextRun.stack;
           if (stack?.length) { nextRun.stack = stack.slice(0, -1); nextRun.cursor = stack[stack.length - 1]!; break; }
           nextRun.status = 'completed'; break;
         }
       }
       let completedEvents = this.state.completedEvents;
-      // 空结束节点已经折进这一提交，完成条件只看最终状态，不再要求出口类型是 `end`。
       if (nextRun.status === 'completed' && run.eventId && !this.completedEvents().has(run.eventId))
         completedEvents = [...completedEvents, run.eventId];
       let handledOccurrences = this.state.handledOccurrences;
@@ -618,7 +591,6 @@ export class StoryRuntime {
       const next: StoryRuntimeSnapshot = freezeSnapshot({ ...this.state, runs, completedEvents, handledOccurrences, occurrenceSequences, encounterResults });
       let commit: StoryNodeCommit = { commands, checkpoint: next, eventId: run.eventId, node: run.cursor, runId: run.id, stage };
       if (node.exit.type === 'branch') {
-        // 命令先落地，再读真实状态求值；分支游标替换成一条新的 run 对象。
         this.port.apply(commit);
         const takeThen = this.port.evaluate(node.exit.condition);
         nextRun = { ...nextRun, cursor: takeThen ? node.exit.then : node.exit.otherwise };

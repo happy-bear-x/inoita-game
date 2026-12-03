@@ -29,7 +29,6 @@ const companionCriticalBonuses = companionScaling.map(b => Math.trunc((400 + (1 
 type MemberId = 'player' | 'ally' | 'target';
 
 function fixture() {
-  // Controlled panels isolate this passive; World computes attributes, selection and both hits.
   const conditions = new CombatConditions();
   const hits: { sourceId: string; hand: AttackContact['hand']; hit: PhysicalHit }[] = [];
   const ranks: Record<MemberId, number> = { player: 1, ally: 8, target: 0 };

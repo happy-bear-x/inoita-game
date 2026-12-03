@@ -38,12 +38,10 @@ test('hit flash tints the sprite white without filters and restores it after ren
   const f=fixture();
   f.renderer.flash(f.character,f.scene);
   f.renderer.flash(f.character,f.scene);
-  // 同一帧内重复触发只挂一个渲染后回调，避免恢复两次。
   assert.equal(f.events.listenerCount('postrender'),1);
   assert.equal(f.sprite.isTinted,true);
   assert.equal(f.sprite.tintTopLeft,0xffffff);
   assert.equal(f.sprite.tintMode,TINT_FILL);
-  // 闪白不再为角色开滤镜。
   assert.equal(f.filter.active,false);
   f.events.emit('postrender');
   assert.equal(f.sprite.isTinted,false);

@@ -105,7 +105,6 @@ export function installDisplayFramePacing(host: DisplayFramePacingHost): {
   if (!hasNativeDisplayRate()) void detectRefreshRate().then(applyMeasuredFrameLimit);
   // 启动初期浏览器可能还没按高刷回调，量到的值会偏低；3 秒后补测一次。
   const settleRefreshTimer = window.setTimeout(remeasureNow, REFRESH_RECHECK_AFTER_BOOT_MS);
-  // 进图/读档完成时加载压力已经结束，此时再量一次，拿到的才是屏幕真实节奏。
   let startRefreshTimer = 0;
   const remeasureAfterStart = (): void => {
     window.clearTimeout(startRefreshTimer);
@@ -252,7 +251,6 @@ const SCENE_PAUSE_SETTLE_EVENTS = ['pause', 'resume', 'shutdown', 'sleep', 'wake
 export interface ScenePauseCoordinator {
   /** 按当前提交态与本帧已排队状态决定是否入队 pause/resume，消除重复暂停警告并保留同帧恢复。 */
   setPaused(scene: PauseCoordinatableScene | undefined, paused: boolean): void;
-  /** 包装成 installPageSuspensionLifecycle 使用的场景端口。 */
   port(scene: PauseCoordinatableScene | undefined): SuspendableScenePort | undefined;
 }
 

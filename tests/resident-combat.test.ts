@@ -27,7 +27,6 @@ test('runtime resident resources only retain common combat feedback', () => {
 
 test('scoped resident packs keep only the active class and owned companion appearances', () => {
   const full = residentCombatAssets({ battle, wardrobe, world, companions });
-  // 同一图集页在不同范围里会合并不同的帧集合；冲突检查只比较文件、页和帧布局。
   const layout = (asset: unknown): string => {
     const rest = { ...(asset as Record<string, unknown>) };
     delete rest.frames;
@@ -93,7 +92,6 @@ test('base-only class scope keeps base actions and excludes skill clips and icon
   const keys = new Set(pack.assets.map(asset => asset.key));
   const baseClips = (Object.keys(character.actor.clips) as ClipName[]).filter(name => !name.startsWith('skill-'));
   const skillClips = (Object.keys(character.actor.clips) as ClipName[]).filter(name => name.startsWith('skill-'));
-  // 图集按页共享：基础动作的页必须都在，技能动作不能额外带进只在技能里出现的页。
   const clipKeys = (names: ClipName[]): Set<string> =>
     new Set(characterAssets(character.actor, names).map(asset => asset.key));
   const baseKeys = clipKeys(baseClips), skillKeys = clipKeys(skillClips);

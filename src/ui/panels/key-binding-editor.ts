@@ -5,7 +5,6 @@ import type { DomLabel, DomUi } from '../dom/dom-ui.ts';
 import type { UiNode, UiSceneHost } from '../dom/node.ts';
 import { GOLD, UiSurface } from '../widgets.ts';
 
-/** 左列：移动、切人、切组、菜单；右列：六个快捷位。 */
 const LEFT_ACTIONS: readonly KeyBindingAction[] = [
   'move.up', 'move.down', 'move.left', 'move.right',
   'party.previous', 'party.next', 'wheel.next', 'menu'
@@ -15,19 +14,12 @@ const ROW_TOP = 148, ROW_HEIGHT = 42, BUTTON_WIDTH = 160, BUTTON_HEIGHT = 36;
 const ACTION_BUTTON_FONT = 18, FOOTER_BUTTON_HEIGHT = 52;
 const FOOTER_BUTTON_FONT = Math.min(22, FOOTER_BUTTON_HEIGHT * .42);
 
-/** 一条待输出的 DOM 文字；坐标是 960×640 面板坐标。 */
 interface DomTextSpec {
   key: string; text: string; x: number; y: number; size: number;
   color: string; anchorX: number; anchorY: number; width?: number;
   align: 'left' | 'center' | 'right';
 }
 
-/**
- * 设置里的键位编辑面板。点击某个动作后按下新键；冲突或保留键直接显示原因，
- * 成功的绑定立即生效并写入本机存储。
- *
- * 文字统一交给 DOM：面板自己的 `UiSurface` 只负责图框、按钮底图和命中区。
- */
 export class KeyBindingEditor {
   private readonly scene: UiSceneHost;
   private readonly preferences: KeyBindingPreferences;
@@ -57,7 +49,6 @@ export class KeyBindingEditor {
     this.render(); this.canvas.visible(true); this.layout();
   }
 
-  /** 只隐藏并清捕获，不清空面板：避免在按钮自己的 pointerup 里销毁对象。 */
   close(): void {
     this.active = false; this.capture = undefined; this.canvas.visible(false); this.applyDom();
   }
@@ -112,7 +103,6 @@ export class KeyBindingEditor {
     const v = this.canvas;
     v.clear();
     this.domSpecs = []; this.bindingButtons.clear();
-    // 桌面键位页是独立整页，铺深色底板；透明底会让文字和按钮跟游戏画面混在一起。
     v.frame(this.assets, 0, 0, 960, 640);
     this.pushText('title', '键位设置', 480, 24, 34, GOLD, .5, 0);
     this.pushText('hint', '点击动作后按下新按键；鼠标左键攻击固定', 480, 76, 20, GOLD, .5, 0);
@@ -163,7 +153,6 @@ export class KeyBindingEditor {
     this.domSpecs.push({ key, text, x, y, size, color, anchorX, anchorY, width, align });
   }
 
-  /** 把面板坐标里的文字规格投影到画框 CSS 坐标；面板隐藏时一并收起。 */
   private applyDom(): void {
     const dom = this.dom;
     if (!dom) return;

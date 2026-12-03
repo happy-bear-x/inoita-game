@@ -41,7 +41,6 @@ test('native assassination progress requires a defeat and markers follow its del
 });
 test('journal-external quests keep scene markers because journal: false only hides the journal',()=>{
  const session=new Session(campaign);
- // quest-381「序幕_战斗任务」不进任务日志，但它的交付对象是丛林路障，玩家必须能找到。
  assert.equal(session.questBook.journalVisible('quest-381'),false);
  assert.equal(session.accept('quest-381'),true);
  assert.equal(session.status('quest-381'),'ready');
@@ -51,7 +50,6 @@ test('journal-external quests keep scene markers because journal: false only hid
 
 test('journal-external active goal targets keep scene markers until the goal is done',()=>{
  const session=new Session(campaign);
- // 山寨开关是日志外任务 quest-150 的交互目标；目标没完成前也要看见。
  assert.equal(session.accept('quest-150'),true);
  assert.equal(session.status('quest-150'),'active');
  assert.equal(session.marker('switch-81c1a471','npc-297'),'active');
@@ -74,14 +72,11 @@ test('talk and interact goal markers disappear once the goal is complete',()=>{
 
 test('an arrival next to an exit does not re-trigger before the player walks clear',()=>{
  const exits=[{x:32,y:32,width:16,height:16,destination:'next'},{x:32,y:48,width:16,height:16,destination:'next'}];
- // 落点离出口只有 8 像素：向东一步就压住出口，也不能立刻回上一张图。
  const gate=new ExitTrigger(exits,{x:24,y:40});
  assert.equal(gate.update({x:25,y:40},true),null,'贴门落点先锁住');
  assert.equal(gate.update({x:40,y:40},true),null,'没走满 80 像素前仍然锁住');
- // 还没走满 80 像素，继续走；累计满 80 后主动走回来才允许离开。
  assert.equal(gate.update({x:0,y:40},true),null);
  assert.equal(gate.update({x:40,y:40},true),exits[0]);
- // 触发后整簇门洞重新上锁，原地再调用不会重复触发。
  assert.equal(gate.update({x:40,y:40},true),null);
  gate.update({x:0,y:40},true);
  assert.equal(gate.update({x:40,y:40},true),exits[0]);
@@ -102,7 +97,6 @@ test('the foot can reach a blocked edge exit from its walkable approach',()=>{
  const exit={x:48,y:16,width:16,height:16},gate=new ExitTrigger([exit],{x:0,y:24});
  const p=new NavigationWorld(map).constrainTerrain({x:24,y:24},30,0);
  assert.ok(p.x<48&&canStandOnTerrain(map,p.x,p.y));
- // 先走满 80px 缓冲区；这一段只验证距离，不验证地形。
  assert.equal(gate.update({x:0,y:104},true),null);
  assert.equal(gate.update(p,true),exit);
 });
@@ -134,7 +128,6 @@ test('actor markers reuse the quest book version instead of rescanning every que
   assert.equal(scans,base,'任务簿版本不变时不再扫描任务表');
 });
 
-/** 创建一条一次性遭遇、记录它的怪物永久死亡，并结算。 */
 function settleEncounter(session:Session,id:string,map:string):string{
   const enemyId='enemy-wild-wolf-1';
   session.applyStoryCommands([{type:'encounter',encounter:{id,map,status:'active',spawns:[{id:'mob',enemyId,x:128,y:128}]}}]);

@@ -572,7 +572,6 @@ export class UiNode {
     return { x, y, width, height, contains: (px, py) => px >= x && px <= x + width && py >= y && py <= y + height };
   }
 
-  // 同值短路，避免构造期重复写位置与尺寸触发样式重算
   protected setStyle(property: string, value: string): void {
     if (this.styles.get(property) === value) return;
     this.styles.set(property, value);

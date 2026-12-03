@@ -37,7 +37,6 @@ export async function prepareSavedCandidate(
     candidate = prepareSavedGame(game, app);
     await app.content.map(candidate.map.file, request);
   } catch (error) {
-    // 取消不是存档损坏，保留原错误让读档入口记录取消而不误报损坏。
     if (slot === undefined || request.aborted) throw error;
     globalThis.storyDiagnostics?.record('load-validation-failed', {
       slot,
@@ -427,7 +426,6 @@ export async function restoreSavedCheckpoint(
         elapsedMs: Math.round((performance.now() - started) * 10) / 10,
         error,
       });
-      // 阵亡面板在停旧场景时已销毁；此时拉起可回主菜单的错误页避免黑屏卡死。
       if (stopping && app.mode === 'game') {
         const message = error instanceof Error ? error.message : '返回检查点失败，请返回主菜单重试。';
         app.ui.error(message, () => { void ctx.returnToMenu({ force: true }); }, '返回主菜单');

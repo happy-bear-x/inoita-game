@@ -49,7 +49,6 @@ export interface StoryUiOverlayHost {
   sync(): void;
 }
 
-/** 正式菜单弹层、提示条、滚动登记表与 DOM 文字覆盖控制器（状态拥有者）。 */
 export class StoryUiOverlayController {
   modalBox: { width: number; height: number } = { width: tradeLayout.quantity.width, height: tradeLayout.quantity.height };
   modalActive = false;

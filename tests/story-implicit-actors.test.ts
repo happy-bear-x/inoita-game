@@ -75,7 +75,6 @@ test('the presenter never moves an unpositioned actor into the map, including sk
   const movement={position(){return {x:2048,y:2048};},placeAll(values:unknown[]){placements.push(...values);},place(){throw new Error('offstage walk must not place');},
     walkTo(){throw new Error('offstage walk must not navigate');}};
   const presenter=new StoryPresenter({} as never,()=>({} as never),()=>({movement} as never));
-  // 逻辑舞台必须同时带主角和绑定的伊万；只有 bindings 时同步场景无法完成。
   Object.assign(presenter,{actors:new Map([['entity:ivan',performer]]),state:{
     bindings:[['player','player'],['ivan','entity:ivan']],
     scene:{actors:[{id:'player',actor:'hero',x:0,y:0,facing:'south',visible:true},
@@ -170,8 +169,6 @@ test('event 4 inherits the saint from the arrival map when the current stage cas
   const apply=(event:number)=>{for(const node of campaign.scripts['event-'+event].nodes)for(const command of node.commands)if(command.type==='world')state.apply(command.command);};
   apply(2);apply(3);
   const declaration=firstStage(4);
-  // 同一张图的舞台没有带上她（重播、上一幕收起）时，必须回到到达地图的世界投影找人，
-  // 不能因为 current.cast 缺人就把圣女判成不在场。
   const resolved=resolve(declaration,stage('silent-cave-depths',[]),arrival(state,'silent-cave-depths'));
   const saint=resolved.cast.find(member=>member.characterId==='npc-79')!;
   assert.deepEqual([saint.x,saint.y,saint.visible,saint.unpositioned],[360,136,true,undefined]);
@@ -204,14 +201,12 @@ test('剧情临时角色只活到本次访问，登记过的圣女跨访问保�
   assert.ok(registered,'事件 3 的 0x22 登记把圣女留在地图上');
   assert.deepEqual([registered.x,registered.y,registered.visible],[360,136,true]);
 
-  // 离开再回来：临时角色随旧访问清掉，0x22 登记的圣女留下。
   state.apply({kind:'travel',destination:{map:'silent-cave-entrance',x:616,y:72,facing:'south'}});
   state.apply({kind:'travel',destination:{map:'silent-cave-depths',x:200,y:232,facing:'south'}});
   const afterVisits=actors();
   assert.ok(!afterVisits.some(member=>['npc-56','npc-83','npc-84','npc-85'].includes(member.characterId!)),'临时角色不跨访问');
   assert.ok(afterVisits.some(member=>member.characterId==='npc-79'),'登记角色跨访问保留');
 
-  // 事件 4 演完注销登记；事件 5 再次入洞时，圣女与倒下的士兵都只留在舞台上。
   apply(4);apply(5);
   state.apply({kind:'travel',destination:{map:'silent-cave-entrance',x:616,y:72,facing:'south'}});
   state.apply({kind:'travel',destination:{map:'silent-cave-depths',x:200,y:232,facing:'south'}});

@@ -52,13 +52,10 @@ export function experienceAfterReward(catalog: Pick<CharacterStatsCatalog, 'maxL
 export interface CharacterPanel {
   attributes: PrimaryAttributes; maxHealth: number; maxMana: number;
   physicalAttack: number; magicAttack: number; criticalRate: number; hitRate: number;
-  /** 装备与体力合计的原始防御；defense 保留面板上的有效防御。 */
   baseDefense: number;
-  /** 装备魔抗的有符号合计，供战斗合并被动与Buff后再限制上界。 */
   baseMagicResistance: number;
   criticalDamage: number; defense: number; defenseRate: number; physicalResistance: number; magicResistance: number;
   evasionRate: number; weaponBlock: number; shieldBlock: number;
-  /** 实际副手物品是盾；原版盾挡属性只在这种情况给出数值。 */
   offhandShield: boolean;
   hitBase: number; hitBonus: number; evasionBase: number; evasionBonus: number;
   criticalResistance: number; criticalDamageResistance: number;
@@ -66,33 +63,20 @@ export interface CharacterPanel {
 const emptyAttributes = (): PrimaryAttributes => ({ strength: 0, dexterity: 0, vitality: 0, intelligence: 0, mentality: 0 });
 const trunc = Math.trunc;
 
-/** 千分比满额，同时是各加成式的分母。 */
 const PER_MILLE = 1000;
-/** 武器类型给力量的加成率（千分比）：双手 700、长枪 650、长剑／斧／锤 600、其余武器 500。 */
 const STRENGTH_RATE_TWO_HANDED = 700, STRENGTH_RATE_SPEAR = 650, STRENGTH_RATE_MARTIAL = 600, STRENGTH_RATE_OTHER = 500;
-/** 法杖与宝珠给智力的加成率（千分比）：法杖 600、宝珠 700，其余武器满额。 */
 const INTELLIGENCE_RATE_STAFF = 600, INTELLIGENCE_RATE_ORB = 700;
-/** 法杖与宝珠给精力的加成率（千分比），其余武器满额。 */
 const MENTALITY_RATE_CASTING = 600;
-/** 敏捷对物攻的贡献折半。 */
 const DEXTERITY_ATTACK_DIVISOR = 2;
-/** 最大生命 = 基础值 + 等级 × 每级 + 体力 × 每点。 */
 const BASE_HEALTH = 640, HEALTH_PER_LEVEL = 72, HEALTH_PER_VITALITY = 80;
-/** 最大魔法的基础值，其余来自加成。 */
 const BASE_MAX_MANA = 200;
-/** 命中基础 = 该系数 ×（敏捷 + 精力）。 */
 const HIT_BASE_PER_POINT = 4;
-/** 回避加成与回避显示的千分比上限。 */
 const RATE_CAP = 750;
-/** 默认暴击率、暴击伤害与武器格挡（千分比）。 */
 const DEFAULT_CRITICAL_RATE = 30, DEFAULT_CRITICAL_DAMAGE = 1000, DEFAULT_WEAPON_BLOCK = 30;
-/** 命中显示 =（1000 × 命中基础 + 分子）/（命中基础 + 等级 + 偏移）+ 加成 + 常数项，千分比。 */
 const HIT_NUMERATOR = 20000, HIT_LEVEL_OFFSET = 35, HIT_DISPLAY_BONUS = 100;
-/** 回避显示 = min(750, 1000 + 加成 −（等级系数 × 等级 + 常数）/（每级除数 × 等级 + 敏捷 + 偏移））。 */
 const EVASION_LEVEL_FACTOR = 5000, EVASION_CONSTANT = 1000000, EVASION_LEVEL_DIVISOR = 5, EVASION_DEXTERITY_OFFSET = 1200;
 
 const MAX_ENHANCEMENT_LEVEL = 30;
-/** 开槽先过 80% 判断，再按权重依次累加决定孔数。 */
 const SOCKET_CHANCE_PERCENT = 80, SOCKET_WEIGHTS = [35, 30, 20, 15];
 
 function hitRateFor(hitBase: number, hitBonus: number, level: number): number {
@@ -104,12 +88,6 @@ function evasionRateFor(evasionBonus: number, dexterity: number, level: number):
     - trunc((EVASION_LEVEL_FACTOR * level + EVASION_CONSTANT) / (EVASION_LEVEL_DIVISOR * level + dexterity + EVASION_DEXTERITY_OFFSET)));
 }
 
-/**
- * 把常驻被动叠到人物状态页上。只改显示用的派生字段；`baseDefense` 和
- * `baseMagicResistance` 保持原始值，战斗仍从基础值重新叠加，避免同一份被动算两次。
- * `resolve` 可选：由战斗侧提供时，它已经负责叠加常驻被动和 Buff，本函数不再单独套 `modifiers`，
- * 避免同一份被动算两次。菜单打开时战斗已暂停，调用方每次重绘读一次即可，不需要逐帧刷新。
- */
 export function effectiveCharacterPanel(panel: CharacterPanel, level: number, modifiers: readonly AttributeModifier[],
   resolve?: (key: string, base: number) => number, baseZealotRate = 0): CharacterPanel {
   const value = resolve ?? ((key: string, base: number) => applyAttributeModifiers(key, base, modifiers));
@@ -141,7 +119,6 @@ export function effectiveCharacterPanel(panel: CharacterPanel, level: number, mo
   };
 }
 
-/** 固定种子只决定物品实例的初次掷骰；重算面板不会重新生成词条。 */
 function itemRandom(identity: string): (min: number, max: number) => number {
   let seed = 2166136261;
   for (const char of identity) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0;
@@ -202,7 +179,6 @@ export function calculateCharacter(catalog: CharacterStatsCatalog, items: ItemCa
   };
 }
 
-/** 角色面板转成战斗取值的基础形态；被动、增益和副手资格由战斗条件继续叠加。 */
 export function fighterBaseFromPanel(panel: CharacterPanel, level: number, zealotRate = 0): PhysicalFighter {
   return {
     level, physicalAttack: panel.physicalAttack, defense: panel.baseDefense, defenseRate: panel.defenseRate,
@@ -215,10 +191,6 @@ export function fighterBaseFromPanel(panel: CharacterPanel, level: number, zealo
   };
 }
 
-/**
- * 只读预览：把目标装备的宝石词条换成 `gemModifiers` 后重算面板。
- * 目标已穿戴时替换原槽位；目标在背包里且给了空槽时按「装备后」放进该槽。
- */
 export function previewGemPanel(options: {
   catalog: CharacterStatsCatalog; items: ItemCatalog; classId: string; level: number;
   allocated: PrimaryAttributes; equipped: Equipment; bag: Bag;
@@ -232,7 +204,6 @@ export function previewGemPanel(options: {
   const equipped: Partial<Record<EquipmentSlot, ItemInstance>> = {};
   for (const [key, id] of Object.entries(options.equipped)) if (id) equipped[key as EquipmentSlot] = options.bag.get(id);
   const targetSlot = slot ?? options.emptySlot!, rule = options.items.items[target.item]?.equipment;
-  // 预览也要执行换手规则：装双手武器会卸下副手，把盾/副手武器放进空副手会卸下双手主手。
   if (targetSlot === 'main-hand' && rule?.twoHanded) delete equipped['off-hand'];
   if (targetSlot === 'off-hand') {
     const main = equipped['main-hand'];
@@ -242,7 +213,6 @@ export function previewGemPanel(options: {
   return calculateCharacter(options.catalog, options.items, options.classId, options.level, options.allocated, equipped);
 }
 
-/** 主角的等级、已分配属性与物品实例，共同属于当前游戏会话。 */
 export interface BattleCharacterState {
   level: number;
   allocation: PrimaryAttributes;
@@ -269,7 +239,6 @@ export class BattleCharacter {
   private bonusSkillPointsPerLevel?: () => number;
   private skillUseHandler?: (item: string, skill?: string, memberId?: string) => string | undefined;
   private listeners = new Set<() => void>();
-  /** 面板缓存：数值、装备或等级没变时，`hero.player` 不该每次都重算全套属性。 */
   private panelCache?: { bagRevision: number; level: number; panelRevision: number; panel: CharacterPanel };
   private panelRevision = 0;
   constructor(classId: string, catalog: CharacterStatsCatalog, items: ItemCatalog) {
@@ -284,9 +253,7 @@ export class BattleCharacter {
         // 混沌卷轴先判定成败，失败降一级且不再往下走（原版 0x1a7214–0x1a730c；阈值公式见 enchant-2026-10-12.md:52）。
         if (items.items[source.item].use?.requiresEnhanced && !enhancementSucceeds(random, chaosThreshold(level)))
           return { level: Math.max(0, level - 1), message: `${name} 强化失败，降为 +${Math.max(0, level - 1)}` };
-        // 第二次判定对所有卷轴生效，通过再升一级（总 +2）；特级卷轴的阈值加 300。
         const raised = level + 1, rule = catalog.enchantments[source.item]?.[items.items[target.item].kind];
-        // 二段判定可能再升一级；结果必须夹在 +30 内，避免 +29 大成功写成 +31。
         const next = enhancementSucceeds(random, doubleThreshold(raised, rule?.bonusChance ?? 0))
           ? Math.min(MAX_ENHANCEMENT_LEVEL, raised + 1) : raised;
         return next > raised
@@ -350,7 +317,6 @@ export class BattleCharacter {
     this.panelCache = { bagRevision: this.bag.revision, level: this.currentLevel, panelRevision: this.panelRevision, panel };
     return panel;
   }
-  /** 预览把目标的宝石词条换成 `gemModifiers` 后的面板；目标未穿戴且没有空槽时返回 undefined。 */
   previewGemChange(targetId: string, gemModifiers: Modifier[]): CharacterPanel | undefined {
     const equipped = this.bag.equipment, worn = Object.values(equipped).includes(targetId);
     const emptySlot = worn ? undefined : this.bag.emptyEquipSlot(targetId, 'player', this.classId, this.level);
@@ -455,7 +421,6 @@ export class BattleCharacter {
   }
 }
 
-/** Roll once; shop previews and owned copies share these resolved attributes. */
 /** 原版的一次强化判定：`MATH_GetRandom(1, 998)` 小于阈值即成功（`0x1a7244`–`0x1a7258`）。 */
 const enhancementSucceeds = (random: () => number, threshold: number): boolean => {
   const value = random();

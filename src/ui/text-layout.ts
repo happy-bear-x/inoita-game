@@ -1,7 +1,3 @@
-/**
- * 一行最多能放下几个字：宽度随字符数增加只增不减，所以可以二分。
- * 逐字量（老写法）会把整行重量的次数乘上字数，长说明和菜单页一次要量几万次。
- */
 function fitLength(chars: readonly string[], from: number, width: number, measure: (text: string) => number): number {
   let low = from + 1, high = chars.length, best = from + 1;
   while (low <= high) {
@@ -24,7 +20,6 @@ function wrapParagraph(chars: readonly string[], width: number, measure: (text: 
   return lines;
 }
 
-/** 按字形测量中文，保留显式换行；同一结果用于显示与分页。 */
 export function wrapText(text: string, width: number, measure: (text: string) => number): string[] {
   const lines: string[] = [];
   for (const paragraph of text.split('\n')) lines.push(...wrapParagraph(Array.from(paragraph), width, measure));

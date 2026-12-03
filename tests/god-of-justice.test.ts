@@ -17,12 +17,9 @@ test('eight ranks carry the trigger chance and no fallback action is exported',(
   catalog.skills['god-of-justice'].reactionsByRank!.forEach((rank,index)=>
     assert.deepEqual(rank,[{kind:'god-of-justice',chanceThreshold:thresholds[index]}],`rank ${index+1}`));
   assert.deepEqual(catalog.skills['god-of-justice'].passiveUnits,[]);
-  // 私有动作 188 的动作行 +8 是 0xff：ACTTRANSSYSTEM_Make 直接返回，既无过渡也无 Direct，
-  // 所以未学天之怒雷时没有可执行的追加动作，内容里也不该再留这份导出。
   assert.equal(catalog.skills['god-of-justice'].followUpAction,undefined);
 });
 
-/** 只装配判定要用到的部分：已学等级、施法者与敌人、被替换的单元执行和定时器。 */
 function fixture(level=1,{celestial}:{celestial?:number}={}){
   const levels:Record<string,number>={'god-of-justice':level};
   if(celestial!==undefined)levels['celestial-lightning']=celestial;
@@ -75,7 +72,6 @@ function fixture(level=1,{celestial}:{celestial?:number}={}){
   return {harness,fire,casts,castRows,strikes,timers,runTimers,removeEnemy};
 }
 
-/** 让判定抽到第 n 点（1…999）：原版掷整数 1…999，严格小于阈值才触发。 */
 const roll=(point:number)=>()=>(point-0.5)/999;
 
 test('the threshold gates the roll for every rank',()=>{

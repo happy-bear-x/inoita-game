@@ -19,7 +19,7 @@ test('spatial index returns candidates in original order and does not duplicate 
   const index = new CombatSpatialIndex(candidates);
   const result = index.within([
     { x: 0, y: 0, radius: 20 },
-    { x: 8, y: 0, radius: 96 }, // 与第一个圆重叠，并覆盖 enemy-b
+    { x: 8, y: 0, radius: 96 },
   ]);
   assert.deepEqual(result.map(candidate => candidate.id), ['party-a', 'enemy-b', 'enemy-c']);
 });
@@ -68,13 +68,10 @@ test('large query circles fall back to the same ordered result as a full scan', 
 });
 
 test('query radius helpers cover the quantized and rectangle distance rules', () => {
-  // 8px 量化距离接受 (70,70)；欧氏距离约 99px，裸半径 96px 会漏掉。
   const quantized = quantizedDistanceQueryRadius(96);
   assert.ok(quantized >= Math.hypot(70, 70));
-  // floor(距离/8) <= 12 接受量化距离 103；最坏坐标差 103，真实圆心距小于 104·√2。
   assert.ok(awarenessRangeQueryRadius(12) >= Math.hypot(104, 104));
   assert.ok(quantizedDistanceQueryRadius(200) >= Math.hypot(201, 201));
-  // 攻击距离 4 点（含 2 点基础值）允许两轴各不到 24px 的间隙，再叠加上双方身体。
   const ranged = attackRangeQueryRadius(4, box);
   assert.ok(ranged >= Math.hypot(24 + bodyReachFromFoot(box) * 2, 24 + bodyReachFromFoot(box) * 2));
 });

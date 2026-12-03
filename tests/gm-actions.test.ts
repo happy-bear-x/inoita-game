@@ -12,8 +12,6 @@ import { StoryDirector, type StoryUI } from '../src/domain/story-director.ts';
 import { createGmActions, type GmCombatPort } from '../src/debug/gm-actions.ts';
 import { organizedDebugInventory } from '../src/domain/inventory.ts';
 
-// 这个文件**故意不注册 phaser 替身**：`gm-actions.ts` 一旦引入 Phaser 或 UI 模块就会在这里炸，
-// 而无浏览器那条 agent 通道靠的就是「不引入」。这条约束由本文件的 import 本身守着。
 const read = <T>(file: string): T => JSON.parse(readFileSync(new URL(`../public/content/${file}.json`, import.meta.url), 'utf8')) as T;
 const campaign = read<Campaign>('campaign'), world = read<{ actors: Record<string, never> }>('world');
 const classes = read<StoryClassCatalog>('story-classes'), items = read<ItemCatalog>('items');
@@ -31,7 +29,6 @@ function harness(rescue?: () => { ok: boolean; reason?: string; moved?: boolean;
   return { session, director, gm, sent };
 }
 
-/** 招募并上阵一个佣兵；上阵位置在主角之后。 */
 function recruit(session: ReturnType<typeof harness>['session'], className = 'warlock') {
   const item = `mercenary-emblem-${className}`;
   session.bag.add(item);
@@ -55,7 +52,6 @@ test('the digest describes real content and stays inside the report budget', asy
   assert.equal(payload.version, 1);
   assert.equal(payload.entries.length, 1);
   assert.equal(payload.entries[0]!.kind, 'gm-state');
-  // 收集器单条上限 12000 字符，超了整份上报会被拒。
   assert.ok(JSON.stringify(payload.entries[0]).length < 12000, `上报条目过大：${JSON.stringify(payload.entries[0]).length}`);
 });
 
@@ -92,7 +88,6 @@ test('rescue forwards to the scene action, keeps both positions and is logged', 
   assert.deepEqual(gm.rescue(), { ok: true, moved: true, from: { x: 192, y: 320 }, to: { x: 192, y: 336 } });
   assert.equal(calls, 1);
   assert.deepEqual(gm.actions().map(entry => entry.call), ['rescue']);
-  // 没有场景时退回原因，不抛错。
   assert.match(createGmActions({ session: harness().session, campaign }).rescue().reason ?? '', /不支持/);
 });
 
@@ -175,7 +170,6 @@ test('a fallen character is revived through the combat port', () => {
   assert.deepEqual(revived, ['player']);
   assert.ok(fixture.session.hero!.player.health > 0);
 
-  // 没有战斗端口时如实失败，不把角色留在半复活状态。
   const headless = harness();
   headless.session.hero!.setHealth(0);
   const failed = headless.gm.restoreHealth('player');
@@ -262,7 +256,6 @@ test('items excludes pickup-only and story-locked equipment, filters and reports
   const potion = all.find(entry => entry.id === 'healing-potion-s')!;
   assert.equal(potion.owned, session.bag.count('healing-potion-s'));
 
-  // 装备按种类连续成组，同组内等级从低到高。
   const expected = organizedDebugInventory(new Map(all.map(entry => [entry.id, 1] as const)), items.items).map(([id]) => id);
   assert.deepEqual(all.map(entry => entry.id), expected);
   const kinds = equipment.map(entry => items.items[entry.id]!.kind);
@@ -399,20 +392,17 @@ test('setTenSkillPointsPerLevel grants 10 skill points per level for hero and ma
   assert.equal(gm.setTenSkillPointsPerLevel(true).ok, true);
   assert.equal(gm.isTenSkillPointsPerLevel(), true);
 
-  // 单级升级：主角和手动佣兵均获得 10 个技能点。
   assert.equal(gm.levelUp('player').ok, true);
   assert.equal(session.hero!.skillPoints, heroPointsBefore + 10);
   assert.equal(gm.levelUp(member.id).ok, true);
   assert.equal(member.skills.points(), mercPointsBefore + 10);
 
-  // 一次经验连升两级：获得 20 个技能点。
   const twoLevelsExp = (session.hero!.player.nextLevelExperience - session.hero!.player.experience)
     + (stats.experience[session.hero!.level] ?? 0);
   const gained = session.hero!.addExperience(twoLevelsExp);
   assert.equal(gained, 2);
   assert.equal(session.hero!.skillPoints, heroPointsBefore + 30);
 
-  // 佣兵消耗多于默认每级 1 点的技能点后，关闭开关再存档与读档仍能通过校验。
   const learnable = Object.keys(member.skills.caps).find(id => !member.skills.learningProblem(id));
   assert.ok(learnable, '佣兵至少有一门可学技能');
   while (!member.skills.learningProblem(learnable!)) member.skills.learn(learnable!);
@@ -426,7 +416,6 @@ test('setTenSkillPointsPerLevel grants 10 skill points per level for hero and ma
   assert.equal(gm.levelUp(member.id).ok, true);
   assert.equal(member.skills.points(), afterOffMerc + stats.skillPointsPerLevel);
 
-  // 存档再恢复到新会话（默认不开启调试开关），校验通过且技能点保留。
   const saved = session.captureState();
   const restored = harness().session;
   restored.restoreState(saved);

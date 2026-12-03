@@ -33,10 +33,6 @@ type WorldDocument = { maps: { id: string; file: string }[] };
 
 const DEFAULT_ROOT = fileURLToPath(new URL('../public/', import.meta.url));
 
-/**
- * 只读取材：为剧情演员的身份迁移生成台账。
- * 不修改运行状态，也不把报告写进游戏包；输出到 stdout，需要时重定向到文件。
- */
 export function auditStoryActors(root = DEFAULT_ROOT) {
   const read = <T = Row>(file: string) => JSON.parse(readFileSync(root + file, 'utf8')) as T;
   const readBytes = (file: string) => readFileSync(root + file);
@@ -158,7 +154,6 @@ export function auditStoryActors(root = DEFAULT_ROOT) {
     },
     ambiguous,
   };
-  // source 只是内容版本诊断；台账哈希只覆盖身份结构，避免无关内容改动让基线失配。
   const identityBody = { schema: body.schema, summary: body.summary, selectors: body.selectors, mapFromWorld: body.mapFromWorld, identity: body.identity, places: body.places, ambiguous: body.ambiguous };
   return { ...body, reportHash: createHash('sha256').update(JSON.stringify(identityBody)).digest('hex') };
 }

@@ -1,12 +1,7 @@
-/** 原版按 30fps 推进脉冲。 */
 const FOCUS_PULSE_FPS = 30;
-/** 缩放脉冲六帧一循环：从 130% 往回到 80%，再跳回 130%。 */
 const PULSE_CYCLE_FRAMES = 6;
-/** 循环里每退一帧缩小 10 个百分点。 */
 const PULSE_STEP_PERCENT = 10;
-/** 循环的最小缩放是 80%。 */
 const PULSE_MIN_PERCENT = 80;
-/** 百分比换算成倍率的除数。 */
 const PERCENT_SCALE = 100;
 
 /** 原版换目标后的红圈脉冲帧数。 */

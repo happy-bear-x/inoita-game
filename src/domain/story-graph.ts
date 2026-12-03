@@ -140,7 +140,6 @@ export function validateStoryGraph(graph: StoryGraph): void {
     if (!graph.scripts[event.script]) throw new Error(`剧情事件 ${event.id} 引用了未知脚本 ${event.script}`);
     if (event.priority !== undefined && !Number.isFinite(event.priority)) throw new Error(`剧情事件 ${event.id} 优先级无效`);
   }
-  // 反向闭包要求每个节点都能到达结束、延期或战斗等待，封闭循环无法靠内容推进。
   const terminating = new Set([...nodes].filter(([, node]) => ['end', 'defer', 'waitEncounter'].includes(node.exit.type)).map(([id]) => id));
   let changed = true;
   while (changed) {

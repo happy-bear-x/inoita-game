@@ -8,7 +8,6 @@ interface CompanionWardrobeCacheEntry { destroy(): void }
 
 interface CompanionWardrobeCacheOptions<K> {
   limit?: number;
-  /** 当前选中、上阵或正在准备的成员不淘汰。 */
   keep: (id: K) => boolean;
   onEvict?: (id: K) => void;
 }

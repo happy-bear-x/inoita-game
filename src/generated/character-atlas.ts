@@ -1,4 +1,3 @@
-// 由 npm run atlas:characters 生成，勿手改。
 export interface CharacterAtlasPage { key: string; file: string; data: string; frame: string; width: number; height: number }
 export const CHARACTER_ATLAS_PAGES: readonly CharacterAtlasPage[] = ([
   ["6e4c6d6683-000",906,846],
@@ -149,7 +148,6 @@ const eachRow = (groups: readonly string[], visit: (file: string, fields: string
     }
   }
 };
-// 每行：目录|名字,帧名前缀,逐帧页号（页号*连续帧数，段间用点）
 const BY_FILE_ROWS: readonly string[] = [
   "assets/characters/adventurer-simon-a81b6e1f|idle-south-normal,061e2db1b3,127*14",
   "assets/characters/altar-of-covenant-e803f6da|idle-south-normal,5b0ff1b5ea,128",

@@ -16,7 +16,6 @@ import { buildTestWorldScene, loadWorldSceneClass } from './support/world-scene-
 
 interface Rect { x: number; y: number; width: number; height: number }
 
-// 仅替换 Phaser 的绘制边界；角色创建、事件注册、目标选择、开箱、随机掉落及会话状态均跑生产代码。
 class Display extends EventEmitter {
   x:number;y:number;visible=true;active=true;alpha=1;width=0;height=0;
   list:Display[]=[];
@@ -34,7 +33,6 @@ const WorldScene=await loadWorldSceneClass();
 
 const read=<T>(file:string):T=>JSON.parse(readFileSync(new URL(`../public/${file}`,import.meta.url),'utf8')) as T;
 const world=read<WorldIndex>('content/world.json'),campaign=read<Campaign>('content/campaign.json');
-/** 夹具里的假角色没有进入图集；空 file 走运行时动态纹理，避免误用生产图集严格检查。 */
 function dynamicActor(actor:ActorDefinition):ActorDefinition {
   const clips:ActorDefinition['clips']={};
   for(const name of Object.keys(actor.clips) as ClipName[]) {
@@ -112,7 +110,6 @@ function fixture(map:WorldMap,entity:EntityPlacement,session=new Session(campaig
     opened:()=>session.chests.isOpened(map.id,entity.id),loot:()=>groundLootFor(session).forMap(map.id)};
 }
 
-/** 开箱入口的边界用空地隔离地形；全地图测试另行使用原始地形和全部占位。 */
 function arena(actor=sourceChest.actor) {
   const entity={...sourceChest,actor,x:256,y:256};
   return {entity,map:{...sourceMap,entities:[entity],blocked:sourceMap.blocked.map(()=>false)}};
@@ -138,7 +135,6 @@ test('every real map chest registers a clickable image and opens from a legal ap
     assert(f.click());assert(f.opened(),`${map.name}/${entity.id} 实际点击后已开`);
     assert.equal(f.enabled.get(f.chest),false);assert.equal(f.tweens[0].duration,CHEST_OPEN_MS);
     assert.equal(f.calls.filter(call=>call==='chestOpen').length,1);
-    // 宝箱自己站在可走地形上时，掉落留在原位；原版有两处箱子压在阻挡格，掉落就近吸附到可站格。
     const atChest=f.navigation.terrainFree({x:entity.x,y:entity.y});
     for(const drop of f.loot()){
       assert.equal(f.navigation.terrainFree({x:drop.x,y:drop.y}),true,`${map.name}/${entity.id} 掉落物落在可站地形`);
@@ -216,7 +212,6 @@ test('all six scenery or story box placements stay outside the random treasure i
   const actors=new Set(['box-5f6f8808','old-box-1d5f38b4','treasure-box-5ea1dd1f','treasure-box-0b584b3d','treasure-box-aa819e7d']);
   let checked=0;
   for(const map of maps)for(const entity of map.entities)if(actors.has(entity.actor)) {
-    // 人物初始化可能用随机数；只监视开箱输入期间的随机抽取。
     t.mock.restoreAll();const f=fixture(map,entity);
     t.mock.method(Math,'random',()=>{assert.fail('场景箱没有掉落抽取');});
     assert.equal(f.chest.container.input,undefined);f.position(entity.x-24,entity.y);f.combat.facing='east';

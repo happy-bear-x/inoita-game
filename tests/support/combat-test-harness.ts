@@ -44,7 +44,6 @@ import { type WardrobeCatalog } from '../../src/domain/wardrobe.ts';
 
 const contentCache = new Map<string, unknown>();
 
-/** 读取并缓存 `public/content/*.json` 测试目录（单进程内只解析一次）。 */
 export function loadContentCatalog<T>(name: string): T {
   const existing = contentCache.get(name);
   if (existing !== undefined) return existing as T;
@@ -314,10 +313,6 @@ export interface CombatTestHarnessOptions {
   settlementOverrides?: Partial<CombatSettlementPort>;
 }
 
-/**
- * 构建零 Phaser 依赖的纯领域战斗测试底座：
- * 串联真实 `CombatConditions`、`CombatHitResolution`、`CombatActorStats`、`CombatSettlementEngine` 与 `CombatThreatSystem`。
- */
 export function createCombatTestHarness(options: CombatTestHarnessOptions = {}) {
   const battleCatalog = options.battleCatalog ?? loadBattleCatalog();
   const items = options.items ?? loadItemCatalog();

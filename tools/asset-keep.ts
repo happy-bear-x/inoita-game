@@ -18,23 +18,16 @@ import { sharedCombatAssets } from '../src/rendering/combat-assets.ts';
 import { residentCombatAssets } from '../src/rendering/resident-combat-assets.ts';
 import type { PendingAsset } from '../src/rendering/scene-assets.ts';
 
-/** 素材被哪张图集替代；归档时用于说明原因。 */
 export type AssetAtlasKind = 'ui-atlas' | 'icon-atlas' | 'effect-atlas' | 'prop-atlas' | 'character-atlas';
 
 export interface AssetKeepResult {
-  /** 需要保留的路径，统一写成 `assets/...`。 */
   keep: Set<string>;
-  /** 原图被图集页替代的路径；这些文件可以归档，但图集页必须保留。 */
   covered: Map<string, AssetAtlasKind>;
-  /** 被引用、但磁盘上不存在的路径。 */
   missing: string[];
-  /** 内容里出现过的 `assets/...` 引用数。 */
   references: number;
-  /** 通过 Phaser 加载器直接读取的文件数。 */
   phaserFiles: number;
 }
 
-/** 把内容或代码里的路径统一成 `assets/...`；不是素材路径时返回 undefined。 */
 export function normalizeAssetPath(value: string): string | undefined {
   let normalized = value.trim().replace(/^\.\//, '').replace(/^\/+/, '');
   const query = normalized.search(/[?#]/);
@@ -79,7 +72,6 @@ function document(documents: ReadonlyMap<string, unknown>, file: string): Record
   return value as Record<string, unknown>;
 }
 
-/** 收集一个 JSON 文档里所有 `assets/...` 字符串。 */
 function collectReferences(value: unknown, references: Set<string>): void {
   if (typeof value === 'string') {
     const asset = normalizeAssetPath(value);
@@ -130,19 +122,7 @@ export function uiAtlasFrameRoute(file: string): { page: (typeof UI_ATLAS_PAGES)
   return page ? { page } : 'missing';
 }
 
-/**
- * 按运行时真正会读取的路径计算保留名单。
- *
- * 三类来源：
- * - 内容 JSON 里的 `assets/...` 字符串；
- * - 代码里直接写死的标题、按钮、拾取、加载背景等路径；
- * - 实际会交给 Phaser 加载的草稿（动画、地图、prop、战斗反馈、状态栏、控件皮肤、衣柜）。
- *
- * 被 UI/图标/特效/物件图集覆盖的原图不会进保留名单；对应的图集页和数据文件一定保留。
- */
 export async function collectAssetKeep(contentDir: string, assetsDir: string): Promise<AssetKeepResult> {
-  // 构建时传入的是 dist/content，动画图层已经由 content-build 合并到规范路径；
-  // 这里不再重复做去重哈希，避免为了裁素材把几百 MB 图片重新读一遍。
   const documents = readJsonDocuments(contentDir);
 
   const keep = new Set<string>();
@@ -163,7 +143,6 @@ export async function collectAssetKeep(contentDir: string, assetsDir: string): P
     keep.add(page.data);
   };
 
-  // 所有内容里的动画图层：被特效/角色图集替代的原图记入 covered，其余由 Phaser 直接加载。
   for (const value of documents.values()) {
     walkClips(value, clip => {
       for (const layer of clip.layers) {
@@ -192,7 +171,6 @@ export async function collectAssetKeep(contentDir: string, assetsDir: string): P
     });
   }
 
-  // 图集页本身始终保留；它们的体量很小，缺失一张就会让整页帧全部失效。
   for (const page of [...UI_ATLAS_PAGES, ...EFFECT_ATLAS_PAGES, ...PROP_ATLAS_PAGES, ...CHARACTER_ATLAS_PAGES]) addAtlasPage(page);
   keep.add(UI_ICON_ATLAS_FILE);
   keep.add(UI_ICON_ATLAS_DATA);
@@ -212,7 +190,6 @@ export async function collectAssetKeep(contentDir: string, assetsDir: string): P
   const shops = document(documents, 'shops.json');
   const storyClasses = document(documents, 'story-classes.json');
 
-  // 运行时交给 Phaser 加载的草稿；这些文件必须留在磁盘上。
   addPendingAssets(sharedCombatAssets(battle as never, wardrobe as never), addPhaser);
   addPendingAssets(residentCombatAssets({
     battle: battle as never,
@@ -227,8 +204,6 @@ export async function collectAssetKeep(contentDir: string, assetsDir: string): P
   addPendingAssets(questMarkerAssets(storyInterface as never), addPhaser);
   for (const texture of (wardrobe.textures ?? []) as { file?: string }[]) addPhaser(texture.file);
   for (const skill of Object.values((battle.skills ?? {}) as Record<string, { icon?: string }>)) addPhaser(skill.icon);
-  // 源内容可能还保留合并前的路径；运行时内容构建会改写成规范路径，再由角色图集页接管。
-  // 这些别名不能按 spritesheet 继续常驻，否则会引用 public 里已经归档的原图。
   for (const file of [...phaser]) {
     const canonical = CHARACTER_ATLAS_ALIASES[file];
     const entry = canonical ? CHARACTER_ATLAS_BY_FILE[canonical] : undefined;
@@ -241,10 +216,8 @@ export async function collectAssetKeep(contentDir: string, assetsDir: string): P
       if (page) addAtlasPage(page);
     }
   }
-  // 职业选择背景由 Phaser 直接加载，不是界面图集的一帧。
   if (typeof storyClasses.background === 'string') addPhaser(storyClasses.background);
 
-  // 地图表面与 prop：进了物件图集的 prop 只保留图集页，其余读取 world.props 里的原图。
   const propFiles = new Map<string, string>();
   for (const prop of (world.props ?? []) as { key?: string; file?: string }[]) {
     const file = prop.file && normalizeAssetPath(prop.file);
@@ -280,7 +253,6 @@ export async function collectAssetKeep(contentDir: string, assetsDir: string): P
     else missing.push(`props:${key}`);
   }
 
-  // 代码里写死的界面素材。
   const menuImages = gameMenuImageGroups(
     menuPanels as never, items as never, battle as never, storyInterface as never, shops as never,
   );
@@ -300,10 +272,8 @@ export async function collectAssetKeep(contentDir: string, assetsDir: string): P
     if (asset) references.add(asset);
   }
 
-  // 被图集覆盖的原图可以归档；其余引用必须保留原文件。
   const route = (file: string): void => {
     if (phaser.has(file) || covered.has(file)) return;
-    // 掉落等运行时特效已经进图集；内容里保留的源路径不能把原图继续留在 public。
     const effect = EFFECT_ATLAS_BY_FILE[file];
     if (effect?.length) {
       for (const ref of effect) {
@@ -330,7 +300,6 @@ export async function collectAssetKeep(contentDir: string, assetsDir: string): P
     }
     const ui = uiAtlasFrameRoute(file);
     if (ui === 'missing') {
-      // 图集帧指向不存在的页：原文件已经被图集流程接管，不能悄悄退回单文件。
       missing.push(file);
       return;
     }

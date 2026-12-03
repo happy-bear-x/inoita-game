@@ -28,7 +28,6 @@ test('combat level-up refills hero and companion HP/MP to the new level maximum 
   ).member;
   session.party!.deployFirstAvailable(ally.id);
 
-  // 模拟战斗逻辑帧已给主角与伙伴写上 1 级时的 combatResourceLimits，且两人都受了伤耗了蓝。
   hero.setCombatResourceLimits(hero.panel.maxHealth, hero.panel.maxMana);
   ally.setCombatResourceLimits(ally.panel.maxHealth, ally.panel.maxMana);
   hero.setHealth(10);
@@ -59,16 +58,13 @@ test('resisting a same-buff refresh preserves remaining control frames, and expi
     appearanceColors: [{ red: 100, green: 100, blue: 100 }],
   };
 
-  // 首次命中眩晕 20 帧，推进 5 帧后剩余 15 帧
   conditions.applyBuff('boss', 'attack-stun', 0, stunBuff, 'player', () => ({ lastActiveFrame: 20 }));
   conditions.update(5 * 60);
   assert.equal(conditions.hasState('boss', 'stun'), true);
 
-  // 再次触发同名同强度 Buff，但本次目标抵抗了眩晕（initializeState 返回 false）：原有眩晕不得被清掉
   conditions.applyBuff('boss', 'attack-stun', 0, stunBuff, 'player', () => false);
   assert.equal(conditions.hasState('boss', 'stun'), true, '抵抗刷新不得把已生效的眩晕提前解掉');
 
-  // 单独施加一个帧计时状态并推进到自然过期，states 映射不应残留空表
   conditions.applyStateFrames('hero', 'stealthed', 2, 'hero');
   assert.equal(conditions.hasState('hero', 'stealthed'), true);
   conditions.update(4 * 60);
@@ -132,7 +128,7 @@ test('target-area skill execution honors rangeBonusUnits and maxTargets', () => 
   const baseCue = giantBlow.events.find(e => e.kind === 'units')!.cues[0]!;
   const bounds = { x: -8, y: -8, width: 16, height: 16 };
   const caster = { id: 'player', team: 'party' as const, position: { x: 0, y: 0 }, bounds, facing: 'east' as const };
-  const farTarget = { id: 'e1', team: 'hostile' as const, position: { x: 72, y: 0 }, bounds }; // 超出默认 40px (5格)，但在 +4 格射程内
+  const farTarget = { id: 'e1', team: 'hostile' as const, position: { x: 72, y: 0 }, bounds };
   const splashNeighbor = { id: 'e2', team: 'hostile' as const, position: { x: 80, y: 0 }, bounds };
   const hitTargets: string[] = [];
 
@@ -183,7 +179,6 @@ test('magic-curse does not drain-heal off invulnerable targets, and settleHit ig
     withThreat: false,
   });
 
-  // 1. 目标挂上无敌（damage-immune）时，magic-curse 不得凭空给施法者吸血回血
   harness.conditions.applyStateFrames('e1', 'damage-immune', 10, 'e1');
   harness.settlement.periodicTick({
     sourceId: 'player',
@@ -195,12 +190,10 @@ test('magic-curse does not drain-heal off invulnerable targets, and settleHit ig
   assert.equal(hero.player.health, 50, '目标免疫伤害时 magic-curse 不得触发吸血回血');
   harness.conditions.removeState('e1', 'damage-immune');
 
-  // 2. 已倒地（isFallen）的目标不再触发命中浮字展示
   playerFallen = true;
   harness.settlement.settleHit({ casterId: 'e1', targetId: 'player' }, { kind: 'hit', damage: 20 });
   assert.equal(shownHits, 0, '已倒地角色不再弹伤害浮字');
 
-  // 3. GM 一击必杀即使在原本高防/格挡算出 0 伤的非落空命中上也直接秒杀
   oneHitKill = true;
   harness.settlement.settleHit(
     { casterId: 'player', targetId: 'e1' },

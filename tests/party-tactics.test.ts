@@ -66,7 +66,6 @@ test('holy flash heals a group in one action; recovery plans a short rescue just
   h.skills[1].frequency=0;h.ally.position.x=112;
   const action=h.choose();assert.ok(action&&'rescue' in action);
   assert.equal(action.rescue.id,'leader');assert.equal(action.range,11);
-  // 正式治疗候选的取整边界；加成作用在选择治疗对象的范围上。
   const bonus:Pick<PartyPort,'rangeBonusUnits'>={rangeBonusUnits:()=>4};
   Object.assign(h.port,bonus);
   assert.equal(h.skill(),'prayer-of-recovery');
@@ -210,27 +209,22 @@ test('AI taunt discipline: non-tanks skip direct taunts, main tank AI uses hybri
   h.enemy.position.x=32;
   h.attackers.set('enemy','leader');
 
-  // 1) 佣兵自身不是坦克职责 -> 不释放自带嘲讽技能
   assert.equal(h.skill(),undefined);
 
-  // 2) 佣兵是副坦，玩家（leader）是主坦且正在扛怪 -> 不抢玩家主坦仇恨
   tanks.add('mercenary');
   tanks.add('leader');
   assert.equal(h.skill(),undefined);
 
-  // 3) 佣兵是主坦，怪正在追击非坦克脆皮玩家（leader） -> 立即交出紧急嘲讽救援
   tanks.delete('leader');
   const chosen=h.choose();
   assert.ok(chosen&&'skill' in chosen);
   assert.equal(chosen.skill.id,'shouts-of-threat');
   assert.equal(chosen.urgent,true);
 
-  // 4) AI 主坦自己已拉稳单个普通小怪且小怪身上已有减速减益 -> 留住嘲讽冷却不空放
   h.attackers.set('enemy','mercenary');
   buffs.add('enemy:shouts-of-threat');
   assert.equal(h.skill(),undefined);
 
-  // 5) AI 黑暗骑士作为全队主坦扛住 Boss（或先手开 Boss） -> 正常释放幻影之剑、诅咒之呐喊与地狱之剑
   for(const skillId of ['phantom-clash','curse-of-screams','sword-of-hell'] as const){
     const dk=fixture(skillId);
     dk.enemy.position.x=32;

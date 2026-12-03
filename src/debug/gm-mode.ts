@@ -12,7 +12,6 @@ import type { SaveStorage } from '../domain/save-game.ts';
  */
 const GM_KEY = 'inotia4.gm.v1.enabled';
 
-/** 没有可写存储时的替身：读为空、写静默丢弃。 */
 const volatileStorage: SaveStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
 function defaultGmStorage(): SaveStorage {

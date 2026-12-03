@@ -65,7 +65,6 @@ test('压暗的圆角带由单个圆角节点绘制，消除半透明九宫格�
 });
 
 test('带贯通挖空的圆角带拆成互不接触的左右外圆角端帽', () => {
-  // 队伍装备页：(516, 136, 341, 101) 被中央立绘槽 (623, 124, 127, 114) 纵向贯通切开。
   const surface = new Surface();
   drawRoundBand(surface as never, 516, 136, 341, 101, 50, { x: 623, y: 124, width: 127, height: 114 });
   assert.equal(surface.images.length, 0);

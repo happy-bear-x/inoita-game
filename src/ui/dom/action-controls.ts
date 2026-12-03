@@ -8,9 +8,7 @@ import { domAssets, type DomAssets } from './assets.ts';
 import { DomButton, DomComponent, DomImage } from './components.ts';
 import { DomCooldown } from './cooldown.ts';
 
-/** 快捷位按钮的圆形热区半径；比 94 见方的外框小一圈。 */
 const SLOT_HIT_RADIUS = 40;
-/** 物品数量角标：中心在控件中心右下方 (32,23)，底图 38×40，数字 18px。 */
 export const QUANTITY_BADGE = {
   centerX: 32, centerY: 23, width: 38, height: 40, fontSize: 18, maxTextSize: 30
 } as const;
@@ -27,26 +25,22 @@ interface Control {
   stateKey?: string;
 }
 
-/** 轮盘的图片、数量、冷却与命中全部属于 DOM。 */
 export class DomActionControls extends DomComponent {
   private readonly assets: DomAssets;
   private readonly gate = new ActionPressGate();
   private readonly slots: Control[] = [];
   private readonly attack: Control;
   private readonly swap: Control;
-  /** 按钮之间的透明挡板：让轮盘范围内的空白也先于地图接收输入。 */
   private readonly shield: DomComponent;
   private page: readonly ShortcutSlot[] = [];
   private cooldowns: Readonly<Record<string, Cooldown>> = {};
   private readonly skin: ControlSkin;
   private readonly handlers: ActionControlsHandlers;
   private readonly failed: (error: unknown) => void;
-  /** 上一次显隐；初始按可见算，第一次隐藏也要清掉按住状态。 */
   private shown = true;
   constructor(parent: HTMLElement, skin: ControlSkin, handlers: ActionControlsHandlers, failed: (error: unknown) => void, assets = domAssets) {
     super(parent); this.skin = skin; this.handlers = handlers; this.failed = failed; this.assets = assets;
     Object.assign(this.element.style, { inset: '0', width: '100%', height: '100%' });
-    // 挡板先建，按钮后建并叠在它上面；空白处由挡板接住，按钮本体仍走自己的圆形热区。
     this.shield = new DomComponent(this);
     Object.assign(this.shield.element.style, { pointerEvents: 'auto', touchAction: 'none' });
     this.shield.element.setAttribute('aria-hidden', 'true');
@@ -77,7 +71,6 @@ export class DomActionControls extends DomComponent {
       press: id => this.gate.press(id), release: id => this.gate.release(id), trigger: 'down', action });
     button.rect({ x: 0, y: 0, width, height });
     button.element.style.borderRadius = '50%';
-    // 图片以按钮中心为原点，按钮自身的命中区域保持原来的圆形范围。
     const face = new DomComponent(button).rect({ x: width / 2, y: height / 2, width: 0, height: 0 });
     for (const file of files) this.image(face, file, width, -width / 2, -height / 2, height);
     const icon = new DomImage(face);
@@ -102,7 +95,6 @@ export class DomActionControls extends DomComponent {
   snapshot(): readonly ShortcutSlot[] {
     return this.page.map(slot => { const cooldown = this.cooldown(slot); return { ...slot, entry: slot.entry ? { ...slot.entry } : null, cooldown: cooldown ? { ...cooldown } : undefined }; });
   }
-  /** 场景统一刷新时冷却随快捷页一起送来；独立调用 `setCooldowns` 的旧入口继续从那份快照取。 */
   private cooldown(slot: ShortcutSlot): Cooldown | undefined {
     return slot.cooldown ?? (slot.entry?.kind === 'skill' ? this.cooldowns[slot.entry.id] : undefined);
   }
@@ -133,7 +125,6 @@ export class DomActionControls extends DomComponent {
   }
   layout(viewport: ControlViewport, overrides?: ControlLayoutOverrides): void {
     const points = resolveControlLayout(viewport, overrides);
-    // 挡板覆盖整组动作按钮的外接矩形，按钮之间的空隙也不会再落给地图。
     const shielded: ControlId[] = ['attack', 'swap',
       ...Array.from({ length: SHORTCUT_SLOT_COUNT }, (_, index) => `slot-${index}` as ControlId)];
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
@@ -156,7 +147,6 @@ export class DomActionControls extends DomComponent {
   }
   resetInput(): void { this.gate.reset(); for (const control of [this.attack, ...this.slots, this.swap]) control.button.reset(); }
   override visible(shown: boolean): this {
-    // 只在“显示→隐藏”这一下释放按住状态；每帧隐藏不重复复位，也不新建按钮数组。
     if (!shown && this.shown) this.resetInput();
     this.shown = shown;
     return super.visible(shown);

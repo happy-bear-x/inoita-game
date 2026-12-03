@@ -65,7 +65,6 @@ export function createPressureLifecycle(ctx: SessionRuntimeContext) {
     app.pressureSettings = defaultPressureSettings();
     app.ui.loading('正在准备压测…');
     const fail = (error: unknown): void => {
-      // 取消或失败必须重置 pressureMode，否则自动存档和入口都会被锁住。
       app.pressureMode = false;
       if (signal.aborted) return;
       console.error(error);

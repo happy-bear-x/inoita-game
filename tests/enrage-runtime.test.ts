@@ -16,7 +16,6 @@ function fixture(){
       criticalDamageResistance:0,weaponBlock:0,shieldBlock:0,physicalResistance:0,magicResistance:0,
     },
   });
-  // 真实 BattleCharacter.setCombatResourceLimits 只改上限记录，不主动夹紧超出的现有法力。
   member.setCombatResourceLimits=(hp,mp)=>{member.player.maxHealth=hp;member.player.maxMana=mp;};
   const hitResolution=new CombatHitResolution();
   const harness=createCombatTestHarness({

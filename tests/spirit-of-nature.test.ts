@@ -50,12 +50,10 @@ test('the target list is the three party slots including the caster at any dista
   const caster=actor('player','party',0),near=actor('ally','party',5000),far=actor('third','party',9600);
   const slots:readonly (PartyBuffSlot<Combatant>|undefined)[]=[
     {actor:caster,active:true,hasDisplay:true},{actor:near,active:true,hasDisplay:true},{actor:far,active:true,hasDisplay:true}];
-  // 范围 0 表示不限距离：再远的队员也进目标表，列表顺序就是队伍槽顺序。
   assert.deepEqual(resolveCueTargets(cues[0]!,caster,undefined,[caster,near,far],slots).map(target=>target.id),
     ['player','ally','third']);
   const inactive:readonly (PartyBuffSlot<Combatant>|undefined)[]=[
     {actor:caster,active:true,hasDisplay:true},{actor:near,active:false,hasDisplay:true},{actor:far,active:true,hasDisplay:false}];
   assert.deepEqual(resolveCueTargets(cues[0]!,caster,undefined,[caster,near,far],inactive).map(target=>target.id),['player']);
-  // 第二个单元沿用同一批目标，不再重新搜索。
   assert.equal(cues[1]!.targetSelection,'reuse-previous');
 });

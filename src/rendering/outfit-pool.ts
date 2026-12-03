@@ -42,7 +42,6 @@ export const OUTFIT_CACHE_LIMIT = 8;
 /** 包含颜色与模板缓冲的估算预算；正在使用和合成的外观受保护。 */
 export const OUTFIT_CACHE_BYTES = 64 * 1024 * 1024;
 class InterruptedComposition extends Error { }
-/** 每次向动态纹理提交 128 个部件后让出一帧，避免合成卡住主线程。 */
 const STAMP_BATCH_SIZE = 128;
 let serial = 0;
 
@@ -170,8 +169,6 @@ export class OutfitPool {
   private dispose(outfit: Outfit): void {
     if (this.sources.has(outfit)) retireAppearance(outfit.actor);
     for (const key of outfit.textures) {
-      // 菜单预览可能仍在画这套外观；画面里还有人用时保留，等它切走后再删。
-      // 纹理真正删除时由 `removeNow` 清掉引用它的动画；保留期间继续计入显存预算。
       if (releaseTextureWhenUnused(this.host.textures, this.host.anims, key)) this.textureBytes.delete(key);
     }
     this.sources.get(outfit)?.release(); this.sources.delete(outfit);
@@ -222,7 +219,6 @@ export class OutfitPool {
         this.sources.set(outfit, sources);
         if (signal.aborted) { this.dispose(outfit); signal.throwIfAborted(); }
         if (revision !== this.contextRevision || isWebGLContextLost(this.host)) {
-          // 仍由本次准备持有源图；丢弃已失效的合成结果后重试。
           this.sources.delete(outfit); this.dispose(outfit);
           if (attempt >= 2) throw new Error('绘图服务反复中断，请重新打开游戏后读取存档。');
           continue;

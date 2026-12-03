@@ -3,7 +3,6 @@ import type { WeatherKind } from '../domain/content.ts';
 import { WEATHER_SPECS } from '../domain/weather.ts';
 import { phaserRendererInternals } from './phaser-internals.ts';
 
-/** 纯代码程序化天气纹理的全局键前缀；每个 Phaser 会话按需生成一次并跨图复用。 */
 const WEATHER_TEXTURE_PREFIX = 'weather-proc:';
 
 /** WebGL 常量（避免在 Node 无浏览器单测环境下依赖全局 WebGLRenderingContext）。 */
@@ -33,7 +32,6 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** 固定种子的二维整数哈希，返回 `[0, 1)`，用于完全确定性的程序化噪声。 */
 function hash2(ix: number, iy: number, seed: number): number {
   let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
   n = (n ^ (n >>> 13)) >>> 0;
@@ -41,7 +39,6 @@ function hash2(ix: number, iy: number, seed: number): number {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
-/** 二维平滑值噪声（五次 Hermite 插值，避免网格折痕），返回 `[0, 1]`。 */
 function valueNoise2D(x: number, y: number, seed: number): number {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
@@ -58,7 +55,6 @@ function valueNoise2D(x: number, y: number, seed: number): number {
   return top + (bottom - top) * uy;
 }
 
-/** 多倍频分形布朗运动（fBm），归一化到 `[0, 1]`。 */
 function fbm(x: number, y: number, octaves: number, seed: number): number {
   let sum = 0;
   let amplitude = 0.5;
@@ -73,7 +69,6 @@ function fbm(x: number, y: number, octaves: number, seed: number): number {
   return norm > 0 ? sum / norm : 0;
 }
 
-/** 贴近矩形边界 2 像素的安全包络，确保四周边缘像素严格归零、彻底无矩形接缝。 */
 function edgeGuard(x: number, y: number, width: number, height: number): number {
   const dx = Math.min(x, width - 1 - x);
   const dy = Math.min(y, height - 1 - y);
@@ -100,13 +95,11 @@ function writeMultiplyShadow(data: Uint8ClampedArray, offset: number, darkness: 
   data[offset] = 0; data[offset + 1] = 0; data[offset + 2] = 0; data[offset + 3] = alpha;
 }
 
-/** 颜色减淡（单层硬件 `dst * (1 + src')`）的源通道预映射：`s' = s / (1 - s)`。 */
 function dodgeSingleChannel(s01: number): number {
   const clamped = Math.min(0.49, clamp01(s01));
   return (clamped / (1 - clamped)) * 255;
 }
 
-/** 颜色减淡（双层硬件 `dst * (1 + src')²`）的源通道预映射：`s' = sqrt(1 / (1 - s)) - 1`。 */
 function dodgeDoubleChannel(s01: number): number {
   const clamped = Math.min(0.72, clamp01(s01));
   return (Math.sqrt(1 / (1 - clamped)) - 1) * 255;

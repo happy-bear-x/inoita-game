@@ -26,8 +26,6 @@ test('export covers 68 ordinary and 19 improved chests, with special boxes left 
       const kind=world.actors[entity.actor].chest;
       if(kind){
         counts[kind]++;assert.ok(Number.isSafeInteger(map.lootLevel));
-        // 记录里的 flip 位是朝向提示，只有 `MAP_LoadLayer` 直接创建的对象才照它设朝向；
-        // 宝箱经 `MAP_nNPCItemLocation` 列表由 `MAP_ProduceNPCItem` 创建，保持默认朝向（findings 94）。
         assert.equal(entity.flip,false,`${reference.id} 的宝箱不该跟随记录的朝向位`);
       }
     }
@@ -79,12 +77,10 @@ test('chest rare chance uses map level, caps hero level at the chest level, and 
   const rule=data.chests.ordinary;
   for(const slot of Object.keys(rule.chances) as (keyof typeof rule.chances)[])rule.chances[slot]=0;
   delete rule.spawn;
-  delete data.epicDrops; // 这个用例只测 unique 槽；紫装另有用例。
+  delete data.epicDrops;
   data.equipment.unique=[{item:'test-rare',dropLevel:100}];
-  // floor(2000/(100+100))=10; at equal levels random integer 9 passes and 10 fails.
   assert.equal(rollChestLoot(data,stats,'ordinary',100,100,()=>8/9999).rewards.length,1);
   assert.equal(rollChestLoot(data,stats,'ordinary',100,100,()=>9/9999).rewards.length,0);
-  // 体验版：满级玩家开 1 级宝箱仍按宝箱等级结算，不会被玩家等级压成空箱。
   data.equipment.unique=[{item:'test-rare',dropLevel:1}];
   assert.equal(rollChestLoot(data,stats,'ordinary',1,100,()=>0).rewards.length,1);
 });
@@ -131,7 +127,6 @@ test('a story-placed one-time chest stays consumed after leaving and returning',
   assert.equal(chests.isOpened('boss-room','story-object-1-2',true),true,'回来时仍是已开启');
   assert.equal(chests.open('boss-room','story-object-1-2',{x:0,y:0},
     ()=>{throw new Error('已开启的一次性宝箱不能再掷奖励')},true),undefined);
-  // 普通地图宝箱同样跨访问保留。
   chests.enterMap('village');chests.enterMap('forest');
   chests.open('forest','box',{x:0,y:0},empty);
   chests.enterMap('village');chests.enterMap('forest');
@@ -158,7 +153,6 @@ test('mimic survives scene rebuild with vitals and never joins timed respawns',(
   assert.equal(new WorldEnemyRoster(session,map,[]).enemies.some(enemy=>enemy.key===spawn.id),false);
   session.enterMap('elsewhere');assert.deepEqual(session.enemyVitals(spawn.id),{});
   new WorldEnemyRoster(session,map,[]);
-  // 同一个摆放点已经开过，换图回来也不会再开；换一个摆放点验证新访问仍会生成新的宝箱怪记录。
   assert.equal(session.chests.open(map.id,'box',{x:504,y:104},
     ()=>{throw new Error('已开启的宝箱不能再掷奖励')}),undefined);
   session.chests.open(map.id,'box-2',{x:520,y:104},()=>({rewards:[],enemies:[mimic]}));
@@ -166,8 +160,6 @@ test('mimic survives scene rebuild with vitals and never joins timed respawns',(
 });
 
 test('chest placement rerolls each entry: ordinary passes one gate, improved passes two or downgrades',()=>{
-  // 注入的随机源按顺序给出点数：rollPlacement 里的 dice() = floor(random()*99)+1。
-  // 取每个点数区间的中点，避免 (n-1)/99 再乘 99 时的浮点误差把 60 落成 59。
   const dice=(...values:number[])=>{let index=0;return()=>((values[Math.min(index++,values.length-1)]!-.5)/99);};
   const ordinary={id:'box',actor:'treasure-box-a0caef88',x:0,y:0,appear:{atMost:29}};
   assert.equal(rollPlacement(ordinary,dice(30)),undefined,'普通宝箱掷 30 点不出现');
@@ -177,37 +169,29 @@ test('chest placement rerolls each entry: ordinary passes one gate, improved pas
   assert.equal(rollPlacement(improved,dice(30)),undefined,'第一道关没过就不出现');
   assert.equal(rollPlacement(improved,dice(29,60))?.actor,'improved-treasure-box-85467c1c','两道关都过才是优质宝箱');
   assert.equal(rollPlacement(improved,dice(29,59))?.actor,'treasure-box-a0caef88','第二道关没过降级成普通宝箱');
-  // 没有规则的摆放点（火把、旧箱子这类装饰）原样保留。
   const plain={id:'torch',actor:'torch-45eb4a23',x:0,y:0};
   assert.equal(rollPlacement(plain,dice(99)),plain);
 });
 
 test('chest interaction follows the native near-object and rect-distance rules',()=>{
-  // 身边对象：脚底坐标的曼哈顿距离不超过 24 px（PLAYER_DoCheckNearNPC 0x1be0b0）。
   assert.equal(nearInteractable({x:0,y:0},{x:24,y:0}),true);
   assert.equal(nearInteractable({x:0,y:0},{x:16,y:8}),true);
   assert.equal(nearInteractable({x:0,y:0},{x:25,y:0}),false);
-  // 可动作距离：两个 16×16 脚底矩形的间隙和 ÷ 8 不超过 6（CHAR_GetDistance 0x1767ac）。
   assert.equal(canReachChest({x:0,y:0},{x:64,y:0}),true);
   assert.equal(canReachChest({x:0,y:0},{x:65,y:0}),false);
   assert.equal(canReachChest({x:0,y:0},{x:48,y:32}),true);
   assert.equal(canReachChest({x:0,y:0},{x:48,y:33}),false);
-  // 自身带实体范围的机关：按真实碰撞盒的贴边间隙兜底（普通目标 1 格，商店柜台 4 格）。
   const body={x:-8,y:-8,width:16,height:16};
   assert.equal(nearInteractive({x:0,y:0},{x:32,y:0},body),false,'16×16 目标在 2 格外不再选中');
   assert.equal(nearInteractive({x:0,y:0},{x:32,y:0},body,false,SHOP_COUNTER_GAP),true,'商店上限 4 格');
   assert.equal(nearInteractive({x:0,y:0},{x:65,y:0},body,false,SHOP_COUNTER_GAP),false);
-  // 48×32 的路障贴着右边站：锚点曼哈顿 32，盒子边缘间隙 0。
   const barricade={x:-24,y:-16,width:48,height:32};
   assert.equal(nearInteractive({x:0,y:0},{x:32,y:0},barricade),true);
-  // 32×64 的钢门：玩家被挡在锚点右侧 28 px，盒子边缘间隙 4。
   const steelDoor={x:-16,y:-32,width:32,height:64};
   assert.equal(nearInteractive({x:0,y:0},{x:28,y:0},steelDoor),true);
-  // 16×24 的净化石：玩家站在下方 1 格时贴边可交互，下方 2 格（间隙 16）不再选中。
   const purityStone={x:-8,y:-16,width:16,height:24};
   assert.equal(nearInteractive({x:0,y:0},{x:0,y:-16},purityStone),true);
   assert.equal(nearInteractive({x:0,y:0},{x:0,y:-32},purityStone),false);
-  // 商店隔柜台：16×16 的商人在 48 px 外，间隙 32，用商店上限能选中；普通上限不行。
   assert.equal(nearInteractive({x:0,y:0},{x:0,y:48},body,false,SHOP_COUNTER_GAP),true);
   assert.equal(nearInteractive({x:0,y:0},{x:0,y:48},body),false);
 });
@@ -258,7 +242,6 @@ test('restoring a save keeps saved breakable records and permanent states',()=>{
 test('leaving a map clears permanent breakable records',()=>{
   const session=new Session(campaign);
   const state=session.captureState() as any;
-  // 记录不在本次 chests.spawns 里，只有换图清理能删掉它。
   state.chests={map:'forest',visit:3,opened:[],consumed:[],enemies:[]};
   state.enemies=[['breakable:3:forest:jar:0',{deadUntil:'permanent'}]];
   session.restoreState(state);

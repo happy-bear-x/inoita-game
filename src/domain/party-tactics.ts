@@ -84,7 +84,6 @@ function impactCaster(actor: Combatant, target: Combatant | undefined, action: S
   if (position) return { ...actor, position };
 }
 
-/** 同一技能的连续打击共享这次覆盖人数，不会把同一敌人算成一群。 */
 function attackValue(actorId: string, uses: readonly PartySkillUse[], effect: Effect, hostiles: Combatant[], port: TacticsPort, boss: boolean, level: number): number {
   const { unit, cue } = effect;
   const pulses = unit.effect === 'buff' ? unit.ranks[level - 1]?.effect.periodic : undefined;
@@ -154,10 +153,6 @@ function summonCanHit(actor: Combatant, target: Combatant | undefined, port: Tac
   }) ?? false;
 }
 
-/**
- * AI 队友直接嘲讽纪律：非坦克队友禁止释放自带嘲讽技能；
- * 坦克队友绝不抢另一名坦克队友扛住的首领/目标，有队友被追时优先救场，自身拉稳仇恨或开怪时放行常规战技评分。
- */
 function evaluateTauntPolicy(
   actor: Combatant,
   profile: SkillProfile,

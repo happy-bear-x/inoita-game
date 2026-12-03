@@ -523,7 +523,6 @@ select{
   pointer-events:none
 }
 
-/* 职业素材总清单视图 */
 .inventory-view{
   padding:20px 26px 40px;
   display:grid;

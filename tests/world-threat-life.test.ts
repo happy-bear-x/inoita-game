@@ -68,7 +68,6 @@ test('host actor departure clears the current enemy target without deleting its 
   assert.ok(after.some(entry => entry.ownerId === watcher.key && entry.sourceId === 'player' && entry.score === 80));
   assert.equal(after.some(entry => entry.ownerId === departing.key || entry.sourceId === departing.key), false);
 
-  // 阵亡队员被战斗内复活时清空其生前残留高仇恨，避免 10% 残血刚起身被 300ms 追击转火秒杀
   const stateWithFallen = world.combat.captureState();
   stateWithFallen.threat.entries = [
     { ownerId: watcher.key, sourceId: 'player', score: 3000, updatedTick: world.session.combatTick },

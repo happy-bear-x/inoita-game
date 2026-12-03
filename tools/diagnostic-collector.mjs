@@ -1,31 +1,22 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-/** 当前文件 + 一份 previous + 这些编号文件。 */
 const MAX_OLDER_LOGS = 6;
-/** 旧客户端在每个逻辑帧都报同一条检查点诊断；同一个会话在同一张图 60 秒内只留一条。 */
 const NOISY_KIND = 'checkpoint-kept-waiting-encounter';
 const NOISY_WINDOW_MS = 60_000;
 const lastNoisyAt = new Map();
 
-/** 错误流保留较小，运行日志更大；两者各自轮转，互不挤占。 */
 const STREAMS = {
   errors: { file: 'client-errors.jsonl', limitBytes: 2 * 1024 * 1024, older: MAX_OLDER_LOGS },
   session: { file: 'client-session.jsonl', limitBytes: 8 * 1024 * 1024, older: 9 },
 };
-/** 诊断上报请求体上限 64 KiB。 */
 const REPORT_BODY_LIMIT_BYTES = 64 * 1024;
-/** 上报协议版本、单次最多条数和单条 JSON 最大字节数。 */
 const REPORT_SCHEMA_VERSION = 1;
 const MAX_REPORT_ENTRIES = 20;
-/** 按编码后的字节算；中文错误文本一个字符占 3 字节。 */
 const MAX_ENTRY_JSON_LENGTH = 40_000;
-/** 去重表最多保留的键数；超过后清掉最早的一批。 */
 const SEEN_ID_LIMIT = 20_000;
-/** 预检请求结果缓存一天。 */
 const CORS_PREFLIGHT_MAX_AGE_SECONDS = 24 * 60 * 60;
 
-/** 错误、警告和恢复记录进错误流，其余运行事件进会话流。 */
 export function isErrorEntry(entry) {
   const kind = typeof entry?.kind === 'string' ? entry.kind : '';
   return kind === 'console-warn' || kind === 'webgl-context-lost' || kind === 'session-recovered'
@@ -48,7 +39,6 @@ function withoutRepeatedNoise(entries) {
   }
   return {
     kept,
-    /** 写盘成功后才推进噪声窗口：写失败时客户端重试必须仍被接收。 */
     commit() {
       for (const [key, at] of updates) lastNoisyAt.set(key, at);
       if (lastNoisyAt.size > 512) {
@@ -90,14 +80,12 @@ function createLogStream(directory, file, limitBytes, olderCount) {
   };
 }
 
-/** 开发服务与打包静态服务共用。JSONL 每行一条记录，并按错误/会话分流。 */
 export function createDiagnosticMiddleware(root) {
   const directory = path.join(root, '.diagnostics');
   const streams = {
     errors: createLogStream(directory, STREAMS.errors.file, STREAMS.errors.limitBytes, STREAMS.errors.older),
     session: createLogStream(directory, STREAMS.session.file, STREAMS.session.limitBytes, STREAMS.session.older),
   };
-  /** 重试可能造成重复 id；写盘成功后才记账，写失败让客户端重试时仍能通过。 */
   const seenIds = new Set();
   const seenOrder = [];
   function remember(id) {
@@ -158,7 +146,6 @@ export function createDiagnosticMiddleware(root) {
       const kept = noise.kept;
       if (!kept.length) { res.writeHead(204); res.end(); return; }
       const splitEntries = split(kept);
-      // 两路流分别记账：一路写成功、另一路失败时，重试只应补写失败的那一路。
       const pending = [];
       if (splitEntries.errors.length) {
         pending.push(streams.errors.write(splitEntries.errors).then(() => splitEntries.errors));

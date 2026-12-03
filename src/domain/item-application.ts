@@ -1,4 +1,3 @@
-/** 原版装备加工的提示类别。界面用内容目录中的本地化文本显示。 */
 export const ITEM_NOTICES = ['enchant-double','enchant-rule','enchant-durability','enchant-level','enchant-first',
   'enchant-chaos-durability','enchant-max','socket-incompatible','socket-full'] as const;
 export type ItemNotice = typeof ITEM_NOTICES[number];

@@ -1,7 +1,6 @@
 import type { EntityPlacement } from './content.ts';
 import type { Session } from './session.ts';
 
-/** 一枚神灯对应一个本次进图的商人，扣道具和创建实体一起提交。 */
 export function summonLampMerchant(session: Session, entry: string, entity: EntityPlacement & { map: string }): void {
   const item = session.bag.get(entry);
   if (!item || session.bag.catalog.items[item.item].use?.kind !== 'merchant') throw new Error('请选择背包中的神灯');

@@ -11,7 +11,6 @@ import { Session } from '../src/domain/session.ts';
 import type { ShopCatalog } from '../src/domain/shop.ts';
 import { buildTestWorldScene, loadWorldSceneClass } from './support/world-scene-fixture.ts';
 
-// 只替换 Phaser 的绘制边界；角色创建、目标选择与交互分发都跑生产代码。
 class Display extends EventEmitter {
   x:number;y:number;visible=true;active=true;alpha=1;width=0;height=0;
   list:Display[]=[];
@@ -32,7 +31,6 @@ const WorldScene=await loadWorldSceneClass();
 const read=<T>(file:string):T=>JSON.parse(readFileSync(new URL(`../public/${file}`,import.meta.url),'utf8')) as T;
 const world=read<WorldIndex>('content/world.json'),campaign=read<Campaign>('content/campaign.json');
 
-/** 交互测试不检查角色画面；把静态图集图层换成动态图层，夹具就不依赖图集映射。 */
 function dynamicWorld(source:WorldIndex):WorldIndex {
   const actors:WorldIndex['actors']={};
   for(const [id,actor] of Object.entries(source.actors)){
@@ -75,7 +73,6 @@ function merchandiseDealer(map:WorldMap):EntityPlacement {
   return map.entities.find(entity=>entity.actor==='merchandise-dealer-4156e064')!;
 }
 
-/** 站在融合器正下方，面朝它按一次攻击键。 */
 function pressAttack(mapId:string,current=new Session(campaign,undefined,undefined,items,new BattleCharacter('dark-knight',stats,items)),select=(map:WorldMap)=>machine(map),facing:Facing='north') {
   const map=mapOf(mapId),entity=select(map),calls:string[]=[],animations=new Set<string>();
   current.chests.enterMap(map.id);

@@ -42,7 +42,6 @@ test('weapon attacks select max normal damage before their physical or magical h
     assert.equal(attack.damage.source,'bestNormalDamage',stance);
     assert.equal(hit(attack),200,stance);
   }
-  // A stronger physical candidate is boosted at both native stages.
   assert.equal(hit(wardrobe.attacks['longsword:empty'],{...attributes,magicAttack:0}),225);
   assert.equal(hit(wardrobe.attacks['staff:empty'],{...attributes,magicDamageRate:500}),450);
 });

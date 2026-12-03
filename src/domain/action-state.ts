@@ -1,4 +1,3 @@
-/** 概率按千分比记录：1000 必定成功；其余对 1–999 的随机整数做严格小于比较。 */
 const CERTAIN_CHANCE_PER_THOUSAND = 1000;
 const CHANCE_ROLL_MAX = 999;
 

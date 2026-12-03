@@ -33,19 +33,16 @@ const catalog=JSON.parse(readFileSync(new URL('../public/content/battle.json',im
 const effectLayers=(name:string,clipNames?:readonly string[])=>Object.entries(catalog.attackEffects[name]!.clips)
   .filter(([clipName])=>!clipNames||clipNames.includes(clipName))
   .flatMap(([,clip])=>clip.layers.map(layer=>({clip,layer})));
-/** 一个特效实际持有的纹理键：图集化后是页 key，未映射的旧层才用图层 key。 */
 const effectTextureKeys=(name:string,clipNames?:readonly string[]):string[]=>[...new Set(effectLayers(name,clipNames).flatMap(({clip,layer})=>{
   const refs=EFFECT_ATLAS_BY_FILE[layer.file];
   return refs?.length?refs.slice(0,clip.frames).map(ref=>EFFECT_ATLAS_PAGES[ref.page]!.key):[layer.key];
 }))];
-/** 图集层的动画键跟 effects.ts 一致：文件、页和帧参数共同确定身份。 */
 const atlasAnimationKey=(layer:EffectLayer,clip:EffectClip):string=>{
   const refs=EFFECT_ATLAS_BY_FILE[layer.file];
   if(!refs?.length)return layer.key;
   const pages=[...new Set(refs.slice(0,clip.frames).map(ref=>EFFECT_ATLAS_PAGES[ref.page]!.key))];
   return effectAtlasAnimationKey(layer,clip,pages);
 };
-/** 一个特效实际创建的动画键：图集层带文件与帧参数，未映射的旧层用图层 key。 */
 const effectAnimationKeys=(name:string,clipNames?:readonly string[]):string[]=>[...new Set(effectLayers(name,clipNames).map(({clip,layer})=>atlasAnimationKey(layer,clip)))];
 
 interface Animation {key:string;frames:unknown[];frameRate:number;repeat?:number}
@@ -75,7 +72,6 @@ class Display extends EventEmitter {
 
 function setup(){
   const nodes:Display[]=[],animations=new Map<string,Animation>(),textures=new Map<string,Set<number>>(),removed:string[]=[],queued:PendingAsset[]=[];
-  // 战斗视觉资源是会话常驻包：夹具按真实内容预置全部特效图集页。
   for(const page of EFFECT_ATLAS_PAGES)textures.set(page.key,new Set<number>());
   const make=(x=0,y=0)=>{const value=new Display();value.x=x;value.y=y;nodes.push(value);return value;};
   const load=Object.assign(new EventEmitter(),{
@@ -135,7 +131,6 @@ test('shared world visuals survive real member death and controller clears while
     dispatchFrame(presenter,{caster,facing:'east',basicAttack:null,skill:{id:'swirling-storm',action:catalog.skills['swirling-storm'].action!,level:1}},0);
     dispatchFrame(presenter,{caster,facing:'east',basicAttack:null,skill:{id:'weapon-hitback',action:catalog.skills['weapon-hitback'].action!,level:1}},2);
     presenter.showEffects(id,[{effect:'life-drain',recipient:'caster',placement:'attached'}]);
-    // In-flight visuals remain owned by the presenter, unlike already-created field effects.
     Reflect.get(CombatPresenter.prototype,'effect').call(presenter,'hitback-wave','default',{x:0,y:0},true);
   }
   assert.equal(f.effects('swirl-ring').length,3);assert.equal(f.effects('hitback-wave').length,9);
@@ -146,7 +141,6 @@ test('shared world visuals survive real member death and controller clears while
   f.advance(5);assert.equal(f.effects('hitback-wave').length,0);assert.equal(f.effects('swirl-ring').length,3);
   world.clear();world.clear();assert.equal(f.effects('swirl-ring').length,0);
 
-  // 通过真实 WorldCombat 验证队员阵亡后共享场地特效仍继续播放到结束
   const stripActorFiles=(actor:ActorDefinition):ActorDefinition=>{
     const clips:ActorDefinition['clips']={};
     for(const [name,clip] of Object.entries(actor.clips) as [keyof ActorDefinition['clips'],AnimationClip|undefined][]){

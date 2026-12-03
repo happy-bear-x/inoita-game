@@ -102,7 +102,6 @@ function fixture(entry: Entry, weapon: Weapon, canStand: (position: { x: number;
     bag,
   });
   Object.assign(member, { skills: configuration });
-  // The AI member owns its attributes; the controlled hero has deliberately different damage.
   const hero =
     entry === 'manual'
       ? member
@@ -192,7 +191,6 @@ function fixture(entry: Entry, weapon: Weapon, canStand: (position: { x: number;
     moveToward: () => assert.fail('nearby target should not require approach'),
     stop: () => {},
     canStand,
-    // 位移技能只认整盒判定；夹具把同一谓词当作整盒可站性。
     canPlaceBody: canStand,
     relocate: position => {
       relocations.push({ ...position });
@@ -277,7 +275,6 @@ function fixture(entry: Entry, weapon: Weapon, canStand: (position: { x: number;
     },
     spent: () => spent,
     injectSkillBonus: () => {
-      // Controlled assembly probe: this does not claim a warrior can normally learn Dark Strike.
       const unit = catalog.skills['dark-strike'].action!.combatUnits!.find(unitEntry => unitEntry.effect === 'buff');
       assert.ok(unit?.effect === 'buff');
       const rank = unit.ranks[0];
@@ -370,7 +367,6 @@ test('manual and AI equipment entries resolve Rush of Anger damage, target aura 
       assert.equal(f.conditions.hasState('enemy', 'stun'), true);
       assert.equal(f.conditions.hasState(f.casterId, 'stun'), false);
       assert.deepEqual(f.events.slice(0, 3), [`hit:hit:${firstRankDamage(entry)}`, 'effect:rage-aura:enemy', 'state:enemy:stun']);
-      // 佣兵和主角同属玩家阵营：技能派发音效不只给当前操控角色。
       assert.deepEqual(f.sounds, ['Wa_Anger_Rush']);
     }
   }
@@ -429,7 +425,6 @@ test('positive weapon and shield blocks still emit the target aura and apply stu
     else f.targetFighter.shieldBlock = 500;
     f.start();
     f.fire();
-    // 佣兵基础 255，盾挡减伤 floor(1000*1000/1260)=793‰，得到 52。
     assert.deepEqual(f.hits, [{ kind: block, damage: block === 'weapon-block' ? 170 : 52 }]);
     assert.deepEqual(
       f.attempts.map(hit => hit.cueIndex),
@@ -491,13 +486,11 @@ test('a second active skill input is ignored before it reaches the runtime while
 
 test('a close charge advances to the farthest standable point before the obstacle', t => {
   t.mock.method(Math, 'random', () => 0.2);
-  // 8px 冲刺的终点被挡住，但前方 5px 还能站：冲到 5px 停下，而不是整段跳过。
   const f = fixture('manual', 'longsword', position => position.x <= 5);
   assert.doesNotThrow(() => {
     f.start();
     f.fire();
   });
-  // 到达帧仍按原样落到保存的目的地 (0,0)。
   assert.deepEqual(f.relocations, [
     { x: 5, y: 0 },
     { x: 0, y: 0 },

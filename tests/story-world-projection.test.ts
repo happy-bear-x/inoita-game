@@ -131,7 +131,6 @@ test('cancellation before a queued formal restart starts rejects loading and pre
   const f=fixture();const controller=new AbortController();let queued:SceneOptions|undefined;
   f.state.scene.restart=(options:SceneOptions)=>{queued=options;};f.location({map:'destination',x:80,y:90,facing:'south'});
   const load=f.scene.projectStoryWorld(undefined,controller.signal);
-  // 预取屏障先让出一帧，restart 才会排队；之后再模拟“已排队但新场景还没打开”的取消。
   await new Promise(resolve=>setImmediate(resolve));
   assert.ok(queued,'restart 已排队');
   controller.abort(new DOMException('cancelled','AbortError'));
@@ -434,7 +433,6 @@ test('defeat checkpoint recovery keeps the ordinary loading screen',async()=>{
 
 test('a same-map projection rebuilds a world that is only half built instead of throwing',async()=>{
   const f=fixture();f.location({map:'home',x:80,y:90,facing:'south'});
-  // open 已经赋值地图，但主角/移动层还没创建：这是错误重试时会遇到的半初始化现场。
   const movement=f.movement,restart=f.state.scene.restart;
   delete (f.state as unknown as Record<string,unknown>).movement;
   f.scene.options={map:'home',x:80,y:90,facing:'south'};

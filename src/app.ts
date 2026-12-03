@@ -44,7 +44,6 @@ import type { ShortcutSlot } from './ui/hud/action-controls.ts';
 import type { StoryUI } from './ui/story-ui.ts';
 import type { UiAssetHost } from './ui/ui-asset-host.ts';
 
-/** 阶段二挂载的只读内容目录集合。 */
 export interface StoryAppCatalogs {
   storyClasses: StoryClassCatalog;
   world: WorldIndex;
@@ -62,12 +61,10 @@ export interface StoryAppCatalogs {
   companions: CompanionCatalog;
 }
 
-/** 阶段三挂载的 UI 壳体与云存档校验器。 */
 interface StoryAppShellState {
   storyUI?: StoryUI;
 }
 
-/** 阶段四活跃游戏会话句柄（会话关闭时显式清零，无需强转）。 */
 interface StoryAppSessionState {
   session?: Session;
   director?: StoryDirector;

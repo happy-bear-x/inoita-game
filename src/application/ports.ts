@@ -215,7 +215,6 @@ export interface StoryUIContext {
   readonly shops: ShopCatalog;
   readonly crafting?: CraftingCatalog;
   readonly characterStats: CharacterStatsCatalog;
-  /** `portrait` 是界面场景按需取图的那个入口。 */
   readonly ui: Pick<
     GameUI,
     | 'ready'

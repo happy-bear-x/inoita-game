@@ -9,14 +9,10 @@ export const CLOUD_ACCOUNT_MAX_LENGTH = 24;
 const CLOUD_PASSWORD_MIN_LENGTH = 6;
 export const CLOUD_PASSWORD_MAX_LENGTH = 64;
 const CLOUD_PASSWORD_MAX_BYTES = 512;
-/** 连续输错多少次锁定，以及锁定时长。 */
 export const CLOUD_LOGIN_MAX_FAILURES = 3;
 export const CLOUD_LOCK_DURATION_MS = 15 * 60 * 1000;
-/** 会话 token 的有效期；续期后重新计算，但不会超过会话链总上限。 */
 export const CLOUD_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-/** 剩余多少天内打开云页会触发续期。 */
 export const CLOUD_SESSION_RENEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-/** 从登录/注册/改密算起的会话链总上限；到达后必须重新登录。 */
 export const CLOUD_SESSION_ABSOLUTE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 /** 单个云存档和单账号总量上限；前者也是服务端请求体上限。 */
 export const CLOUD_SAVE_MAX_BYTES = 2 * 1024 * 1024;
@@ -31,7 +27,6 @@ export function normalizeCloudAccount(value: string): string {
   return value.normalize('NFKC').trim();
 }
 
-/** 输入时过滤：只保留允许的字符，并截到账号最大长度。 */
 export function sanitizeCloudAccountInput(value: string): string {
   const kept = [...normalizeCloudAccount(value)].filter(character => ACCOUNT_CHARACTER.test(character)).join('');
   return kept.slice(0, CLOUD_ACCOUNT_MAX_LENGTH);
@@ -56,7 +51,6 @@ export function validateCloudPassword(value: string): string | undefined {
   return undefined;
 }
 
-/** 账号判重用的稳定身份：归一化后转小写。 */
 export function cloudAccountIdentity(value: string): string {
   return normalizeCloudAccount(value).toLowerCase();
 }
@@ -72,7 +66,6 @@ export function parseCloudSaveSlotId(value: string): SaveSlotRef | undefined {
   return Number.isSafeInteger(slot) && slot >= 0 && slot < MANUAL_SAVE_SLOT_COUNT ? slot : undefined;
 }
 
-/** 云端提示里用的槽位名，与存档页保持一致。 */
 export function cloudSlotLabel(ref: SaveSlotRef): string {
   return saveSlotLabel(ref);
 }

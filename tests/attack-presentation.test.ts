@@ -18,9 +18,7 @@ const {createCharacter,setCharacterClip,showIdlePose}=await import('../src/rende
 hook.deregister();
 
 const catalog=JSON.parse(readFileSync(new URL('../public/content/battle.json',import.meta.url),'utf8')) as BattleCatalog;
-/** 用户实际卡死的那个敌人：四向攻击素材 7 帧，普攻周期 15 帧。 */
 const soldier=catalog.enemies.find(enemy=>enemy.id==='enemy-berkel-soldier-4')!;
-/** 内容构建会把原始路径改写为图集规范路径，运行时按规范路径取页。 */
 const actor: ActorDefinition = (() => {
   const copy=structuredClone(soldier.actor);
   for(const clip of Object.values(copy.clips))for(const layer of clip!.layers)
@@ -29,12 +27,10 @@ const actor: ActorDefinition = (() => {
 })();
 const caster:Combatant={id:'soldier',team:'hostile',position:{x:0,y:0},bounds:{x:-4,y:-4,width:8,height:8}};
 const attack=()=>resolveBasicAttack(catalog,{actor,basicAttack:soldier.basicAttack});
-/** 替身独有的字段（停播次数、贴图键、当前帧号）不在 Phaser 类型里，断言时按替身读。 */
 const asDisplay=(layers:readonly Phaser.GameObjects.Sprite[])=>layers as unknown as Display[];
 
 interface Definition {key:string;frames:unknown[];frameRate:number}
 const animations=new Map<string,Definition>();
-/** 动画状态替身：记录 `stop` 次数，收尾有没有动过这批图层由它判定。 */
 class State {
   isPlaying=false;accumulator=0;timeScale=1;currentFrame:{index:number}={index:1};stops=0;
   create(definition:Definition):Definition & {destroy():void}{
@@ -83,7 +79,6 @@ test('动作收尾时画面已被换过就放手，不碰接手者的图层',()=
   assert.equal(character.clipName,'attack-south');
   assert.ok(started.length>0&&started.every(layer=>layer.anims!.isPlaying));
 
-  // 新动作取得新的图层批次，即使 Sprite 复用，旧动作也不能停掉接手者。
   setCharacterClip(scene,character,'idle-south');
   const takenOver=asDisplay(character.layers);
   assert.notEqual(takenOver,started);
@@ -117,11 +112,9 @@ test('素材播完后画面交给待机，动作动画不再写回攻击素材',
   const stops=layers.map(layer=>layer.anims!.stops);
   assert.ok(layers.every(layer=>layer.anims!.isPlaying));
 
-  // 计数还在素材内：画面照常由动作动画画，待机不介入。
   showIdlePose(character,'south',sourceFrames-1,sourceFrames);
   assert.ok(layers.every((layer,index)=>layer.anims!.isPlaying&&layer.anims!.stops===stops[index]));
 
-  // 计数达到素材帧数：画面交给待机，动作动画必须停下，否则它会按自己的节奏写回攻击末帧。
   showIdlePose(character,'south',sourceFrames,sourceFrames);
   assert.ok(layers.every((layer,index)=>!layer.anims!.isPlaying&&layer.anims!.stops===stops[index]+1));
   const idleMapping=characterFrameList(character.actor.clips['idle-south']!.layers[0]!.file,idleFrames);
@@ -129,7 +122,6 @@ test('素材播完后画面交给待机，动作动画不再写回攻击素材',
   const firstIdle=idleMapping[sourceFrames%idleFrames]!;
   assert.ok(layers.every(layer=>layer.key===firstIdle.key&&layer.frame===firstIdle.frame));
 
-  // 后续逻辑帧继续换待机画面，不再重复停播。
   showIdlePose(character,'south',sourceFrames+1,sourceFrames);
   const nextIdle=idleMapping[(sourceFrames+1)%idleFrames]!;
   assert.ok(layers.every((layer,index)=>layer.anims!.stops===stops[index]+1&&layer.key===nextIdle.key&&layer.frame===nextIdle.frame));

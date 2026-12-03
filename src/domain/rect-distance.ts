@@ -1,6 +1,5 @@
 import type { Point } from './navigation.ts';
 
-/** 脚底碰撞框：x/y 是相对角色的左上角偏移。 */
 interface RectBounds { x: number; y: number; width: number; height: number }
 export interface PlacedRect { position: Point; bounds: RectBounds }
 

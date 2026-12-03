@@ -7,9 +7,6 @@ const read = (file: string): any => JSON.parse(fs.readFileSync(new URL(`../publi
 const world = read('content/world.json');
 const fixture = JSON.parse(fs.readFileSync(new URL('./fixtures/map-prop-baseline.json', import.meta.url), 'utf8'));
 
-/**
- * 地图物件的纹理、顺序和绘制坐标由基线检查。
- */
 test('map prop feature manifest stays unchanged', () => {
   const records: unknown[] = [];
   let duplicateGroups = 0, flips = 0, nonNormal = 0;

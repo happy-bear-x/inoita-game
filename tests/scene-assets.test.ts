@@ -192,7 +192,6 @@ test('network failure and shutdown clean up loading listeners and ownership', as
   cancelled.events.emit('shutdown');
   await assert.rejects(pending, { name: 'AbortError' });
   assert.equal(cancelled.events.listenerCount('shutdown'), 0);
-  // 在途写入继续观察文件；loader 结束后才摘掉监听、清掉兜底定时器。
   cancelled.load.emit('complete', cancelled.load, 0, 0);
   assert.deepEqual(cancelled.load.eventNames(), []);
 });
@@ -201,7 +200,6 @@ test('an explicit prefetch cancellation releases late textures without stopping 
   const run = setup(); run.outcome('pending');
   const controller = new AbortController();
   const pending = loadSceneAssets(run.scene, [asset], { progress: () => {}, lifetime: 'manual', signal: controller.signal });
-  // 让下载真正开始：取消只对已经在路上的文件有意义。
   await new Promise(resolve => setImmediate(resolve));
   controller.abort();
   await assert.rejects(pending, { name: 'AbortError' });
@@ -227,7 +225,6 @@ test('cancelling a queued request does not wait for another download', async () 
 test('cancelled loading removes a texture that arrives after the lease is released', async () => {
   const run = setup(); run.outcome('pending');
   const pending = loadSceneAssets(run.scene, [asset], { progress: () => {} });
-  // 让下载真正开始，再模拟场景关闭：只有已经在路上的文件才会迟到落地。
   await new Promise(resolve => setImmediate(resolve));
   run.events.emit('shutdown');
   await assert.rejects(pending, { name: 'AbortError' });
@@ -235,7 +232,6 @@ test('cancelled loading removes a texture that arrives after the lease is releas
   assert.equal(run.frames.has(asset.key), false, '迟到纹理没有新租约时应立即删除');
   assert.ok(run.removed.includes(asset.key));
   assert.deepEqual(run.duplicateWrites, []);
-  // 写入登记已经清掉，之后同键请求可以重新下载。
   run.outcome('success');
   const lease = await loadSceneAssets(run.scene, [asset], { progress: () => {} });
   assert.equal(run.starts(), 2);
@@ -247,7 +243,6 @@ test('cancelled loading removes a texture that arrives after the lease is releas
 test('a request for a key already being written waits and adopts that write', async () => {
   const run = setup(); run.outcome('pending');
   const pending = loadSceneAssets(run.scene, [asset], { progress: () => {} });
-  // 让下载真正开始，再模拟场景关闭：只有已经在路上的文件才会迟到落地。
   await new Promise(resolve => setImmediate(resolve));
   run.events.emit('shutdown');
   await assert.rejects(pending, { name: 'AbortError' });
@@ -283,7 +278,7 @@ test('concurrent loaders can repair one damaged atlas texture without one failin
   const atlas: PendingAsset = { kind: 'atlas', key: 'props-atlas:0', file: 'assets/props/atlas/props-0.png',
     atlas: 'assets/props/atlas/props-0.json', frame: 'frame-a' };
   const run = setup();
-  run.frames.set(atlas.key, new Set(['frame-b'])); // 哨兵帧缺失的损坏缓存
+  run.frames.set(atlas.key, new Set(['frame-b']));
   const [first, second] = await Promise.all([
     loadSceneAssets(run.scene, [atlas], { progress: () => {} }),
     loadSceneAssets(run.scene, [atlas], { progress: () => {} })
@@ -348,7 +343,6 @@ test('a late texture still drawn by a visible scene is retired after the referen
   run.outcome('pending');
   const controller = new AbortController();
   const pending = loadSceneAssets(run.scene, [asset], { progress: () => {}, lifetime: 'manual', signal: controller.signal });
-  // 让下载真正开始：取消只对已经在路上的文件有意义。
   await new Promise(resolve => setImmediate(resolve));
   controller.abort();
   await assert.rejects(pending, { name: 'AbortError' });
@@ -388,7 +382,6 @@ test('shutdown keeps the key blocked while the file is still in flight', async (
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(settled, false, '文件还在路上时，5 秒不能放行第二次写入');
   assert.equal(run.starts(), 1, '同一个键始终只有一个写入代');
-  // 文件失败后轮询看到终态，才把写入权交给新请求。
   run.files.get(asset.key)!.state = 16;
   t.mock.timers.tick(200);
   await new Promise(resolve => setImmediate(resolve));
@@ -414,7 +407,7 @@ test('shutdown keeps an atlas key blocked until all of its child files finish', 
   t.mock.timers.tick(5000);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(settled, false, '图集还有子文件在路上时不能放行');
-  file.multiFile.files[0]!.state = 17; // 只完成了图片，JSON 还在路上
+  file.multiFile.files[0]!.state = 17;
   t.mock.timers.tick(200);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(settled, false, '只完成一个子文件仍不算结束');
@@ -617,12 +610,10 @@ test('hidden page pauses the write stall deadline and resumes loading on return 
       throw error;
     });
     await new Promise(resolve => setImmediate(resolve));
-    // 后台停留 60 秒不应触发 35 秒停摆超时。
     t.mock.timers.tick(60_000);
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(rejected, false, '页面隐藏期间不应误判纹理写入停摆');
 
-    // 切回前台时补推一次 loader，并在前台完成加载。
     visibilityState = 'visible';
     docEvents.emit('visibilitychange');
     await new Promise(resolve => setImmediate(resolve));
@@ -711,7 +702,6 @@ test('background asset loading uploads one asset per animation frame and yields 
   assert.equal(run.frames.has('bg-2'), false, '第二张贴图等待下一帧再上传');
   assert.equal(rafQueue.size, 1);
 
-  // 在两张后台贴图之间的让帧空隙，前台紧急进图请求可以立即插队完成，不被后续后台贴图堵住。
   const urgent: PendingAsset = { kind: 'image', key: 'fg-urgent', file: 'assets/fg-urgent.png' };
   const fgLease = await loadSceneAssets(run.scene, [urgent], { lifetime: 'manual' });
   assert.equal(run.frames.has('fg-urgent'), true, '前台请求在让帧间隙立即插队完成');
@@ -728,7 +718,6 @@ test('background asset loading uploads one asset per animation frame and yields 
   fgLease.release();
   bgLease.release();
 
-  // 让帧等待期间若取消请求，立即清理 rAF 回调并释放已获取的租约。
   const controller = new AbortController();
   const cancelBatch: PendingAsset[] = [
     { kind: 'image', key: 'cancel-1', file: 'assets/c1.png' },

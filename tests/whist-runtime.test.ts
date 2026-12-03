@@ -371,7 +371,6 @@ test('learned Whist feeds the Assassin Sword adjustment before its temporary sub
   assert.equal(f.harness.stats.actorAttribute('player', 'assassinSwordHitAdjustment'), 230);
   f.harness.settlement.skillUnit({ casterId: 'player', targetId: 'player', cueIndex: index, skill: { id: 'assassin-s-sword', action: sword, level: 1 } });
   assert.equal(f.harness.stats.actorAttribute('player', 'assassinSwordHitAdjustment'), -170);
-  // Probe only this shared accuracy consumer, not Assassin Sword's complete action contract.
   const probe: SkillAction = {
     events: [],
     cooldownFrames: 0,

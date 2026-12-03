@@ -28,7 +28,6 @@ const root=fileURLToPath(new URL('../public/',import.meta.url));
 const read=<T = WorldMap>(file: string): T=>JSON.parse(fs.readFileSync(path.join(root,file),'utf8')) as T;
 const world=read<WorldIndex>('content/world.json'),campaign=read<Campaign>('content/campaign.json');
 const storyInterface=read<{portraits:Record<string,string>}>('content/story-interface.json');
-// 原版 PORTRAITBASE 身份；只保留有立绘的人物。
 const originalActorIdentities:Record<string,string>={
  darius:'2:40','azad-053':'2:53',portia:'2:54',janus:'2:55',shinty:'2:56','alexander-057':'2:57',
  'eara-058':'2:58',saint:'2:79','eara-142':'2:142','cornette-199':'2:199','olaf-249':'2:249',
@@ -112,7 +111,6 @@ test('every speaking actor with an original portrait identity has an exported po
   const lines=[action as DialogueLine,...((action as ChoiceAction).options??[]).flatMap(option=>option.lines??[])];
   for(const line of lines) {
    if(line.actor){speakingActors.add(line.actor);continue;}
-   // 同一句发言者对应多个人物时不猜：要靠剧情显式绑定 actor 才能带立绘。
    const matches=actorsByName.get(line.speaker)??[];
    if(matches.length===1)speakingActors.add(matches[0]!);
   }
@@ -125,8 +123,6 @@ test('every speaking actor with an original portrait identity has an exported po
   assert.ok(portrait,`${actorId} 在原版有 ${portraitKey} 立绘，剧情对白里会说话，但人物没有 portrait`);
   assert.ok(world.portraits[portrait],`${actorId} 的立绘 ${portrait} 不在 world.portraits 中`);
  }
- // “巨大的黑暗力量堆”在 world 里对应两个人物；对白不显式绑定 actor 时无法唯一解析，
- // 这 7 句必须绑定到有立绘的 enemy-dark-forces-of-evil-1。
  const darkForcesLines=storyActions(campaign)
   .flatMap(action=>[action as DialogueLine,...((action as ChoiceAction).options??[]).flatMap(option=>option.lines??[])])
   .filter(line=>line.speaker==='巨大的黑暗力量堆');
@@ -146,7 +142,6 @@ test('characters, chest variants and springs retain foot bounds while passage ma
  const expected={x:-8,y:-8,width:16,height:16};
  assert.deepEqual(world.actors.kiyan.collision,expected);
  for(const key of ['treasure-box-a0caef88','improved-treasure-box-85467c1c','box-5f6f8808','old-box-1d5f38b4','treasure-box-5ea1dd1f','treasure-box-0b584b3d','treasure-box-aa819e7d'])assert.deepEqual(world.actors[key].collision,expected,key);
- // 泉水是直接动画 366：ANIMATIONAREABASE 第 366 行四向距离 8/8/8/8，原版同样阻挡移动。
  for(const key of ['clear-springs-f6f095b4','cool-springs-5de52ba9','mystic-springs-5aa6a4bb','fountain-of-the-djinns-0a709a87','fountain-of-chaos-5e5e149c'])assert.deepEqual(world.actors[key].collision,expected,key);
  for(const key of ['darius','shadow-soldier','portia','janus','ectoplasm-spirit'])assert.deepEqual(world.actors[key].collision,expected,key);
  assert.deepEqual(world.actors['dark-sorcerer-kane-da3b1c3e'].collision,{x:-8,y:-16,width:16,height:24});
@@ -180,10 +175,6 @@ test('all exported maps have matching dimensions, assets, actors and valid desti
  }
 });
 test('authored story characters stand on walkable cells and every quest has a real hand-in actor',()=>{
- // 站的人自己那一格可以不通行——原版把常驻 NPC 摆在柜台上是常态（鑫迪就站在利诺恩安全屋
- // (15,7) 的柜台格里），玩家从相邻格说话即可：交互距离是曼哈顿 24 px（NEAR_OBJECT_DISTANCE，
- // 对齐原版 PLAYER_DoCheckNearNPC），正相邻的 16 px 够得着、斜相邻的 32 px 够不着。
- // 所以要保证的是「够得着」：自己那格能站，或者上下左右有一格能站。
  const reachable=(map:WorldMap,point:Point)=>canStandOnTerrain(map,point.x,point.y)
   ||[[16,0],[-16,0],[0,16],[0,-16]].some(([dx,dy])=>canStandOnTerrain(map,point.x+dx,point.y+dy));
  for(const entity of campaign.placements) {
@@ -191,15 +182,10 @@ test('authored story characters stand on walkable cells and every quest has a re
   assert.ok(reachable(map,entity),entity.id);
   assert.ok(world.actors[entity.actor],entity.actor);
  }
- // 任务点名的场景角色要有地方站：可以是剧情摆放点，也可以是地图自带的静态实体
- // （原版把常驻 NPC 直接摆在地图数据里，复刻照搬；例如交付对象是块巨石的那种）。
- // 三种摆放来源都算：剧情摆放点、地图自带静态实体、以及进图登记
- // （`mapEntryPlacements`，例如评论邀请的露娜按「任务可接取」在九张图上出现）。
  const placed=new Set<string>([...campaign.placements.map(p=>p.actor),
    ...(campaign.mapEntryPlacements??[]).map(p=>p.actor),
    ...world.maps.flatMap(entry=>read<WorldMap>(entry.file).entities.map(entity=>entity.actor))]);
  for(const quest of campaign.quests) {
-  // 由剧情事件授予的任务没有发布者（giver 为空），这类不要求摆放点。
   for(const actor of [quest.giver,quest.delivery]) if(actor) assert.ok(placed.has(actor),`${quest.id} ${actor}`);
   for(const script of [quest.offerScript,quest.completeScript])if(script)assert.ok(campaign.scripts[script],script);
   for(const prerequisite of storyConditionReferences(quest.availableWhen).quests)assert.ok(campaign.quests.some(q=>q.id===prerequisite));

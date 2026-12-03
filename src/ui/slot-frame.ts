@@ -5,10 +5,6 @@ import type { UiNode } from './dom/node.ts';
 import type { UiSurface } from './dom/surface.ts';
 import { equipmentSlotFrame } from './item-name-color.ts';
 
-/**
- * 背包与队伍页的格子底图：装备按品质换边框图，其它道具沿用默认格子。
- * 取色口径与物品说明标题一致（`equipmentSlotFrame`）。
- */
 export function slotFrameImage(app: Pick<StoryUIContext, 'menuPanels' | 'characterStats' | 'shops'>, session: Session, entry: ItemInstance | undefined): string {
   const fallback = app.menuPanels.assets['inventory-slot'];
   if (!entry) return fallback;
@@ -17,7 +13,6 @@ export function slotFrameImage(app: Pick<StoryUIContext, 'menuPanels' | 'charact
   return (key ? app.menuPanels.assets[key] : undefined) || fallback;
 }
 
-/** 小锁独立于品质边框，复用节点以支持背包局部更新。 */
 export function updateEquipmentLock(v: UiSurface, parent: UiNode, locked: boolean): void {
   let mark = parent.getData('equipment-lock') as UiNode | undefined;
   if (!mark && locked) {

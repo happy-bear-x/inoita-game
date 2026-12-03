@@ -135,7 +135,6 @@ test('all learned ranks use live main-hand two-handed flags and preserve strict 
       f.equip(kind);
       const twoHanded = items.items[f.equipment['main-hand']].equipment!.twoHanded;
       const threshold = twoHanded ? Math.trunc((chance * 15) / 10) : chance;
-      // 一次是本项自己的抽签，另一次是残影的无条件抽签。
       f.seed();
       roll = threshold;
       const before = rolls;
@@ -172,7 +171,6 @@ test('the physical success gate and current member attributes isolate cooldown r
       });
       f.contact('player', outcome, damageKind);
       const accepts = damageKind === 'physical' && outcome !== 'miss';
-      // 物理成功还会消耗残影那一次无条件抽签。
       assert.equal(rolls, accepts ? 2 : 0);
       assert.equal(f.cooldowns.forActor('player').isReady('blood-thirst'), accepts);
       assert.equal(f.cooldowns.forActor('ally').isReady('blood-thirst'), false);

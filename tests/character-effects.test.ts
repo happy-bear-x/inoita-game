@@ -45,7 +45,6 @@ function setup(){
     atlas:(key:string,file:string,atlas:string)=>queued.push({kind:'atlas',key,file,atlas}),
     start:()=>queueMicrotask(()=>{
       for(const asset of queued.splice(0)) {
-        // 真实 loader 会把图集 JSON 里的帧全部注册进纹理；假 loader 从同一份文件取帧名。
         const frames:(string|number)[]=asset.kind==='atlas'
           ?Object.keys(JSON.parse(readFileSync(new URL(`../public/${asset.atlas.split('?')[0]}`,import.meta.url),'utf8')).frames)
           :asset.kind==='spritesheet'?Array.from({length:Number(asset.config.endFrame)+1},(_,i)=>i):[0];

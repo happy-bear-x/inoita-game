@@ -117,7 +117,6 @@ test('buildContent dedupes story-class player and preview actors with battle cli
     const story = JSON.parse(await fs.readFile(path.join(output, 'story-classes.json'), 'utf8'));
     const west = story.classes[0].playerActor.clips['attack-west'].layers[0];
     const preview = story.classes[0].previewActor.clips['idle-south'].layers[0];
-    // 运行时开局会把 playerActor 的动作合并进英雄；这些路径必须一起落到规范文件。
     assert.deepEqual(west, { key: 'attack-east-key', file: 'assets/characters/a.png', blend: 'normal' });
     assert.deepEqual(preview, { key: 'attack-east-key', file: 'assets/characters/a.png', blend: 'normal' });
   } finally {

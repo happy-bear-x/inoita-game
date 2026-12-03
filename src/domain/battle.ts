@@ -219,7 +219,6 @@ export interface SkillAction {
   rearTeleport?: { frame: number };
   afterimages?: SkillAfterimages;
   requiresTarget?: boolean;
-  /** 起手要求当前生命严格高于最大生命的该千分率。 */
   minHealthRatePerThousand?: number;
   events: SkillEvent[];
   cooldownFrames: number;

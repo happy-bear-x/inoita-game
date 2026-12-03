@@ -28,7 +28,6 @@ test('exported springs keep the native five tiers and twenty effects',()=>{
     [['清澈的泉水',1],['凉爽的泉水',20],['未知的泉水',40],['魔界之泉水',60],['混沌之泉水',80]]);
   assert.equal(springs.effects.length,20);
   assert.equal(new Set(springs.effects.map(effect=>effect.spring)).size,5);
-  // 越高的档位效果越杂：清澈的泉水只回血加 buff，混沌之泉水还掺了出怪和技能点。
   const clear=springs.effects.filter(effect=>effect.spring===springs.springs[0]!.id);
   assert.deepEqual(clear.map(effect=>effect.kind),['heal','buff']);
   assert.equal(clear[0]!.percent,100);
@@ -41,13 +40,11 @@ test('exported springs keep the native five tiers and twenty effects',()=>{
 test('spring tier follows character level and effects roll by weight',()=>{
   assert.equal(rollSpring(springs,1,()=>0).name,'清澈的泉水');
   assert.equal(rollSpring(springs,19,()=>0).name,'清澈的泉水');
-  // 凉爽的泉水要 20 级才解锁；掷到上限时落在这批可选档位的最后一档。
   assert.equal(rollSpring(springs,20,()=>.999).name,'凉爽的泉水');
   assert.equal(rollSpring(springs,39,()=>.999).name,'凉爽的泉水');
   assert.equal(rollSpring(springs,40,()=>.999).name,'未知的泉水');
   assert.equal(rollSpring(springs,80,()=>.999).name,'混沌之泉水');
   assert.throws(()=>rollSpring(springs,0,()=>0),/没有等级/);
-  // 清澈的泉水两条效果权重 7000/3000：掷 0.69 还是回血，0.7 起才轮到 buff。
   const clear=springs.springs[0]!.id;
   assert.equal(rollSpringEffect(springs,clear,()=>0).kind,'heal');
   assert.equal(rollSpringEffect(springs,clear,()=>.69).kind,'heal');
@@ -59,7 +56,6 @@ test('spring buff effects resolve to declared battle buffs',()=>{
   const battle=JSON.parse(fs.readFileSync(new URL('../public/content/battle.json',import.meta.url),'utf8'));
   const buffs=springs.effects.filter(effect=>effect.kind==='buff');
   assert.equal(buffs.length,11);
-  // 七条属性类加四条状态类，每条都要在战斗目录里有定义。
   for(const effect of buffs){
     assert.ok(effect.buff,`${effect.spring} 缺少状态键`);
     assert.ok(BATTLE_BUFF_KEYS.includes(effect.buff),`${effect.buff} 未在 BATTLE_BUFF_KEYS 里声明`);
@@ -68,7 +64,6 @@ test('spring buff effects resolve to declared battle buffs',()=>{
   const powerUp=battle.statusAttackBuffs['spring-frenzy'];
   assert.deepEqual(powerUp.modifiers.map((row:{attribute:string})=>row.attribute),
     ['physicalAttack','magicAttack','criticalRate','moveSpeed','defense'],'疯癫要同时抬攻击与压防御');
-  // 四条泉水效果映射到三个药水病状态；两条“无法使用药水”共用同一个键。
   const springStates=buffs.map(effect=>effect.buff!).filter(key=>key.startsWith('spring-potion')||key==='spring-skill-seal');
   assert.deepEqual(springStates.sort(),['spring-potion-sickness','spring-potion-sickness',
     'spring-potion-weakened','spring-skill-seal']);
@@ -109,7 +104,6 @@ test('spring buffs split into party-wide positive effects and single-target nega
   const partyWide=new Set<string>(SPRING_PARTY_WIDE_BUFFS),singleTarget=new Set<string>(SPRING_SINGLE_TARGET_BUFFS);
   for(const key of buffs) assert.ok(partyWide.has(key)||singleTarget.has(key),`${key} 未分类`);
   assert.equal(partyWide.size+singleTarget.size,buffs.size,'每个泉水状态只归一类');
-  // 战斗目录里的修饰项决定正负：回血、回蓝、降耗、攻魔提升给全队；带状态的药水病与封印、攻升防降的疯癫只给喝的人。
   assert.deepEqual([...SPRING_PARTY_WIDE_BUFFS],['spring-mana-recovery','spring-health-recovery','spring-mana-cost','spring-power-up']);
   assert.deepEqual([...SPRING_SINGLE_TARGET_BUFFS],['spring-potion-sickness','spring-potion-weakened','spring-skill-seal','spring-frenzy']);
   assert.equal(springBuffScope('spring-power-up'),'party');

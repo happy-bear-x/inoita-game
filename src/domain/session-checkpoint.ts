@@ -44,9 +44,7 @@ export class SessionCheckpoint<WorldState = undefined> {
     this.snapshot = snapshot ? structuredClone(snapshot) : undefined;
   }
   capture(session: CheckpointSessionSource, summary: CheckpointSummary, world: WorldState): boolean {
-    // 全灭状态不是安全点：保留上一份快照，别让死亡面板恢复回来又立刻全灭。
     if (!session.hasLivingMember) return false;
-    // 复用持久态快照（带子系统版本号缓存并剥离演出演员外观），避免热路径全量深拷贝。
     const state = session.capturePersistentState();
     this.snapshot = { session: state, summary: { ...summary }, world };
     return true;

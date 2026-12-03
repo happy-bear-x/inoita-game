@@ -11,10 +11,6 @@ import { AttributeAllocation } from '../src/domain/attribute-allocation.ts';
 import type { EquipmentSlot, ItemCatalog, ItemDefinition, ItemInstance } from '../src/domain/items.ts';
 import { parseCharacterStats, parseItemCatalog } from '../src/application/content-validation.ts';
 
-/*
- * 这组测试从内容定义和公式说明（`character-stats.ts` 顶部的常量注释）独立算期望值，
- * 不调用被测函数生成期望值。测试只读本仓库的 `src/` 与 `public/content/`。
- */
 
 const read = <T>(name: string): T => JSON.parse(readFileSync(new URL(`../public/content/${name}.json`, import.meta.url), 'utf8')) as T;
 const catalog = parseCharacterStats(read('character-stats'));
@@ -76,13 +72,6 @@ function instance(item: string, numbers: Partial<ItemNumbers> = {}, enhancement 
 
 const zeroModifier = (stat: string, value: number): Modifier => ({ stat, value });
 
-/**
- * 期望值公式（千分比）：
- * - 命中显示 = trunc((命中基础×1000 + 20000)/(命中基础 + 等级 + 35)) + max(0,命中加成) + 100
- * - 回避显示 = min(750, 1000 + 回避加成 − trunc((5000×等级 + 1000000)/(5×等级 + 敏捷 + 1200)))
- * - 物减 = trunc(1000×有效防御/(有效防御 + 20×(等级 + 3)))
- * - 有效防御 = trunc(max(0,原始防御)×(1000 + max(0,防御率))/1000)
- */
 function expectedEnhancementBonus(entry: ItemInstance): number {
   const rule = entry.numbers?.enhancementRule;
   if (!rule) return 0;
@@ -232,9 +221,6 @@ function generatedNumbers(definition: EquipmentNumbers, end: 'min' | 'max'): Ite
   };
 }
 
-/* ------------------------------------------------------------------ */
-/* calculateCharacter：职业基础、等级与武器系数                        */
-/* ------------------------------------------------------------------ */
 
 test('seven classes expose the documented base attributes and the native level-1 unarmed panel', () => {
   const expected: Record<string, [number, number, number, number, number]> = {
@@ -340,9 +326,6 @@ test('attack rate modifiers multiply the summed attack rows once and truncate pe
   assert.equal(two.physicalAttack, 1, 'trunc(2 × 500 / 1000) = 1');
 });
 
-/* ------------------------------------------------------------------ */
-/* calculateCharacter：命中、回避、暴击、防御、抗性与格挡              */
-/* ------------------------------------------------------------------ */
 
 test('hit and evasion rows use hit base, level and the documented clamped bonuses', () => {
   const ringId = 'hit-evasion-ring';
@@ -483,9 +466,6 @@ test('defense adds vitality, applies the raw defense rate, and physical resistan
   assert.deepEqual(panel, expectedPanel(fixture, loadoutItems, 'fixture-hero', 1, ZERO(), equipped));
 });
 
-/* ------------------------------------------------------------------ */
-/* 全量 664 件装备定义                                                 */
-/* ------------------------------------------------------------------ */
 
 test('every equipment definition contributes each scalar field exactly once to the panel', () => {
   let mainHands = 0, offhandShields = 0, negativeHitBonus = 0, magicRateArmor = 0;
@@ -730,9 +710,6 @@ test('a negative bow hit bonus is applied once before the display clamp', () => 
   assert.equal(withBow.hitBonus - withoutBow.hitBonus, -20, 'the negative bow value is neither dropped nor doubled');
 });
 
-/* ------------------------------------------------------------------ */
-/* equipmentPower 与 enhancementBonus                                  */
-/* ------------------------------------------------------------------ */
 
 function canonicalRuleFor(kind: string) {
   for (const rules of Object.values(catalog.enchantments)) {
@@ -850,9 +827,6 @@ test('equipmentPower honors instance base overrides, magic percent and chaos ord
   }, 'zero base stats stay zero even with magic percent');
 });
 
-/* ------------------------------------------------------------------ */
-/* 宝石词条与 previewGemPanel                                          */
-/* ------------------------------------------------------------------ */
 
 test('every distinct gem modifier range adds exactly once to attributes and panel fields', () => {
   const shieldId = 'gem-shield';
@@ -1161,9 +1135,6 @@ test('previewGemPanel replaces instead of appending and returns undefined withou
   }), undefined, 'a missing target is rejected');
 });
 
-/* ------------------------------------------------------------------ */
-/* AttributeAllocation 与 BattleCharacter                              */
-/* ------------------------------------------------------------------ */
 
 test('every level grants 5 attribute points and the cap is level 105', () => {
   const hero = zeroHero(1);
@@ -1379,9 +1350,6 @@ test('resetAttributes returns every point and restores the base panel', () => {
   assert.equal(hero.statPoints, 10);
 });
 
-/* ------------------------------------------------------------------ */
-/* 边界：空手、无装备、未知词条、异常装备引用                          */
-/* ------------------------------------------------------------------ */
 
 test('empty loadouts, zero modifiers, unknown modifiers and undefined main hand are inert', () => {
   const empty = calculateCharacter(ZERO_STATS, items, ZERO_CLASS, 1, ZERO(), {});

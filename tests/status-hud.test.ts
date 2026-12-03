@@ -26,7 +26,6 @@ function uiAtlasFrame(file: string): boolean {
   }
   return Boolean(frames[entry.frame]);
 }
-/** 状态栏图片要么作为单文件留在 public，要么已经在界面图集里。 */
 const shippedImage = (file: string) => fs.existsSync(new URL(`../public/${file}`, import.meta.url)) || uiAtlasFrame(file);
 
 test('native gauge crops full, half, subpixel and empty health without stretching',()=>{
@@ -155,11 +154,9 @@ test('553 native enemy definitions initialize independent health and retain it a
 
 test('member panels follow the adjusted slots, portrait sizes and visible right edge',()=>{
   assert.deepEqual(skin.member.slots,[10,110,210]);
-  // 体验版显示尺寸：主面板略小于原版素材，队友面板放大。
   assert.deepEqual([skin.member.width,skin.member.height],[87,92]);
   assert.deepEqual([skin.member.portrait.width,skin.member.portrait.height],[63.87,66.81]);
   assert.deepEqual([skin.player.width,skin.player.height],[98,104]);
-  // 右缘对齐取素材可见边框；两块面板图幅的透明留白不同，不能拿图幅宽度相减。
   assert.deepEqual([skin.player.inset.right,skin.member.inset.right],[5.6,3.3]);
   for(const [side,panel] of [['当前',skin.player],['队友',skin.member]] as const){
     const gauges=Object.values(panel.gauges);
@@ -167,7 +164,6 @@ test('member panels follow the adjusted slots, portrait sizes and visible right 
       assert.ok(g.x>=0&&g.y>=0,side);
       assert.ok(g.x+g.fillOffset+g.fillWidth+g.endWidth<=panel.width,side);
       assert.ok(g.y+g.height<=panel.height,side);
-      // 条只占框体自己的凹槽，右端不能压到等级徽章；队友凹槽 35 源像素，不能套用主面板的 40。
       assert.ok(g.x+g.fillOffset+g.fillWidth+g.endWidth<=panel.level.x,`${side}条压到等级徽章`);
     }
     for(const rect of [panel.portrait,panel.level]){assert.ok(rect.x>=0&&rect.y>=0);assert.ok(rect.x+rect.width<=panel.width&&rect.y+rect.height<=panel.height,side);}
@@ -181,7 +177,6 @@ test('member panels follow the adjusted slots, portrait sizes and visible right 
   const band=[skin.member.gauges.health.y,skin.member.gauges.experience.y+skin.member.gauges.experience.height];
   const levelCentre=skin.member.level.y+skin.member.level.height/2;
   assert.ok(levelCentre>=band[0]&&levelCentre<=band[1]);
-  // 等级数字要对准 member-frame 右下角的圆形徽章：素材暗色圆心 (60.5,63.5)，按 87×92 缩放。
   assert.ok(Math.abs(skin.member.level.x+skin.member.level.width/2-66.62)<0.1,'等级数字横向偏离徽章圆心');
   assert.ok(Math.abs(levelCentre-69.55)<0.1,'等级数字纵向偏离徽章圆心');
 });
@@ -190,7 +185,6 @@ test('buff icons straddle the panel bottom-left corner and blink only inside the
   const icons=skin.buffIcons;assert.deepEqual([icons.size,icons.step],[24,27]);
   for(const panelHeight of [skin.player.height,skin.member.height]){
     const first=buffIconPosition(icons,panelHeight,0);
-    // 下边缘齐面板底边；右边缘在面板左缘右移半个图标宽处，图标因此骑在面板左缘上（实测校准）。
     assert.equal(first.y+icons.size,panelHeight,'首枚下边缘应齐面板底边');
     assert.equal(first.x+icons.size,icons.size/2,'首枚右边缘=面板左缘右移半个图标宽');
     const second=buffIconPosition(icons,panelHeight,1);
@@ -233,9 +227,7 @@ test('the member column stacks below the main panel and never reaches the swap b
   assert.ok(three.tops[0]!>skin.player.height,'第一块从大面板下缘开始');
   const bottom=three.tops[2]!+memberHeight*three.scale;
   assert.ok(bottom<=228,'最后一块不越过切换按钮上缘');
-  // 空间足够时不放大到超过原始尺寸。
   assert.equal(column(1,1000).scale,1);
-  // 各种窗口比例下都守住下沿，且等比窗口得到同一比例。
   for(const [limit,size,count] of [[228,1,3],[171,.75,3],[114,.5,2],[130,1,3]] as const){
     const ladder=column(count,limit,size);
     assert.ok(ladder.tops.at(-1)!+memberHeight*size*ladder.scale<=limit+1e-9,`${count} 块在 ${limit} 处越界`);
@@ -243,10 +235,6 @@ test('the member column stacks below the main panel and never reaches the swap b
   assert.equal(column(3,456,2).scale,column(3,228,1).scale,'等比坐标下缩放一致');
 });
 
-/**
- * DOM HUD 组件通过 `SceneActivity` 订阅所属场景的生命周期状态；暂停、睡眠、重排与销毁后
- * 回调始终与 `sys.isActive()` 一致，也不会留下过期监听。
- */
 test('DOM HUD visibility follows owner pause, wake, resize and destruction', async () => {
   let active = true;
   const events = new Map<string, { callback: () => void; context: unknown }[]>();

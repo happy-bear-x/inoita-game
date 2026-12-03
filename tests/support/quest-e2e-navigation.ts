@@ -31,7 +31,6 @@ export function createQuestNavigation(
   let visCacheVer = '';
   const visCacheByMap = new Map<string, EntityPlacement[]>();
 
-  /** 当前地图真实可见实体列表（与 WorldScene / prepareSceneVisit 显隐投影口径完全一致，按预分桶 placements 与会话修订号缓存）。 */
   const visibleEntities = (mapId?: string): EntityPlacement[] => {
     const map = mapId ? content.maps.get(mapId)! : currentMapObj();
     const ver = `${session.storyWorld.revision}\0${session.questBook.version}\0${session.hero?.level ?? 1}`;
@@ -65,9 +64,6 @@ export function createQuestNavigation(
     return ruleOk && session.storyWorld.exitEnabled(mapId, ex);
   };
 
-  /**
-   * 单图动态障碍格子 BFS（含同图传送阵迭代展开：仅当已可达格踩进已开启的同图传送入口框，才把传送终点并入搜索）。
-   */
   const computeMapCellsFromStarts = (
     mapId: string,
     starts: readonly Point[],
@@ -140,7 +136,6 @@ export function createQuestNavigation(
         if (initialGuard.pushbackTarget && !findGuardAt(initialGuard.pushbackTarget)) {
           targetSp = initialGuard.pushbackTarget;
         } else {
-          // 若进图落点压在无 walk 坐标的退回路障上，退到最近的非路障可站立格
           let bestOut: Point | undefined;
           let bestDist = Infinity;
           for (let cy = 0; cy < map.rows; cy++) {
@@ -252,11 +247,6 @@ export function createQuestNavigation(
     return seeds;
   };
 
-  /**
-   * 跨图物理连通图计算：
-   * 从当前所在地图的主角真实站位出发，仅当某条跨图出口既未被 exitRules/exitEnabled 锁死，
-   * 又能在源地图绕过在场动态碰撞体真正踩进出口框（overlapsFootRect）时，才把对应 spawn 落点推入下一张地图。
-   */
   const computeReachableGraph = (originMapId?: string) => {
     const startMap = originMapId ?? session.storyWorld.currentLocation?.map ?? content.campaign.start.map;
     const loc = session.storyWorld.currentLocation;
@@ -307,7 +297,6 @@ export function createQuestNavigation(
   const reachableEntrancesFor = (targetMapId: string, originMapId?: string): readonly Point[] =>
     computeReachableGraph(originMapId).entrancesByMap.get(targetMapId) ?? [];
 
-  /** 从已打通入口中挑选最合适的进图落点（多入口地图优先挑能走到目标点或非单向死角的入口）。 */
   const pickBestReachableEntrance = (
     targetMapId: string,
     originMapId?: string,
@@ -342,7 +331,6 @@ export function createQuestNavigation(
     return best;
   };
 
-  /** 构建叠加当前真实在场实体动态碰撞盒的地图导航世界，并从当前真实已打通入口做静态格子 BFS 返回所有主角可站立格中心点。 */
   const reachableCellsWithDynamicObstacles = (
     mapId: string,
     options?: { extraStarts?: readonly Point[]; ignoreEntityIds?: ReadonlySet<string> },
@@ -357,7 +345,6 @@ export function createQuestNavigation(
     return computeMapCellsFromStarts(mapId, baseStarts, options?.ignoreEntityIds);
   };
 
-  /** 校验在场敌人生成点在当前地图未被死墙或动态路障与主角彻底隔绝（对齐正式场景校正刷怪可站位口径）。 */
   const isEnemySpawnReachable = (mapId: string, enemyActorId: string | undefined, spawnPos: Point): boolean => {
     const map = content.maps.get(mapId);
     if (!map) return false;
@@ -368,7 +355,6 @@ export function createQuestNavigation(
     return cells.some(pt => Math.hypot(pt.x - snapped.x, pt.y - snapped.y) <= 48);
   };
 
-  /** 静态格子硬校验：region 触发框内至少有一格主角可站立、重叠脚底框且从当前入口不被当前在场动态路障堵死。 */
   const assertRegionReachable = (mapId: string, region: GameRectangle, label: string): Point => {
     const { cells, entities } = reachableCellsWithDynamicObstacles(mapId);
     const hit = cells.find(pt => overlapsFootRect(pt, region));
@@ -383,7 +369,6 @@ export function createQuestNavigation(
     return hit;
   };
 
-  /** 静态格子硬校验：目标在场实体周围至少存在一格主角可站立且处于正式交互距离内（商店/旅店 32px，宝箱/古剑 24px，其余贴身 8px）、不被动态路障隔绝。 */
   const assertEntityApproachable = (mapId: string, entity: EntityPlacement, label: string): Point => {
     const actor = content.world.actors[entity.actor];
     assert.ok(actor, `角色定义缺失：${entity.actor}`);
@@ -401,10 +386,6 @@ export function createQuestNavigation(
     return hit;
   };
 
-  /**
-   * 纯几何阻塞判定（零英文角色名正则）：
-   * 仅筛选“移除其碰撞体后直接打通目标，或为打通目标所必需”的正式清障事件，不误碰无关在场村民。
-   */
   const findBlockingUnlockEvents = (
     mapId: string,
     target: ObstacleTarget,
@@ -470,7 +451,6 @@ export function createQuestNavigation(
         directUnblockers.push(ev);
         continue;
       }
-      // 必要性测试：保留该事件对应障碍、移除其余全部可移除障碍后若目标仍不可达，说明它属于串联/复合门障中的必需环节
       const withoutThis = new Set<string>();
       for (const id of allRemovableIds) {
         if (!bucket.ids.has(id)) withoutThis.add(id);
@@ -495,13 +475,11 @@ export function createQuestNavigation(
     return [...directUnblockers, ...frontierNecessary, ...innerNecessary];
   };
 
-  /** 两张地图在静态出口拓扑上是否同属一个可步行连通片（忽略出口锁状态）。 */
   const canStaticallyWalkBetween = (fromMapId: string, toMapId: string): boolean => {
     if (fromMapId === toMapId) return true;
     return sources.staticReachableByMap.get(fromMapId)?.has(toMapId) ?? false;
   };
 
-  /** 目标地图所在连通片是否至少存在一条正式剧情 stage / travel 切图入口（排除无桥接的孤立死岛）。 */
   const hasFormalStoryBridgeToIsland = (targetMapId: string): boolean => {
     if (sources.storyBridgeMaps.has(targetMapId)) return true;
     for (const bridgeMap of sources.storyBridgeMaps) {

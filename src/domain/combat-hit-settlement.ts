@@ -172,7 +172,6 @@ export function settleHitDamage(
     if (recipient) {
       const wasAlive = recipient.player.health > 0;
       if (hit.damage > 0) host.stats.readResourceCapacity(event.targetId, 'maxHealth');
-      // Read health after capacity clamping so damage subtracts from the clamped value.
       const before = recipient.player.health;
       recipient.setHealth(before - hit.damage);
       const dropped = Math.max(0, Math.min(hit.damage, before));
@@ -359,7 +358,6 @@ export function dispatchDisturbanceReaction(host: CombatSettlementHost, attacker
   const skills = host.stats.reactionSkills(defenderId);
   if (!skills) return;
   const threshold = skills.reactions.find(reaction => reaction.kind === 'disturbance')?.chanceThreshold ?? 0;
-  // Do not consume RNG rolls when disturbance is unlearned so subsequent reaction RNG sequence stays intact.
   if (!(threshold > 0) || nativeChanceRoll(host.random()) >= threshold) return;
   const self = host.port.combatant(defenderId);
   if (!self) return;

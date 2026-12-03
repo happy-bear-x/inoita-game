@@ -110,12 +110,10 @@ test('the range bonus widens the searched area by eight pixels per original unit
     resolveCueTargets(cue, caster, near, candidates).map(target => target.id),
     ['near'],
   );
-  // 三级狙击 +9 个原版单位 = 72 像素，152+72=224，正好够到 176 像素外的那个人。
   assert.deepEqual(
     resolveCueTargets(cue, caster, near, candidates, [], 9).map(target => target.id),
     ['near', 'far'],
   );
-  // 自身目标与零加成都保持原样。
   assert.deepEqual(
     resolveCueTargets({ ...cue, target: 'self' }, caster, near, candidates, [], 14).map(target => target.id),
     ['player'],
@@ -162,7 +160,6 @@ test('射程加成同样放宽起手搜索与追近，不改变面积技能的�
     searchRadiusPx: 112,
     transition: null,
   } as unknown as SkillAction;
-  // 相距 160 像素时攻击距离是 21 个单位：超出 14，落在 14+9 之内。
   const plain = new CombatController('player', null, port);
   assert.equal(plain.request({ id: 'aimed-shot', action, level: 1 }, 'enemy'), 'started');
   assert.equal(plain.snapshot().state, 'approaching', '没有加成要先追近');

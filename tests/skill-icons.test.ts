@@ -77,7 +77,6 @@ test('extractCanonicalSkillRim rejects asymmetric, corner-leaking, or mismatched
   assert.throws(() => extractCanonicalSkillRim([broken, broken]), /八向对称|圆外|不一致/);
   assert.throws(() => extractCanonicalSkillRim([clean, broken]), /透明通道不一致|外圈颜色不一致/);
 
-  // 合成一枚左下角越界 1 像素的图标，验证单点圆外泄漏也会被构建期直接拦截
   const cornerLeak = new PNG({ width: SKILL_ICON_SIZE, height: SKILL_ICON_SIZE });
   clean.data.copy(cornerLeak.data);
   const leakIdx = (70 * SKILL_ICON_SIZE + 4) * 4;

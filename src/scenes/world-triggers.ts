@@ -203,8 +203,6 @@ export class WorldTriggerCoordinator {
       occupied,
       event => {
         if (!event.region) return false;
-        // 已占用的区域按当前脚点判定离开，转身退回外侧的当帧立即解除占用；
-        // 未占用的区域在正常移动中按闭线段扫掠，单步跨过 16px 窄条带也能命中。
         if (occupied.has(event.id)) return overlapsFootRect(pos, event.region);
         return moving && previousPos ? segmentOverlapsFootRect(previousPos, pos, event.region) : overlapsFootRect(pos, event.region);
       },

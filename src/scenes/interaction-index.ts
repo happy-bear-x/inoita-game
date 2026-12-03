@@ -14,21 +14,13 @@ export interface InteractionIndexTarget {
  */
 const INTERACTION_CELL_SIZE = 32;
 
-/** 玩家脚底框半宽；和 `domain/chests.ts` 的 bodyGap 共用同一个脚底框尺寸。 */
 const PLAYER_FOOT_HALF = FOOT_BOX_SIZE / 2;
-/** 最宽的贴身档：商店/旅店的柜台距离，索引按它给所有目标留缓冲。 */
 const WIDEST_BODY_REACH = SHOP_COUNTER_GAP;
-/** 原版 `PLAYER_DoCheckNearNPC` 的曼哈顿距离，和 `nearInteractable` 共用。 */
 const NEAR_OBJECT_REACH = NEAR_OBJECT_DISTANCE;
 const EMPTY: readonly never[] = [];
 
 interface Bounds { left: number; right: number; top: number; bottom: number }
 
-/**
- * 一个目标可能在哪些脚底位置被选中：曼哈顿 24px 的包围盒，加上目标碰撞盒向外
- * 扩出「玩家脚底半框 + 最宽柜台距离」。把这块区域涉及的格子都登记上，查询时
- * 只看玩家所在格，就不会漏掉大体积机关和隔柜台的商店。
- */
 function interactionBounds(target: InteractionIndexTarget): Bounds {
   const x = target.container.x, y = target.container.y;
   let left = x - NEAR_OBJECT_REACH, right = x + NEAR_OBJECT_REACH;
@@ -54,7 +46,6 @@ function interactionBounds(target: InteractionIndexTarget): Bounds {
  * 仍由调用方逐项过滤，这里只负责缩小候选范围。
  */
 export class InteractionTargetIndex<T extends InteractionIndexTarget> {
-  /** 先按 X 格再按 Y 格分两层，查询不用拼字符串键。 */
   private readonly columns = new Map<number, Map<number, T[]>>();
 
   rebuild(entries: readonly T[]): void {

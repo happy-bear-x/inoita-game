@@ -213,7 +213,6 @@ test('a pulse fixes its primary contribution and target list but reads source at
 test('failed pulses do not poison later Direct calls and the skill damage bonus is consumed by the first non-miss', t => {
   t.mock.method(Math, 'random', () => 0.2);
   const f = fixture([actor('enemy')]), target = f.stats.get('enemy')!;
-  // Controlled skill-bonus probe; this does not add Dark Strike to a warrior's learned skills.
   const bonus = catalog.skills['dark-strike'].action!.combatUnits!.find(unit => unit.effect === 'buff')!;
   assert.equal(bonus.effect, 'buff');
   f.harness.settlement.applyActorBuff('player', bonus.buff, bonus.ranks[0].strength, bonus.ranks[0].effect, 'bonus-probe');
@@ -239,7 +238,6 @@ test('a reflected zero-HP caster completes the current pulse and its feedback be
   t.mock.method(Math, 'random', () => 0.2);
   const f = fixture([actor('first'), actor('second')]);
   f.member.player.health = 30;
-  // State-only probe tests dispatch timing, independently of stealth damage modifiers.
   f.conditions.applyState('player', 'stealthed', 10000);
   f.harness.settlement.resolveHitReactions = (event: AttackContact) => {
     if (event.targetId === 'first') {
@@ -255,7 +253,6 @@ test('a reflected zero-HP caster completes the current pulse and its feedback be
     f.fallen.add('player');
     f.combat.cancel(true);
   };
-  // onMemberDefeated fires after hitResolution.run exits.
   f.harness.settlement.settleHit = ((baseSettle => (event, hit, enemy, presentation) => {
     baseSettle(event, hit, enemy, presentation);
     if (event.targetId === 'player' && f.member.player.health === 0) {

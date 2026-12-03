@@ -27,13 +27,6 @@ export interface StoryEncounter {
   status: 'prepared' | 'active' | 'won' | 'lost';
   spawns: StoryEncounterSpawn[];
 }
-/**
- * 已完成遭遇只保留最近这些条。
- *
- * 唯一需要已完成状态的消费者是 `StoryDirector.observe` 的 battle 触发：它只关心刚结束、
- * 还没观察过的结果。`StoryRuntime` 自己的 `encounterResults` 也只记最近 64 条，
- * 这里取同一个窗口，超出的一次性遭遇及其怪物死亡记录都不会再被任何代码读到。
- */
 const COMPLETED_ENCOUNTER_HISTORY_LIMIT = 64;
 const isCompletedEncounter = (encounter: Readonly<StoryEncounter>): boolean =>
   encounter.status === 'won' || encounter.status === 'lost';
@@ -84,11 +77,8 @@ export class StoryWorldState {
   private flags = new Set<string>();
   private choices = new Map<string, string>();
   private encounters = new Map<string, StoryEncounter>();
-  /** 仅索引进行中的遭遇，按加入顺序排列；每帧读取只走这里，已结束的历史不参与遍历。 */
   private activeEncounterIds = new Set<string>();
-  /** 完成顺序；裁剪按它淘汰最早结束的遭遇，而不是按创建顺序。 */
   private completedEncounterOrder: string[] = [];
-  /** 已被有界历史裁掉、等待会话清理对应敌人状态的遭遇。 */
   private prunedEncounters: StoryEncounter[] = [];
   private location?: TravelDestination;
   private mapVisit = 0;
@@ -100,7 +90,6 @@ export class StoryWorldState {
     this.enemyRemovals = this.enemyRemovals.filter(command => !consumed({ ...command }));
   }
   private enemyLocations = new Map<string, { id: string; enemyId: string; map: string; x: number; y: number; mapVisit?: number; respawn?: false }>();
-  /** 每次剧情世界变化递增；只读投影可以据此复用上一次的结果。 */
   private revisionValue = 0;
   get revision(): number { return this.revisionValue; }
   /** 每次写入或恢复主角剧情落点（`travel` / `restoreState`）递增，同坐标重复回退也能驱动正式世界投影。 */
@@ -151,7 +140,6 @@ export class StoryWorldState {
   consumePrunedEncounters(): StoryEncounter[] {
     const value = this.prunedEncounters; this.prunedEncounters = []; return value;
   }
-  /** 已完成遭遇截到最近 {@link COMPLETED_ENCOUNTER_HISTORY_LIMIT} 条，并记下被裁掉的实例。 */
   private pruneCompletedEncounters(): void {
     const tracked = new Set(this.completedEncounterOrder);
     for (const [id, encounter] of this.encounters)
@@ -169,7 +157,6 @@ export class StoryWorldState {
       this.activeEncounterIds.delete(id);
       this.prunedEncounters.push(structuredClone(encounter));
     }
-    // 世界快照按 revision 复用；删掉遭遇后必须让缓存和观察者都看到这次变化。
     this.revisionValue++; this.encounterRevisionValue++;
   }
   exitEnabled(map: string, exit: MapExit): boolean { return this.exits.get(storyExitId(map, exit)) !== false; }
@@ -243,20 +230,13 @@ export class StoryWorldState {
       case 'place': {
         const entity = command.entity;
         if (!entity.id || !entity.map || !entity.actor || !Number.isFinite(entity.x) || !Number.isFinite(entity.y)) throw new Error('剧情角色位置无效');
-        // 位置登记是这个角色在这张图上的最终摆放：同一角色先前的过场实例只是摆位过程，
-        // 留在世界里会和登记副本重叠成两个同名 NPC。旧存档里的重复实例由投影再挡一层。
         if (placementAuthority(entity) === 'registered' && entity.characterId)
           for (const [id, other] of this.entities)
             if (placementAuthority(other) === 'story' && other.characterId === entity.characterId && other.map === entity.map && !other.removed) this.entities.delete(id);
-        // 常驻登记必须显式清掉旧的访问寿命：同一实例可能先由演出按 visit 登记，
-        // 后续原版命令再把它永久摆出来；只靠对象展开会把旧的 mapVisit 留下来。
         this.entities.set(entity.id, {
           ...this.entities.get(entity.id), ...entity, authority: placementAuthority(entity), removed: false,
           mapVisit: command.scope === 'visit' ? this.mapVisit + (entity.map !== this.location?.map ? 1 : 0) : undefined
         });
-        // 任何可见登记都会把角色明确摆出来，撤销这张图上「角色不在场」的旧标记：
-        // 事件常先 remove-character 再在后面的节点里重新登记（event-162 → event-163 的波西娅）。
-        // 访问作用域同样要撤销，否则重新登场的过场角色会被上一次移除的静态标记挡住。
         if (entity.visible !== false && entity.characterId) {
           this.flags.delete(this.absentKey(entity.map, entity.actor, entity.characterId));
           this.flags.delete(this.absentVisitKey(entity.map, entity.actor, entity.characterId, this.mapVisit));
@@ -264,8 +244,6 @@ export class StoryWorldState {
         return;
       }
       case 'remove-character': {
-        // 有位置登记时，这个角色在本图只有一个正式副本；旧存档遗留的过场副本一起撤下，
-        // 否则登记副本先被移除后，过场副本会重新露出来。
         const registered = [...this.entities.values()].some(entity => placementAuthority(entity) === 'registered'
           && entity.characterId === command.characterId && entity.map === command.map && !entity.removed);
         for (const entity of this.entities.values()) if (entity.characterId === command.characterId && entity.map === command.map && !entity.removed) {
@@ -308,7 +286,6 @@ export class StoryWorldState {
         if (this.location?.map !== command.destination.map) this.mapVisit++;
         for (const entity of this.entities.values()) if (entity.mapVisit !== undefined && entity.mapVisit !== this.mapVisit) this.entities.delete(entity.id);
         for (const [id, enemy] of this.enemyLocations) if (enemy.mapVisit !== undefined && enemy.mapVisit !== this.mapVisit) this.enemyLocations.delete(id);
-        // 只属于上一次进图的静态缺席随转场过期；永久清除名单（absent-actor）继续保留。
         for (const flag of [...this.flags]) if (flag.startsWith('["absent-actor-visit"')) {
           const value = JSON.parse(flag) as unknown[];
           if (value[1] !== this.mapVisit) this.flags.delete(flag);
@@ -380,7 +357,6 @@ export class StoryWorldState {
     this.entities = new Map(restored.entities.map(e => [e.id, e])); this.exits = new Map(restored.exits);
     this.flags = new Set(restored.flags); this.choices = new Map(restored.choices);
     this.encounters = new Map(restored.encounters.map(e => [e.id, e]));
-    // 整份快照替换后按快照顺序重建进行中索引，旧世界的索引不能残留。
     this.activeEncounterIds = new Set(restored.encounters.filter(e => e.status === 'active').map(e => e.id));
     this.location = restored.location; this.mapVisit = restored.mapVisit; this.partyBuffs = restored.partyBuffs ?? []; this.enemyRemovals = restored.enemyRemovals ?? []; this.appearances = new Map(restored.appearances ?? []); this.enemyLocations = new Map((restored.enemyLocations ?? []).map(value => [value.enemyId, value]));
     this.prunedEncounters = [];

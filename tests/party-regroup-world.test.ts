@@ -42,7 +42,6 @@ async function regroupFixture(options:{sealed?:boolean;wall?:boolean;enemySpawns
   const battleCatalog=normalizeBattleCatalog(loadBattleCatalog()),items=loadItemCatalog(),statsCatalog=loadCharacterStatsCatalog();
   const campaign=loadCampaignCatalog(),companions=loadCompanionCatalog();
   const blocked=Array<boolean>(40*40).fill(!!options.sealed);
-  // 整列墙把地图分成左右两半，主角在右侧；墙另一侧的最近格心不能成为落点。
   if(options.wall)for(let row=0;row<40;row++)blocked[row*40+20]=true;
   const map:WorldMap={
     id:'party-regroup',name:'party-regroup',width:640,height:640,tileSize:16,columns:40,rows:40,
@@ -249,7 +248,6 @@ test('regrouping never places an ally on the other side of a wall',async()=>{
     const visual=f.findVisual(id)!;
     const point=f.positionOf(id);
     assert.ok(point.x>336,`${id} 被放到了墙另一侧`);
-    // 落点已被这名队员占住；验证可达性时先把它从占位里拿掉。
     visual.container.visible=false;
     const reachable=f.navigation.path(f.movement.actor(f.world.playerVisual),point);
     visual.container.visible=true;
@@ -290,7 +288,6 @@ test('catch-up landing avoids the hero when a companion is controlled',async()=>
   assert.equal(f.combat.switchControl(f.first.id),true);
   f.placeActor(f.first.id,{x:250,y:100});
   f.placeActor(f.second.id,{x:600,y:600});
-  // 操控 0 号佣兵时，1 号佣兵相对队长的后排侧位正好落在这里；主角站在同一个点上。
   f.placeActor('player',{x:76,y:64});
   f.combat.update(60,true);
   f.placeActor(f.first.id,{x:100,y:100});
@@ -377,14 +374,12 @@ test('the AI-controlled hero can recover beside a controlled mercenary',async()=
 
 test('deploying a new companion while hero is fallen spawns beside the controlled companion and caches forbidden regions per tick',async()=>{
   const f=await regroupFixture();
-  // 主角在 (80, 80) 阵亡，玩家操控 first 在 (500, 500)
   f.placeActor('player',{x:80,y:80});
   f.placeActor(f.first.id,{x:500,y:500});
   f.hero.setHealth(0);
   for(let step=0;step<12;step++)f.combat.update(60,true);
   assert.equal(f.combat.controlledId,f.first.id);
 
-  // 先下阵 second 再重新上阵，检查落点在当前受控的 first 旁边而非远处死主角尸体旁
   f.party.reserve(f.second.id);
   f.combat.update(60,true);
   f.party.deployFirstAvailable(f.second.id);
@@ -392,7 +387,6 @@ test('deploying a new companion while hero is fallen spawns beside the controlle
   const spawned=f.positionOf(f.second.id);
   assert.ok(Math.hypot(spawned.x-500,spawned.y-500)<=80,`新上阵伙伴应落在受控角色旁而非死主角尸体旁，实际 (${spawned.x},${spawned.y})`);
 
-  // 同一逻辑帧内多次调用 followCanStand 只求值一次 activeStoryRegions
   let regionQueries=0;
   f.world.scene.activeStoryRegions=()=>{
     regionQueries++;

@@ -54,14 +54,11 @@ test('everything else falls back to ordinary story interaction', () => {
 
 test('withinInteractionRange enforces 24px chest/sword, 32px shop/innkeeper counter, and 8px body-adjacent reach', () => {
   const col = { x: -8, y: -16, width: 16, height: 16 };
-  // 宝箱与传说古剑只认曼哈顿 24px，不走碰撞盒外扩
   assert.equal(withinInteractionRange({ x: 0, y: 0 }, { x: 0, y: 24 }, { chest: 'ordinary', collision: col }), true);
   assert.equal(withinInteractionRange({ x: 0, y: 0 }, { x: 0, y: 25 }, { chest: 'ordinary', collision: col }), false);
   assert.equal(withinInteractionRange({ x: 0, y: 0 }, { x: 0, y: 25 }, { service: 'legendary-sword', collision: col }), false);
-  // 普通 NPC 贴身一格（碰撞盒间隙 8px），隔柜台 32px 够不着
   assert.equal(withinInteractionRange({ x: 0, y: 24 }, { x: 0, y: 0 }, { collision: col }, false, false), true);
   assert.equal(withinInteractionRange({ x: 0, y: 40 }, { x: 0, y: 0 }, { collision: col }, false, false), false);
-  // 商店与旅店老板可隔柜台（碰撞盒间隙 32px），但超过 32px 仍不可达
   assert.equal(withinInteractionRange({ x: 0, y: 40 }, { x: 0, y: 0 }, { collision: col }, false, true), true);
   assert.equal(withinInteractionRange({ x: 0, y: 40 }, { x: 0, y: 0 }, { service: 'innkeeper', collision: col }, false, false), true);
   assert.equal(withinInteractionRange({ x: 0, y: 56 }, { x: 0, y: 0 }, { collision: col }, false, true), false);
@@ -81,11 +78,9 @@ test('pickNearestInteractionTarget prioritizes Manhattan distance first, then ca
   const rank0Obj = { entity: { id: 'goal-ent', actor: 'switch' }, actor: { description: '', collision: col }, container: { x: 50, y: 50, visible: true } };
 
   assert.equal(interactionCandidateRank(plainProp.entity, plainProp.actor, fakeSession, false), null);
-  // 同坐标重叠：0 档（任务目标）胜过排在前面的无资格摆设、2 档村民与 1 档标记人物
   const pickedSameSpot = pickNearestInteractionTarget({ x: 50, y: 66 }, [plainProp, rank2Npc, rank1Npc, rank0Obj], fakeSession);
   assert.equal(pickedSameSpot?.entity.id, 'goal-ent');
 
-  // 距离更近的 2 档对象优先于稍远的 0 档对象（曼哈顿距离优先，只有同距离才比档位）
   const closerVillager = { ...rank2Npc, container: { x: 50, y: 58, visible: true } };
   const pickedByDist = pickNearestInteractionTarget({ x: 50, y: 66 }, [rank0Obj, closerVillager], fakeSession);
   assert.equal(pickedByDist?.entity.id, 'villager');

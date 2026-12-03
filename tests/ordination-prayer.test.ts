@@ -31,7 +31,6 @@ test('the draw is strict, zero thresholds never roll, and the caster is the sour
   const entry=reaction(0);
   assert.deepEqual(resolveSkillReactions([entry],event,{random:()=>0,learnedBuff:()=>undefined}),
     [{kind:'apply-buff',sourceId:'priest',targetId:'ally',buff:entry.buff}]);
-  // 阈值相等失败：抽到 150 时 150 不通过。
   assert.deepEqual(resolveSkillReactions([entry],event,{random:()=>149/999,learnedBuff:()=>undefined}),[]);
   assert.deepEqual(resolveSkillReactions([{...entry,chanceThreshold:0}],event,noBuff),[]);
 });

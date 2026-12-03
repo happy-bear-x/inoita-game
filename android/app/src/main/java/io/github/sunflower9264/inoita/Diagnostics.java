@@ -18,11 +18,9 @@ import java.util.concurrent.Executors;
 final class Diagnostics {
 
     private static final String TAG = "InotiaDiagnostics";
-    /** 单次上报的 JSON 上限；超过直接丢弃，避免异常内容占满内存。 */
     private static final int MAX_BODY_BYTES = 64 * 1024;
     private static final int CONNECT_TIMEOUT_MS = 8000;
     private static final int READ_TIMEOUT_MS = 8000;
-    /** 更新流程的诊断上报走后台线程，不能让 8 秒网络超时挡在冷启动前面。 */
     private static final ExecutorService REPORTER = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "diagnostics-report");
         thread.setDaemon(true);
@@ -60,7 +58,6 @@ final class Diagnostics {
         }
     }
 
-    /** 把更新生命周期事件写进现有诊断通道；失败只记日志，不影响更新流程。 */
     static void report(String kind, String... keyValues) {
         try {
             JSONObject details = new JSONObject();

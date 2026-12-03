@@ -20,7 +20,6 @@ function finish(search:ReturnType<typeof createPathSearch>,budget:number):PathSe
 }
 
 test('slicing retains existing A* route order for open ground, walls, corners and non-grid starts',()=>{
-  // 路径来自改造前的同步入口，固定次序也能发现等长路线的枚举变化。
   const fixtures=[
     {start:{x:8,y:8},goal:{x:40,y:40},blocked:()=>false,path:[[16,16],[24,24],[32,32],[40,40]]},
     {start:{x:8,y:8},goal:{x:40,y:8},blocked:(p:Point)=>p.x===24&&p.y<40,
@@ -130,17 +129,13 @@ function registerActor(world:NavigationWorld,team:NavigationFaction,
 test('the 16px occupancy broad phase matches precise live standability at capture time',()=>{
   const tileSize=8,columns=28,rows=28;
   const blocked=new Array<boolean>(columns*rows).fill(false);
-  // 贴墙与拐角：整列墙留一个缺口，外加一段不靠边的横墙。
   for(let row=0;row<rows;row++)if(row!==9)blocked[row*columns+12]=true;
   for(let col=0;col<columns;col++)if(col<16||col>20)blocked[18*columns+col]=true;
   const world=new NavigationWorld({name:'standability-equivalence',tileSize,columns,rows,blocked});
   const small=registerActor(world,'party',{x:-8,y:-8,width:16,height:16},{x:100,y:60});
-  // 同阵营不阻挡：这个队友与 small 的路径完全重叠。
   registerActor(world,'party',{x:-8,y:-8,width:16,height:16},{x:92,y:60});
-  // 人群缝隙：两只敌人之间只剩 4px，16px 的身体怎么站都会压到其中一只。
   registerActor(world,'hostile',{x:-8,y:-8,width:16,height:16},{x:76,y:156});
   registerActor(world,'hostile',{x:-8,y:-8,width:16,height:16},{x:96,y:156});
-  // 大碰撞盒跨多个 16px 桶。
   registerActor(world,'neutral',{x:-24,y:-16,width:48,height:32},{x:150,y:40});
   registerActor(world,'hostile',{x:-16,y:-16,width:32,height:32},{x:56,y:120});
   registerActor(world,'hostile',{x:-8,y:-8,width:16,height:16},{x:40,y:40},{enabled:false});
@@ -162,7 +157,6 @@ test('the 16px occupancy broad phase matches precise live standability at captur
 
 test('the shared path budget reserves a per-initiator slice so later searchers are not starved',()=>{
   const budget=new PathBudget(512);
-  // 首帧没有历史：按 4 个发起者预留，队伍一次请求 384 也只能拿 128。
   assert.equal(budget.take('party',384),128);
   assert.equal(budget.take('party',384),0,'同一发起者本帧的份额已经用完');
   assert.equal(budget.take('enemy-1',1024),128);
@@ -208,7 +202,6 @@ test('a party member and a friendly summon plan concurrently from frozen views w
     }
   }
   assert.ok(tasks.every(task=>task.done),`队友和召唤物都应在 ${frames} 帧内算出路径`);
-  // 捕获之后才移动的障碍只影响实时世界，已经开始的搜索仍读冻结占位。
   blockerPosition.x=112;
   assert.equal(tasks[0].view.canStand({x:80,y:80}),false,'冻结快照仍保留捕获时的占位');
   assert.equal(world.canStand(party,{x:80,y:80}),true,'实时世界已经看到障碍移开');

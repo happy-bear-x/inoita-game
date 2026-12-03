@@ -18,12 +18,10 @@ hook.deregister();
 
 interface Play {key:string;startFrame?:number;repeat?:number;delay?:number}
 
-/** 特效层必须引用真实图集文件；两个不同的长条图用于验证两层各建一条动画。 */
 const mappedFiles=Object.keys(EFFECT_ATLAS_BY_FILE);
 const firstFile=mappedFiles.find(file=>EFFECT_ATLAS_BY_FILE[file]!.length>=10)!;
 const secondFile=mappedFiles.find(file=>file!==firstFile&&EFFECT_ATLAS_BY_FILE[file]!.length>=10)!;
 
-/** 被测代码只看 Phaser 的公开面，测试里换成同名替身。 */
 const view=(value:Phaser.GameObjects.Container)=>value as unknown as Display;
 
 class Display extends EventEmitter {

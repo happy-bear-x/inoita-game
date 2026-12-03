@@ -37,14 +37,12 @@ import type { CharacterPreviewPort } from './character-preview-port.ts';
 const NON_MENU_USE_KINDS = new Set(['enchant', 'socket', 'purify']);
 interface Operation { entry: string; kind: 'use' | 'discard'; member?: string; quantity: number; confirmed?: boolean; error?: string }
 interface BagMenuAction { label: string; run: () => void; disabled?: boolean }
-/** 背包网格里的一个格子：空格只画底图，物品格还要拿按钮、图标和拖动信息做原位更新。 */
 type BagSlotView =
   | { kind: 'cell'; object: UiImage; view: InventoryView; cell: number; drop: { object: UiNode | UiImage; view: InventoryView; cell: number } }
   | {
     kind: 'item'; button: UiNode; icon: UiImage; entryId: string; view: InventoryView; cell: number;
     drop: { object: UiNode | UiImage; entry: string; view: InventoryView; cell: number }
   };
-/** 一次背包绘制读到的格子；和上面的显示对象分开，数据变化时用来做对比。 */
 type BagDataSlot =
   | { kind: 'cell'; view: InventoryView; cell: number }
   | { kind: 'item'; entry: ItemInstance; view: InventoryView; cell: number };
@@ -172,7 +170,6 @@ export class BagPage {
     const showingResult = itemResultDetails(this.itemResult, bag.catalog, id => id, id => id).length > 0,
       describing = !showingResult && !!this.selectedItem && !!bag.get(this.selectedItem);
     this.bagDetailOpen = describing || showingResult;
-    // 面板盖住左栏时跳过左栏绘制，同时保留 selectedItem 以便右侧详情继续读取。
     const covered = (describing || showingResult) && this.descSide === 'left';
     const panelCoversBag = (describing || showingResult) && this.descSide === 'right';
     if (!covered) {
@@ -296,8 +293,6 @@ export class BagPage {
       selection.x, selection.y, selection.size, selection.size, view.button);
   }
   updateBagPage(): void {
-    // 队员栏在网格之前画、层级也压在网格下面；队伍人数或顺序变了就整页重画一次，
-    // 避免为了几个头像把后来的节点盖到装备和格子上。
     if (this.bagPartyState() !== this.bagPartyKey) { this.host.render(true); return; }
     const bag = this.session!.bag, grid = this.bagGrid!, layout = bagLayout(), cells = layout.grid;
     const filterChanged = this.bagFilterView !== this.filter;
@@ -363,13 +358,10 @@ export class BagPage {
   }
   private renderItemDetail(id: string): void {
     const v = this.host.view.description!, bag = this.session!.bag, entry = bag.get(id)!, item = bag.catalog.items[entry.item], worn = EQUIPMENT_SLOTS.find(slot => bag.equipmentFor(this.host.selectedMemberId)[slot] === id);
-    // 面板盖住点选来源的对面那一栏，宽度就跟那一栏一样：物品落人物栏(409)、身上装备落背包栏(395)。
     const layout = bagLayout(), covered = this.descSide === 'left' ? layout.leftFrame : layout.bagFrame,
-      // 盖背包栏时右边缘让开右侧那一列分类按钮（BAG_DESCRIPTION_WIDTH），盖人物栏时与原版一样与栏同宽。
       panel = descriptionPanel(this.descSide === 'left' ? covered.width : BAG_DESCRIPTION_WIDTH), left = covered.x, top = panel.y;
     v.rect(left, top, panel.width, panel.height, 0x000000, 0).setInteractive();
     drawDescriptionPanel(v, this.app.menuPanels.assets, left, top, panel.width);
-    // 滚动区需挂在说明层 v 上，避免被面板底层背景遮挡。
     const actions = this.bagMenu(entry, worn), actionLayout = descriptionActionLayout(panel.width, actions.length);
     const body = itemDescriptionBody({
       item, entry, numbers: this.app.characterStats.equipment[entry.item], catalog: this.app.characterStats,
@@ -457,13 +449,10 @@ export class BagPage {
     const instance = this.session!.bag.get(entry)!;
     if (kind === 'use' && this.itemUseProblem(instance)) return;
     const use = this.session!.bag.catalog.items[instance.item].use;
-    // 技能书不弹确认框：独立页本身就承担选择与确认。
     if (kind === 'use' && use?.kind === 'learn') { this.host.navigation.openSkillBook(entry); return; }
-    // 神灯的动作按钮直接召唤一名地图商人。
     if (kind === 'use' && use?.kind === 'merchant') {
       this.operation = { entry, kind, quantity: 1 }; this.confirmOperation(); return;
     }
-    // 回血药水与再生药水都走队伍结算：全队生效、共用一个时钟。
     if (kind === 'use' && (use?.kind === 'recover-health' || use?.kind === 'regenerate')) { this.action(() => { this.app.useRecoveryItem?.(entry, this.host.selectedMemberId); }); return; }
     if (kind === 'use' && use && NON_MENU_USE_KINDS.has(use.kind)) return;
     this.operation = { entry, kind, quantity: 1 }; this.host.view.deleteScroll('operation');
@@ -483,7 +472,6 @@ export class BagPage {
     const v = this.host.view.modal!, box = tradeLayout.quantity, op = this.operation!, bag = this.session!.bag;
     const entry = bag.get(op.entry); if (!entry) { this.operation = undefined; v.visible(false); return; }
     const item = bag.catalog.items[entry.item], use = item.use, inner = box.plate;
-    // 先把正文排成内容块，量出真实高度；弹层高度因此跟着内容走，长说明不再被固定框裁掉。
     type Content = { kind: 'line'; text: string; size: number } | { kind: 'reward'; item: string; quantity: number };
     const content: Content[] = [{ kind: 'line', text: item.name, size: 25 }, { kind: 'line', text: item.description || '确认后执行本次操作。', size: 22 }];
     let quantityRow = false;
@@ -515,17 +503,14 @@ export class BagPage {
     else if (entry.item === SKILL_POINT_ITEM) content.push({ kind: 'line', text: `确定对${this.world!.actors[this.session!.campaign.start.actor].name}使用${item.name}？`, size: 22 });
     if (op.error) content.push({ kind: 'line', text: op.error, size: 22 });
 
-    // 仍用排版探针算换行高度，但不再创建可见的 Phaser 文字。
     const rewardText = (part: { item: string; quantity: number }) => `${bag.catalog.items[part.item].name} × ${part.quantity}`;
     const heights = content.map(part => part.kind === 'line'
       ? this.descriptionLayout(v, [{ text: part.text, color: GOLD }], inner.width, part.size).height + 13
       : Math.max(57, this.descriptionLayout(v, [{ text: rewardText(part), color: GOLD }], inner.width - 60, 22).height + 13));
     const textHeight = heights.reduce((sum, value) => sum + value, 0);
-    // 内容区从黑底上沿再下 37 开始；数量行固定在底部按钮上方，正文只在它上面滚动。
     const quantitySpace = quantityRow ? 60 : 0;
     const height = Math.min(600, Math.max(box.height, inner.y + 37 + textHeight + quantitySpace + 12 + box.button.height + 20));
     this.host.view.beginModal(box.width, height); v.visible(true);
-    // 与商店的数量框同一个原版弹层：同样的图组 19 外框，同样的内缩 35 黑底。
     drawPopupPanel(v, this.app.menuPanels.assets, box.width, height);
     const buttonY = height - 75, quantityTop = buttonY - 12 - 48, textTop = inner.y + 37, textBottom = (quantityRow ? quantityTop : buttonY) - 12;
     const scroll = this.host.view.scroll('operation', inner.x, textTop, inner.width, Math.max(0, textBottom - textTop), v);
@@ -642,7 +627,6 @@ export class BagPage {
       else if (kind === 'recruit') {
         const { member } = this.session!.party!.recruit(op.entry);
         this.operation = undefined; this.selectedItem = undefined; recruited = true; this.host.navigation.recruited(member.id);
-        // 招募后先把整套外观拼好；上阵时直接复用，失败则等战斗开场重试。
         void this.app.preparePartyMember?.(member.id, undefined, { full: true, pin: true }).catch(() => { });
       } else if (kind === 'revive') {
         const target = op.member!;

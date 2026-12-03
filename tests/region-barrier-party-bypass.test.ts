@@ -97,7 +97,6 @@ test('segmentOverlapsFootRect 与区域触发协调器支持单帧跨 16px 薄�
   assert.deepEqual(entered, ['thin-gate']);
   assert.equal(coordinator.occupiedTriggers.has('thin-gate'), true);
 
-  // 角色从条带内 (216, 376) 退回外侧 (216, 396) 的当帧立即解除占用，下一帧再次踩入立刻重触发
   coordinator.occupiedTriggers.add('thin-gate');
   assert.equal(step({ x: 216, y: 376 }, { x: 216, y: 396 }), 'none');
   assert.equal(coordinator.occupiedTriggers.has('thin-gate'), false, '退回外侧当帧立即释放占用');
@@ -180,7 +179,6 @@ test('国境关口及 16px 窄条带前调整主角站位、转身、收拢或�
   };
   const posOf = (id: string) => movement.position(id === 'player' ? world.playerVisual : findVisual(id)!);
 
-  // 1. 复现国境关口回退点 (280, 216) 朝西收拢：原本后排侧位 (316, 192) 会把佣兵直接塞进 borderGate 内
   movement.place(world.playerVisual, { x: 280, y: 216 });
   world.scene.facing = 'west';
   world.combat.regroupPartyAroundHero();
@@ -188,7 +186,6 @@ test('国境关口及 16px 窄条带前调整主角站位、转身、收拢或�
     assert.equal(overlapsFootRect(posOf(id), borderGate), false, `朝西收拢后 ${id} 不能落进国境石门触发区`);
   }
 
-  // 2. 主角贴近触发区边缘 (294, 192) 在四个朝向反复调整并推进 PartyFollow 寻路：近战前排与远程后排都不能踏入 borderGate
   movement.place(world.playerVisual, { x: 294, y: 192 });
   for (const facing of ['east', 'west', 'north', 'south'] as const) {
     world.scene.facing = facing;
@@ -200,8 +197,6 @@ test('国境关口及 16px 窄条带前调整主角站位、转身、收拢或�
     }
   }
 
-  // 3. 16px 窄横向封锁条带 (y=232..248)：主角站在北侧 (296, 220) 朝北时，后排偏移 (+36px 南) 会落到条带南侧 y=256；
-  //    regroup 与 PartyFollow 都绝不能把佣兵跨过 16px 封锁带送到 y >= 232 一侧
   activeGates = [borderGate, southCorridorGate];
   movement.place(world.playerVisual, { x: 288, y: 216 });
   world.scene.facing = 'north';
@@ -221,7 +216,6 @@ test('国境关口及 16px 窄条带前调整主角站位、转身、收拢或�
     }
   }
 
-  // 4. 若某个条件区域刚生效时佣兵恰好站在触发区内，剧情收尾 settleFriendlyUnitsAroundHero 会将其拉回主角安全侧
   movement.place(findVisual(first.id)!, { x: 320, y: 184 });
   assert.equal(world.combat.hasAllyInBlockedStoryRegion(), true);
   world.combat.settleFriendlyUnitsAroundHero();
@@ -287,7 +281,6 @@ test('重复区域阻拦连续触发与操控佣兵踩入阻拦区（含主角�
   });
   await combatHarness.combat.start();
 
-  // 轻量逻辑舞台表现端口：真实捕获正式世界主角起点并执行 event-422 的 walk/face 动作
   let baselineLocation: TravelDestination | undefined;
   let currentStage: StoryStageSnapshot | undefined;
   const presentation: StoryPresentationPort = {
@@ -388,7 +381,6 @@ test('重复区域阻拦连续触发与操控佣兵踩入阻拦区（含主角�
   };
 
   try {
-    // 1. 连续第 1、2、3 次踩入 event-422：自由移动不改 storyWorld.currentLocation，第 2、3 次也必须 100% 拉回 (280, 216)
     for (let attempt = 1; attempt <= 3; attempt++) {
       movement.place(playerVisual, { x: 312, y: 200 });
       worldScene.facing = 'east';
@@ -401,8 +393,6 @@ test('重复区域阻拦连续触发与操控佣兵踩入阻拦区（含主角�
       assert.equal(overlapsFootRect(movement.position(allyVisual), borderGate), false, `第 ${attempt} 次回退后佣兵不得落入触发区`);
     }
 
-    // 2. 主角原地停在 (280, 216, west) 一动不动，玩家切换操控到佣兵并把佣兵走进 event-422 (320, 180)：
-    //    事件结束后必须切回主角操控，并把佣兵从触发区内部拉回主角安全侧
     assert.equal(combatHarness.combat.switchControl(ally.id), true);
     assert.equal(session.party!.controlledId, ally.id);
     movement.place(allyVisual, { x: 320, y: 180 });
@@ -415,8 +405,6 @@ test('重复区域阻拦连续触发与操控佣兵踩入阻拦区（含主角�
     assert.equal(overlapsFootRect(movement.position(allyVisual), borderGate), false, '佣兵从阻拦区内部被收拢回安全侧');
     assert.equal(worldScene.triggers.occupiedTriggers.has('event-422'), false);
 
-    // 3. 主角 0 血阵亡倒地、玩家操控独活佣兵踩入阻拦事件（及含显式 party-control: player 的事件）：
-    //    按原版以 10% 生命复苏主角并切回主角操控，不抛错、不原地位移偏离退点
     hero.setHealth(0);
     for (let tick = 0; tick < 12; tick++) combatHarness.combat.update(60, true);
     assert.equal(session.party!.controlledId, ally.id, '主角倒地结算后自动切到存活佣兵');
@@ -428,7 +416,6 @@ test('重复区域阻拦连续触发与操控佣兵踩入阻拦区（含主角�
     assert.deepEqual(xy(playerVisual), { x: 280, y: 216 }, '复苏主角保持在剧情退点原位');
     assert.equal(overlapsFootRect(movement.position(allyVisual), borderGate), false);
 
-    // 4. 校验 storyCommitCommands 对显式含 party-control: player 的节点（如雪原 event-288）同样在主角 0 血时前置 10% 复苏命令
     const explicitCommands = storyCommitCommands(
       {
         commands: [{ type: 'party-control', member: 'player' }],
@@ -455,7 +442,6 @@ test('重复区域阻拦连续触发与操控佣兵踩入阻拦区（含主角�
     const controlIdx = explicitCommands.findIndex(c => c.type === 'party-control' && c.member === 'player');
     assert.ok(healthIdx >= 0 && healthIdx < controlIdx, '10% 生命复苏命令必须排在 party-control 之前');
 
-    // 5. 多节点剧情在早先节点已让唯一存活伙伴离队（party-leave 已先把 controlledId 退回 0 血主角）时，收尾交还仍须合成 10% 生命复苏
     const soleSurvivorLeaveCommands = storyCommitCommands(
       {
         commands: [],
@@ -567,7 +553,6 @@ test('AI 位移技能、追近途中切人、操控佣兵复活倒地主角、�
   const templarVisual = findVisual(templar.id);
 
   try {
-    // 1. 刺客 AI 的 canRelocateReach / relocate 严禁跨过 16px 窄封锁带 (y=232..248) 瞬移到南侧敌人背后
     movement.place(playerVisual, { x: 288, y: 216 });
     movement.place(assassinVisual, { x: 288, y: 216 });
     const internals = world.combat as unknown as {
@@ -578,7 +563,6 @@ test('AI 位移技能、追近途中切人、操控佣兵复活倒地主角、�
     assert.equal(assassinEntry.ai.port.relocate({ x: 288, y: 264 }), false, '非受控刺客不能跨过 16px 封锁条带瞬移落位');
     assert.ok(movement.position(assassinVisual).y < southCorridorGate.y);
 
-    // 2. 追近敌人途中 (approaching) 按 Q 切人：原角色的手动追近立即取消，且非受控 moveToward 遇到触发边界立即刹停
     const placedEnemy = world.roster.placeEnemy(battleCatalog.enemies[0]!.id, 336, 180);
     (world.combat as unknown as { spawnEnemy(p: unknown): void }).spawnEnemy(placedEnemy);
     assert.equal(world.combat.switchControl(assassin.id), true);
@@ -591,7 +575,6 @@ test('AI 位移技能、追近途中切人、操控佣兵复活倒地主角、�
     for (let step = 0; step < 10; step++) world.combat.update(60, true);
     assert.equal(overlapsFootRect(movement.position(assassinVisual), borderGate), false, '非受控 moveToward 在触发区边缘刹停');
 
-    // 3. 主角 0 血阵亡、玩家操控刺客贴在 16px 封锁条带北侧 (288, 222) 用复活卷轴复活主角：非受控主角绝不能被推过 16px 条带或推进 borderGate
     hero.setHealth(0);
     for (let tick = 0; tick < 12; tick++) world.combat.update(60, true);
     assert.equal(world.combat.controlledId, assassin.id);
@@ -605,7 +588,6 @@ test('AI 位移技能、追近途中切人、操控佣兵复活倒地主角、�
     assert.equal(overlapsFootRect(revivedHeroPos, southCorridorGate), false);
     assert.ok(revivedHeroPos.y < southCorridorGate.y, `非受控复活主角不能跨过 16px 封锁条带 (y=${revivedHeroPos.y})`);
 
-    // 4. 无舞台交互/交付收尾 settleFriendlyUnitsAroundHero：当操控佣兵远离主角（甚至主角 0 血倒在远处）时，绝不把受控佣兵拉回主角身边
     hero.setHealth(0);
     for (let tick = 0; tick < 12; tick++) world.combat.update(60, true);
     movement.place(playerVisual, { x: 80, y: 200 });
@@ -618,7 +600,6 @@ test('AI 位移技能、追近途中切人、操控佣兵复活倒地主角、�
       '无舞台脚本收尾绝不把当前受控佣兵拉回远处倒地主角尸体旁',
     );
 
-    // 5. 狭小安全口袋被队友占满时，choosePartyLanding 放宽队友重叠限制，仍落在安全侧而非返回 undefined 把佣兵留在禁区内
     const pocketBox: GameRectangle = { x: 260, y: 180, width: 60, height: 60 };
     const onlyPocketAllowed = (p: Point) =>
       p.x >= 276 && p.x <= 292 && p.y >= 208 && p.y <= 220 && !overlapsFootRect(p, pocketBox);
@@ -634,7 +615,6 @@ test('AI 位移技能、追近途中切人、操控佣兵复活倒地主角、�
     assert.ok(stackedLanding && crampedAllowed(stackedLanding), '狭小安全侧被队友占满时放宽重叠落在安全侧，不留人在禁区');
     void onlyPocketAllowed;
 
-    // 6. 读档 restoreState 恢复受控佣兵远端坐标后才触发 syncControlledCharacter，避免从旧出生点拉出全图虚假扫掠线段
     syncedPositions = [];
     const savedState = world.combat.captureState();
     movement.place(assassinVisual, { x: 96, y: 200 });
@@ -645,7 +625,6 @@ test('AI 位移技能、追近途中切人、操控佣兵复活倒地主角、�
       'restoreState 在队员移回存档坐标后才同步受控者参考起点',
     );
 
-    // 7. ExitTrigger.syncPosition 切人不累计虚假行走距离；阵亡渐隐 alpha=0 的主角进剧情舞台立即恢复不透明
     const exit = { x: 0, y: 192, width: 16, height: 32, target: 'other', spawn: { x: 32, y: 32 } };
     const exitTrigger = new ExitTrigger([exit], { x: 8, y: 208 }, true);
     exitTrigger.syncPosition({ x: 64, y: 208 });

@@ -97,7 +97,6 @@ test('hell soldier command has its own four-way animation and eight ranked comba
   const command=soldier.commandAction;
   assert.equal(command.id,'monster-hell-scream');
   assert.deepEqual(command.action.combatUnits.map((unit:{effect:string})=>unit.effect),['magic','state','taunt']);
-  // 私有动作 110 自身 max_level=0，恒读 pointBase-1；主角 b=13、伙伴 b=12。
   assert.deepEqual(command.companionAction.combatUnits[0].ranks.map((rank:{operation:{ratePerThousand:number}})=>rank.operation.ratePerThousand),Array(8).fill(1920));
   assert.deepEqual(command.action.combatUnits[0].ranks.map((rank:{operation:{ratePerThousand:number}})=>rank.operation.ratePerThousand),Array(8).fill(1980));
   assert.deepEqual(command.action.combatUnits[1].ranks[0],{chanceThreshold:1000,durationMs:3660,
@@ -120,12 +119,10 @@ test('A* approaches the usable skill range and does not consume cooldown before 
   assert.equal(run.plays.length,0);assert.ok(run.move());assert.deepEqual(run.ai.snapshot().cooldowns,{});
   for(let i=0;i<30&&!run.plays.length;i++){
     const point=run.move();
-    // 真实移动会被占位挡住；夹具按 canStand 把落点收在目标身体边缘，不直接走进目标中心。
     if(point)run.caster.position=run.port.canStand(point)?{...point}:{x:Math.min(point.x,run.target.position.x-16),y:point.y};
     run.ai.update(60);
   }
   assert.equal(run.plays[0].skill?.id,'long');
-  // canStand 允许身体边缘刚好贴住目标；停在 16px 间距不等于走进目标中心。
   assert.ok(run.caster.position.x<=run.target.position.x-16,
     `does not walk to the occupied target center: caster=${run.caster.position.x} target=${run.target.position.x}`);
 });
@@ -216,10 +213,7 @@ test('召唤落点：近处搜索优先，兜底必须可达，整张地图都�
     dispatcher.frame(action,5);
     return placed.map(entry=>entry.position);
   };
-  // 随机数固定为 0 时取第一个位移 -48 与抖动 -10；搜索带给出的基准点是 {x:152,y:240}。
   assert.deepEqual(run(()=>true,{x:42,y:24}),[{x:94,y:230},{x:94,y:230}],'近处搜得到就优先用它');
-  // preferred 不可用时的兜底点原样落地，不再套用位移与抖动。两只重合只是这里桩的返回值固定，
-  // 真实端口按整盒判定避开已落位实体。
   assert.deepEqual(run(()=>false,{x:42,y:24}),[{x:42,y:24},{x:42,y:24}],'兜底点原样落地');
   assert.deepEqual(run(()=>false,undefined),[],'整张地图都没有落点就不出生');
 });

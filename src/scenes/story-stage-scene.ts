@@ -65,7 +65,6 @@ export class StoryStageScene extends Phaser.Scene {
   private mapWeather?: MapWeatherHandle;
   private unsubscribeWeather?: () => void;
   private revision = 0;
-  /** 舞台是否已经用不透明底色完全盖住正式世界。 */
   private covered = false;
   private readonly wardrobes = new Map<string, Wardrobe>();
   private readonly memberOutfits = new Map<string, Outfit>();
@@ -76,13 +75,9 @@ export class StoryStageScene extends Phaser.Scene {
     this.app = app;
   }
   create(options?: { signal?: AbortSignal; onReady?: () => void; onError?: (error: unknown) => void; initialCurtain?: StoryCurtain }): void {
-    // 等待舞台启动的调用方靠 onReady 结算；启动中途失败或就绪前关闭也必须结算，
-    // 否则收尾会一直等一个永远不会来的 CREATE。
     let ready = false;
     const fail = (error: unknown) => { if (!ready) options?.onError?.(error); };
     try {
-      // 首幕/淡入阶段舞台还没有地图，保持透明让正式世界可见；
-      // 第一次成功画出舞台地图后由 showStage 切换为不透明。
       this.setWorldCovered(false);
       this.input.enabled = false;
       if (options?.initialCurtain && !options.signal?.aborted) this.showInitialCurtain(options.initialCurtain);
@@ -110,22 +105,12 @@ export class StoryStageScene extends Phaser.Scene {
       .setOrigin(0).setScrollFactor(0).setDepth(20001).setAlpha(curtain.opacity);
   }
   clearEarlyCurtain(): void { this.earlyCurtain?.destroy(); this.earlyCurtain = undefined; }
-  /**
-   * 舞台一旦有自己的地图，就用不透明相机底色完全盖住下方仍在渲染的正式世界。
-   * 还没画舞台地图（首幕淡入/lead-in）时保持透明，让玩家仍能看到世界。
-   *
-   * 相机背景先于本场景所有对象铺满整个视口，所以地图比视口小时四周显示黑边，
-   * 而不是透出下面的旧地图。场景 SHUTDOWN 时 CameraManager 可能已经销毁主相机，
-   * 这里用可选链避免清理路径抛错。
-   */
   private setWorldCovered(covered: boolean): void {
     this.covered = covered;
     this.cameras?.main?.setBackgroundColor(covered ? STAGE_BACKDROP_COLOR : STAGE_TRANSPARENT_COLOR);
-    // 正式世界保留 RUNNING（Loader 和 scene.restart 都要用），只停掉看不见的更新和绘制。
     const world = this.scene?.get?.(SCENE_KEYS.world) as { setStageOccluded?(value: boolean): void } | undefined;
     world?.setStageOccluded?.(covered);
   }
-  /** 舞台画面是否已经完全不透明地盖住正式世界。 */
   get worldCovered(): boolean { return this.covered; }
   /**
    * 战斗中的敌人快照只带战斗外观，可能缺少剧情姿态（例如 `demon-lord-attack`）。
@@ -458,8 +443,6 @@ export class StoryStageScene extends Phaser.Scene {
     return refreshed;
   }
   releaseStage(preserveEarlyCurtain = false): void {
-    // 最终释放时先恢复世界渲染，再到场景 stop 之间露出下面已经切换好的世界，避免黑帧。
-    // 换幕重建（preserveEarlyCurtain）仍由旧舞台盖着，不能中途解除遮挡。
     if (!preserveEarlyCurtain) this.setWorldCovered(false);
     this.revision++;
     if (!preserveEarlyCurtain) this.clearEarlyCurtain();

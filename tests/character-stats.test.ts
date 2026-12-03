@@ -29,7 +29,6 @@ test('native player progression: six bases, level HP, manual points, no companio
   assert.equal(panel.criticalRate,30);assert.equal(panel.criticalDamage,1000);assert.equal(panel.weaponBlock,30);
 });
 
-/** 命中基础、回避基础与回避显示的随等级取值；裸装、不加点。 */
 test('hit base, evasion base and evasion rate keep their native values across levels and classes',()=>{
   const expected:[number,string,number,number,number,number,number,number][]=[
     [1,'dark-knight',56,926,9,173,130,1672],
@@ -45,7 +44,6 @@ test('hit base, evasion base and evasion rate keep their native values across le
   }
 });
 
-/** 职业初始武器覆盖双手 700／长剑·锤 600／短剑·弓 500 三档力量加成率与法杖的智力·精力加成率。 */
 test('equipped weapon kind drives the attribute rates and the panel keeps its native values',()=>{
   const expected:[string,string,number,number,number,number,number][]=[
     ['dark-knight','longsword',18,19,956,173,1672],
@@ -150,7 +148,6 @@ test('fixed rolls persist, enhancement changes actual attack and gems add their 
   assert.equal(weapon.numbers!.enhancementUses,3);
   const scroll=find(hero,d=>d.use?.kind==='enchant'&&d.use.target==='weapon'&&d.use.maxLevel===33);
   const before=hero.panel,power=equipmentPower(catalog.equipment[weapon.item],weapon);
-  // 随机源取高值：第二次判定（+2）不通过，结果就是确定的 +1。
   bag.use(scroll.id,weapon.id,undefined,()=>0.99);
   const enhanced=bag.get(weapon.id)!;assert.equal(enhanced.enhancement,1);assert.equal(enhanced.numbers!.enhancementUses,2);
   const newPower=equipmentPower(catalog.equipment[weapon.item],enhanced);
@@ -169,19 +166,14 @@ test('fixed rolls persist, enhancement changes actual attack and gems add their 
 
 test('enchant odds follow the native rules, and chaos scrolls never spend durability',()=>{
   const hero=create(),bag=hero.bag;
-  // 导出侧：混沌卷轴此前因为类别掩码为 0 整条漏掉，现在按同族普通卷轴的掩码并集补上。
   assert.ok(catalog.enchantments['chaos-weapon-scroll']?.dagger,'混沌武器卷轴有规则');
   assert.ok(catalog.enchantments['chaos-armor-scroll']?.cloth,'混沌防具卷轴有规则');
-  // 特级卷轴的第二次判定阈值加 300（原版 +0x12c，物品描述写「+2 概率增加 30%」）。
   assert.equal(catalog.enchantments['sp-weapon-enhance-scroll'].dagger.bonusChance,300);
   assert.equal(catalog.enchantments['novice-weapon-scroll'].dagger.bonusChance,undefined);
 
   const chaos=find(hero,d=>d.use?.kind==='enchant'&&!!d.use.requiresEnhanced&&d.use.target==='weapon');
   const weapon=bag.get(bag.equipment['main-hand']!)!;
-  // 混沌卷轴要求「已强化过」：等级为 0 时被领域拒绝。
   assert.match(bag.targetProblem(chaos.id,weapon.id)!,/强化/);
-  // 等级 20 时第一次判定阈值是 50000/(10+400)=121，随机取高值必然失败 → 降一级。
-  // get() 返回副本，所以摆状态走存档往返这条公开途径。
   const atLevel=(level:number)=>{const state=bag.captureState();
     const target=state.instances.find(entry=>entry.id===weapon.id)!;target.enhancement=level;target.numbers!.enhancementUses=0;bag.restoreState(state);};
   const uses=0;
@@ -189,10 +181,8 @@ test('enchant odds follow the native rules, and chaos scrolls never spend durabi
   bag.use(chaos.id,weapon.id,undefined,()=>0.999);
   assert.equal(bag.get(weapon.id)!.enhancement,19);
   assert.equal(bag.get(weapon.id)!.numbers!.enhancementUses,uses,'混沌卷轴不消耗次数');
-  // 卷轴用一张少一张，补一张再做成功分支。
   bag.add(chaos.item);
   const second=bag.entries.find(entry=>entry.item===chaos.item)!.id;
-  // 等级 1 时成功，第二次判定阈值 1500/(2+5)=214，随机取低值再升一级（总 +2）。
   atLevel(1);
   bag.use(second,weapon.id,undefined,()=>0);
   assert.equal(bag.get(weapon.id)!.enhancement,3);

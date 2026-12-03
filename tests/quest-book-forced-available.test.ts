@@ -17,7 +17,6 @@ function fixture(definitions: QuestRules[]) {
   return { book, commit };
 }
 
-/** 一个靠前置任务解锁的任务；没有强制集合时它一直锁定。 */
 function gatedDefinitions(): QuestRules[] {
   return [
     rules('pre', { completion: 'story' }),
@@ -39,11 +38,9 @@ test('forced availability survives a full refresh and accept, then relocks when 
   commit({ type: 'accept', quest: 'gated' });
   assert.equal(book.status('gated'), 'active');
 
-  // 已接取的任务不会因为清掉强制集合而退回锁定。
   book.clearForcedAvailable();
   assert.equal(book.status('gated'), 'active');
 
-  // 仍处于可接取的任务在清除强制后按 availableWhen 回到锁定。
   book.forceAvailable('other', true);
   assert.equal(book.status('other'), 'available');
   book.clearForcedAvailable();
@@ -73,7 +70,6 @@ test('the incremental refresh path also reads the forced set and keeps it out of
   const { book } = fixture(gatedDefinitions());
   book.forceAvailable('gated', true);
 
-  // 把真实状态写回锁定，再走公开的增量刷新入口：视图里也必须带上强制集合。
   const state = structuredClone(book.captureState());
   const entry = state.quests.find(([id]) => id === 'gated')!;
   entry[1] = { ...entry[1]!, status: 'locked' };

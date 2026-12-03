@@ -292,7 +292,6 @@ export function buildContentSourceIndexes(content: QuestHarnessContent): Content
   mapEntrances.get(content.campaign.start.map)?.push({ x: content.campaign.start.x, y: content.campaign.start.y });
   for (const src of content.maps.values()) {
     for (const ex of src.exits) {
-      // 同图传送阵（destination === src.id）必须先踩进传送入口才能解锁落点，严禁混入初始静态地图入口
       if (ex.destination === src.id) continue;
       const point = { x: ex.spawn.x, y: ex.spawn.y };
       mapEntrances.get(ex.destination)?.push(point);

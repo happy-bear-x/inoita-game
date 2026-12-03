@@ -119,7 +119,6 @@ test('the actual scene advances every actor once on the shared frame and recover
   const split=await clockFixture();
   const splitEvents:string[]=[];
   currentEvents=splitEvents;currentSession=split.session;
-  // 长帧和碎帧必须落在同一批逻辑帧上；兜底观察名单每 16 逻辑帧扫一次。
   for(const delta of [59,1,60,119,120,121,120,120,120,120])split.world.combat.update(delta,true);
 
   const expected=Array.from({length:16},(_,index)=>index+1).flatMap(frame=>
@@ -159,7 +158,6 @@ test('scene respawn uses main-camera map coordinates and stops both deadlines wh
     const hero=new BattleCharacter('dark-knight',statsCatalog,items);
     const session=new Session(campaign,undefined,undefined,items,hero,battleCatalog);
     const roster=new WorldEnemyRoster(session,map,[]),spawn=roster.spawns[0]!;
-    // 画布尺寸随采样变化；名册必须收到主镜头已经换算好的地图范围。
     const phaserScene=fullPhaserScene({
       scale:{width:200*sampling,height:200*sampling},
       cameras:{main:{width:640,height:360,zoomX:1,zoomY:1,worldView:{x:1000,y:1000,width:200,height:200},followOffset:{x:0,y:0},setFollowOffset(){}}},

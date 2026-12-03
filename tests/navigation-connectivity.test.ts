@@ -6,7 +6,6 @@ import type { Point } from '../src/domain/navigation.ts';
 
 const map = () => {
   const blocked = Array<boolean>(400).fill(false);
-  // 确定性的障碍布局：中间一列封死，另外散布一些墙格，覆盖斜向角规则。
   for (let row = 0; row < 20; row++) blocked[row * 20 + 10] = true;
   for (let index = 0; index < blocked.length; index++) if ((index * 37) % 13 < 3) blocked[index] = true;
   return { name: 'connectivity', columns: 20, rows: 20, tileSize: 16, blocked };
@@ -27,7 +26,6 @@ test('cached terrain components agree with an exact path search', () => {
   };
   const points: Point[] = [];
   for (let y = 8; y < 320; y += 16) for (let x = 8; x < 320; x += 16) if (free({ x, y })) points.push({ x, y });
-  // 真实角色脚点不保证落在 8 px 网格上；把非网格点也纳入对照。
   for (let index = 0; index < 120; index++) {
     const point = { x: 5 + (index * 47) % 310, y: 5 + (index * 83) % 310 };
     if (free(point)) points.push(point);

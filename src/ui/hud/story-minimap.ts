@@ -12,7 +12,6 @@ interface MinimapOwner {
   readonly game?: { readonly events?: { emit(event: string, ...args: unknown[]): unknown } };
 }
 
-/** 小地图的场景接线；地形、边框和标记由 DOM/SVG 绘制。 */
 export class StoryMinimap {
   private readonly owner: MinimapOwner;
   private readonly view: DomMinimap;
@@ -29,7 +28,6 @@ export class StoryMinimap {
   }
   layout(): void {
     this.view.layout(controlViewport());
-    // 小地图高度是设计页面尺寸；菜单侧边按钮挂在 UiSurface 上，用同一套页面单位。
     this.owner.game?.events?.emit(UI_EVENTS.minimapLayout, this.view.height);
   }
   extent(): { x: number; y: number; width: number; height: number } { return this.view.extent(); }

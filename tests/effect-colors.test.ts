@@ -38,7 +38,6 @@ test('正式资源里的每一层都能画',()=>{
   for(const effect of Object.values(battle.attackEffects) as {clips: Record<string, EffectClip>}[])
     for(const value of Object.values(effect.clips))
       for(const item of value.layers)blends.add(item.blend);
-  // 颜色减淡只能走背景合成，素材里必须真的出现这一类。
   assert.ok(blends.has('backdrop'),'素材里应当有需要读背景的层');
 });
 

@@ -8,7 +8,6 @@ import type { WorldIndex } from '../src/domain/content.ts';
 import type { SavePageHost } from '../src/ui/save-page.ts';
 import { AUTO_SAVE_SLOT } from '../src/domain/save-game.ts';
 
-// 存档页依赖 UiSurface 的类型与绘制边界；这里只短路 Phaser 运行时。
 const hook = registerHooks({ resolve(specifier, context, next) {
   return specifier === 'phaser' ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(`
     export default {
@@ -219,7 +218,6 @@ test('等待截图期间关闭页面会立即用最近缩略图落盘，且迟�
     assert.equal(f.page.isBusy, true);
     assert.deepEqual(f.written, []);
 
-    // 模拟关菜单/切页：已确认的手动存档不能丢，立即用最近缩略图落盘。
     f.page.cancelPending();
     assert.deepEqual(f.written, ['write:2']);
     assert.equal(f.writtenRecords[0]?.record.summary.screenshot, 'data:image/jpeg;base64,fallback');
@@ -229,7 +227,6 @@ test('等待截图期间关闭页面会立即用最近缩略图落盘，且迟�
     assert.equal(f.page.isSaving, false);
     assert.equal(diagEvents.some(e => e.type === 'save' && e.details?.mode === 'manual' && e.details?.detached === true), true);
 
-    // 迟到的截图返回后不再二次写档。
     resolveThumb('data:image/jpeg;base64,late');
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.deepEqual(f.written, ['write:2']);
@@ -251,7 +248,6 @@ test('切后台 flushPendingSave 立即提交待写手动存档，且菜单打�
   assert.equal(f.page.isSaving, true);
   assert.deepEqual(f.written, []);
 
-  // 页面仍在打开状态时切后台冲刷：同步进入 writes + flush。
   f.page.flushPendingSave();
   assert.deepEqual(f.written, ['write:1']);
   assert.equal(f.writtenRecords[0]?.record.summary.screenshot, 'data:image/jpeg;base64,cached');
@@ -287,7 +283,6 @@ test('菜单关闭后落盘成功与失败均通过 showInstant 如实反馈并�
     record(type: string, details?: Record<string, unknown>) { diagEvents.push({ type, details }); },
   } as typeof globalThis.storyDiagnostics;
   try {
-    // 1. 落盘中关菜单，随后 flush 成功：更新 saveSlot、触发检查点交接并弹 showInstant('保存成功')。
     nextMode = 'ok';
     internals.saveToSlot(4);
     f.page.cancelPending();
@@ -297,7 +292,6 @@ test('菜单关闭后落盘成功与失败均通过 showInstant 如实反馈并�
     assert.deepEqual(f.savedRefs, [4]);
     assert.deepEqual(f.instantMessages, ['保存成功']);
 
-    // 2. 落盘中关菜单，随后 flush 失败：绝不静默，弹 showInstant('保存失败') 并记录 save-error。
     nextMode = 'fail';
     internals.saveToSlot(5);
     f.page.cancelPending();
@@ -329,7 +323,6 @@ test('改名已提交等待落盘期间切后台调用 closeInput 不会取消�
     else resolveFlush = resolve;
   });
 
-  // 1. 改名已提交并进入 flush 后调用 closeInput（模拟挂起/竖屏）：落盘完成仍正常重绘与解锁。
   f.app.promptText = async () => '新名字';
   const rendersBefore = f.renders();
   internals.renameSlot(1);
@@ -342,7 +335,6 @@ test('改名已提交等待落盘期间切后台调用 closeInput 不会取消�
   assert.equal(f.page.renaming, false);
   assert.ok(f.renders() > rendersBefore, '改名落盘完成后仍刷新标题');
 
-  // 2. 改名落盘期间挂起且 flush 失败：不静默吞错，正常弹出保存失败提示。
   failNext = true;
   f.app.promptText = async () => '失败名';
   internals.renameSlot(1);
@@ -460,7 +452,6 @@ test('TitleMenuController 在场景暂停期间删除存档落盘完成不会造
     internal.requestDelete(0);
     assert.ok(internal.confirmAction, '打开删除确认弹窗');
     internal.confirmAction.accept();
-    // 在 flush 完成前切后台暂停 MenuScene。
     active = false;
     resolveFlush();
     await new Promise(resolve => setTimeout(resolve, 0));

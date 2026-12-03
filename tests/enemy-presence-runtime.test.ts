@@ -36,7 +36,6 @@ function clearByStory(session:Session,next:WorldMap,enemyId:string){
 function restoredTurtles(){
   const original=makeSession();clearByStory(original,map,turtleId);
   assert.equal(original.accept('quest-357'),true);
-  // 玩家旧档保留剧情移除和进行中的任务，读回后由当前规则重新决定在场状态。
   const session=makeSession();session.restoreState(JSON.parse(JSON.stringify(original.captureState())));
   const roster=new WorldEnemyRoster(session,map,[],new QuestEnemyWatch(session,drops.questItems));
   return {session,roster};
@@ -145,7 +144,6 @@ test('story-removed quest turtles can be selected, hit by basics and skills, and
   assert.ok(health()!<afterBasic,'技能实际扣血');
   strike(100000);strike(100000);
   assert.equal(pendingDefeats.keys().length,1,'多段致死伤害只开一张死亡单');
-  // 固定掉落骰子，走正式死亡与奖励结算。
   t.mock.method(Math,'random',()=>0);
   pendingDefeats.complete(enemy.key,false);
   const shells=loot().filter(reward=>reward.kind==='item'&&reward.item==='meadow-turtle-s-shell');

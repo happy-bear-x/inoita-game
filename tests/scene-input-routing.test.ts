@@ -13,7 +13,6 @@ import { domAssets } from '../src/ui/dom/assets.ts';
 import { characterAtlasPageKeys } from '../src/rendering/character-atlas.ts';
 import { CHARACTER_ATLAS_BY_FILE } from '../src/generated/character-atlas.ts';
 
-// 只替换 Phaser 的运行边界；场景的键盘判断跑真实代码。
 const hook = registerHooks({ resolve(specifier, context, next) {
   return specifier === 'phaser' ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(`
     export default {
@@ -40,7 +39,6 @@ test('class selection plays live previews and retains the page when changing cla
   const restore=installMenuDom();t.after(restore);
   t.mock.method(domAssets,'preloadFiles',async()=>({release(){}}));
   const catalog=JSON.parse(readFileSync(new URL('../public/content/story-classes.json',import.meta.url),'utf8'));
-  // 职业预览图目前没有进角色图集；用同等帧数的图集文件做替身，验证页面使用真实页纹理。
   for(const entry of catalog.classes)for(const clip of Object.values(entry.previewActor.clips) as any[])
     for(const layer of clip.layers){
       if(!layer.file||CHARACTER_ATLAS_BY_FILE[layer.file])continue;
@@ -136,7 +134,6 @@ test('class selection aligns lancer to the right of warrior in debug mode withou
   assert.equal(lancer.height,warrior.height);
   assert.equal(lancer.width,warrior.width);
   assert.equal(lancer.x,warrior.x+warrior.width+16,'龙枪武士紧贴狂战士右侧');
-  // 切到 800×480 窄屏与 1024×640 屏，验证龙枪按钮完整落在可视画框内无裁切
   for(const [w,h] of [[800,480],[1024,640]] as const){
     Object.assign(menuFrame,{width:w,height:h});runtime.scale.width=w;runtime.scale.height=h;scene.layout();
     const bounds=lancer.getBounds();
@@ -406,9 +403,6 @@ test('确认框文字使用弹层的屏幕坐标，不再减页面原点', async
 
   const body = placed.find(item => item.text === '确认读取存档？');
   assert.ok(body, '确认框正文通过 TitleMenuController.modalTextPoint 创建了 DOM 标签');
-  // surface(1200x640) 位于 (100, 50), scale = 0.5；centerModal 把 modal(1024x640) 放在
-  // tx = 100 + (1200 - 1024) / 2 * 0.5 = 144, ty = 50, scale = 0.5。
-  // 正文中心 modal-local x = 512，按 modal 换算应为 144 + 512 * 0.5 = 400（而非 surface 的 356）。
   assert.equal(body.x, 400, '弹层文字通过 modal 屏幕坐标定位，而不是回退到 surface 坐标');
 });
 

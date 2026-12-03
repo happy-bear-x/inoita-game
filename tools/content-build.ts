@@ -14,9 +14,7 @@ interface ContentBuildStats {
   sourceBytes: number;
   outputBytes: number;
   wardrobePoses: number;
-  /** 被合并到同一贴图键的动画图层数。 */
   dedupedLayers: number;
-  /** battle/world 里动画贴图键的数量变化。 */
   clipKeysBefore: number;
   clipKeysAfter: number;
 }
@@ -153,7 +151,6 @@ async function dedupeClipLayers(files: SourceFile[], assetRoot = SOURCE_ASSETS):
   return { docs, dedupedLayers, clipKeysBefore, clipKeysAfter };
 }
 
-/** 只读磁盘内容，按生产构建同一套规则计算动画图层合并结果。 */
 export async function planClipDedupe(sourceDir: string, assetRoot = SOURCE_ASSETS): Promise<ClipDedupe> {
   return dedupeClipLayers(await filesUnder(sourceDir), assetRoot);
 }
@@ -203,14 +200,11 @@ export async function buildContent(sourceDir: string, outputDir: string, assetRo
       }
       compileActions(battle);
     } else if (file.relative === 'shops.json') {
-      // shops 的装备表约 1.2 MB，独立成文件；运行时第一次打开商店再取。
       const shops = parsed as { equipment?: Record<string, Record<string, unknown>> };
       const equipment = Object.fromEntries(Object.entries(shops.equipment ?? {}).map(([id, entry]) => {
-        // variants 与 character-stats.gradeVariants 重复；运行时由 stats 派生。
         const { variants: _variants, ...rest } = entry;
         return [id, rest];
       }));
-      // 保留空对象，信任路径的 ContentLoader 不跑 parseShops，仍需能读 equipment。
       shops.equipment = {};
       transformed = shops;
       const equipmentText = JSON.stringify({ equipment });
@@ -218,8 +212,6 @@ export async function buildContent(sourceDir: string, outputDir: string, assetRo
       await fs.writeFile(equipmentTarget, equipmentText);
       outputBytes += Buffer.byteLength(equipmentText);
     } else if (file.relative === 'wardrobe.json') {
-      // 人物动作约 3.9 MB，却只有当前武器/职业用到的十几条会被合成。
-      // 逐条拆文件，运行时按 recipe 取；索引留给 dev/GM 的完整校验。
       const wardrobe = parsed as WardrobeCatalog;
       const poses = wardrobe.poses ?? {};
       const ids = Object.keys(poses);
@@ -237,7 +229,6 @@ export async function buildContent(sourceDir: string, outputDir: string, assetRo
       outputBytes += Buffer.byteLength(indexText);
       wardrobePoses = ids.length;
     } else {
-      // 防止 minify 改动数值/键/结构：解析后的 canonical 内容必须一致。
       const minified = JSON.stringify(parsed);
       if (contentDigest(JSON.parse(minified)) !== contentDigest(parsed))
         throw new Error(`内容压缩后语义不一致：${file.relative}`);
@@ -251,7 +242,6 @@ export async function buildContent(sourceDir: string, outputDir: string, assetRo
     dedupedLayers: dedupe.dedupedLayers, clipKeysBefore: dedupe.clipKeysBefore, clipKeysAfter: dedupe.clipKeysAfter };
 }
 
-/** 编译一个技能本体的展示数据；companion 由调用方另行编译。 */
 function compileProfile(skill: SkillProfileLike): void {
   if (!skill.ranks?.length) return;
   const { display, displayValues } = compileSkillDisplay(skill.ranks);

@@ -176,7 +176,6 @@ test('host reads defense after block reactions and preserves direct, splash, def
   run.contact('shield-block');
   assert.equal(run.enemies.get('attacker')!.health,436);assert.equal(run.enemies.get('nearby')!.health,468);
   assert.deepEqual(run.order,[
-    // 受击者是队伍阵营，所以血之复仇先给三个活动队伍槽各判一次自己的已学等级。
     'react:blood-revenge:player','react:physical-block:player','react:attack-success:attacker','react:physical-flare:attacker','damage:attacker:64','damage:nearby:32',
     'react:molten-reflection-completed:player','react:attack-effects:attacker','react:physical-hit-received:player','weapon-procs',
   ]);

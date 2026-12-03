@@ -4,7 +4,6 @@ import type { DomAssets, DomImageSource } from './assets.ts';
 
 export interface DomRect { x: number; y: number; width: number; height: number }
 
-/** 一组节点共享取消与清理；父组件销毁会先取消其全部子组件。 */
 export class DomComponent {
   readonly element: HTMLElement;
   readonly controller = new AbortController();
@@ -82,7 +81,6 @@ export class DomImage extends DomComponent {
       throw error;
     }
   }
-  /** 加载失败时不能继续显示上一张图；释放旧租约并清掉画面。 */
   private clear(): void {
     this.lease?.release(); this.lease = undefined; this.source = undefined;
     this.picture.hidden = true;
@@ -120,7 +118,6 @@ export interface DomPressOptions {
   action(): void;
 }
 
-/** 只管理一次手势；全局动作互斥由调用方共享的 ActionPressGate 决定。 */
 export class DomButton extends DomComponent {
   private pointer?: number;
   private readonly options: DomPressOptions;

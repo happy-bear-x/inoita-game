@@ -19,7 +19,6 @@ export function compileSkillAction(action: SkillAction): SkillAction {
   return compiled;
 }
 
-/** 非 repeat 动作的帧索引；spawn 事件按 [frame, until) 展开，和 skillEvents 语义一致。 */
 function eventFrames(events: readonly SkillEvent[]): Record<string, number[]> {
   const frames = new Map<number, number[]>();
   events.forEach((event, index) => {

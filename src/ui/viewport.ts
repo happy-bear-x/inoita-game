@@ -11,22 +11,15 @@ function element(id: string): HTMLElement {
   return node;
 }
 
-/** 世界与画布坐标的参考尺寸。 */
 export const GAME_WIDTH = 960;
 export const GAME_HEIGHT = 640;
-/**
- * CSS 界面缩放用的参考尺寸，与 `GAME_WIDTH/GAME_HEIGHT` 是两套不同基准
- * （3:2 与 5:3），不要互相替换。界面元素按它换算后再落到屏幕上。
- */
 export const UI_UNIT_WIDTH = 800;
 export const UI_UNIT_HEIGHT = 480;
 
-/** 界面设计单位到屏幕 CSS 像素的倍率：侧边 HUD 按钮与电脑模式技能行共用。 */
 export function uiUnitScale(width: number, height: number): number {
   return Math.min(width / UI_UNIT_WIDTH, height / UI_UNIT_HEIGHT);
 }
 
-/** 画框（可视区）的 CSS 矩形。DOM 图形、HUD 和文字统一按它换算，不按画布矩形。 */
 export function frameRect(): { left: number; top: number; width: number; height: number } {
   const rect = element('game-frame').getBoundingClientRect();
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
@@ -42,7 +35,6 @@ export interface CanvasGameViewport {
   readonly canvas: { readonly style: { imageRendering: string }; getBoundingClientRect(): { width: number } };
 }
 
-/** 将画框内的 CSS 矩形交给游戏画布，用于菜单动态角色和职业选择背景。 */
 export function screenRectToCanvas(scene: CanvasSceneViewport, rect: { x: number; y: number; width: number; height: number }): { x: number; y: number; width: number; height: number } {
   const frame = frameRect(), canvas = scene.game.canvas.getBoundingClientRect();
   const scaleX = scene.scale.width / Math.max(1, canvas.width), scaleY = scene.scale.height / Math.max(1, canvas.height);
@@ -85,7 +77,6 @@ export function fitViewport(options?: { keepSize?: boolean }): void {
     top: `${viewport?.offsetTop ?? 0}px`
   });
   if (options?.keepSize) return;
-  // 只有视口重建时安全区才可能变；布局每帧读取时直接复用这次测量。
   safeAreaRevision++;
   const width = Math.max(1, viewport?.width ?? innerWidth);
   const height = Math.max(1, viewport?.height ?? innerHeight);
@@ -120,7 +111,6 @@ export function worldZoom(scene: CanvasSceneViewport): number {
   return WORLD_ZOOM_SCALE * fit * scene.scale.width / Math.max(1, bounds.width);
 }
 
-/** 所有屏幕控件共用画框的 CSS 宽高和安全区。 */
 export function controlViewport(): ControlViewport {
   const frame = frameRect();
   const safe = readSafeArea();

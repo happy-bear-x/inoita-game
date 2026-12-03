@@ -310,7 +310,6 @@ test('changePressureClass waits for world shutdown before releasing old session 
   assert.equal(startedData?.x, PRESSURE_START.x);
   assert.equal(startedData?.y, PRESSURE_START.y);
 
-  // If pressureMode turns false during shutdown, old session is released but arena does not restart.
   events.length = 0;
   triggerShutdown = undefined;
   const secondSession = app.session;
@@ -427,9 +426,7 @@ test('enterGame does not race an in-flight title slot load while saves.refresh()
     currentScene: () => menuScene,
   }));
 
-  // 点击已有槽位读档，此时停在 await app.saves.refresh()。
   const loadingSlot = lifecycle.load(0);
-  // 紧接着点击空槽进入新游戏：因为读档已占锁（savedGameLoader.busy），enterGame 必须直接忽略，不能抢切 class-select。
   await lifecycle.enterGame(1);
   assert.equal(enterStarted, false, '读档刷新期间 enterGame 不能抢占模式');
   assert.equal(app.mode, 'menu');
@@ -522,7 +519,6 @@ test('restoreCheckpoint fatal error button forces returnToMenu and starts menu s
   assert.equal(ui.loadingState?.actionLabel, '返回主菜单');
   assert.ok(ui.loadingState?.retry, '致命异常必须提供返回主菜单按钮');
 
-  // 点击“返回主菜单”：即使 GameUI.error 先把 ready/failed 清零且旧世界场景已停，也必须强制退回主菜单并拉起 menu 场景。
   ui.loadingState!.retry!();
   assert.equal(app.mode, 'menu');
   assert.equal(released, true);

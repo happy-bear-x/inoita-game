@@ -59,8 +59,6 @@ export interface PartyLandingOptions {
 
 export function choosePartyLanding(navigation: NavigationWorld, shape: NavigationShape, origin: Point,
   ignore?: NavigationActor, avoid: readonly Point[] = [], options?: PartyLandingOptions): Point | undefined {
-  // 队友之间可以挤过彼此，但落位尽量不直接叠在主角或已站好的队友身上。
-  // 用碰撞盒重叠判断而不是中心点距离，斜向候选也不会留下部分重叠。
   const allowed = options?.allowed;
   const stepAllowed = allowed
     ? (point: Point) => navigation.terrainFree(point) && allowed(point)
@@ -85,8 +83,6 @@ export function choosePartyLanding(navigation: NavigationWorld, shape: Navigatio
         if (fallbackBody && settle(fallbackBody)) return fallbackBody;
       }
     } else {
-      // 安全侧空间狭小、避让点占满全部整盒空位时，放宽队友重叠限制（同阵营不阻挡移动），
-      // 优先落在安全侧可达整盒点，绝不把非受控队员留在触发区内部或放到薄条带彼岸。
       const stacked = navigation.nearestReachableBody(shape, origin, undefined, ignore, [], stepAllowed, allowed);
       if (stacked && stepAllowed(stacked) && navigation.canPlaceBody(shape, stacked, ignore)) return stacked;
     }

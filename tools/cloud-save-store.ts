@@ -37,7 +37,6 @@ const SCRYPT_MAX_R = 32;
 const SCRYPT_MIN_P = 1;
 const SCRYPT_MAX_P = 16;
 const SCRYPT_VERIFY_MAXMEM = 128 * 1024 * 1024;
-/** 新密码哈希使用的盐长度。 */
 const SCRYPT_SALT_BYTES = 16;
 const MAX_CONCURRENT_SCRYPT = 2;
 const DUMMY_SALT = Buffer.from('inoita-cloud-dummy-salt');
@@ -81,12 +80,9 @@ interface CloudSessionRecord {
   tokenHash: string;
   accountKey: string;
   account: string;
-  /** 当前 token 的签发时刻。 */
   createdAt: number;
-  /** 会话链起点：登录、注册或改密时刻；续期不改变它。 */
   startedAt: number;
   expiresAt: number;
-  /** 会话链的硬上限；到达后必须重新登录。 */
   absoluteExpiresAt: number;
 }
 
@@ -113,7 +109,6 @@ type CloudRefreshResult =
 interface CloudSaveStoreOptions {
   dataDir: string;
   now?: () => number;
-  /** 测试用：缩小配额，避免造几十 MB 的存档。 */
   saveQuotaBytes?: number;
   sessionTtlMs?: number;
   sessionAbsoluteTtlMs?: number;
@@ -278,7 +273,6 @@ function normalizeSession(value: unknown): CloudSessionRecord | undefined {
   if (typeof record.accountKey !== 'string' || !/^[0-9a-f]{64}$/.test(record.accountKey)) return undefined;
   if (typeof record.account !== 'string' || typeof record.createdAt !== 'number' || typeof record.expiresAt !== 'number') return undefined;
   if (!Number.isFinite(record.createdAt) || !Number.isFinite(record.expiresAt)) return undefined;
-  // 旧会话没有会话链字段：把创建时刻当作链起点，总上限按默认 90 天补。
   const startedAt = typeof record.startedAt === 'number' && Number.isFinite(record.startedAt)
     ? record.startedAt : record.createdAt;
   const absoluteExpiresAt = typeof record.absoluteExpiresAt === 'number' && Number.isFinite(record.absoluteExpiresAt)
@@ -582,7 +576,6 @@ class CloudSaveStoreImpl implements CloudSaveStore {
       if (this.sessionsByAccount.get(session.accountKey)?.tokenHash === hash) {
         this.sessionsByAccount.delete(session.accountKey);
       }
-      // 过期会话的清理是一次性的；等写盘完成再返回 401，测试和部署都不会留下悬空写。
       try { await this.queueSessionWrite(); } catch { /* 写失败不影响本次 401 */ }
       throw new CloudStoreError('unauthorized', '登录已到期，请重新登录。');
     }

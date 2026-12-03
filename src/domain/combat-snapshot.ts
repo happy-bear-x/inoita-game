@@ -20,18 +20,11 @@ export interface WorldCombatState {
   /** 持有者 `WorldEnemyRoster`。注意其中的位置是**生成时刻的站位**，实时真值在物理体上；
    *  `captureState` 会先用 `movement.position` 覆盖一次，别把它当成敌人的当前位置读。 */
   roster: ReturnType<WorldEnemyRoster['captureState']>;
-  /** 持有者 `CombatConditions`，回读后紧跟 `syncControlled` 重建受控者。 */
   conditions: CombatConditionsState;
-  /** 持有者 `CombatThreatSystem`。它读单位名单，所以回读要排在 `roster` 之后。 */
   threat: CombatThreatSystemState;
-  /** 逐名上阵队员：位置与朝向来自 `movement`／`scene`，战斗状态来自各自的 `CombatController`，
-   *  AI 状态来自 `heroAi`／`allies` 里的对应实例。 */
   party: { id: string; position: Point; facing: Facing; combat: CombatSnapshot; ai?: ReturnType<PartyController['captureState']> }[];
-  /** 逐名场上敌人。位置的实时真值在物理体上，这里只存朝向与 AI。 */
   enemies: { id: string; facing: Facing; ai?: WorldEnemyAIState; summonRemainingMs?: number; summonTauntChance?: number }[];
-  /** 持有者就是 `WorldCombat.summonGroups` 自己：召唤物分组，键是主人，值是召唤物 id。 */
   summonGroups: [string, string[]][];
-  /** `WorldCombat` 自己的字段：当前锁定目标。 */
   focusTargetId?: string;
 }
 
@@ -219,7 +212,6 @@ function validateAndResetConditions(copy: WorldCombatState, actors: ReadonlySet<
   copy.conditions.resourceCapacityInputs = [];
 }
 
-/** 读档先校验隔离副本；静止恢复丢弃动作、路径与动作临时属性。 */
 export function prepareCombatRestore(value: WorldCombatState, catalog: BattleCatalog, partyIds: readonly string[]): WorldCombatState {
   const copy = structuredClone(value);
   finiteTree(copy);
@@ -238,7 +230,6 @@ export function prepareCombatRestore(value: WorldCombatState, catalog: BattleCat
   normalizeEnemySnapshots(copy, placedById, members, party);
   validateSummonGroups(copy, placedById, actors);
   if (copy.focusTargetId && !actors.has(copy.focusTargetId)) copy.focusTargetId = undefined;
-  // 验证状态容器结构之后，重新计算静止角色的资源容量缓存。
   validateAndResetConditions(copy, actors);
   return copy;
 }

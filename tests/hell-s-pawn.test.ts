@@ -52,7 +52,6 @@ test('the pawn derives attack, health and resistances from its owner level',()=>
   assert.deepEqual(summonOwnerStats(unit.ownerDerived,{attackRatePerThousand:rates[0]},10),
     {magicAttack:54,maxHealth:1700,physicalResistanceBonus:70,magicResistance:180});
   assert.equal(summonOwnerStats(unit.ownerDerived,{attackRatePerThousand:rates[7]},10).magicAttack,88);
-  // 倍率本身不含 +1000：若按 2052 计算，10 级一级会得到 106 而不是 54。
   assert.notEqual(summonOwnerStats(unit.ownerDerived,{attackRatePerThousand:1052},10).magicAttack,106);
   assert.equal(summonOwnerStats(unit.ownerDerived,{attackRatePerThousand:rates[0]},1).magicAttack,16);
   assert.equal(summonOwnerStats(unit.ownerDerived,{attackRatePerThousand:rates[0]},1).maxHealth,890);

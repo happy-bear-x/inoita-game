@@ -20,10 +20,6 @@ interface DigitAnimation {
   textureKeys: string[];
 }
 
-/**
- * 同一个帧序列数组会被复用；再按「图集来源 + 帧率」缓存帧表和动画键，
- * 每次命中只取一次缓存，不再重建帧对象、Set 和 key 字符串。
- */
 const digitAnimations = new WeakMap<readonly number[], Map<string, Map<number, DigitAnimation>>>();
 
 function digitAnimationFor(sprite: Phaser.GameObjects.Sprite, layer: EffectLayer | undefined,
@@ -65,7 +61,6 @@ export function playDigitAnimation(sprite: Phaser.GameObjects.Sprite, layer: Eff
   sprite.play({ key: animation.key, delay: delayMs, showOnStart: true });
 }
 
-/** 一个伤害数字占一个容器；容器里的每个精灵对应一位数字。 */
 interface NumberSlot {
   readonly container: Phaser.GameObjects.Container;
   readonly sprites: Phaser.GameObjects.Sprite[];
@@ -78,16 +73,12 @@ interface NumberSlot {
 const NUMBER_SLOT_LIMIT = 32;
 /** 伤害数字素材键是 0..9，另外 10 号是未命中图标。 */
 const DIGIT_CLIP_COUNT = 11;
-/** 震屏取样表里每个偏移持续 60 毫秒。 */
 const SHAKE_STEP_MS = 60;
 const WARM_NUMBER_SLOTS = 16;
 const WARMED_SPRITES_PER_SLOT = 6;
-/** 目标离镜头超过这么远时，命中特效和数字已经完全看不见，不再生成。 */
 const CULL_MARGIN = 520;
-/** 同一帧最多生成多少个暴击装饰（光环和爆闪）；主体冲击与伤害数字不受限。 */
 const DECORATION_BUDGET_PER_FRAME = 8;
 
-/** 数字精灵第一次创建时的纹理；真正播放时动画帧会换成对应数字的图集页。 */
 function digitSpriteTexture(layer: EffectLayer): { key: string; frame: string | number } {
   const ref = layer.file ? EFFECT_ATLAS_BY_FILE[layer.file]?.[0] : undefined;
   const page = ref ? EFFECT_ATLAS_PAGES[ref.page] : undefined;
@@ -109,7 +100,6 @@ export class CombatFeedback {
   private numberOrder = 0;
   private decorationFrame = -1;
   private decorationBudget = DECORATION_BUDGET_PER_FRAME;
-  /** 同一帧里已经出过暴击装饰的出手者；范围技能一次打中多个目标时只放一组。 */
   private readonly decorationGroups = new Set<string>();
   constructor(scene: Phaser.Scene, catalog: BattleCatalog) {
     this.scene = scene; this.catalog = catalog;
@@ -136,7 +126,6 @@ export class CombatFeedback {
     this.numbers.push(slot);
     return slot;
   }
-  /** 优先拿空闲数字容器；都在播时复用最早开始的那个，不再新建。 */
   private acquireNumber(): NumberSlot | undefined {
     let slot = this.numbers.find(value => !value.busy);
     if (!slot) {
@@ -164,14 +153,12 @@ export class CombatFeedback {
     // 场景 shutdown 时 Phaser 先销毁显示对象，精灵的动画组件随之移除；只停还活着的精灵。
     for (const sprite of slot.sprites) sprite.anims?.stop();
   }
-  /** 没有可播的精灵时直接归还，避免槽位等不到结束回调。 */
   private releaseSlot(slot: NumberSlot): void {
     this.stopNumber(slot);
     slot.container.setVisible(false);
     slot.busy = false;
   }
   private releaseNumber(slot: NumberSlot, anchor: Phaser.GameObjects.Sprite): void {
-    // 复用槽位后，上一个数字迟到的结束回调不能把新数字一起收掉。
     if (!slot.busy || slot.finishSprite !== anchor) return;
     this.releaseSlot(slot);
   }
@@ -184,7 +171,6 @@ export class CombatFeedback {
     }
     return clips[digit];
   }
-  /** 整个伤害数字放在同一个容器里，位数只增加精灵，不再增加容器。 */
   private showDigits(name: string, event: CombatHitFeedback, target: CharacterVisual): void {
     const slot = this.acquireNumber();
     if (!slot) return;
@@ -196,8 +182,6 @@ export class CombatFeedback {
       const sequence = digitSequence(clip.frames, digit.holdFrames), duration = digit.delayMs + sequence.length / clip.frameRate * 1000;
       for (const layer of clip.layers) {
         const sprite = this.numberSprite(slot, spriteIndex++, layer);
-        // 有延迟的位数先藏起来，等动画真正开始时由 showOnStart 显示；
-        // 否则延迟期间会露出上一次复用留下的旧字形。
         sprite.setPosition(digit.x, digit.y).setVisible(false)
           .setOrigin(clip.originX, clip.originY).setScale(clip.mirrorX ? -1 : 1, 1)
           .setBlendMode(effectLayerBlendMode(layer));
@@ -206,7 +190,6 @@ export class CombatFeedback {
         if (duration > finishDuration) { finishDuration = duration; finishSprite = sprite; }
       }
     }
-    // 上一次数字更长时留下的精灵要收起来，否则会跟着新数字一起显示。
     for (let index = spriteIndex; index < slot.sprites.length; index++)slot.sprites[index]!.setVisible(false);
     if (!finishSprite) { this.releaseSlot(slot); return; }
     const anchor = finishSprite, listener = () => this.releaseNumber(slot, anchor);
@@ -214,14 +197,12 @@ export class CombatFeedback {
     anchor.once('animationcomplete', listener);
     slot.container.setVisible(true);
   }
-  /** 镜头外超过最大特效半径的目标看不到反馈，直接跳过。 */
   private offscreen(target: CharacterVisual): boolean {
     const view = this.scene.cameras?.main?.worldView;
     if (!view) return false;
     const x = target.container.x, y = target.container.y;
     return x < view.x - CULL_MARGIN || x > view.right + CULL_MARGIN || y < view.y - CULL_MARGIN || y > view.bottom + CULL_MARGIN;
   }
-  /** 暴击光环和爆闪每帧有限额；范围暴击同时打中很多目标时不再无限叠加。 */
   private takeDecorationBudget(): boolean {
     const frame = this.scene.game?.loop?.frame;
     if (frame === undefined) return true;
@@ -230,7 +211,6 @@ export class CombatFeedback {
     this.decorationBudget--;
     return true;
   }
-  /** 这一组（同一次结算）是否已经放过暴击装饰。 */
   private decorationGroupSpent(group: string): boolean {
     const frame = this.scene.game?.loop?.frame;
     if (frame === undefined) return false;
@@ -263,7 +243,6 @@ export class CombatFeedback {
   show(event: CombatHitFeedback, target: CharacterVisual, selection: CombatFeedbackSelection,
     plan: ReturnType<typeof feedbackPlan> = feedbackPlan(event), options: { decorationGroup?: string } = {}): void {
     if (this.offscreen(target)) {
-      // 震屏属于出手者自己的反馈，不跟目标是否在镜头里走。
       if (plan.shake) this.startShake();
       return;
     }

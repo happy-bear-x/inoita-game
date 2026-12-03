@@ -10,7 +10,6 @@ import { parseCampaign, parseItemCatalog } from '../src/application/content-vali
 const read = (name: string) => JSON.parse(fs.readFileSync(new URL(`../public/content/${name}.json`, import.meta.url), 'utf8'));
 const campaign = parseCampaign(read('campaign'));
 const item = (name: string, category: StoryItem['category']): StoryItem => ({name, category, icon:'assets/ui/items/hd_item5-48.png', description:''});
-/** 带分类的最小物品定义：会话要靠它认出每件物品属于哪个背包袋。 */
 const definition = (name: string, category: StoryItem['category'], slot?: EquipmentSlot): ItemDefinition => ({
   name, description:'', category, icon:'assets/ui/items/hd_item5-48.png',
   groundSprite:{file:'', width:1, height:1, anchorX:0, anchorY:0},
@@ -23,14 +22,12 @@ const noLayouts = (): Record<InventoryView, { item: string }[]> =>
   ({ all: [], weapon: [], armor: [], consumable: [], material: [], quest: [] });
 
 test('side filters split equipment into weapons and armour without overlap', () => {
-  // 侧边六格的数量与次序对齐原版按钮列：一个汇总视图加五个分类背包。
   assert.deepEqual([...INVENTORY_SIDE_FILTERS], ['all', 'weapon', 'armor', 'consumable', 'material', 'quest']);
   assert.equal(INVENTORY_SIDE_FILTERS.length, 6);
   assert.deepEqual(INVENTORY_SIDE_FILTERS.map(filter=>INVENTORY_LABELS[filter]),
     ['全部', '武器', '防具', '消耗', '材料', '任务']);
   const catalog = parseItemCatalog(read('items'));
   const entries = Object.entries(catalog.items).filter(([,definition])=>!definition.pickup);
-  // 武器与防具必须不重不漏地覆盖装备类：原版按左右手位置分，主手与副手归武器。
   const weapons = entries.filter(([,definition])=>pouchFor(definition)==='weapon').map(([id])=>id);
   const armour = entries.filter(([,definition])=>pouchFor(definition)==='armor').map(([id])=>id);
   const equipment = entries.filter(([,definition])=>definition.category==='equipment').map(([id])=>id);
@@ -62,7 +59,6 @@ test('catalogue pouches are complete, disjoint and keep crafting and equipment m
   assert.equal(sizes.consumable, 109);
   assert.equal(sizes.material, 32);
   assert.equal(sizes.quest, 183);
-  // 每个物品只属于一个袋：五个袋必须不重不漏地覆盖整个目录。
   const placed = INVENTORY_POUCHES.flatMap(inPouch);
   assert.equal(entries.length, 988);
   assert.equal(placed.length, entries.length);
@@ -118,15 +114,10 @@ test('organize orders categories, natural names, and duplicate names without mut
 test('organizedCells anchors manually placed items and sorts the rest around them', () => {
   const ranks = new Map([['sword',0],['a',1],['b',2],['c',3],['d',4]]);
   const compare = (left: string, right: string) => ranks.get(left)! - ranks.get(right)!;
-  // 没有固定物品时整页排序并收拢，和原来的整理一致。
   assert.deepEqual(organizedCells([undefined,'c','a',undefined,'b'], new Set(), compare), ['a','b','c']);
-  // 固定在格 1 的物品留在格 1，其余物品按顺序填进剩下的格号。
   assert.deepEqual(organizedCells(['c','d','a','b'], new Set(['d']), compare), ['a','d','b','c']);
-  // 固定物品在较远的格号时，中间的空位保留；末尾没有被固定物品撑长。
   assert.deepEqual(organizedCells(['b',undefined,undefined,'a'], new Set(['a']), compare), ['b',undefined,undefined,'a']);
-  // 固定表里不在这页的实例直接忽略。
   assert.deepEqual(organizedCells(['b','a'], new Set(['ghost']), compare), ['a','b']);
-  // 全部固定时保持玩家摆好的顺序。
   assert.deepEqual(organizedCells(['b','a'], new Set(['a','b']), compare), ['b','a']);
   const cells = ['c','d','a','b'];
   organizedCells(cells, new Set(['d']), compare);
@@ -146,7 +137,6 @@ test('session keeps organized order across pickups and hand-in without changing 
   const quests = session.quests, counts = session.bag.counts, flags = session.flags;
   let updates = 0; session.subscribe(() => updates++);
   session.bag.organize(items);
-  // 背包按五个袋分组：剑在防具袋，药水在消耗袋，材料袋在它之后。
   assert.deepEqual([...session.bag.counts.keys()], ['sword','material','quest']);
   assert.deepEqual(session.quests, quests); assert.deepEqual(session.flags, flags);
   for (const [id, count] of counts) assert.equal(session.itemCount(id), count);

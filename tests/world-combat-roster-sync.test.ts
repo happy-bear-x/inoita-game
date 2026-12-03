@@ -118,7 +118,6 @@ test('roster refresh only syncs the arena projection and keeps the new roster id
     return origRegister(...args);
   });
 
-  // 任务关键敌人出现：breakableSpawnFor 把同 key 从罐子换回原怪。
   questIds = new Set(['enemy-snake-1']);
   world.combat.syncChestEnemies();
 

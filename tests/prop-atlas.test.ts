@@ -42,7 +42,6 @@ test('every map prop and feature resolves to a complete, untrimmed atlas frame',
     assert.deepEqual(atlas.meta.size, size);
     assert.ok(size.w <= 2048 && size.h <= 2048);
     assert.ok(atlas.frames[page.frame], `missing sample frame ${page.frame}`);
-    // 解码无损 WebP 后逐像素对照源图，证明编码没有改动任何像素。
     const atlasImage = await sharp(fs.readFileSync(pageFile)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const rects = Object.entries(atlas.frames).map(([name, value]: [string, any]) => ({ name, ...value.frame }));
     for (let first = 0; first < rects.length; first++) for (let second = first + 1; second < rects.length; second++) {
@@ -90,7 +89,6 @@ test('atlas assets collapse one page and unknown props fail instead of drawing a
   const first = props[0]!;
   assert.deepEqual(propRef(first.key), { texture: PROP_ATLAS_BY_KEY[first.key]!.key, frame: PROP_ATLAS_BY_KEY[first.key]!.frame });
   assert.throws(() => propRef('not-a-prop'), /地图物件未进入图集/);
-  // 显式的单文件例外仍可由地图素材计划加载；绘制时不会退回用 prop key 当纹理键。
   const fallback = propAtlasAssets(['not-a-prop'], [{ key: 'not-a-prop', file: 'assets/props/not-a-prop.png' }]);
   assert.deepEqual(fallback, [{ kind: 'image', key: 'not-a-prop', file: 'assets/props/not-a-prop.png' }]);
 });

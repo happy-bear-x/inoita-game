@@ -45,7 +45,6 @@ export interface CombatSnapshot {
   readonly state: 'idle' | 'approaching' | 'attacking';
   readonly cooldowns: Readonly<Record<string, Cooldown>>;
 }
-/** 已接受的当前动作；目标来自动作本身，而不是界面上保留的选中对象。 */
 export interface ActiveCombatAction {
   readonly state: 'approaching' | 'attacking';
   readonly targetId?: string;
@@ -61,15 +60,12 @@ export interface ActionPlayback {
   skill?: { id: string; action: SkillAction; level?: number; manaCost?: number; clips?: Record<Facing, ClipName> };
   basicAttack: ResolvedBasicAttack | null;
   basicAttackWait?: BasicAttackWait;
-  /** 普通普攻每个逻辑帧读取当前攻速；1000 为基础值，固定动画及主动技能不消费。 */
   getAttackSpeedRate?: () => number;
 }
-/** 游戏规则只依赖实体查询、移动和动作表现；场景提供具体实现。 */
 export interface CombatPort extends SkillExecutionHost {
   cooldowns: ActorCooldownPort;
   isPaused?(): boolean;
   canSelectSkill?(skill: NonNullable<ActionPlayback['skill']>): boolean;
-  /** 即时生命值仍为正；伤害链尚未清理的零生命角色也返回 false。 */
   isAlive?(id: string): boolean;
   facing(): Facing;
   moveToward(position: Point): void;
@@ -78,18 +74,13 @@ export interface CombatPort extends SkillExecutionHost {
   selectBasicAttack?(normal: ResolvedBasicAttack, step: number): BasicAttackSelection;
   stop(): void;
   canStand(position: Point, clearanceActorId?: string): boolean;
-  /** 强制位移的整盒判定；省略时拒绝位移，不退回窄足底（脚点可站不代表身体不压墙）。 */
   canPlaceBody?(position: Point, clearanceActorId?: string): boolean;
-  /** 位移落点是否与施法者同处一块可站立区域；省略表示不检查。 */
   canRelocateReach?(position: Point): boolean;
-  /** 位移落点的可走性复核，只算地形和内容实体；省略表示不检查。 */
   canRelocateVerify?(position: Point): boolean;
   navigationBounds?(): GameRectangle;
-  /** 强制位移落位；`clearanceActorId` 指定的角色不参与占位（背后瞬移要贴着目标）。 */
   relocate(position: Point, clearanceActorId?: string): void;
   face?(direction: Facing): void;
   play(action: ActionPlayback, frame: (index: number) => void, complete: () => void): () => void;
-  /** 单目标普攻调用 contact，范围普攻调用 areaContact，技能派发调用 unitsReady。 */
   frame(action: ActionPlayback, index: number, contact: (targetId: string, hand?: BasicAttackHand, launchOrigin?: Point) => void, unitsReady: SkillUnitsReady, areaContact?: () => void): void;
   contact?(event: AttackContact): void;
   areaContact?(event: BasicAreaContact): void;
@@ -117,7 +108,6 @@ export function rearLanding(caster: Combatant, target: Combatant, port: SkillMov
   );
 }
 
-// 贴身冲锋只走一个短突进；前方受阻时取最远可站点。
 export function lungeLanding(start: Point, facing: Facing, distance: number, port: SkillMovementPort): Point | undefined {
   const dx = facing === 'east' ? 1 : facing === 'west' ? -1 : 0;
   const dy = facing === 'south' ? 1 : facing === 'north' ? -1 : 0;
@@ -137,40 +127,28 @@ export class CombatController {
   private cancelPlayback?: () => void;
   private generation = 0;
   private listeners = new Set<(state: CombatSnapshot) => void>();
-  /**
-   * 普攻节奏锁：到这个逻辑帧之前不再接受普攻。动作播放可以取消，节奏不能取消。
-   * 时钟由 `CombatRuntime` 注册角色时注入；没有时钟的纯单元测试不启用。
-   */
   private basicReadyAt = 0;
-  /** 上一段普攻完成时的逻辑帧；自动连打在窗口内再次请求就接下一段。 */
   private lastBasic?: { profileId: string; endedAt: number; step: number };
   private clock?: () => number;
 
   constructor(casterId: string, basic: ResolvedBasicAttack | null, port: CombatPort) {
     this.casterId = casterId; this.basic = basic; this.port = port;
   }
-  /** 运行时注册角色时注入逻辑帧时钟；之后普攻节奏锁才生效。 */
   useClock(clock: () => number): void { this.clock = clock; }
-  /** 动作推进时刷新预计结束帧；攻速变化后锁仍然覆盖这一轮完整周期。 */
   setBasicReadyAt(frame: number): void { if (this.clock) this.basicReadyAt = frame; }
   private basicLocked(): boolean { return !!this.clock && this.clock() < this.basicReadyAt; }
-  /** 普攻节奏锁是否尚未到期；用于区分短暂节奏等待与真正起手失败。 */
   isBasicLocked(): boolean { return this.basicLocked(); }
   setBasicAttack(basic: ResolvedBasicAttack): void { this.cancel(); this.basic = basic; }
   get basicAttackRange(): number { return this.basic?.approachDistanceUnits ?? 0; }
   snapshot(): CombatSnapshot {
     return { ...(this.selectedId ? { targetId: this.selectedId } : {}), state: this.state, cooldowns: this.port.cooldowns.snapshot() };
   }
-  /** 单个技能是否不在冷却中；避免调用方只判断一个技能却构造整份冷却快照。 */
   skillReady(skillId: string): boolean { return this.port.cooldowns.isReady(skillId); }
-  /** 只读动作阶段；不构造冷却快照，供每帧只判断状态的调用方使用。 */
   actionState(): CombatSnapshot['state'] { return this.state; }
-  /** 只读当前选中的目标；语义与 `snapshot().targetId` 相同。 */
   selectedTargetId(): string | undefined { return this.selectedId; }
   activeAction(): ActiveCombatAction | undefined {
     return this.active && this.state !== 'idle' ? { state: this.state, targetId: this.active.targetId, skill: this.active.skill } : undefined;
   }
-  /** 动作恢复只还原目标；冷却截止帧由会话中的冷却存储恢复。 */
   restoreState(snapshot: CombatSnapshot): void {
     this.cancel(true);
     this.selectedId = snapshot.targetId;
@@ -182,13 +160,11 @@ export class CombatController {
     return () => { this.listeners.delete(listener); };
   }
   private publish(): void { const value = this.snapshot(); for (const listener of this.listeners) listener(value); }
-  /** 只选择目标；不会走近或出手。 */
   selectTarget(targetId: string): boolean {
     const caster = this.port.actor(this.casterId), target = this.port.actor(targetId);
     if (!caster || !target || caster.team === target.team || !canTargetCombatant(caster, target)) return false;
     this.cancel(); this.selectedId = targetId; this.publish(); return true;
   }
-  /** A successful reaction changes the current target without interrupting playback. */
   setReactionTarget(targetId: string): void {
     this.selectedId = targetId; this.publish();
   }
@@ -206,14 +182,12 @@ export class CombatController {
   request(skill?: ActionPlayback['skill'], targetId?: string, turnToTarget = true): 'started' | 'busy' | 'cooldown' | 'no-target' | 'no-mana' | 'unavailable' {
     return this.requestAction(skill, targetId, turnToTarget);
   }
-  /** 手动技能可以接管普攻；主动技能之间仍按当前动作完成后再接受输入。 */
   canSelectSkill(skill: NonNullable<ActionPlayback['skill']>): boolean {
     return this.port.canSelectSkill?.(skill) ?? !skill.action.requiredOffhand;
   }
   requestManualSkill(skill: NonNullable<ActionPlayback['skill']>, targetId?: string, turnToTarget = true): 'started' | 'busy' | 'cooldown' | 'no-target' | 'no-mana' | 'unavailable' {
     return this.requestAction(skill, targetId, turnToTarget, true);
   }
-  /** 已经由规则触发的受命动作，沿用其起手资格。 */
   requestTriggeredAction(skill: NonNullable<ActionPlayback['skill']>, targetId?: string, turnToTarget = true) {
     return this.requestAction(skill, targetId, turnToTarget, false, true);
   }
@@ -251,7 +225,6 @@ export class CombatController {
   }
   private requestAction(skill: ActionPlayback['skill'], targetId: string | undefined, turnToTarget: boolean, interruptBasic = false, triggered = false): 'started' | 'busy' | 'cooldown' | 'no-target' | 'no-mana' | 'unavailable' {
     if (this.port.isPaused?.()) return 'busy';
-    // 主动技能可以中途接管，但普攻必须等上一轮节奏走完；取消动作不会提前放行。
     if (!skill && this.basicLocked()) return 'busy';
     if (skill && !triggered && !this.canSelectSkill(skill)) return 'unavailable';
     const replaceBasic = interruptBasic && !!this.active && !this.active.skill;
@@ -276,7 +249,6 @@ export class CombatController {
     const enemies = this.port.candidates().filter(
       actor => actor.team !== caster.team && canTargetCombatant(caster, actor) && (pureSummon || this.canReachLine(caster.position, actor.position)),
     );
-    // 狙击这类被动的射程加成同时放宽起手搜索与追近距离；单元范围另由 cue 自己的加成处理。
     const rangeBonus = this.port.rangeBonusUnits?.(this.casterId) ?? 0;
     const target = wanted ? validPrevious ?? (keepLockedSelection ? undefined : enemies.map(actor => ({ actor, score: targetScore(caster.position, actor.position, this.port.facing(), profile.searchRadiusPx + rangeBonus * PIXELS_PER_DISTANCE_UNIT) }))
       .filter(item => item.score > 0).sort((a, b) => b.score - a.score)[0]?.actor) : undefined;
@@ -291,7 +263,6 @@ export class CombatController {
     this.active = { skill, targetId: target?.id, turnToTarget }; if (target) this.selectedId = target.id;
     this.state = 'approaching'; this.publish(); return this.approach() ?? 'started';
   }
-  /** 目标离场先清引用；连射在下次发箭时结束，其他技能按自身动作继续。 */
   targetRemoved(targetId: string): void {
     const selected = this.selectedId === targetId, active = this.active?.targetId === targetId;
     if (!selected && !active) return;
@@ -353,7 +324,6 @@ export class CombatController {
     let areaContacted = false;
     const frame = (index: number) => {
       if (generation !== this.generation || this.state !== 'attacking' || this.port.isPaused?.()) return;
-      // Catch up skipped animation notifications while firing each logical frame once.
       for (let next = lastFrame + 1; next <= index; next++) {
         if (generation !== this.generation) return;
         {
@@ -386,7 +356,6 @@ export class CombatController {
         }
         if (skill?.action.rearTeleport?.frame === next) {
           const target = action.target;
-          // 瞬移不沿路线走：同地形连通 + 落点整盒站得住就够了，不再跑全路线搜索。
           const destination = target && rearLanding(action.caster, target, this.port);
           if (destination) {
             this.port.relocate(destination, target.id);
@@ -394,7 +363,6 @@ export class CombatController {
             action.facing = faceTarget(destination, target!.position);
             this.port.face?.(action.facing);
           } else {
-            // 找位失败跳过本次动作分发，动画挥击与余帧继续播放。
             action.skill = { ...skill, action: { ...skill.action, events: skill.action.events.filter(event => event.kind !== 'units') } };
           }
         }
@@ -464,7 +432,6 @@ export class CombatController {
       if (!skill && action.basicAttack) this.lastBasic = { profileId: action.basicAttack.profileId, endedAt: this.clock?.() ?? 0, step: action.basicAttack.step };
       this.state = 'idle'; this.active = undefined; this.port.stop(); this.publish();
     });
-    // 节奏锁从真正开始播放时计，经过接近阶段不算；取消这个动作也不会缩短它。
     if (!skill && selection && this.clock) this.setBasicReadyAt(this.clock() + basicSelectionFrames(selection, action.getAttackSpeedRate?.() ?? FULL_ATTACK_SPEED_RATE));
     frame(0);
   }
@@ -477,7 +444,6 @@ export class CombatController {
   }
   reset(): void { this.cancel(true); this.basicReadyAt = 0; this.port.cooldowns.reset(); this.publish(); }
 
-  /** 清空技能冷却，当前动作和目标继续保持。 */
   resetSkillCooldowns(): void { this.port.cooldowns.reset(); this.publish(); }
   dispose(): void { this.cancel(true); this.listeners.clear(); }
 }

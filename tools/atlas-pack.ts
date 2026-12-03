@@ -8,7 +8,6 @@
  * 只负责坐标，不碰图片内容；裁边、去重、写 PNG/JSON 由各自的生成脚本处理。
  */
 export interface AtlasPackingItem {
-  /** 稳定标识，用于同一块内的确定性排序和错误信息。 */
   id: string;
   width: number;
   height: number;
@@ -31,9 +30,7 @@ export interface AtlasPackedPage<T extends AtlasPackingItem> {
 }
 
 export interface AtlasPackOptions {
-  /** 单页最大边长；默认 2048。 */
   maxSize?: number;
-  /** 帧与页面边缘、帧与帧之间的透明间距；默认 2。 */
   padding?: number;
 }
 
@@ -54,7 +51,6 @@ function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** 帧在块内按高度降序，方便货架复用；映射仍按各自的帧序号记录，不依赖装箱顺序。 */
 function orderedItems<T extends AtlasPackingItem>(items: readonly T[]): T[] {
   return [...items].sort((a, b) => b.height - a.height || b.width - a.width || compareText(a.id, b.id));
 }
@@ -67,7 +63,6 @@ function clonePage<T extends AtlasPackingItem>(page: PageState<T>): PageState<T>
   return { items: [...page.items], shelves: page.shelves.map(shelf => ({ ...shelf })), width: page.width, height: page.height };
 }
 
-/** 在已有货架里找最矮且放得下的一层；放不下返回 undefined。 */
 function findShelf(shelves: readonly Shelf[], item: AtlasPackingItem, maxSize: number, padding: number): Shelf | undefined {
   let best: Shelf | undefined;
   for (const shelf of shelves) {
@@ -78,7 +73,6 @@ function findShelf(shelves: readonly Shelf[], item: AtlasPackingItem, maxSize: n
   return best;
 }
 
-/** 新开一层货架；页面高度不够时返回 undefined。 */
 function addShelf<T extends AtlasPackingItem>(page: PageState<T>, item: AtlasPackingItem, maxSize: number, padding: number): Shelf | undefined {
   const y = page.height;
   if (y + item.height + padding * 2 > maxSize) return undefined;
@@ -107,7 +101,6 @@ function tryPlaceAll<T extends AtlasPackingItem>(page: PageState<T>, items: read
   return next;
 }
 
-/** 大块单页放不下时，尽量把前缀放进当前页，剩下的下一轮继续。 */
 function placePrefix<T extends AtlasPackingItem>(page: PageState<T>, items: readonly T[],
   maxSize: number, padding: number): { placed: PageState<T>; rest: T[] } {
   const next = clonePage(page);
@@ -152,8 +145,6 @@ export function packAtlasBlocks<T extends AtlasPackingItem>(
   let page = emptyPage<T>();
   const finish = (): void => {
     if (!page.items.length) return;
-    // 货架游标在放入最后一项后还会加一次尾部间距，直接拿它当页宽会多出一个 padding；
-    // 按实际帧的右/下边界再加一份边距，保证返回值就是页面真实尺寸且不超过 maxSize。
     let right = 0, bottom = 0;
     for (const item of page.items) {
       right = Math.max(right, item.x + item.width);
@@ -168,7 +159,6 @@ export function packAtlasBlocks<T extends AtlasPackingItem>(
     while (remaining.length) {
       const placed = tryPlaceAll(page, remaining, maxSize, padding);
       if (placed) { page = placed; remaining = []; break; }
-      // 整块放不下：当前页已有内容就先换页再试一次，避免把块拆在两页。
       if (page.items.length) { finish(); continue; }
       const split = placePrefix(page, remaining, maxSize, padding);
       page = split.placed;

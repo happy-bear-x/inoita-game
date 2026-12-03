@@ -12,7 +12,6 @@ import { contentVersionNow, versionedContent } from './asset-version.ts';
 import { storyDevMode } from '../domain/dev-mode.ts';
 
 const CONTENT_TIMEOUT_MS = 15_000;
-/** 从后台切回前台后至少给网络这么多恢复窗口，避免刚唤醒就因余量不足立刻误判超时。 */
 const CONTENT_RESUME_MIN_TIMEOUT_MS = 5_000;
 
 function contentPageHidden(): boolean {
@@ -111,7 +110,6 @@ export class ContentLoader {
   async shopEquipment(signal?: AbortSignal): Promise<ShopCatalog['equipment']> {
     const value = await this.read<{ equipment: ShopCatalog['equipment'] }>('content/shops-equipment.json',
       data => data as { equipment: ShopCatalog['equipment'] }, signal);
-    // 生产包省略了 variants；从已加载的 character-stats 派生，避免重复存储 726 KB。
     const stats = await this.characterStats(signal);
     return parseShopEquipment(value, stats);
   }
@@ -212,7 +210,6 @@ export class ContentLoader {
     if (!this.manifestRequest) {
       const controller = new AbortController();
       const request = (async (): Promise<ContentManifest> => {
-        // 清单很小，和单个内容请求解耦；调用方取消只在读完后由 signal 检查。
         const response = await fetch('content-manifest.json', { signal: controller.signal });
         if (!response.ok) throw new Error('生产内容清单缺失，请刷新页面或更新客户端');
         const manifest = await response.json() as ContentManifest;
@@ -220,7 +217,6 @@ export class ContentLoader {
           throw new Error('生产内容清单格式无效，请刷新页面或更新客户端');
         return manifest;
       })();
-      // 失败后允许重试，与单个内容文件的行为一致。
       this.manifestRequest = withContentTimeout('content-manifest.json', controller, request)
         .catch(error => { this.manifestRequest = undefined; throw error; });
     }
@@ -236,7 +232,6 @@ export class ContentLoader {
         if (!response.ok) throw new Error(`资源暂时无法加载：${file}`);
         const value = await response.json();
         controller.signal.throwIfAborted();
-        // 生产信任路径只核对内容哨兵；dev/test/GM 仍完整校验。
         if (this.trusted) {
           await this.verifyTrusted(file, value, controller.signal);
           return value as T;

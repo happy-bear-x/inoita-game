@@ -23,7 +23,6 @@ function measureQuestText(value: string | readonly QuestTextPart[], width: numbe
   return { lines, lineHeight, height: Math.max(0, lines.length * lineHeight - QUEST_LINE_SPACING) };
 }
 
-/** 任务窗保留自己的原版坐标，正式对白与操作栏继续使用各自的参考尺寸。 */
 export class QuestPopup {
   readonly surface: UiSurface;
   private readonly shade: UiNode;
@@ -55,7 +54,6 @@ export class QuestPopup {
       if (v.root.visible) { v.visible(false); this.hideDom(); }
       return;
     }
-    // 任务和屏幕尺寸、安全区都没变时不必重新测量与排版。
     if (this.quest === quest && this.viewport === viewport && v.root.visible === !!quest) return;
     const scrollTop = this.quest === quest ? v.scrolls[0]?.scrollTop ?? 0 : 0;
     this.quest = quest; this.viewport = viewport;

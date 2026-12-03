@@ -4,7 +4,6 @@ import { withSurfaceTextMetrics, type SurfaceTextMeasurer } from './description-
 
 interface QuestTextLayout { lines: QuestTextLine[]; lineHeight: number; height: number }
 
-/** 任务文本的固定行距；菜单与任务窗共用同一行距口径。 */
 export const QUEST_LINE_SPACING = 5;
 
 export function measureQuestText(view: SurfaceTextMeasurer, value: string, width: number, size: number): QuestTextLayout {
@@ -15,7 +14,6 @@ export function measureQuestText(view: SurfaceTextMeasurer, value: string, width
   }, QUEST_LINE_SPACING);
 }
 
-/** 任务文本的控制码字色。 */
 export const QUEST_TEXT_COLORS = {
   base: TEXT_COLORS.white, title: '#bf0000', target: '#ff0000', person: '#00b4ff', muted: TEXT_COLORS.muted
 } as const;

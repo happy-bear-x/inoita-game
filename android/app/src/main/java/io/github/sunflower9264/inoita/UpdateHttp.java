@@ -92,7 +92,6 @@ final class UpdateHttp {
                     }
                     output.write(buffer, 0, read);
                     total += read;
-                    // 清单已经写明文件大小；超出就中止，避免异常响应写满磁盘。
                     if (maxBytes >= 0 && total > maxBytes) {
                         throw new IOException("文件超过清单大小: " + path);
                     }

@@ -2,7 +2,6 @@ import type { GameRectangle, Point } from './navigation.ts';
 import { PATH_GRID_SIZE } from './pathfinding.ts';
 import { PathBudget } from './path-budget.ts';
 
-/** 流场只读地图和内容机关；会移动的单位交给物理分离，避免同一张场因人群走动频繁失效。 */
 export interface FlowFieldQuery {
   bounds: GameRectangle;
   canStand(position: Point): boolean;
@@ -10,9 +9,7 @@ export interface FlowFieldQuery {
 }
 
 export interface FlowRoute {
-  /** 当前格朝目标环的下一格；已经在目标环或不可达时返回 undefined。 */
   next(from: Point): Point | undefined;
-  /** 当前格到目标环的剩余路程（像素）；不可达时为 Infinity。 */
   distanceAt(from: Point): number;
 }
 
@@ -20,7 +17,6 @@ export interface FlowSearch extends FlowRoute {
   step(maxExpanded: number): { status: 'pending' | 'complete'; expanded: number };
 }
 
-/** 多个单位追同一个目标时共享一张流场，避免每个单位各跑一次 A*。 */
 const FLOW_FIELD_BUDGET_PER_RENDER_FRAME = 192;
 
 const DIAGONAL_COST = PATH_GRID_SIZE * Math.SQRT2;
@@ -34,10 +30,6 @@ const GOAL_BUCKET_PX = 16;
 const MAX_FIELDS = 4;
 const DEFAULT_SEED_RADIUS = 16;
 
-/**
- * 从目标周围一圈可站格反向铺开距离场。
- * 单位只读自己格子里的方向，不再各自搜索；目标身体或人群挡住目标格时也不影响种子。
- */
 export function createFlowField(goal: Point, query: FlowFieldQuery, seedRadius = DEFAULT_SEED_RADIUS): FlowSearch {
   const bounds = { ...query.bounds };
   const columns = Math.max(1, Math.floor(bounds.width / PATH_GRID_SIZE) + 1);
@@ -95,7 +87,6 @@ export function createFlowField(goal: Point, query: FlowFieldQuery, seedRadius =
     return first;
   };
 
-  // 目标格本身可能被目标身体或人群占住；从周围一圈可站格起铺，单位走进攻击距离就会停。
   const goalColumn = Math.round((goal.x - bounds.x) / PATH_GRID_SIZE);
   const goalRow = Math.round((goal.y - bounds.y) / PATH_GRID_SIZE);
   const reach = Math.ceil(seedRadius / PATH_GRID_SIZE) + 1;
@@ -105,7 +96,6 @@ export function createFlowField(goal: Point, query: FlowFieldQuery, seedRadius =
       if (!free(cell)) continue;
       const point = cellPoint(cell);
       if (Math.hypot(point.x - goal.x, point.y - goal.y) > seedRadius + PATH_GRID_SIZE) continue;
-      // 种子环必须对目标有视线；一个都没有时留空场，让调用方回退到带 isGoal 复核的 A*。
       if (query.hasLineOfAttack && !query.hasLineOfAttack(point, goal)) continue;
       if (Number.isFinite(distance[cell])) continue;
       distance[cell] = 0;
@@ -132,7 +122,6 @@ export function createFlowField(goal: Point, query: FlowFieldQuery, seedRadius =
           if (nextColumn < 0 || nextRow < 0 || nextColumn >= columns || nextRow >= rows) continue;
           const next = nextRow * columns + nextColumn;
           if (!free(next)) continue;
-          // 斜向不能从障碍角穿过，和 A* 的通行口径一致。
           if (dx && dy && (!free(row * columns + nextColumn) || !free(nextRow * columns + column))) continue;
           const cost = distance[cell]! + (dx && dy ? DIAGONAL_COST : PATH_GRID_SIZE);
           if (cost >= distance[next]!) continue;
@@ -172,10 +161,6 @@ interface DemandEntry {
   lastRequest: number;
 }
 
-/**
- * 流场缓存：同一目标至少 3 个单位请求才建场，建完之前各单位继续走 A*。
- * 目标移动超过 16 像素或超过 800 毫秒没有请求就重算；最多同时保留 4 张场。
- */
 export class FlowFieldStore {
   private readonly fields = new Map<string, FieldEntry>();
   private readonly demand = new Map<string, DemandEntry>();
@@ -185,7 +170,6 @@ export class FlowFieldStore {
     this.budget = new PathBudget(perFrame);
   }
 
-  /** 每渲染帧调用一次；流场和单位寻路各用各的预算，避免互相饿死。 */
   reset(): void {
     this.budget.reset();
   }

@@ -31,14 +31,11 @@ test('physical and magic summon successes restore a fixed amount, blocked and mi
     assert.deepEqual(resolveSkillReactions(rank(7),{...event,damageKind},noBuff),
       [{kind:'restore-mana',targetId:'warlock',amount:5},
        {kind:'play-effect',targetId:'warlock',effect:'mana-recovery'}],damageKind);
-  // 物理武器格挡算成功（与共用成功判定一致），魔法盾挡和落空都不算。
   assert.equal(resolveSkillReactions(rank(0),{...event,damageKind:'physical',outcome:'weapon-block'},noBuff).length,2);
   assert.deepEqual(resolveSkillReactions(rank(0),{...event,damageKind:'magic',outcome:'shield-block'},noBuff),[]);
   assert.deepEqual(resolveSkillReactions(rank(0),{...event,damageKind:'physical',outcome:'miss'},noBuff),[]);
-  // 零值不执行。
   assert.deepEqual(resolveSkillReactions([{kind:'owner-mana-restore',effect:'mana-recovery',amount:0}],
     {...event,damageKind:'physical'},noBuff),[]);
-  // 计算后 0 伤仍算成功，回魔不看伤害。
   assert.equal(resolveSkillReactions(rank(0),{...event,damageKind:'physical'},noBuff).length,2);
 });
 
@@ -70,7 +67,6 @@ test('a summon that lands a magic skill hit reaches the same owner reaction',()=
   harness.stats.actorAttributes=()=>({physicalAttack:100,magicAttack:100,maxHealth:1000,physicalDamageRate:0,magicDamageRate:0,
     stealthDamageRate:0,primaryAttributes:ZERO_PRIMARY_ATTRIBUTES});
   harness.stats.actorAttribute=()=>100;
-  // 主人链现在归成功链管：这里按生产接线调用同一个方法。
   harness.settlement.resolveHitReactions=(event,hit,damageKind)=>
     harness.settlement.summonOwnerReactions(event,hit,damageKind);
   harness.settlement.settleHit=()=>{};
@@ -83,8 +79,6 @@ test('a summon that lands a magic skill hit reaches the same owner reaction',()=
 
 test('the owner gets the mana before the taunt, and each summon answers to its own owner',t=>{
   t.mock.method(Math,'random',()=>0);
-  // 吸血脚爪是黑魔导的、完美配合是暗影猎手的，出厂内容里同一个主人不会同时有两条；
-  // 这里给暗影猎手也挂上吸血脚爪，只为观察两者的先后。
   const data=structuredClone(catalog);
   data.classes.find(character=>character.id==='ranger')!.skills.push('mage-s-claw');
   const order:string[]=[];
@@ -107,10 +101,8 @@ test('the owner gets the mana before the taunt, and each summon answers to its o
   });
   harness.settlement.restoreMana=(id,amount)=>order.push(`mana:${id}+${amount}`);
   harness.settlement.summonOwnerReactions({casterId:'pawn',targetId:'enemy'},{kind:'hit',damage:9},'magic');
-  // 黑魔导没学完美配合，所以只到回魔、表现、嘲讽三步。
   assert.deepEqual(order,['mana:warlock+5','effect','taunt:pawn']);
   order.length=0;
-  // 暗影猎手的召唤物：回魔按自己的一级（+1），完美配合按自己的已学等级清自己的冷却。
   harness.settlement.summonOwnerReactions({casterId:'beast',targetId:'enemy'},{kind:'hit',damage:9},'physical');
   assert.deepEqual(order,['mana:ranger+1','effect','cooldowns:ranger']);
 });
@@ -121,7 +113,6 @@ test('召唤物命中的嘲讽阈值按主人当前等级重读，不冻结创�
   const ranger=createTestMember({id:'ranger',classId:'ranger'});
   ranger.skills={version:1,resetVersion:0,draft:()=>({levels:{...levels}})};
   const enemies=new Map([
-    // 创建时快照是 0（一级之外没记），主人现在是八级，原表阈值 170。
     ['beast',createTestEnemy({key:'beast',definition:catalog.enemies[0],summonedBy:'ranger',summonTauntChance:0,summonedBySkill:'beast-companion'})],
   ]);
   const harness=createCombatTestHarness({

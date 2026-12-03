@@ -2,9 +2,7 @@ import type { Session } from './session.ts';
 
 interface HealerRevivalQuote { cost: number; memberIds: string[] }
 
-/** 治疗师复活的基础费用，只收一次。 */
 const REVIVAL_BASE_COST = 10;
-/** 每名阵亡队员再按等级累加的费用。 */
 const REVIVAL_COST_PER_LEVEL = 2;
 
 /** 治疗师按本次上阵的阵亡队员统一报价，基础费用只收一次。 */

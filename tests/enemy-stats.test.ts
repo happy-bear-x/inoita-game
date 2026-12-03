@@ -35,8 +35,8 @@ test('monster level changes hit/evasion bases and experience without invented he
 
 test('elite then party multipliers truncate each step and party leaves magic attack untouched',()=>{
   const enemy=example(),stats=calculateEnemy(enemy,{elite:true,partySize:3});
-  assert.equal(stats.maxHealth,508); // trunc(101 * 3.6) = 363; trunc(363 * 1.4) = 508
-  assert.equal(stats.physicalAttack,11); // trunc(7 * 1.2) = 8; trunc(8 * 1.4) = 11
+  assert.equal(stats.maxHealth,508);
+  assert.equal(stats.physicalAttack,11);
   assert.equal(stats.magicAttack,8);
   assert.equal(calculateEnemy(enemy,{partySize:2}).magicAttack,7);
   assert.equal(enemy.maxHealth,101);assert.equal(enemy.attributes.physicalAttack,7);

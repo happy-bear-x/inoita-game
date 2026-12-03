@@ -26,7 +26,6 @@ const base = {
   physicalResistance: 0, physicalResistanceBonus: 0, magicResistance: 0, baseMagicResistance: 0, attributes: primary,
 };
 
-// Complete controlled source, independent of the still-unreviewed Whist content.
 const stealthEffect = (enabled = 1, rate = 736): BattleBuffEffect => ({
   durationMs: 5460, tickMs: 0, simulationFrames: { lastActiveFrame: 90 }, maxStacks: 1,
   states: ['stealthed'], stateDurationProfiles: { stealthed: { normal: { lastActiveFrame: 135 } } }, periodic: [],
@@ -238,7 +237,6 @@ test('actual normal and dual profiles receive ordinary stealth scaling without t
   f.harness.settlement.attackContact({ casterId: 'player', targetId: 'target', basicAttack: ordinary });
   f.harness.settlement.attackContact({ casterId: 'player', targetId: 'target', basicAttack: dual, hand: 'main-hand' });
   f.harness.settlement.attackContact({ casterId: 'player', targetId: 'target', basicAttack: dual, hand: 'offhand' });
-  // With no weapon contributions in this fixture, the offhand uses half of raw P: 50 × 1736 / 1000.
   assert.deepEqual(f.hits.map(value => value.hit.damage), [300, 173, 86]);
   assert.equal(f.conditions.hasBuff('player', 'dark-strike'), true);
 });

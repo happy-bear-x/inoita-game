@@ -83,7 +83,6 @@ export class GmPanel {
   private readonly references: GmReferences;
   private readonly questTab: GmQuestTabController;
 
-  // 启用 erasableSyntaxOnly：字段显式声明后在构造函数内赋值。
   constructor(gm: GmActions, campaign: Campaign, hooks: GmPanelHooks, references: GmReferences = {}) {
     this.gm = gm; this.campaign = campaign; this.hooks = hooks; this.references = references;
     this.questTab = new GmQuestTabController({
@@ -303,7 +302,6 @@ export class GmPanel {
         }
       };
     });
-    // 滚动范围按实际行数给；每次重画后恢复上次的位置。
     grid.setHeight(Math.ceil(entries.length / ITEM_COLUMNS) * ITEM_STRIDE);
     grid.scrollTop = this.itemScroll;
     let firstSlot = -1;
@@ -321,7 +319,6 @@ export class GmPanel {
     const ownedKey = `gm-text-${this.textSerial}`; this.text(selected ? `持有 ${selected.owned}` : '', 786, 160, 150, 14);
     this.itemQuantityTextKey = `gm-text-${this.textSerial}`;
     this.text(`数量 ${this.itemQuantity}`, 786, 184, 150, 16);
-    // 按钮上的字要短到能放进 66×34；完整含义留在 label 上，键盘与测试仍按它查找。
     this.button(body, '-10', 786, 210, 66, 34, () => this.stepQuantity(-10)).setData('label', '数量 -10');
     this.button(body, '+10', 866, 210, 66, 34, () => this.stepQuantity(10)).setData('label', '数量 +10');
     this.button(body, '-1', 786, 246, 66, 34, () => this.stepQuantity(-1)).setData('label', '数量 -1');
@@ -367,7 +364,6 @@ export class GmPanel {
         { selected: this.itemFilter === filter }).setData('label', `过滤 ${INVENTORY_LABELS[filter]}`);
       filterButtons.set(filter, button);
     });
-    // 详情画在装配方提供的说明层上（与背包详情同一套面板）；关闭后重画本页。
     if (this.itemDetail && this.references.itemDetail)
       this.references.itemDetail(this.itemDetail, () => { this.itemDetail = undefined; if (this.references.updateItemDetail) this.references.updateItemDetail(undefined, () => { }); else this.hooks.render(); });
     return `共 ${entries.length} 件；不含地面拾取物品。`;

@@ -2,7 +2,6 @@ import { BAG_OUTER_FRAME, BAG_RAIL } from '../bag-layout.ts';
 import type { UiNode } from '../dom/node.ts';
 import type { UiSurface } from '../widgets.ts';
 
-/** 背包右框与分类栏共用同一套几何；商店整体向左平移。 */
 export function drawBagRail(v: UiSurface, assets: Record<string, string>, x = 496, parent?: UiNode): void {
   const dx = x - BAG_OUTER_FRAME.x;
   v.border(assets, x, BAG_OUTER_FRAME.y, BAG_OUTER_FRAME.width, BAG_OUTER_FRAME.height, parent);

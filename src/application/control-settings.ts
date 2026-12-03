@@ -46,7 +46,6 @@ export class ControlSettings {
     for (const listener of this.modeListeners) listener(mode);
   }
 
-  /** 旧的入口：选触屏样式就等于选对应的触屏模式。 */
   setMoveStyle(style: MoveControlStyle): void { this.setMode(style); }
 
   /** 只关心触屏样式的订阅者（移动摇杆等）；电脑模式不触发它。 */

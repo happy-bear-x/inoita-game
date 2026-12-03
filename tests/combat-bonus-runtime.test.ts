@@ -111,9 +111,6 @@ function attackProcPort(overrides: Partial<AttackProcPort> = {}): AttackProcPort
   };
 }
 
-/* ------------------------------------------------------------------ */
-/* 1. CombatConditions.fighter：基础值 + 被动 + Buff + 临时属性        */
-/* ------------------------------------------------------------------ */
 
 test('fighter combines panel bases, passives, buffs and temporary values once per attribute', () => {
   const conditions = new CombatConditions();
@@ -146,17 +143,14 @@ test('fighter combines panel bases, passives, buffs and temporary values once pe
 
   const result = conditions.fighter('hero', base, passives, {offhandShield: true});
 
-  // 物攻先合并被动与 Buff（100+50+25），再乘一次物伤与潜行增幅。
   assert.equal(result.physicalAttack, Math.trunc(175 * (1000 + 100 + 300) / 1000));
   assert.equal(result.physicalDamageRate, 100);
   assert.equal(result.magicAttack, 60);
   assert.equal(result.magicDamageRate, 50);
-  // 防御率被显式临时值覆盖，不再叠加基础值与被动。
   assert.equal(result.defense, 140);
   assert.equal(result.defenseRate, 900);
   const effectiveDefense = Math.trunc(140 * (1000 + 900) / 1000);
   assert.equal(effectiveDefense, 266);
-  // 物减 = 有效防御公式 + 被动物减，再按狂战士比例扣自身减伤。
   const beforeZealot = Math.trunc(1000 * effectiveDefense / (effectiveDefense + 20 * (10 + 3))) + 50;
   assert.equal(beforeZealot, 555);
   assert.equal(result.physicalResistance, beforeZealot - Math.trunc(beforeZealot * 100 / 1000));
@@ -197,9 +191,6 @@ test('fighter does not add the same passive or buff twice when a field is read m
   assert.equal(second.maxHealth, 1060);
 });
 
-/* ------------------------------------------------------------------ */
-/* 2. CombatConditions.attribute：顺序、层数、斜坡、临时值与上限       */
-/* ------------------------------------------------------------------ */
 
 test('attribute applies passives first, then buffs from newest to oldest', () => {
   const conditions = new CombatConditions();
@@ -212,8 +203,6 @@ test('attribute applies passives first, then buffs from newest to oldest', () =>
     {attribute: 'physicalAttack', operation: {kind: 'increase-thousandth', ratePerThousand: 100}},
   ]));
 
-  // 被动：(50+100)=150。后加的 phantom-clash 先 ×1.1 =165；先加的 dark-strike
-  // 两层 add 再 +40 =205。若顺序反过来会得到 209。
   assert.equal(conditions.attribute('actor', 'physicalAttack', 50, passives), 205);
   const dark = conditions.snapshot('actor').find(entry => entry.id === 'dark-strike');
   assert.equal(dark?.stackCount, 2);
@@ -236,7 +225,6 @@ test('attribute multiplies add, set and increase-thousandth operands by stack co
     {attribute: 'criticalDamage', operation: {kind: 'increase-thousandth', ratePerThousand: 100}},
   ], {maxStacks: 2});
   for (let stack = 0; stack < 2; stack += 1) conditions.applyBuff('scaler', 'phantom-clash', 1, increaseEffect);
-  // ratePerThousand 先放大到 200，只做一次运算：200 × 1.2 = 240，不是 242。
   assert.equal(conditions.attribute('scaler', 'criticalDamage', 200), 240);
 });
 
@@ -266,7 +254,6 @@ test('attribute applies a temporary operation after passives and buffs, then cac
   }]]]];
   conditions.restoreState(state);
 
-  // 100 基础 +20 被动 =120；+30 Buff =150；最后临时 +50% =225。
   assert.equal(conditions.attribute('actor', 'physicalAttack', 100, passives), 225);
   assert.equal(conditions.cachedAttribute('actor', 'physicalAttack'), 225);
   assert.equal(conditions.attribute('actor', 'physicalAttack', 9999, passives), 225,
@@ -311,9 +298,6 @@ test('attribute applies max health and max mana modifiers once and feeds the res
   assert.equal(computations, 2, '清除临时上限后重新计算');
 });
 
-/* ------------------------------------------------------------------ */
-/* 3. effectiveCharacterPanel 与 fighter 的一致性                      */
-/* ------------------------------------------------------------------ */
 
 test('effective panel display matches fighter values for the same raw panel and passives', () => {
   const panel = rawPanel();
@@ -377,7 +361,6 @@ test('effective panel applies evasionBase to both its field and the displayed ev
   );
   assert.equal(combat.evasionBase, 25, 'fighter 会把 evasionBase 被动加进命中公式的分母');
   assert.equal(display.evasionBase, 25, '内部面板字段应与战斗值一致');
-  // 回避显示 = min(750, 1000 + 回避加成 − trunc((5000×等级+1000000)/(5×等级+回避基础+1200)))。
   assert.equal(display.evasionRate, 177, '回避显示应使用叠加后的 evasionBase：1000 − trunc(1050000/1275)');
 });
 
@@ -397,24 +380,18 @@ test('effective panel leaves base defense and base magic resistance untouched fo
   assert.equal(display.magicResistance, 700);
 });
 
-/* ------------------------------------------------------------------ */
-/* 4. 命中与伤害结算                                                   */
-/* ------------------------------------------------------------------ */
 
 test('physical hit uses hit base, evasion bonus cap and hit-rate adjustment at integer boundaries', () => {
   const attacker = fighter({hitBase: 100, hitBonus: 0, criticalRate: 0});
   const baseTarget = fighter({evasionBase: 50, evasionBonus: 200});
-  // 命中率 = trunc(120000/175)+100 = 785；未命中阈值 = 1000-785+200 = 415。
   assert.equal(hitOf(414, attacker, baseTarget).kind, 'miss');
   assert.equal(hitOf(415, attacker, baseTarget).kind, 'hit');
 
   const capped = fighter({evasionBase: 50, evasionBonus: 900});
-  // 回避加成只取到 750：阈值 = 1000-785+750 = 965。
   assert.equal(hitOf(964, attacker, capped).kind, 'miss');
   assert.equal(hitOf(965, attacker, capped).kind, 'hit');
 
   const negative = fighter({evasionBase: 50, evasionBonus: -200});
-  // 负回避加成降低未命中阈值：1000-785-200 = 15。
   assert.equal(hitOf(14, attacker, negative).kind, 'miss');
   assert.equal(hitOf(15, attacker, negative).kind, 'hit');
 
@@ -441,8 +418,6 @@ test('physical shield, weapon and critical thresholds shift with level advantage
 
   const higher = fighter({level: 20, hitBonus: 1000, criticalRate: 0});
   const lower = fighter({level: 10, shieldBlock: 200, weaponBlock: 100});
-  // 等级优势 = trunc(10×1000/110) = 90；盾挡 200-90=110，武器格挡 100-90=10，
-  // 暴击率 0 也获得 90 的等级优势区间。
   assert.equal(hitOf(109, higher, lower).kind, 'shield-block');
   assert.equal(hitOf(110, higher, lower).kind, 'weapon-block');
   assert.equal(hitOf(119, higher, lower).kind, 'weapon-block');
@@ -452,7 +427,6 @@ test('physical shield, weapon and critical thresholds shift with level advantage
 
   const lowerAttacker = fighter({level: 10, hitBonus: 1000, criticalRate: 200});
   const higherTarget = fighter({level: 20, shieldBlock: 200, weaponBlock: 100});
-  // 等级劣势 = -90；盾挡 290，武器格挡 190；暴击区间再叠加 200-90=110。
   assert.equal(hitOf(289, lowerAttacker, higherTarget).kind, 'shield-block');
   assert.equal(hitOf(290, lowerAttacker, higherTarget).kind, 'weapon-block');
   assert.equal(hitOf(479, lowerAttacker, higherTarget).kind, 'weapon-block');
@@ -477,7 +451,6 @@ test('physical damage applies skill/stealth/zealot rates once, then target resis
     stealthDamageRate: 300, zealotRate: 25, criticalRate: 0,
   });
   const target = fighter({physicalResistance: 200});
-  // 1000 × (1000+100+0+0+25)/1000 = 1125；再乘 (1000-200)/1000 = 900。
   assert.equal(hitOf(0, baseAttacker, target).damage, 900);
   assert.equal(hitPhysicalExtra(0, baseAttacker, target, 100).damage, 980,
     '额外伤害率同样只加一次');
@@ -487,7 +460,6 @@ test('physical damage applies skill/stealth/zealot rates once, then target resis
   let skillCalls = 0;
   const withSkill = rollPhysicalHit(stealthed, target, rollAt(0), 1000, 0, 0,
     () => (skillCalls += 1, 500));
-  // 主伤害 1000×1.425=1425；潜行技能追加 500×1.3=650；合计 2075→1660。
   assert.equal(withSkill.damage, 1660);
   assert.equal(skillCalls, 1);
 
@@ -507,14 +479,12 @@ test('physical weapon block multiplies damage before resistance and shield block
   const weaponTarget = fighter({weaponBlock: 1000, physicalResistance: 200});
   const weaponHit = hitOf(0, weaponAttacker, weaponTarget);
   assert.equal(weaponHit.kind, 'weapon-block');
-  // 1000×1.1=1100；武器格挡 ×0.7 =770；再乘 0.8 =616。
   assert.equal(weaponHit.damage, 616);
 
   const shieldAttacker = fighter({criticalRate: 0});
   const shieldTarget = fighter({shieldBlock: 200, physicalResistance: 200, level: 10});
   const shieldHit = hitOf(0, shieldAttacker, shieldTarget);
   assert.equal(shieldHit.kind, 'shield-block');
-  // 先扣物减 1000×0.8=800；盾挡公式：防御 400、减伤 606，800×394/1000=315。
   assert.equal(shieldHit.damage, 315);
 });
 
@@ -528,7 +498,6 @@ test('magic hit uses evasion and shield thresholds but skips weapon block', () =
 
   const missAttacker = fighter({hitBase: 100, hitBonus: 0, criticalRate: 0});
   const evasive = fighter({evasionBase: 50, evasionBonus: 200});
-  // 与物理相同的命中公式：命中率 785，未命中阈值 415。
   assert.equal(magicHitOf(414, missAttacker, evasive).kind, 'miss');
   assert.equal(magicHitOf(415, missAttacker, evasive).kind, 'hit');
 });
@@ -536,17 +505,14 @@ test('magic hit uses evasion and shield thresholds but skips weapon block', () =
 test('magic damage applies magic rate once, then resistance, then critical modifiers', () => {
   const attacker = fighter({magicDamageRate: 250, criticalRate: 0});
   const target = fighter({magicResistance: 200});
-  // 1000×1.25=1250；目标魔抗 200 → 1000。
   assert.equal(magicHitOf(0, attacker, target).damage, 1000);
   assert.equal(magicHitOf(0, attacker, target, 1000, 50).damage, 1040);
 
   const vulnerable = fighter({magicResistance: -100});
-  // 1250 × (1000-(-100))/1000 = 1375。
   assert.equal(magicHitOf(0, attacker, vulnerable).damage, 1375, '负魔抗提高所受魔法伤害');
 
   const critical = fighter({magicDamageRate: 250, criticalRate: 1000, criticalDamage: 500});
   const resistant = fighter({magicResistance: 200, criticalDamageResistance: 100});
-  // 1250→魔抗后 1000→暴击 ×1.5=1500→暴伤抵抗 ×0.9=1350。
   assert.equal(magicHitOf(0, critical, resistant).damage, 1350);
 
   const shieldAttacker = fighter({criticalRate: 0});
@@ -579,9 +545,6 @@ test('normal damage helpers apply only their matching rate once and class picks 
   assert.equal(normalDamageForClass(attributes, null), 159);
 });
 
-/* ------------------------------------------------------------------ */
-/* 5. 装备聚合值与战斗消费端                                          */
-/* ------------------------------------------------------------------ */
 
 test('equipment recovery clamps life drain and spell cost but keeps signed mana regeneration', () => {
   const equipped = [
@@ -665,7 +628,6 @@ test('attack proc fire retries on an empty splash and skips stages by collected 
   const damages: number[] = [];
   const buffs: string[] = [];
   const counts = [0, 2];
-  // 风与冰霜门槛都设成 1000，用来看火焰返回 2 时是否真的跳过后续冰霜阶段。
   const result = executor.execute(1000, attackProcPort({
     readChance: key => key === 'fireSplashChance' || key === 'frostStrikeChance' ? 1000 : 0,
     fireSplash: amount => {
@@ -744,7 +706,6 @@ test('equipment combat procs feed zealot attack and defense through fighter', ()
   });
   const procs = equipmentCombatProcs([gear([{stat: 'zealot', value: 200}])]);
   const zealot = new CombatConditions().fighter('hero', fighterBaseFromPanel(panel, 10, procs.zealotRate));
-  // 有效防御 500：物减 = trunc(1000×500/(500+260)) = 657；狂战士扣 657×0.2=131 →526。
   assert.equal(zealot.physicalResistance, 526);
   assert.equal(zealot.zealotRate, 200);
 
@@ -759,9 +720,6 @@ test('equipment combat procs feed zealot attack and defense through fighter', ()
   assert.equal(hitOf(0, {...plain, hitBonus: 1000, criticalRate: 0}, target).damage, 1000);
 });
 
-/* ------------------------------------------------------------------ */
-/* 5b. CombatHitResolution 与 CombatReactionPipeline 的分支             */
-/* ------------------------------------------------------------------ */
 
 test('hit resolution closes finalizers after a nested run throws', () => {
   const resolution = new CombatHitResolution();
@@ -932,9 +890,6 @@ test('physical equipment procs and attack hooks run once per successful hit outc
   assert.deepEqual([missSuccess, missAttacks, missRecoveries], [0, 0, 1]);
 });
 
-/* ------------------------------------------------------------------ */
-/* 6. 佣兵团技能进入 fighter                                           */
-/* ------------------------------------------------------------------ */
 
 test('member combat modifiers enter fighter exactly like separately applied class and party modifiers', () => {
   const catalog = {
@@ -975,10 +930,8 @@ test('member combat modifiers enter fighter exactly like separately applied clas
   });
   const conditions = new CombatConditions();
   const combined = conditions.fighter('combined', base, modifiers);
-  // 物攻 100+100=200，再乘 40‰ 物伤率 → 208。
   assert.equal(combined.physicalAttack, 208);
   assert.equal(combined.magicDamageRate, 40);
-  // 防御 100，防御率 150 → 有效防御 115；物减 306 + 低血被动 100 = 406。
   assert.equal(combined.defense, 100);
   assert.equal(combined.defenseRate, 150);
   assert.equal(combined.physicalResistance, 406);
@@ -993,7 +946,6 @@ test('member combat modifiers enter fighter exactly like separately applied clas
 });
 
 function passiveModifiersForTest(): PassiveModifier[] {
-  // 与 memberCombatModifiers 的被动段一致；单独拆出来用于对照组装结果。
   return [
     {attribute: 'physicalAttack', operation: {kind: 'add', amount: 100}},
     {attribute: 'criticalDamage', operation: {kind: 'add', amount: 50}},

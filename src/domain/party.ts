@@ -4,7 +4,6 @@ import type { SkillConfigurationState } from './skill-configuration.ts';
 import { CompanionSkillProgression, generateCompanion, MERCENARY_CLASS_ORDER, randomInteger, weightedIndex, type CompanionGenerationRules, type CompanionGroupEffect, type CompanionGroupSkill, type GeneratedCompanion, type MercenarySkillPoints } from './companion-progression.ts';
 export type { CompanionGroupEffect } from './companion-progression.ts';
 const MERCENARY_SLOT_COUNT = 18;
-/** 普通复活卷轴只恢复一成生命和法力。 */
 const REVIVE_RECOVERY_RATE = 0.1;
 import type { EquipmentSlot, ItemCatalog, ItemResult } from './items.ts';
 import type { Bag } from './bag.ts';
@@ -43,7 +42,6 @@ export interface PartySnapshot {
   controlled: string;
   members: readonly CompanionSnapshot[];
 }
-/** HUD 只读上阵队员的轻量快照；不包含名册、技能和成长等菜单字段。 */
 interface PartyActiveMember {
   id: string;
   level: number;
@@ -109,7 +107,6 @@ export class CompanionMember {
   readonly bag: Bag;
   private readonly growth: PrimaryAttributes[];
   private readonly changed: () => void;
-  /** 升级后通知名册推进修订号；直接调用 `addExperience` 的调试入口也会走到这里。 */
   private readonly onLevelUp?: () => void;
   private readonly bonusSkillPointsPerLevel?: () => number;
   private currentLevel: number;
@@ -147,7 +144,6 @@ export class CompanionMember {
   }
   private panelCache?: { revision: number; level: number; panel: CharacterPanel };
   get panel(): CharacterPanel {
-    // 战斗每个逻辑帧会多次读面板（技能频率、HP/MP 上限）；只在等级或背包实例变化时重算。
     const cached = this.panelCache;
     if (cached && cached.revision === this.bag.revision && cached.level === this.currentLevel) return cached.panel;
     const allocated = this.effectiveAllocation;
@@ -266,7 +262,6 @@ export class PartyRoster {
   private readonly changed: () => void;
   private readonly onMemberRemoved?: (id: string) => void;
   private readonly onRecruited?: (sourceItem: string, memberId: string) => void;
-  /** 招募会同时改名册、背包和任务事实，由会话层提供的 `atomic` 包成一次全成全退。 */
   private readonly atomic?: <T>(operation: () => T) => T;
   private readonly owned = new Map<string, CompanionMember>();
   private readonly sharedUnlockedSkills = new Set<string>();
@@ -275,7 +270,6 @@ export class PartyRoster {
   private serial = 0;
   private rosterSlots: (string | null)[] = Array.from({ length: MERCENARY_SLOT_COUNT }, () => null);
   private groupModifierVersionValue = 0;
-  /** 队伍成员或槽位写入的版本；供战斗层判断是否需要重新同步队友。 */
   private activeRevisionValue = 0;
   private activeIdsCache?: readonly string[];
   /**
@@ -304,7 +298,6 @@ export class PartyRoster {
       if (skills.includes(id) && !member.skills.available(id)) member.skills.unlockSkill(id, this.battleCatalog);
     }
   }
-  /** 成员集合或成员等级变化：组队被动版本推进。 */
   private bumpGroupModifiers(): void { this.groupModifierVersionValue++; }
   get controlledId(): string { return this.selected; }
   /** 队伍成员或槽位写入的版本；`create/remove/deploy/reserve/restoreState` 都会推进。 */
@@ -335,7 +328,6 @@ export class PartyRoster {
         }];
       }
       const member = this.owned.get(id);
-      // 槽位引用了已不在名册的成员时跳过，别把不变量错误变成读取 undefined 的 TypeError。
       if (!member) return [];
       return [{ id, get player() { return member.player; }, setHealth: (value: number) => member.setHealth(value), setMana: (value: number) => member.setMana(value) }];
     });
@@ -389,13 +381,11 @@ export class PartyRoster {
     const gear = this.items.startingEquipment[definition.classId] ?? {},
       retired = source === 'story' ? this.bag.takeRetiredEquipment(id) : undefined;
     try {
-      // 剧情伙伴离队时装备退回背包并留下实例记录；归队先穿回同一批，避免再造一套同样的装备。
       for (const [slot, instanceId] of Object.entries(retired ?? {})) {
         if (!instanceId || !this.bag.get(instanceId)) continue;
         const slotName = slot as EquipmentSlot;
         try { this.bag.equip(instanceId, slotName, id, definition.classId, generated.level); }
         catch {
-          // 角色自己的初始装备穿不上就丢掉；玩家给的其它装备留在背包里。
           if (gear[slotName]) this.bag.take(instanceId, 1);
         }
       }
@@ -407,7 +397,6 @@ export class PartyRoster {
       }
     }
     catch (error) { this.bag.removeOwner(id, false); throw error; }
-    // Initial equipment may change maximum life. A recruit begins at full resources.
     member.recover(); this.owned.set(id, member);
     if (source === 'mercenary') this.rosterSlots[this.rosterSlots.indexOf(null)] = id;
     else { const slot = this.slots.findIndex(value => !value); if (slot >= 0) this.slots[slot] = id; }
@@ -456,8 +445,6 @@ export class PartyRoster {
     const definition = this.catalog.definitions[definitionId];
     if (!definition || definition.source !== 'story') throw new Error(`剧情伙伴不存在：${definitionId}`);
     const id = `story-${definitionId}`; const existing = this.owned.get(id); if (existing) return existing;
-    // 剧情伙伴只要进入名册就够了：上阵位满了就留在候补，由玩家自己换人，
-    // 不因为队伍已满中断剧情。
     const training = this.catalog.generation.training;
     const generated: GeneratedCompanion = {
       level: this.hero.level, baseAttributes: { ...this.stats.classes[definition.classId] },
@@ -467,7 +454,6 @@ export class PartyRoster {
   }
   leaveStory(definitionId: string): boolean {
     const id = `story-${definitionId}`, member = this.owned.get(id); if (!member || member.source !== 'story') return false;
-    // 装备退回背包，同时记下实例 ID；归队时穿回同一批，剧本反复离队、归队不会再复制装备。
     this.remove(id, true, true); return true;
   }
   dismiss(id: string): void {

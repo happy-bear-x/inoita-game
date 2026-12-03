@@ -1,6 +1,4 @@
-/** 玩家实体半径，单位为世界像素。 */
 const PLAYER_RADIUS = 8;
-/** 贴边点只归入一侧格子：算覆盖范围时向内收一个极小值，避免浮点误差多算相邻格。 */
 const TILE_EDGE_EPSILON = 1e-7;
 
 export interface Point {
@@ -194,8 +192,6 @@ export function segmentBlockedByTerrain(
   const relFromX = (from.x - originX) / tileSize, relFromY = (from.y - originY) / tileSize;
   const relToX = (to.x - originX) / tileSize, relToY = (to.y - originY) / tileSize;
   const roundCol = Math.round(relFromX), roundRow = Math.round(relFromY);
-  // 贴缝只适用于整条线都落在同一条格边上；起点与终点若被亚阈值抖动分到缝两侧，
-  // 实际已经切入其中一格的内部，必须按普通格步进检查，不能当成平行贴墙放行。
   const sameColumnBand = Math.floor(relFromX) === Math.floor(relToX);
   const sameRowBand = Math.floor(relFromY) === Math.floor(relToY);
   const seamCol = sameColumnBand && Math.abs(rawDx) <= TILE_EDGE_EPSILON && Math.abs(relFromX - roundCol) <= TILE_EDGE_EPSILON ? roundCol : undefined;
@@ -252,9 +248,7 @@ const EXIT_REARM_DISTANCE = 80;
 
 export class ExitTrigger<T extends GameRectangle = GameRectangle> {
   private readonly exits: T[];
-  /** 到达缓冲区模式：进图后累计走过的距离。 */
   private readonly guarded: boolean;
-  /** 兼容模式（无头剧情走位）沿用旧的“整组出口一起武装”状态。 */
   private armed: boolean;
   private walked = 0;
   private last: Point;
@@ -280,7 +274,6 @@ export class ExitTrigger<T extends GameRectangle = GameRectangle> {
     if (this.walked < EXIT_REARM_DISTANCE) return null;
     const exit = this.exits.find(exit => available(exit) && overlapsFootRect(position, exit));
     if (!exit || !moving) return null;
-    // 触发后重新计数，避免在同一位置连续触发。
     this.walked = 0; return exit;
   }
 }

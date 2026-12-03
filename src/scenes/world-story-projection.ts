@@ -152,7 +152,6 @@ export class WorldStoryProjectionSync {
   refreshState(): void {
     const host = this.host;
     const { session } = host.app;
-    // 先刷新一次任务簿投影，确保拾取任务物品已推进 questBook.version，普通金币/非任务物品不再触发全图 NPC 重扫。
     session.refresh?.();
     const loadoutSignature = this.refreshLoadoutSignature();
     if (loadoutSignature !== this.refreshLoadoutSignatureValue) {

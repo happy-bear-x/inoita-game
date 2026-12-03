@@ -16,15 +16,11 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /** 线上入口：nginx 终止 TLS 后转发到本机 4014 的静态服务。 */
 const DEFAULT_DEPLOY_URL = 'https://catgo.online';
-/** 构建刚替换 dist 时服务可能短暂不可用：最多探测 5 次，重试间隔 300 ms。 */
 const BUILD_PROBE_ATTEMPTS = 5;
 const BUILD_PROBE_RETRY_DELAY_MS = 300;
 const BUILD_PROBE_TIMEOUT_MS = 1200;
-/** 首页与图标等小请求的验收超时。 */
 const VERIFY_REQUEST_TIMEOUT_MS = 2000;
-/** 入口 bundle 约 3.3 MB，冷连接或慢链路下 2 秒会误报超时；给它更宽但仍有上限的预算。 */
 const VERIFY_BUNDLE_TIMEOUT_MS = 8000;
-/** 拉取更新指针和清单的超时。 */
 const UPDATE_FETCH_TIMEOUT_MS = 4000;
 
 export function compareBuild(local: BuildMeta, remote: BuildMeta): { ok: boolean; reason?: string } {
@@ -169,7 +165,6 @@ async function main(): Promise<number> {
         for (const err of wiki.errors) console.error(`  - ${err}`);
         return 1;
       }
-      // 走 npm run build，确保 prebuild 的图集生成先执行；直接调 build.mjs 会跳过它。
       run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build']);
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error));

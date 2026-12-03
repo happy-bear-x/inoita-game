@@ -18,7 +18,6 @@ import type { UiSurface, ScrollArea } from '../widgets.ts';
 import { GOLD } from '../widgets.ts';
 import type { MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
 
-/** 合成台文字落点：滚动区由宿主登记，刷新只重算 DOM 位置。 */
 interface CraftingTextTarget {
   scroll(name: string, x: number, y: number, width: number, height: number, surface?: UiSurface): ScrollArea;
   refresh(): void;
@@ -30,7 +29,6 @@ interface CraftingTextTarget {
 interface CraftingDrop { object: UiNode | UiImage; entry?: string; view?: InventoryView; cell?: number; craft?: boolean }
 type Confirmation = { kind: 'chaos'; quote: CraftingQuote } | { kind: 'recipe'; quote: RecipeQuote } | { kind: 'socket'; quote: SocketQuote };
 
-/** 原版融合器：配方列表和装备混沌合成共用左侧加工区，右侧背包，消息沿用 UIPopupMsg。 */
 export class CraftingPanel {
   readonly crafting: EquipmentCrafting; readonly panels: MenuPanels; private readonly grades: ShopCatalog['grades'];
   mode: 'recipes' | 'chaos' | 'socket' = 'recipes'; tier: ChaosTier = 'chaos'; target?: string; recipe?: string;
@@ -50,7 +48,6 @@ export class CraftingPanel {
   private readonly changed: () => void; private readonly sound: () => void; private readonly modalChanged: () => void;
   constructor(crafting: EquipmentCrafting, panels: MenuPanels, changed: () => void, sound: () => void, grades: ShopCatalog['grades'] = [], modalChanged: () => void = changed) { this.grades = grades; this.crafting = crafting; this.panels = panels; this.changed = changed; this.sound = sound; this.modalChanged = modalChanged; }
   get modalOpen(): boolean { return !!this.message || !!this.confirmation; }
-  /** 原生提示横带在弹层本地坐标里的上下边界；页面文字按它让位。 */
   get messageBand(): NativeMessageBand | undefined { return this.band; }
   captureScroll(): void { this.offset = this.bagScroll?.scrollTop ?? this.offset; this.recipeOffset = this.recipeScroll?.scrollTop ?? this.recipeOffset; }
   close(): void { this.message = undefined; this.confirmation = undefined; }
@@ -184,7 +181,6 @@ export class CraftingPanel {
       this.text ? { scroll: (name, x, y, width, height) => this.text!.scroll(name, x, y, width, height, modal) } : undefined);
   }
   private renderModeStrip(v: UiSurface): void {
-    // 模式切换放在左侧框上方，不再占用框内第一行；按钮同步放大，手机上也更好点。
     const tab = (label: string, data: string, x: number, width: number, selected: boolean, mode: 'recipes' | ChaosTier | 'socket') => {
       const button = v.button('', x, -46, width, 42, () => this.chooseMode(mode), { selected, fontSize: 18 }).setData('label', data); this.modeTabs.set(mode, button);
       this.buttonText(`craft-tab-${mode}`, label, x, -46, width, 42, 18);

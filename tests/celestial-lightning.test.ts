@@ -52,7 +52,6 @@ test('主角与佣兵八级魔法倍率取各自训练分支',()=>{
   }
 });
 
-/** 场景替身只记录生成位置与定时器；雷击用施法者的实时位置。 */
 function fixture(){
   const spawned:{x:number;y:number}[]=[],timers:{delay:number;callback:()=>void;removed:boolean;remove:()=>void}[]=[];
   const character={actor:catalog.classes.find(entry=>entry.id==='priest')!.actor,entity:{id:'player',actor:'priest'},

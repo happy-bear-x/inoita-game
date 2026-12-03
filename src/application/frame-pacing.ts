@@ -20,13 +20,9 @@ const DEFAULT_REFRESH_HZ = 60;
 const SAMPLE_COUNT = 24;
 const MAX_SAMPLE_MS = 700;
 const FALLBACK_WAIT_MS = 1200;
-/** 少于这个数量的采样不足以判断刷新率。 */
 const MIN_SAMPLES = 6;
-/** 有效采样允许的最大相对四分位离散度；超出说明处于转屏排版或卡顿追帧期，丢弃不用。 */
 const MAX_RELATIVE_IQR = 0.2;
-/** 允许稳定重测回调下调刷新率的最低有效节拍（避免将 30 帧重度卡顿误判为屏幕切低刷）。 */
 const MIN_DOWNGRADE_REFRESH_HZ = DEFAULT_REFRESH_HZ - NEAR_VSYNC_HZ;
-/** 刷新率的合理范围；超出说明采样被加载卡顿或前后台切换污染，丢弃不用。 */
 const MIN_PLAUSIBLE_REFRESH_HZ = 20;
 const MAX_PLAUSIBLE_REFRESH_HZ = 300;
 
@@ -82,10 +78,6 @@ interface RefreshMeasurement {
   stable: boolean;
 }
 
-/**
- * 量屏幕刷新率：连续记录 rAF 间隔，取中位数并校验四分位稳定性。最多等约 0.7 秒；
- * 页面不可见、浏览器不给 rAF 或处于转屏追帧抖动期时标记为不可信并按 60 处理。
- */
 function measureRefreshRateSample(
   schedule: (callback: (time: number) => void) => void,
 ): Promise<RefreshMeasurement> {
@@ -112,7 +104,6 @@ function measureRefreshRateSample(
       if (intervals.length >= SAMPLE_COUNT || time - first >= MAX_SAMPLE_MS) finish();
       else schedule(tick);
     };
-    // 第一拍只用来取起点；启动时的 rAF 时间戳不一定从 0 开始。
     schedule(time => {
       if (done) return;
       first = last = time;
@@ -121,7 +112,6 @@ function measureRefreshRateSample(
   });
 }
 
-/** 只取刷新率数值，采样细节留给需要判断可信度的调用方。 */
 export function measureRefreshRate(
   schedule: (callback: (time: number) => void) => void = callback => { requestAnimationFrame(callback); },
 ): Promise<number> {
@@ -144,7 +134,6 @@ export function mergeRefreshRate(current: number, measured: number, samples: num
   return Math.max(current, measured);
 }
 
-/** 补测刷新率；样本不足或抖动失真的结果不覆盖已有值。量完之前按 60Hz 处理。 */
 export async function detectRefreshRate(): Promise<number> {
   const measurement = await measureRefreshRateSample(callback => { requestAnimationFrame(callback); });
   if (measurement.stable && measurement.samples >= MIN_SAMPLES) measuredSamples = measurement.samples;
@@ -152,12 +141,10 @@ export async function detectRefreshRate(): Promise<number> {
   return measuredRefreshHz;
 }
 
-/** 样本够多才算真的量到了；页面启动时在后台会让 rAF 不跑，需要在恢复可见后补测。 */
 export function refreshRateKnown(): boolean {
   return measuredSamples >= MIN_SAMPLES;
 }
 
-/** 最近一次测到的刷新率；没测过是 60。 */
 export function currentRefreshRate(): number {
   return measuredRefreshHz;
 }

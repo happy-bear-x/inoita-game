@@ -39,7 +39,6 @@ test('战斗控制器把正式地图边界传给黑暗奇袭的候选格点扫�
     navigationBounds: () => { boundsReads++; return { x: 0, y: 0, width: 32, height: 32 }; },
     moveToward: () => {}, stop: () => {}, relocate: () => {}, clearEffects: () => {},
     canStand: point => { checked.push(point); return false; },
-    // 位移只认整盒判定：这里把同一谓词当作整盒可站性。
     canPlaceBody: point => { checked.push(point); return false; },
     play: (_action, frame) => { onFrame = frame; return () => {}; },
     frame: () => {},

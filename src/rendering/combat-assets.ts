@@ -81,7 +81,6 @@ interface PlayerCombatAssetInput {
   learnedSkills?: ReadonlySet<string>;
 }
 
-/** 保留基础动作，只为已学技能保留对应的四向人物动画。 */
 function classCombatClips(actor: ActorDefinition, character: BattleClass, learnedSkills?: ReadonlySet<string>): ClipName[] {
   if (!learnedSkills) return Object.keys(actor.clips) as ClipName[];
   const names = new Set((Object.keys(actor.clips) as ClipName[]).filter(name => !name.startsWith('skill-')));

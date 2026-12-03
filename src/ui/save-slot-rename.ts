@@ -6,7 +6,6 @@ interface RenameHost {
   promptText?: (initial: string) => Promise<string | undefined>;
 }
 
-/** 标题页和游戏内各持有一个改名请求，关页后原请求的结果即失效。 */
 export class SaveSlotRename {
   private request?: { slot: number; flushing?: boolean };
   private readonly prompt = new TextPrompt();
@@ -17,7 +16,6 @@ export class SaveSlotRename {
     this.prompt.close();
   }
 
-  /** 页面挂起时只收起尚未提交的系统输入卡；已提交等待落盘的改名保留回调以免丢标题更新或失败提示。 */
   closePrompt(): void {
     if (this.request?.flushing) return;
     this.cancel();

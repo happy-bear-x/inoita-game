@@ -110,8 +110,6 @@ export function costumeRecipe(
     }
   }
   const skills = classId ? catalog.skillStances[classId]?.[`${main}:${off}`] : undefined;
-  // 只合成已学技能的姿态；未学技能不参与外观，学会后再补。姿态动作全部保留，
-  // 因为 attack-2/3、frenzy 等名字不一定和 actor 的 clip 列表一一对应。
   const learnedPoses = learnedSkills ? new Set<string>([...learnedSkills].flatMap(id => Object.values(skillClips(id)))) : undefined;
   const keepPose = (name: string) => !learnedPoses || !name.startsWith('skill-') || learnedPoses.has(name);
   const classPoses = classId ? catalog.skills[classId] : undefined;

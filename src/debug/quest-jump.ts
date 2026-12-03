@@ -91,7 +91,6 @@ function placementCovers(placement: Campaign['placements'][number], quest: Campa
       && (placement.actor === quest.giver || placement.actor === quest.delivery));
 }
 
-/** 发布者/交付者可能出现的地图；任务地点有多个候选时优先能放下 NPC 的那张。 */
 function npcMaps(campaign: Campaign, quest: CampaignQuest,
   placements?: readonly ReplayedPlacement[]): ReadonlySet<string> {
   const maps = new Set(campaign.placements
@@ -109,7 +108,6 @@ function replayedPlacementCovers(placement: ReplayedPlacement, quest: CampaignQu
     || (quest.deliveryCharacterId !== undefined && placement.entityId === quest.deliveryCharacterId);
 }
 
-/** 多候选地点里，历史重放出现过任何摆放的地图优先。 */
 function replayedAlternativeSpot(placements: readonly ReplayedPlacement[] | undefined,
   place: Extract<StoryPlace, { type: 'alternatives' }>): Spot | undefined {
   for (let index = (placements?.length ?? 0) - 1; index >= 0; index--) {
@@ -119,7 +117,6 @@ function replayedAlternativeSpot(placements: readonly ReplayedPlacement[] | unde
   return undefined;
 }
 
-/** 历史重放后发布者/交付者最后所在的位置。 */
 function replayedSpotFor(placements: readonly ReplayedPlacement[] | undefined,
   quest: CampaignQuest): Spot | undefined {
   if (!placements?.length) return undefined;
@@ -201,7 +198,6 @@ function plannedContext(session: Session, patch: QuestConditionPatch) {
   };
 }
 
-/** 逐叶补接取剧情自己的条件；只补这一段剧情需要的任务/选择/标志/事件。 */
 function satisfyCondition(condition: StoryCondition | undefined, session: Session, patch: QuestConditionPatch): boolean {
   if (!condition) return true;
   const context = plannedContext(session, patch);
@@ -320,8 +316,6 @@ function resolveDestination(campaign: Campaign, session: Session, quest: Campaig
   const current = session.storyWorld.currentLocation;
   const place = accept?.event?.place;
   const location = current ? { ...current } : undefined;
-  // 接取事件的 `place` 常是 `current`（它继承前置任务完成时的位置），不能拿它当任务起点；
-  // 这种情况下优先用任务自己的阶段地点，只有任务也没有具体地点时才留在当前图。
   const eventSpot = place?.type === 'current' ? undefined : place?.type === 'alternatives'
     ? place.spots.find(spot => spot.map === stageMap) : spotOf(place, location);
   const stagePlace = mode === 'available'
@@ -343,14 +337,12 @@ function resolveDestination(campaign: Campaign, session: Session, quest: Campaig
     ?? (place?.type === 'current' ? location : undefined)
     ?? giverSpot(campaign, session, quest, placements);
   if (!spot) {
-    // `places.available.type === 'current'`：留在当前地图。
     if (current) return { map: current.map, x: current.x, y: current.y, facing: current.facing };
     return undefined;
   }
   return { map: spot.map, x: spot.x, y: spot.y, facing: spot.facing ?? 'south' };
 }
 
-/** 目的地确定后，把同图发布者/交付者 placement 的显示条件补进计划；flag 驱动的 NPC 才会出现。 */
 function satisfyNpcPlacements(campaign: Campaign, session: Session, quest: CampaignQuest,
   destination: TravelDestination | undefined, patch: QuestConditionPatch): void {
   if (!destination) return;
@@ -452,14 +444,12 @@ export function applyQuestStartPlan(session: Session, plan: QuestStartPlan): voi
   const completedEvents = new Set(conditionPatch.completedEvents);
   for (const event of session.campaign.events) if (event.source === 'start') completedEvents.add(event.id);
   if (plan.accept?.eventId) completedEvents.delete(plan.accept.eventId);
-  // 导演的等待节点引用战斗实例。先结束旧时间点的运行，再一起撤下实例与死亡记录。
   session.runtimeState = { ...session.runtimeState, completedEvents: [...completedEvents],
     runs: [], pendingOccurrences: [], handledOccurrences: [], occurrenceSequences: [], encounterResults: [] };
   for (const encounter of currentWorld.encounters) for (const spawn of encounter.spawns)
     session.forgetEnemyVitals(encounterSpawnId(encounter.id, spawn.id));
   for (const entity of currentWorld.entities) if (entity.removed) session.forgetEnemyVitals(entity.id);
   for (const enemy of currentWorld.enemyLocations ?? []) session.forgetEnemyVitals(enemy.id);
-  // 访问级剧情敌怪（scope='visit'）离图后会从 enemyLocations 移除，但永久死亡记录仍留在会话里；跳转新时间点时一并清理。
   session.forgetEnemyVitalsByPrefix('story-located-');
   session.storyWorld.restoreState({ location: currentWorld.location, mapVisit: currentWorld.mapVisit,
     entities: [], flags: [], choices: [], exits: [], encounters: [] });
@@ -498,7 +488,6 @@ export function applyQuestStartPlan(session: Session, plan: QuestStartPlan): voi
     session.applyStoryCommands([{ type: 'quest', command: { type: 'accept', quest: quest.id,
       ...(quest.completion === 'internal' ? { source: 'script' as const } : {}) } }]);
   }
-  // 剧情专用道具恢复到实际数量，普通素材只补此次交接确实要交出的部分。
   for (const { item, quantity } of plan.storyItems) {
     const delta = quantity - session.bag.count(item);
     if (delta > 0) session.bag.add(item, delta);

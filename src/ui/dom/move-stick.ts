@@ -11,13 +11,9 @@ export const DPAD_BASE_RADIUS = CONTROL_SIZES.moveDpad.width / 2;
 export const DPAD_RUNE_ALPHA = .75;
 export const DPAD_ARROW_OFFSET = 73, DPAD_ARROW_SCALE_NORM = 1.14;
 const KNOB_LIMIT = CONTROL_SIZES.move.width / 2 * .6;
-/** 方向盘死区：触摸离中心不足 12 像素不产生方向。 */
 const DPAD_DEAD_ZONE = 12;
-/** 摇杆死区：不足 8.75 像素回中，避免手指轻碰就移动。 */
 const STICK_DEAD_ZONE = 8.75;
-/** 方向盘箭头高亮阈值：轴值超过 0.3 视为按下该方向。 */
 const AXIS_ACTIVE_THRESHOLD = .3;
-/** 方向盘箭头按下时的放大倍率。 */
 const DPAD_ARROW_SCALE_ACTIVE = 1.25;
 type Direction = 'up' | 'down' | 'left' | 'right';
 const vectors: Record<Direction, { x: number; y: number }> = {
@@ -25,7 +21,6 @@ const vectors: Record<Direction, { x: number; y: number }> = {
 };
 interface Arrow { root: DomComponent; image: DomImage; file?: string }
 
-/** DOM 移动盘；触摸与键盘共用方向轴，布局、切模式和失去指针时回中。 */
 export class DomMoveStick extends DomComponent {
   readonly axis = { x: 0, y: 0 };
   private readonly skin: ControlSkin;

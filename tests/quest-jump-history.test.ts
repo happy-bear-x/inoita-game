@@ -119,7 +119,6 @@ test('历史里已交付的重复任务回到 available 并保留完成轮次', 
 });
 
 test('跳转现场会投影目标发布人显形、区域清障与常驻敌怪摆放，且不污染无关完成事件', () => {
-  // 1. 隐藏发布人显形（暗黑魔法师凯恩 / 赏金猎人拉尔斯）与普通发布人任务落图
   {
     const h = playthrough();
     try {
@@ -135,7 +134,6 @@ test('跳转现场会投影目标发布人显形、区域清障与常驻敌怪�
     } finally { h.director.dispose(); }
   }
 
-  // 2. 贝勒塞首都区域触发框前的路障清障，且不把无关的 event-19 拉进 completedEvents
   {
     const h = playthrough();
     try {
@@ -146,7 +144,6 @@ test('跳转现场会投影目标发布人显形、区域清障与常驻敌怪�
     } finally { h.director.dispose(); }
   }
 
-  // 3. 救出长老（quest-122）恢复前置已完结任务留下的常驻剧情敌怪摆放
   {
     const h = playthrough();
     try {
@@ -159,7 +156,6 @@ test('跳转现场会投影目标发布人显形、区域清障与常驻敌怪�
     } finally { h.director.dispose(); }
   }
 
-  // 4. 记忆层任务（如 quest-400）优先选择未预设自身已完成的正式接取入口，不提前烧毁首领前置任务
   {
     const h = playthrough();
     try {
@@ -171,7 +167,6 @@ test('跳转现场会投影目标发布人显形、区域清障与常驻敌怪�
     } finally { h.director.dispose(); }
   }
 
-  // 5. 跨时间点跳转清理上一局访问级剧情敌怪（story-located-*）遗留的永久死亡记录
   {
     const h = playthrough();
     try {
@@ -182,7 +177,6 @@ test('跳转现场会投影目标发布人显形、区域清障与常驻敌怪�
     } finally { h.director.dispose(); }
   }
 
-  // 6. available 模式下目标任务自身的接取事件（如 quest-454 的 event-563）绝不提前重放进前置历史，保持现场铁门可见
   {
     const h = playthrough();
     try {
@@ -200,7 +194,6 @@ test('跳转现场会投影目标发布人显形、区域清障与常驻敌怪�
 });
 
 test('Session.forgetEnemyVitalsByPrefix 精准按前缀清理，历史显形与摆放投影严守先后护栏', () => {
-  // 1. forgetEnemyVitalsByPrefix 只清理匹配前缀的条目，保留普通刷怪点记录并推进修订号
   const h = playthrough();
   try {
     h.session.removeStoryEnemy('story-located-alpha');
@@ -220,7 +213,6 @@ test('Session.forgetEnemyVitalsByPrefix 精准按前缀清理，历史显形与�
     h.director.dispose();
   }
 
-  // 2. 规则 1 / 规则 2 先后护栏：更晚章节的显形与登记摆放事件绝不被提前拉进早期任务的 available 现场
   const chronologyCampaign: Campaign = {
     version: 2,
     contentVersion: 1,
@@ -332,20 +324,12 @@ test('Session.forgetEnemyVitalsByPrefix 精准按前缀清理，历史显形与�
 });
 
 test('无独立接取事件的任务也受先后护栏约束，且精确区分 characterId、all/false 摆放、净路障显隐、敌怪清除、两跳自环与世界标志', () => {
-  // 1. 正式战役两跳自环任务（quest-402 / quest-407 / quest-428 / quest-445）在 available 模式下不再自我完成
   for (const qid of ['quest-402', 'quest-407', 'quest-428', 'quest-445']) {
     const h = questJumpHistory(campaign, qid, 'available');
     assert.equal(h.completedQuests.has(qid), false, `${qid} 在 available 模式下不应被两跳环路提前完成`);
     assert.notEqual(h.progress.get(qid), 'completed', `${qid} 在 available 模式下进度不应为 completed`);
   }
 
-  // 2. 构造最小合成战役，集中覆盖：
-  //    - 无接取事件的发布人任务拦截未来章节事件（targetAcceptIndex < 0）
-  //    - Step 1 无 characterId 隐身不被带 characterId 的显形误匹配并继续匹配正确命令
-  //    - Step 2 解包 all 内的正向 flag 摆放，同时绝不把 value:false 的摆放标志反手设真
-  //    - Step 3 路障先隐藏后重新显形时按净状态不再投影旧隐藏命令
-  //    - Step 4 enemy-location 后续被 location:null 清除时不再复活
-  //    - quest-jump.ts 提取 world/flag 到 conditionPatch.flags 避免被覆写回 false
   const synthetic: Campaign = {
     version: 2,
     contentVersion: 1,
@@ -495,19 +479,14 @@ test('无独立接取事件的任务也受先后护栏约束，且精确区分 c
   const plan = planQuestStart(synthetic, session, 'q-target', 'available');
   applyQuestStartPlan(session, plan);
 
-  // Step 1: 跳过带 characterId='npc-other' 的伪匹配，找到真正无 characterId 的 guard 显形命令
   assert.equal(session.storyWorld.actorVisible('map-a', 'guard'), true, '无编号隐藏角色应精确匹配无编号显形命令');
-  // Step 2: 解包 all 内的 flag-ally-placed 且 mapFromStage 正确解析为 map-a；绝不把 flag-scout-gone(value:false) 设成 true
   assert.equal(session.storyWorld.hasFlag('flag-ally-placed'), true, 'all 包装内的正向摆放标志应投影生效');
   assert.equal(session.storyWorld.entity('p-ally')?.map, 'map-a', 'mapFromStage 的 place 命令应解析为事件地图');
   assert.equal(session.storyWorld.hasFlag('flag-scout-gone'), false, 'value:false 的摆放标志与未来章节事件不得反手设真');
-  // Step 4: 被后续 location:null 清除的 enemy-boss 不得复活
   assert.equal(session.storyWorld.enemySpawns('map-a').some(s => s.enemyId === 'enemy-boss'), false, '后续已清除的敌怪不得复活');
-  // quest-jump.ts: world/flag 命令应同步进 conditionPatch.flags 并保留在会话中
   assert.equal(plan.conditionPatch.flags.some(f => f.flag === 'world-flag-kept' && f.value), true);
   assert.equal(session.storyWorld.hasFlag('world-flag-kept'), true);
 
-  // 3. Step 3 净显隐状态：路障先隐藏后被更晚合法事件重新显形时，不再投影陈旧的隐藏命令
   const netObstacleCampaign: Campaign = {
     version: 2,
     contentVersion: 1,
@@ -617,7 +596,6 @@ test('调试跳转第 6 步按逻辑时序补齐开场、主线复用图切档�
       return plan;
     };
 
-    // 第 1 章（含 available / active）：仅刷 3~6 级初期怪，且 knight-uniform 可接取时不提前关闭第 1 章路障
     const ch1Avail = jumpAndCheck('knight-uniform', 'available', 'shadow-training-dungeon-2-a6b8293b', [
       'enemy-knife-needled-mosquitoes-1', 'enemy-reagents-1',
     ]);
@@ -627,7 +605,6 @@ test('调试跳转第 6 步按逻辑时序补齐开场、主线复用图切档�
       'enemy-knife-needled-mosquitoes-1', 'enemy-reagents-1',
     ]);
 
-    // 第 3 章（主线回帝国、旗标发布人 quest-105 及支线 quest-169 / quest-222）：补齐 event-55 / event-156，仅刷 41~43 级中期怪且零空图
     jumpAndCheck('quest-99', 'active', 'shadow-training-dungeon1-5e8c19b4', ['enemy-bat-2', 'enemy-skeleton-2']);
     jumpAndCheck('quest-105', 'available', 'shadow-training-dungeon-2-a6b8293b', [
       'enemy-black-skeleton-1', 'enemy-boss-skeleton-1', 'enemy-dungeon-mimics-1',
@@ -636,7 +613,6 @@ test('调试跳转第 6 步按逻辑时序补齐开场、主线复用图切档�
     jumpAndCheck('quest-169', 'available', 'training-dungeon-one', ['enemy-forest-snake-2', 'enemy-slime-3']);
     jumpAndCheck('quest-222', 'available', 'training-dungeon-one', ['enemy-forest-snake-2', 'enemy-slime-3']);
 
-    // 终局链：接取前保持中期怪；激活及后续环（available / active）仅刷 94~105 级终局怪，不混刷 3~6 级初期怪
     const endBefore = jumpAndCheck('quest-495', 'available', 'shadow-training-dungeon1-5e8c19b4', ['enemy-bat-2', 'enemy-skeleton-2']);
     assert.equal(endBefore.conditionPatch.completedEvents.includes('event-605'), false);
     jumpAndCheck('quest-495', 'active', 'shadow-training-dungeon1-5e8c19b4', [
@@ -656,7 +632,6 @@ test('调试跳转第 6 步按逻辑时序补齐开场、主线复用图切档�
     jumpAndCheck('quest-491', 'available', 'training-dungeon-one', ['enemy-deadly-poisonous-viper-1', 'enemy-heavy-slime-1']);
     jumpAndCheck('quest-491', 'active', 'training-dungeon-one', ['enemy-deadly-poisonous-viper-1', 'enemy-heavy-slime-1']);
 
-    // GM 往返跳转（终局 -> 第 1 章 -> 开场 -> 终局）：无跨跳转残留污染
     jumpAndCheck('knight-uniform', 'available', 'shadow-training-dungeon-2-a6b8293b', [
       'enemy-knife-needled-mosquitoes-1', 'enemy-reagents-1',
     ]);
@@ -736,7 +711,6 @@ test('调试跳转第 6a 步开场刷怪链遵守逻辑时序、全键覆写仍�
     },
     events: [
       { id: 'ev-start', source: 'start', script: 's-start', condition: { type: 'always', value: true } },
-      // 故意把 mid 排在 init-1/init-2 之前（数组下标更小），验证第 6a 步按开场逻辑时序（0）比较，不倒挂覆写 mid
       { id: 'ev-mid', source: 'event', script: 's-mid', condition: { type: 'event', event: 'ev-start', status: 'completed' } },
       { id: 'ev-init-1', source: 'event', script: 's-init-1', condition: { type: 'event', event: 'ev-start', status: 'completed' } },
       { id: 'ev-init-2', source: 'event', script: 's-init-2', condition: { type: 'event', event: 'ev-init-1', status: 'completed' } },
@@ -802,7 +776,6 @@ test('记忆层分翼跳转不把当层通关结算拉进前置历史，跨层�
     }
   }
 
-  // 跳到记忆 1 层哥布林翼 quest-378（ready）时不拉入 event-452/event-453，艾丽尼娅在场且不被 event-453 抢占
   const h = playthrough();
   try {
     const plan378 = planQuestStart(campaign, h.session, 'quest-378', 'ready');
@@ -823,8 +796,6 @@ test('记忆层分翼跳转不把当层通关结算拉进前置历史，跨层�
     h.director.dispose();
   }
 
-  // 第 2 层前置任务（如 quest-408）合法包含第 1 层通关 event-452：choice-17 优先采用非重复入口 event-560 而非重复交付 event-453，
-  // 且无环重放并在 event-452 中把 quest-399..401 重置回 active（与 QuestBook 一致）
   const layer2 = questJumpHistory(campaign, 'quest-408', 'available');
   assert.deepEqual(layer2.warnings, []);
   assert.equal(layer2.completedEvents.has('event-560'), true);

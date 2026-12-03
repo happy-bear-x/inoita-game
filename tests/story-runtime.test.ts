@@ -52,7 +52,6 @@ test('收尾动作节点接空结束节点时，动作和事件完成在同一�
   assert.equal(await h.runtime.start('main', 'intro'), true);
   assert.equal(h.balance(), 6);
   assert.equal(h.runtime.eventStatus('intro'), 'completed');
-  // 空结束节点没有表现，不单独播放，也不再单独提交。
   assert.deepEqual(h.played, ['action']);
   assert.equal(h.commits.length, 1);
   assert.deepEqual(h.commits[0]!.commands, [{ type: 'item-give', item: 'coin', quantity: 6 }]);
@@ -284,7 +283,6 @@ test('a conditional cycle that never takes its exit stops at the execution budge
     assert.equal(details.recent.length, 12);
     assert.deepEqual(details.recent.at(-1), { script: 'main', node: 'loop' });
     assert.deepEqual(details.next, details.recent.at(-1));
-    // 诊断按对象引用识别循环，每一步都应能单独序列化。
     assert.equal(new Set([...details.recent, details.next]).size, details.recent.length + 1);
     return true;
   });
@@ -325,20 +323,16 @@ test('a branch evaluation failure rolls back the applied command batch', async (
   assert.equal(h.runtime.snapshot().runs[0].status, 'running');
 });
 test('an occurrence that matches nothing never notifies the port', async () => {
-  // 队列非空不等于剧情要接管：入队的多数通知筛不到事件。这一条是本次修复的核心判据——
-  // 旧实现会在 drain 入口无条件通知端口，跑到这里就是 [true, false]。
   const h = harness(graph([node('one')]));
   assert.equal(await h.runtime.dispatch({ id: 'touch:1', sequence: 1, source: 'interaction' }), false);
   assert.deepEqual(h.locks, []); assert.equal(h.runtime.busy, false);
   assert.equal(h.runtime.snapshot().pendingOccurrences.length, 0);
-  // 无匹配的排在一个匹配的前面，也只进出一次（不按 work item 反复闪锁）。
   const idle = h.runtime.dispatch({ id: 'touch:2', sequence: 2, source: 'interaction' });
   const played = h.runtime.dispatch({ id: 'visit:1', sequence: 1, source: 'map-entry', map: 'camp' });
   assert.equal(await idle, false); assert.equal(await played, true);
   assert.deepEqual(h.locks, [true, false]);
 });
 test('resume without a running node leaves the port idle', async () => {
-  // 读档进场这类空恢复不该闪一次锁；只有真的有节点在跑才需要接管。
   const h = harness(graph([node('one')]));
   assert.equal(await h.runtime.start('main'), true);
   h.locks.length = 0;
@@ -351,7 +345,6 @@ test('a cancelled playback clears the port once and the next drain notifies agai
   const held = h.runtime.start('main'); await tick();
   h.runtime.cancel(); assert.equal(await held, false);
   assert.deepEqual(h.locks, [true, false]);
-  // 取消一次纯播放后，下一次真正要播的 drain 仍完整地进出端口一次。
   h.port.present = async () => ({});
   assert.equal(await h.runtime.dispatch({ id: 'visit:1', sequence: 1, source: 'map-entry', map: 'camp' }), true);
   assert.deepEqual(h.locks, [true, false, true, false]);

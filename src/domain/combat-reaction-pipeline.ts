@@ -6,7 +6,6 @@ import type { CombatConditions } from './combat-conditions.ts';
 import type { SkillReactionEvent } from './skill-reactions.ts';
 import type { BuffReactionEvent } from './buff-reactions.ts';
 
-/** 血之 thirst 的触发率按千分比记录；低于 200‰（20%）时不参与抽取。 */
 const BLOOD_THIRST_MIN_CHANCE_PER_THOUSAND = 200;
 
 export function resolveHolySacrifice(damage: number, kind: 'physical' | 'magic', rate: number,
@@ -39,9 +38,7 @@ export interface HitReactionPort {
   activePartySlots(): string[];
   partyRevengeReactions(casterId: string, kind: 'physical' | 'magic', outcome: PhysicalHit['kind']): void;
   equipmentRecovery(id: string): { lifeDrainPerThousand: number };
-  /** 物理成功链上的重力摆、冰霜、治愈气息；在元素附伤之前，零伤和格挡也触发。 */
   physicalSuccessEquipmentProcs(event: AttackContact, hit: PhysicalHit, random?: () => number): void;
-  /** 物理或魔法 MISS 时的瞬间恢复；不抽随机数，魔法盾挡不触发。 */
   instantRecoveryOnMiss(event: AttackContact): void;
   isTwoHanded(id: string): boolean;
   moltenReflection(event: AttackContact, rate: number): void;
@@ -49,7 +46,6 @@ export interface HitReactionPort {
   attackProc(event: AttackContact, hit: PhysicalHit, position?: Point): void;
 }
 
-/** 按固定顺序执行受击反应链；死亡检查留给外层命中事务统一提交。 */
 export function resolveHitReactionPipeline(event: AttackContact, hit: PhysicalHit, damageKind: 'physical' | 'magic', actionId: string,
   port: HitReactionPort, targetPosition?: Point): void {
 
@@ -73,7 +69,6 @@ export function resolveHitReactionPipeline(event: AttackContact, hit: PhysicalHi
   port.disturbanceReaction(event.casterId, event.targetId);
   if (port.partySide(event.targetId)) port.partyRevengeReactions(event.casterId, damageKind, hit.kind);
   if (damageKind === 'physical' && hit.kind === 'weapon-block') {
-    // 先判定眩晕，再处理反制减益。
     port.reactToBuff({ kind: 'weapon-block-stun', ownerId: event.targetId, opponentId: event.casterId, damageKind, outcome: hit.kind });
     port.reactToBuff({ kind: 'weapon-block-counter', ownerId: event.targetId, opponentId: event.casterId, damageKind, outcome: hit.kind });
   }
@@ -81,7 +76,6 @@ export function resolveHitReactionPipeline(event: AttackContact, hit: PhysicalHi
     port.react({ kind: 'physical-block', ownerId: event.targetId });
   if (actionId !== 'basic-attack')
     port.react({ kind: 'skill-attack-success', ownerId: event.casterId, opponentId: event.targetId, damageKind, outcome: hit.kind });
-  // 剑之灵魂/吸血之剑恢复先于残影骰子结算。
   port.react({
     kind: 'attack-success', ownerId: event.casterId, opponentId: event.targetId, damageKind,
     outcome: hit.kind, hitDamage: hit.damage, otherLifeDrainPerThousand: port.equipmentRecovery(event.casterId).lifeDrainPerThousand

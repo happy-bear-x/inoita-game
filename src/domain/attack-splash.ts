@@ -3,12 +3,10 @@ import type { Combatant } from './combatant.ts';
 import type { Point } from './navigation.ts';
 import { MAX_SKILL_TARGETS } from './skill-unit-sequence.ts';
 
-/** 单次范围攻击最多扫描 100 个候选，避免把全图角色都纳入评分。 */
 const MAX_SPLASH_CANDIDATES = 100;
 
 const hostileVisible = (source: Combatant, target: Combatant) => source.team !== target.team && !target.states?.includes('stealthed');
 
-/** The current target is checked for reach; only a missing target starts a scored search. */
 export function selectAttackSplashCenter(
   source: Combatant,
   candidates: readonly Combatant[],
@@ -34,7 +32,6 @@ export function selectAttackSplashCenter(
   return { center: source.position };
 }
 
-/** 按角色池顺序收集敌方脚点范围，免伤目标仍占用名额。 */
 export function attackSplashTargets(
   source: Combatant,
   center: Point,

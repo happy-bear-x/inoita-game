@@ -10,7 +10,6 @@ import { parseCampaign, parseItemCatalog } from '../src/application/content-vali
 
 const read=(name:string)=>JSON.parse(fs.readFileSync(new URL(`../public/content/${name}.json`,import.meta.url),'utf8'));
 const catalog=parseItemCatalog(read('items'));
-// 四档治疗药水按点数回复；元气恢复药水是比例回复，两者形状不同，这里分开取。
 const potions=Object.entries(catalog.items).filter(([,item])=>
   item.use?.kind==='recover-health'&&item.use.recovery?.mode==='amount');
 const amountRecovery=(index:number)=>{
@@ -109,7 +108,6 @@ test('generic bag use cannot bypass recovery checks; last potion clears shortcut
 });
 test('content rejects missing, inverted and off-frame recovery definitions',()=>{
   for(const change of [(use:any)=>delete use.recovery,
-    // 比例式回复的比例必须在 0~100 之间——这是新的联合类型带出来的校验。
     (use:any)=>use.recovery={mode:'rate',ratePercent:0,restoresMana:false,cooldownMs:9900},
     (use:any)=>use.recovery.cooldownMs=9901]){
     const value=structuredClone(catalog);change(value.items[potions[0][0]].use);

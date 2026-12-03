@@ -4,23 +4,15 @@ import type { BasicAttackBinding, BattleCatalog, ResolvedBasicAttack } from './b
 export interface Point { x: number; y: number; }
 export type BasicAttackHand = NonNullable<ResolvedBasicAttack['strikes']>[number]['hand'];
 
-/** 上一击完成后，自动连打在这个逻辑帧窗口内再次发起就视为同一段连击。 */
 export const BASIC_COMBO_WINDOW_FRAMES = 2;
 
-/** 四种朝向的固定顺序，用于遍历四向动画。 */
 export const FACINGS: readonly Facing[] = ['north', 'south', 'east', 'west'];
 
 /** 矩形距离一格是 8 px；原版 `UTIL_GetRectDistance` 把两轴间隙之和右移 3 位。 */
 export const PIXELS_PER_DISTANCE_UNIT = 8;
 
-/** 攻击距离在矩形距离之外固定加 2 单位；要换算纯矩形距离时扣掉这份基础值。 */
 export const ATTACK_DISTANCE_BASE_UNITS = 2;
 
-/**
- * 把源动画展开成逻辑帧序列：条目是素材帧号，下标是逻辑帧序号。
- * 周期比素材短就截取，比素材长就重复引用末帧。序列要覆盖整个周期，
- * 因为出手、命中这类事件按逻辑帧号触发，可能落在素材之外（弓在第 10 帧发箭，素材正好 10 帧）。
- */
 export function attackSequence(sourceFrameCount: number, cycleFrames: number): number[] {
   if (!Number.isInteger(sourceFrameCount) || sourceFrameCount <= 0) throw new Error(`普攻源动画帧数无效：${sourceFrameCount}`);
   if (!Number.isInteger(cycleFrames) || cycleFrames <= 0) throw new Error(`普攻周期帧数无效：${cycleFrames}`);
@@ -38,22 +30,15 @@ export function idlePoseFrame(index: number, sourceFrameCount: number, idleFrame
   return index < sourceFrameCount ? null : index % idleFrameCount;
 }
 
-/** 该逻辑帧上发生哪些普攻事件；表现层按动作的 swingOrder 排序。 */
 export function basicAttackEvents(attack: Pick<ResolvedBasicAttack, 'swingFrame' | 'strikeFrame' | 'strikes'>, index: number): { swing: boolean; strike: boolean } {
   return { swing: attack.swingFrame === index, strike: basicAttackStrikesAtFrame(attack, index).length > 0 };
 }
 
-/** 出手次序独立于动作周期；当前攻速可能使动作在下一次出手前完成。 */
 export function basicAttackStrikesAtFrame(attack: Pick<ResolvedBasicAttack, 'strikeFrame' | 'strikes'>, index: number): BasicAttackHand[] {
   return attack.strikes ? attack.strikes.filter(strike => strike.frame === index).map(strike => strike.hand) :
     attack.strikeFrame === index ? ['main-hand'] : [];
 }
 
-/**
- * 解析一名角色的普攻：规则按绑定取配置，动画按绑定取角色素材，
- * 逻辑帧序列按每个方向的源动画帧数展开。控制器、表现层和资源收集共用这一份结果。
- * `cycleFrames` 可覆盖普通攻击周期；固定动画始终使用配置的完整素材帧数。
- */
 export function resolveBasicAttack(catalog: Pick<BattleCatalog, 'basicAttacks'>, character: { actor: ActorDefinition; basicAttack: BasicAttackBinding | null }, cycleFrames?: number, step = 0): ResolvedBasicAttack {
   if (!character.basicAttack) throw new Error(`角色没有普攻：${character.actor.id}`);
   const { profileId, clips } = character.basicAttack;
@@ -81,14 +66,12 @@ export function resolveBasicAttack(catalog: Pick<BattleCatalog, 'basicAttacks'>,
   return { ...merged, profileId, step, stepCount: combo.length + 1, effectiveCycleFrames, clips: resolvedClips, sequence };
 }
 
-/** 选敌使用的八方向整数近似距离：两轴距离相加后，再按短边的 1/4+1/2−1/8 逐项取整扣减。 */
 export function targetDistance(a: Point, b: Point): number {
   const x = Math.abs(Math.trunc(a.x) - Math.trunc(b.x)), y = Math.abs(Math.trunc(a.y) - Math.trunc(b.y));
   const small = Math.min(x, y);
   return x + y - Math.floor(small / 4) - Math.floor(small / 2) + Math.floor(small / 8);
 }
 
-/** 选范围攻击中心时，正前方目标加 8 分，斜前方加 4 分，背后不加分。 */
 const FRONT_TARGET_SCORE_BONUS = 8;
 const DIAGONAL_TARGET_SCORE_BONUS = 4;
 
@@ -130,7 +113,6 @@ export function projectileHeading(from: Point, to: Point): number {
   return x >= 0 ? y >= 0 ? angle : (360 - angle) % 360 : y >= 0 ? 180 - angle : 180 + angle;
 }
 
-/** 原版投射物前进一步；目标可在每一步重新查询。 */
 export function projectileStep(start: Point, target: Point, step: number): { position: Point; arrived: boolean } {
   if (!Number.isFinite(step) || step <= 0) throw new Error('投射物步长必须大于零');
   const x = Math.trunc(start.x), y = Math.trunc(start.y);

@@ -22,7 +22,6 @@ public class InotiaApplication extends Application {
     private static final String TAG = "InotiaCefrium";
     /** Android 子进程名形如「包名:进程名」，冒号是系统约定的分隔符。 */
     private static final String PRIVATE_PROCESS_SEPARATOR = ":";
-    /** MainActivity 初始化失败时显示的原因；成功时为 null。 */
     static volatile String initializeError;
 
     @Override

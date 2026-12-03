@@ -244,7 +244,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     checkpoint: () => {},
   };
 
-  /** 从脚本定义本身自动评估哪个选项能推进目标任务（零任务 ID 硬编码）。 */
   const pickOptionForGoal = (optionsList: ChoiceOption[]): ChoiceOption => {
     while (choiceQueue.length > 0) {
       const queued = choiceQueue.shift()!;
@@ -418,7 +417,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     session.enterMap(m0.id, m0.questItemSpawns ?? [], m0, m0.enemySpawns);
   }
 
-  /** 等待所有异步微任务、对白、弹窗与关联事件收尾；有未声明异常时立即抛出。 */
   const settle = async (): Promise<void> => {
     for (let micro = 0; micro < 12; micro++) {
       pumpUi();
@@ -453,10 +451,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     throw new Error(`任务闭环在限定调度轮次内未静止（目标任务：${targetQuestId ?? '无'}）`);
   };
 
-  /**
-   * 普通同岛换图：严格校验目标地图必须沿当前已开启的静态出口可达（严禁穿墙跨过锁死出口或偷跑跨岛），
-   * 并一律落到目标地图真实入口坐标，严禁瞬移到目标脸上掩盖动态路障；同时对齐正式 WorldScene 重置触发占用并派发进图事件。
-   */
   const travelToMapEntrance = (mapId: string, targetHint?: Point) => {
     const curMap = session.storyWorld.currentLocation?.map;
     if (curMap === mapId && !targetHint) return;
@@ -492,12 +486,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     }
   };
 
-  /**
-   * 跨岛任务专用切图通道（独立于同岛步行，带三道硬门禁并全程记账）：
-   * 1. 若同岛已连通，直接走正常同岛换图；
-   * 2. 若两图物理上同属一片静态出口大陆（只是门被 exitRules/exitEnabled 锁住），立刻报错拒绝，严禁借跨岛通道穿墙；
-   * 3. 目标岛必须存在正式剧情 stage/travel 切图桥接（拒绝无桥接的孤立死岛），并记入 log.crossIslandTransfers 接受审计。
-   */
   const crossIslandToMap = (mapId: string, reason: string) => {
     const curMap = session.storyWorld.currentLocation?.map;
     if (!curMap || curMap === mapId || reachableMapsFrom(curMap).has(mapId)) {
@@ -528,7 +516,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     }
   };
 
-  /** GM 跳转落点：仅在初始化任务起点承接 plan.destination 时按精确落点就位；若落点压在门栓/障碍体上，对齐地图主通道侧站位而不卡进上锁牢房内侧。 */
   const placeAtDestination = (destination: TravelDestination) => {
     const map = content.maps.get(destination.map);
     assert.ok(map, `GM 跳转落点地图不存在：${destination.map}`);
@@ -583,7 +570,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return cachedStoryEntities;
   };
 
-  /** 仅从当前会话真实投影出的 visibleEntities 中定位实体（零原始地图兜底、零无条件摆放兜底、零虚拟实体）。 */
   const tryLocateVisibleEntity = (
     actorOrCharId: string,
     characterId?: string,
@@ -609,7 +595,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
 
     const reachable = reachableMapsFrom();
     const searchWith = (pred: (e: EntityPlacement) => boolean): { mapId: string; entity: EntityPlacement; actor: ActorDefinition } | undefined => {
-      // 严禁穿墙定位不可达地图上的人物或机关：仅在当前图与当前静态出口可达地图内查找
       const reachableCands = candidateMaps.filter(mid => mid === currentId || reachable.has(mid));
       for (const mid of reachableCands) {
         const needsEntryPlace =
@@ -636,7 +621,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     );
   };
 
-  /** 严格定位真实在场可见实体；找不到直接判失败。 */
   const locateEntity = (
     actorOrCharId: string,
     characterId?: string,
@@ -652,7 +636,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
 
   let onBeforeDirectorInteract: (() => void) | undefined;
 
-  /** 对齐 WorldScene.updateInteractionTarget：在指定地图坐标从全部可见对象中挑选正式游戏唯一选中的交互目标。 */
   const selectInteractionTargetAt = (mapId: string, pos: Point) => {
     const candidates = visibleEntities(mapId).map(ent => ({
       entity: ent,
@@ -669,7 +652,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     });
   };
 
-  /** 通过真实 pickNearestInteractionTarget + resolveInteraction + StoryDirector.interact 执行一次角色/机关交互（附带静态可达与同点选人竞争核验）。 */
   const interactWithEntity = async (
     entity: EntityPlacement,
     mapId?: string,
@@ -779,7 +761,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return interactWithEntity(located.entity, located.mapId, visitedQuests);
   };
 
-  /** 结算当前活跃剧情遭遇（击败遭遇生成的全部怪物并上报遭遇胜利）。 */
   const settleActiveEncounters = async (): Promise<void> => {
     let guard = 0;
     while (session.storyWorld.activeEncounters.length > 0 && guard++ < 20) {
@@ -847,11 +828,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     }
   };
 
-  /**
-   * 尝试在当前活跃遭遇或可达地图的真实 WorldEnemyRoster 中定位真实在场敌人实例（严禁捏造虚拟刷怪点、严禁跨锁死出口穿墙）。
-   * 若同图可刷新刷怪点处于死亡冷却中，通过正式时钟推进 + roster.refresh() 合法续刷；
-   * 若同图全部静态刷怪点在本轮访问内都已被捕捉占用，通过正式相邻地图出口离图重进释放上轮捕捉状态。
-   */
   const tryLocateSpawnedEnemy = (
     enemyId: string,
     preferredMaps: readonly string[] = [],
@@ -862,7 +838,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     const enemyDef = content.battle.enemies.find(e => e.id === enemyId);
     assert.ok(enemyDef, `敌人定义缺失：${enemyId}`);
 
-    // 1. 优先检查当前活跃剧情遭遇
     for (const enc of session.storyWorld.activeEncounters) {
       const sp = enc.spawns.find(s => s.enemyId === enemyId && session.enemyVitals(encounterSpawnId(enc.id, s.id)).deadUntil === undefined);
       if (!sp) continue;
@@ -879,7 +854,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
       return { found: { mapId: enc.map, key, x: sp.x, y: sp.y, spawn: src, roster }, candidateMaps: [enc.map] };
     }
 
-    // 2. 严格限定当前地图与真实可达地图（严禁穿墙访问被 exitRules/exitEnabled 封锁的地图）
     const reachable = reachableMapsFrom();
     const candidateMaps: string[] = [];
     const curMapId = session.storyWorld.currentLocation?.map;
@@ -953,7 +927,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return { candidateMaps };
   };
 
-  /** 严格定位真实在场敌人实例；找不到直接判失败。 */
   const locateSpawnedEnemy = (
     enemyId: string,
     preferredMaps: readonly string[] = [],
@@ -967,7 +940,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return res.found;
   };
 
-  /** 对真实在场敌人执行一次正式击败结算，并立即拾取该地图地面掉落；若敌人由剧情遭遇/位置事件生成，先走正式事件。 */
   const defeatRealEnemy = async (
     enemyId: string,
     preferredMaps: readonly string[] = [],
@@ -1089,10 +1061,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return [];
   };
 
-  /**
-   * 对齐 WorldScene.afterMovement 的地图自动触发竞争：
-   * 构建本图 buildStoryTriggerIndex，按「区域优先于近身、idle 新剧情优先于可重复旧剧情」选出唯一触发项并更新占用集合。
-   */
   const buildMapTriggerContext = (mapId: string) => {
     const characters = visibleEntities(mapId).map(entity => ({
       entity,
@@ -1107,7 +1075,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return { triggerIndex, availability };
   };
 
-  /** 仅同步玩家移动到某点后的触发器脱离状态（用于玩家真实退开触发框或人物身边后释放占用）。 */
   const releaseTriggerContactsAt = (mapId: string, pos: Point) => {
     resetMapTriggerContacts(mapId);
     const { triggerIndex } = buildMapTriggerContext(mapId);
@@ -1170,7 +1137,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return null;
   };
 
-  /** 按事件自身的真实触发源与正式地图触发索引派发事件（严禁 director.trigger 或跳过触发竞争直接点名）。 */
   const fireStoryEvent = async (event: StoryEvent, visitedQuests = new Set<string>()): Promise<boolean> => {
     const spotMaps = placesToMaps(event.place);
     const candMaps = [...new Set([event.map, ...spotMaps].filter((m): m is string => !!m))];
@@ -1187,7 +1153,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
       if (!curMap || curMap === destMapId || reachableMapsFrom(curMap).has(destMapId)) {
         travelToMapEntrance(destMapId);
       } else if (!canStaticallyWalkBetween(curMap, destMapId)) {
-        // 仅在真正跨岛（两岛间物理无步行静态出口）时走独立跨岛通道；若同岛锁门则落入 travelToMapEntrance 直接报错拦截
         crossIslandToMap(destMapId, `event:${event.id}`);
       } else {
         await tryEnsureMapReachable(destMapId, visitedQuests);
@@ -1475,7 +1440,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return fired;
   };
 
-  /** 判断某物品是否属于当前任意进行中任务所需（任务道具、招募徽章或交接物品），优先保障背包空间不被普通杂物塞满。 */
   const isNeededByRunningQuest = (itemId: string): boolean => {
     if (content.items.items[itemId]?.category === 'quest') return true;
     for (const qid of session.questBook.runningQuestIds) {
@@ -1487,7 +1451,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return false;
   };
 
-  /** 单趟 O(N) 拾取当前地图地面战利品进背包（背包被非任务杂物接近占满时跳过非任务掉落，并严格核对入包结果）。 */
   const collectAllGroundLootOnMap = (mapId: string): number => {
     const store = groundLootFor(session);
     const picked = store.collectAll(mapId, reward => {
@@ -1509,15 +1472,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return picked.length;
   };
 
-  /**
-   * 通过 6 类正式游戏渠道合法获取任务/交接物品（彻底禁止无来源凭空 placeGroundRewards 塞包、严禁穿墙访问被锁死地图）：
-   * 1. 背包已有（接取赠送或前置带入）
-   * 2. 真实任务掉落怪（WorldEnemyRoster + settleEnemyDefeat 真实掉出并拾取）
-   * 3. 真实地图采集生成点（map.questItemSpawns + advanceCombatFrames 驱动 questItemGenerators 真实产出）
-   * 4. 真实剧情发物事件（item-give / item-drop）
-   * 5. 真实关联子任务奖励（rewards.items）
-   * 6. 真实商店货架购买（Storefront）
-   */
   const acquireQuestItemFromLegalSource = async (
     quest: CampaignQuest,
     itemId: string,
@@ -1530,7 +1484,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     if (session.itemCount(itemId) >= targetQty || questSettled()) return;
     const activeMaps = placesToMaps(quest.places?.active);
 
-    // 渠道 2：真实任务掉落怪（drops.questItems）
     const droppers = sources.droppersByQuestItem.get(itemId) ?? [];
     if (droppers.length > 0) {
       let guard = 0;
@@ -1574,7 +1527,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
       if (session.itemCount(itemId) >= targetQty || questSettled()) return;
     }
 
-    // 渠道 3：真实地图采集生成点（map.questItemSpawns -> session.questItemGenerators.advance，仅限可达地图）
     const rawSpawnEntries =
       sources.mapsByQuestItemKey.get(`${quest.id}\0${itemId}`) ??
       sources.mapsByItemSpawn.get(itemId) ??
@@ -1634,7 +1586,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
       if (session.itemCount(itemId) >= targetQty || questSettled()) return;
     }
 
-    // 渠道 4：真实剧情发物事件（item-give / item-drop）
     const giveEvents = sources.eventsGivingItem.get(itemId) ?? [];
     for (const ev of giveEvents) {
       if (session.itemCount(itemId) >= targetQty) break;
@@ -1646,7 +1597,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     }
     if (session.itemCount(itemId) >= targetQty) return;
 
-    // 渠道 5：真实关联子任务奖励（rewards.items）
     if (allowRecursiveSolve) {
       const rewardQuests = sources.questsRewardingItem.get(itemId) ?? [];
       for (const rq of rewardQuests) {
@@ -1670,7 +1620,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
       if (session.itemCount(itemId) >= targetQty) return;
     }
 
-    // 渠道 6：真实商店货架购买（Storefront，仅限当前可达地图上真实在场且可走近的商店）
     if (content.shops) {
       const reachableForShops = reachableMapsFrom();
       for (const [shopId, def] of Object.entries(content.shops.shops)) {
@@ -1734,7 +1683,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
   const activeSpawningEnemies = new Set<string>();
   const activeChoiceEvents = new Set<string>();
 
-  /** 若目标登记人物（quest-npc-located-...）尚未在场且存在正式摆放事件，按正式条件并经真实触发器摆放。 */
   const ensureRegisteredNpcPlaced = async (
     charId: string | undefined,
     visitedQuests: Set<string>,
@@ -1767,9 +1715,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return indexes.groupKindByQuest.get(targetQuestId) === 'side' && q?.journal !== false;
   };
 
-  /**
-   * 通过纯几何阻塞判定识别挡住目标的动态障碍（零英文名正则），走正式解锁任务与事件清障。
-   */
   const tryUnlockMapObstacles = async (
     mapId: string,
     target: ObstacleTarget,
@@ -1810,7 +1755,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
       }
       if (!removedSomething) break;
       unlockedAny = true;
-      // 目标已打通则提前结束，不触发同图无关事件
       try {
         if (target.kind === 'region') assertRegionReachable(mapId, target.region, 'unlock-check');
         else assertEntityApproachable(mapId, target.entity, 'unlock-check');
@@ -1822,10 +1766,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return unlockedAny;
   };
 
-  /**
-   * 若同岛目标地图因中间地图的出口前站着可由正式剧情移除的动态路障而不可达，
-   * 必须先走正式剧情打通该前沿出口；若被 exitRules/exitEnabled 锁死或无正式清障事件，保持不可达并交由下游断言拒绝。
-   */
   const tryEnsureMapReachable = async (destMapId: string, visitedQuests: Set<string>): Promise<boolean> => {
     const originMap = session.storyWorld.currentLocation?.map ?? content.campaign.start.map;
     if (originMap === destMapId || reachableMapsFrom(originMap).has(destMapId)) return true;
@@ -1931,7 +1871,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return reachableMapsFrom(afterOrigin).has(destMapId);
   };
 
-  /** 按任务自身的 goals 与 targetChanges 喂入真实领域事实（零假刷怪点、零假交互实体、零凭空塞包）。 */
   const fulfillQuestGoals = async (quest: CampaignQuest, visitedQuests = new Set<string>([quest.id])): Promise<void> => {
     const prevTarget = targetQuestId;
     targetQuestId = quest.id;
@@ -2005,7 +1944,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     }
   };
 
-  /** 与任务发布者持续真实交互，直到目标任务接取成功（零 script-complete 占槽作弊）。 */
   const admitViaGiver = async (quest: CampaignQuest, visitedQuests = new Set<string>([quest.id])): Promise<void> => {
     assert.ok(quest.giver, `任务 ${quest.id} 没有 giver`);
     await ensureRegisteredNpcPlaced(quest.giverCharacterId, visitedQuests);
@@ -2017,7 +1955,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     }
   };
 
-  /** 按因果前置推导初始化单任务独立起点，再全量经真实触发器或发布人交互接取（零 director.trigger/script 绕行）。 */
   const prepareAndAdmitQuest = async (questId: string): Promise<CampaignQuest> => {
     const quest = indexes.questById.get(questId);
     assert.ok(quest, `未知任务：${questId}`);
@@ -2045,7 +1982,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     const plan = planQuestStart(content.campaign, session, questId, 'available');
     assert.deepEqual(plan.conditionPatch.unsatisfied, [], `任务 ${questId} 前置条件无法满足`);
     applyQuestStartPlan(session, plan);
-    // 立即撤销调试跳转遗留的 forceAvailable / forceProgress，确保接取资格 100% 由真实 availableWhen 求值通过
     session.questBook.clearDebugOverrides();
     session.questBook.commit(session.questBook.plan({ type: 'refresh' }));
     const startCycles = session.questBook.completedCycles(questId);
@@ -2126,7 +2062,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     return quest;
   };
 
-  /** 递归满足某个完成/发物事件所需的同组子任务、前置事件与标志来源（零硬编码、零凭空改 flag/forceAvailable）。 */
   const satisfyEventCondition = async (
     cond: StoryCondition | undefined,
     visitedQuests: Set<string>,
@@ -2226,7 +2161,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     }
   };
 
-  /** 将已接取的任务推进至最终状态（completed，或无完成出口的 5 个终态日志外任务到达 ready/active）。 */
   const completeQuest = async (quest: CampaignQuest, visitedQuests = new Set<string>([quest.id])): Promise<'completed' | 'terminal-landmark'> => {
     const prevTarget = targetQuestId;
     targetQuestId = quest.id;
@@ -2358,7 +2292,6 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
     }
   };
 
-  /** 走正式格式 1 存读档往返，生成并返回恢复后的全新底座实例。 */
   const saveGame = (): SaveGame<StoryWorldViewSnapshot> => {
     const loc = session.storyWorld.currentLocation ?? { ...content.campaign.start, facing: 'south' as const };
     const map = content.maps.get(loc.map)!;

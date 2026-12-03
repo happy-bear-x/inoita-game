@@ -5,7 +5,6 @@ import type { DescriptionTextPart } from './description-text.ts';
 
 export const EQUIPMENT_SLOTS = ['head', 'hands', 'back', 'body', 'feet', 'main-hand', 'off-hand', 'neck', 'ring', 'accessory'] as const;
 export type EquipmentSlot = typeof EQUIPMENT_SLOTS[number];
-/** 界面展示与 content/menu-panels.json equipmentSlots 对齐的槽位顺序。 */
 export const EQUIPMENT_SLOT_ORDER: readonly EquipmentSlot[] =
   ['head','neck','ring','accessory','body','back','main-hand','off-hand','hands','feet'];
 export const ITEM_USES = ['recover-health', 'consume', 'enchant', 'socket', 'purify', 'pack', 'box', 'unseal', 'learn', 'regenerate',
@@ -135,7 +134,6 @@ export function blockedNormalAcquisitionIds(catalog: ItemCatalog): ReadonlySet<s
   const cached = blockedNormalCache.get(catalog);
   if (cached) return cached;
   const blocked = new Set([...reservedAcquisitionIds(catalog), ...storyEquipmentAcquisitionIds(catalog)]);
-  // 被封印技能书允许同时进入普通掉落与商店。
   for (const id of catalog.reservedItems ?? [])
     if (catalog.items[id]?.use?.kind === 'unseal') blocked.delete(id);
   blockedNormalCache.set(catalog, blocked);
@@ -176,7 +174,6 @@ export const IMPLEMENTED_CONSUMABLES: readonly string[] = [SKILL_POINT_ITEM];
 export const USE_NOT_IMPLEMENTED = '此物品的用途尚未实现，暂不能使用';
 export const USE_INTERFACE_ONLY = '此物品要在队伍或商店界面中使用';
 
-/** 编译期穷尽分发表：确保新增 ItemUseKind 不会静默落空。 */
 export const USE_HANDLING: Record<ItemUseKind, 'bag' | 'ui' | 'pending'> = {
   'recover-health': 'ui',
   regenerate: 'ui',

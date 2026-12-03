@@ -23,10 +23,8 @@ final class UpdateInstaller {
 
     private static final String TAG = "InotiaUpdate";
     private static final long RESERVE_BYTES = 16L * 1024 * 1024;
-    /** 下载字节之外再按 1.25 倍估算空间，给临时文件和目录元数据留余量。 */
     private static final double SPACE_OVERHEAD_RATIO = 1.25d;
 
-    /** 一次安装计划：要下载的文件列表和字节数。 */
     static final class Plan {
         final String buildId;
         final UpdateManifest.Manifest target;
@@ -79,19 +77,16 @@ final class UpdateInstaller {
             File finalFile = new File(staging, entry.path);
             File part = partFile(staging, entry.path);
 
-            // 上次可能已经解压/改名完毕但还没切换版本，指纹一致就继续用。
             if (finalFile.isFile() && finalFile.length() == entry.size
                     && entry.hash.equals(UpdateManifest.fingerprint(finalFile, entry.path))) {
                 state.deleteRecursively(part);
                 continue;
             }
-            // 指纹不符的旧文件不能留到最终版本里。
             if (finalFile.exists()) state.deleteRecursively(finalFile);
 
             UpdateManifest.FileEntry baselineEntry = baseline == null
                     ? null : baseline.find(entry.path);
             if (matches(baselineEntry, entry)) {
-                // APK 里已经有同样的字节，运行时直接由 AssetsPathHandler 提供。
                 state.deleteRecursively(part);
                 continue;
             }
@@ -106,7 +101,6 @@ final class UpdateInstaller {
                         state.deleteRecursively(part);
                         continue;
                     } catch (IOException error) {
-                        // 硬链接只是省下载和空间的手段；失败时退回下载，不阻断更新。
                         Log.w(TAG, "硬链接失败，改为下载: " + entry.path, error);
                     }
                 }
@@ -121,7 +115,6 @@ final class UpdateInstaller {
         return new Plan(target.buildId, target, downloads, downloadBytes, staging);
     }
 
-    /** 空间按「缺失总量 × 1.25 + 16MB」预留，宁可提前拒绝也别装到一半失败。 */
     void requireSpace(Plan plan) throws IOException {
         long needed = (long) Math.ceil(plan.downloadBytes * SPACE_OVERHEAD_RATIO) + RESERVE_BYTES;
         StatFs stat = new StatFs(state.updateRoot().getAbsolutePath());

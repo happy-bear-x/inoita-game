@@ -58,7 +58,6 @@ test('multiple shot uses native rank counts and a 180ms firing interval in all f
     const sequence = skillSequence(action, level, clip.frames);
     const run = setup();
     assert.equal(run.combat.request({ id: 'multiple-shot', action, level }, 'target'), 'started');
-    // Deliberately skip intermediate callbacks and repeat one: each arrow still fires exactly once.
     run.frame(6); run.frame(6); run.frame(sequence.length - 1);
     assert.deepEqual(run.shots.map(shot => shot.frame * LOGIC_FRAME_MS), Array.from({ length: counts[level - 1] }, (_, i) => (i + 1) * 180));
     assert.ok(run.shots.every(shot => shot.target === 'target'));
@@ -117,7 +116,6 @@ test('each new cast uses its own level and ignores stale callbacks from the prev
 });
 
 test('both growth profiles preserve all eight native shot counts and bow/crossbow release boundaries',()=>{
-  // ACT96 kind4/attribute76, trunc((b+13)/3); training60 uses u01/u03 separately.
   for(const [casterId,profile,expected]of [['player',catalog.skills['multiple-shot'],counts],
     ['companion',catalog.skills['multiple-shot'].companion!,[5,5,6,7,7,7,8,8]]] as const){
     for(const weapon of ['bow','crossbow'])for(let level=1;level<=8;level++){

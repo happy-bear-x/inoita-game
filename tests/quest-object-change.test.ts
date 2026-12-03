@@ -21,7 +21,6 @@ test('Gunther capture preserves the animal, changes its appearance, and counts o
   session.accept(quest.id);
   const director=new StoryDirector(content,session,ui,()=>{}, {begin(){},async execute(){},async finish(){},async release(){}});
   const source={id:'grayfang-instance',map:'hanun-forest-2',x:120,y:88};
-  // 捕捉目标按本次进图登记；先站到源地图上，再结算伤害。
   session.applyStoryCommands([{type:'travel',destination:{map:source.map,x:source.x,y:source.y,facing:'south'}}]);
   assert.equal(director.healthChanged(quest.targetChanges![0].enemyId,100,0,100,source),true);
   await setImmediate();
@@ -48,7 +47,6 @@ test('a killing blow still turns a weakened target into its capture NPC',async()
   const director=new StoryDirector(content,session,ui,()=>{}, {begin(){},async execute(){},async finish(){},async release(){}});
   const source={id:'grayfang-weakened',map:'hanun-forest-2',x:120,y:88};
   session.applyStoryCommands([{type:'travel',destination:{map:source.map,x:source.x,y:source.y,facing:'south'}}]);
-  // 目标已经在 30% 以下（例如先前的攻击已把它打残），这一击直接打死它：仍然要留下可捕捉的 NPC。
   assert.equal(director.healthChanged(quest.targetChanges![0].enemyId,20,0,100,source),true);
   await setImmediate();
   const target=session.storyWorld.projectEntities(source.map,[]).find(entity=>entity.id==='quest-target:'+source.id);

@@ -1,6 +1,5 @@
 import { FONT } from '../text-style.ts';
 
-/** 画框内的 CSS 矩形；由菜单表面的根变换计算。 */
 export interface QuestSearchInputRect {
   left: number;
   top: number;
@@ -10,11 +9,8 @@ export interface QuestSearchInputRect {
 }
 
 interface QuestSearchInputOptions {
-  /** 每次输入都直接回给面板；面板按新值重画搜索结果。 */
   onInput(value: string): void;
-  /** 回车打开第一条结果。 */
   onSubmit(value: string): void;
-  /** Escape 只清空输入并收起键盘，菜单本身保持打开。 */
   onEscape(): void;
 }
 
@@ -34,7 +30,6 @@ export class QuestSearchInput {
     this.options = options;
   }
 
-  /** 输入框获得焦点时，菜单键盘处理器要让路，避免 Escape 关掉菜单。 */
   get focused(): boolean {
     if (typeof document === 'undefined') return false;
     return document.activeElement === this.field;
@@ -117,7 +112,6 @@ export class QuestSearchInput {
     if (!field) return;
     const height = Math.max(22, rect.height);
     field.style.left = `${rect.left}px`;
-    // 画框缩小后设计高度可能低于 16px 字号所需空间；加高时保持原来的垂直中心。
     field.style.top = `${Math.max(0, rect.top - (height - rect.height) / 2)}px`;
     field.style.width = `${Math.max(1, rect.width)}px`;
     field.style.height = `${height}px`;

@@ -17,9 +17,6 @@ if (unknown.length) throw new Error(`未知构建参数：${unknown.join(' ')}`)
 
 const publicDir = path.join(root, 'public');
 validateContent(publicDir);
-// 图集由 `npm run build` 的 prebuild 在独立进程里重新生成；这里不再写图集，
-// 否则本进程启动时静态导入的 generated 映射会停留在生成前的旧值。
-// 源 content 的原始哈希：构建期间若被改动，产物与源会不一致，直接失败。
 const sourceContentVersion = hashTree(path.join(publicDir, 'content'));
 const staging = await fs.mkdtemp(path.join(root, '.build-'));
 const contentDir = path.join(staging, 'content');
@@ -43,7 +40,6 @@ try {
   // Vite 会先把 public 原样复制到 output；用构建期编译/压缩后的内容替换。
   await fs.rm(path.join(output, 'content'), { recursive: true, force: true });
   await fs.cp(contentDir, path.join(output, 'content'), { recursive: true });
-  // 内容哨兵放在 content/ 外，contentVersion 仍只由 hashTree(content) 决定。
   await writeContentManifest(output, contentDir, versions.contentVersion);
   const outputVersions = computeVersions(output);
   if (outputVersions.assetVersion !== versions.assetVersion || outputVersions.contentVersion !== versions.contentVersion) {
@@ -54,7 +50,6 @@ try {
     schema: 1, builtAt, ...versions,
   }) + '\n');
   validateContent(output);
-  // 版本号按源素材算；裁剪只移动未引用的文件，保留文件内容不变，所以不需要重算。
   const assetKeep = await pruneAssets({
     contentDir: path.join(output, 'content'),
     assetsDir: path.join(output, 'assets'),

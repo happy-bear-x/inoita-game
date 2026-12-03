@@ -71,7 +71,6 @@ export {
   type SummonUnitSpawnRequest,
 } from './combat-settlement-types.ts';
 
-/** Pure domain combat settlement Facade orchestrating hit resolution, skill units, buffs, threat, and recovery. */
 export class CombatSettlementEngine {
   private readonly port: CombatSettlementPort;
   private readonly dealtDamage = new Set<string>();

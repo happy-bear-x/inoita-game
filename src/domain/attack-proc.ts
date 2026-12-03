@@ -1,7 +1,6 @@
 import { nativeChanceRoll } from './action-state.ts';
 import { MAX_SKILL_TARGETS } from './skill-unit-sequence.ts';
 
-/** 单次攻击的附加效果链最多执行 4096 个阶段，避免配置错误造成死循环。 */
 const MAX_ATTACK_PROC_STAGES = 4096;
 
 export type AttackProcChanceKey = 'windStrikeChance' | 'fireSplashChance' | 'frostStrikeChance' |
@@ -12,7 +11,6 @@ export interface AttackProcPort {
   readChance(key: AttackProcChanceKey): number;
   applyDamage(amount: number): void;
   applyBuff(key: AttackProcBuffKey): void;
-  /** Resolve every collected target before returning its count, including targets that reject damage. */
   fireSplash(amount: number): number;
   random?: () => number;
 }
@@ -34,7 +32,6 @@ const stages: readonly Stage[] = [
   { chance: 'poisonStrikeChance', kind: 'buff', buff: 'poisoned' },
 ];
 
-/** One executor spans a world's synchronous damage chain. Callbacks settle before the next chance is read. */
 export class AttackProcExecutor {
   private running = false;
 
@@ -54,7 +51,6 @@ export class AttackProcExecutor {
         if (stage.kind === 'fire') {
           const count = port.fireSplash(Math.trunc(normalDamage * stage.damageRate / 1000));
           if (!Number.isInteger(count) || count < 0 || count > MAX_SKILL_TARGETS) throw new RangeError(`Fire splash target count must be between 0 and ${MAX_SKILL_TARGETS}`);
-          // The collected count determines the next stage; an empty splash retries fire.
           index = count + 1;
         } else {
           if (stage.kind === 'damage') port.applyDamage(Math.trunc(normalDamage * stage.damageRate / 1000));

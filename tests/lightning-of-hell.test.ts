@@ -22,13 +22,11 @@ test('the passive carries one chance per rank and an untagged private strike',()
   catalog.skills['lightning-of-hell'].reactionsByRank!.forEach((rank,index)=>
     assert.deepEqual(rank,[{kind:'lightning-of-hell',chanceThreshold:thresholds[index]}],`rank ${index+1}`));
   assert.deepEqual(catalog.skills['lightning-of-hell'].passiveUnits,[]);
-  // 私有动作 111 的自身训练行 max_level 为 0，任何等级都读 pointBase−1，主角列给出 3550‰。
   assert.deepEqual(strike.ranks,[{fixedAddition:0,operation:{kind:'multiply-thousandth',ratePerThousand:3550}}]);
   assert.deepEqual(strike.attributeWeights,{strength:0,dexterity:0,vitality:0,intelligence:12,mentality:0});
   assert.equal(strike.source,'magicAttack');
   assert.equal(followUp.usesSkillDamageBuff,false,'私有动作没有技能标记');
   assert.equal(followUp.hitEffectStyle,'weapon');
-  // 私有动作没有自己的动作定义：过渡切换帧触发 Direct，cue 只给目标。
   assert.deepEqual(followUp.events,[{kind:'units',frame:0,cues:[
     {target:'current',targetRangePx:80,targetSelection:'search',effects:[]}]}]);
   assert.deepEqual(followUp.transition,{kind:'stationary',effect:'hell-lightning',actionEffect:null,
@@ -39,18 +37,15 @@ test('the strike applies the private multiplier to magic attack plus truncated i
   const attributes={physicalAttack:0,magicAttack:200,physicalDamageRate:0,magicDamageRate:0,stealthDamageRate:0,maxHealth:1000,
     primaryAttributes:{strength:0,dexterity:0,vitality:0,intelligence:25,mentality:0}};
   const source=actionDamageSource(attributes);
-  // 权重合计 trunc(25*12/10) = 30，基础 200+30 再乘 3550/1000。
   assert.equal(actionDamage(strike,1,source),816);
   assert.equal(actionDamage({...strike,attributeWeights:{...strike.attributeWeights,intelligence:0}},1,source),710);
 });
 
-/** 只装配落雷判定要用到的部分：已学等级、私有动作与一次命中结算。 */
 function fixture(level=1,{strikes=[] as SkillUnitHit[]}={}){
   const member=createTestMember({
     id:'player',classId:'warlock',skillLevels:{'lightning-of-hell':level},
     panel:{attributes:{...ZERO_PRIMARY_ATTRIBUTES}},
   });
-  // 过渡本身另有用例；这里让它立即回调，结算路径仍走真实的 cue 选择与失败表。
   const roster:Record<string,Combatant>={
     player:{id:'player',team:'party',position:{x:0,y:0},bounds:{x:-4,y:-4,width:8,height:8}},
     enemy:{id:'enemy',team:'hostile',position:{x:64,y:0},bounds:{x:-4,y:-4,width:8,height:8}},
@@ -89,7 +84,6 @@ function fixture(level=1,{strikes=[] as SkillUnitHit[]}={}){
   return {harness,fire,strikes,member};
 }
 
-/** 让判定抽到第 n 点（1…999）：原版掷整数 1…999，严格小于阈值才触发。 */
 const roll=(point:number)=>()=>(point-0.5)/999;
 
 test('the chance comes from the learned rank and uses the strict one-to-nine-hundred-ninety-nine roll',()=>{

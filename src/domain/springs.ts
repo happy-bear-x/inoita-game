@@ -1,24 +1,17 @@
-/** 恢复泉水：玩家喝下后按效果表随机给奖励。 */
 import { BATTLE_BUFF_KEYS, type BattleBuffKey } from './battle-semantics.ts';
 
 type SpringKind = 'heal' | 'heal-mana' | 'buff' | 'spawn' | 'skill-point';
 
-/** 一档泉水。等级达到 `unlockLevel` 才有机会随机到它，所以等级越高水越杂。 */
 interface SpringDefinition { id: string; name: string; unlockLevel: number }
 
-/** 一条效果。同一档内按 `weight` 随机，`text` 是原版喝完那句提示。 */
 interface SpringEffect {
   spring: string;
   kind: SpringKind;
   weight: number;
   text: string;
-  /** `heal` 的回血百分比。 */
   percent?: number;
-  /** `buff` 要施加的状态，取自 `BATTLE_BUFF_KEYS`。 */
   buff?: BattleBuffKey;
-  /** `spawn` 要出现的敌人。 */
   enemy?: string;
-  /** `skill-point` 加多少点。 */
   points?: number;
 }
 

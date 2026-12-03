@@ -16,7 +16,6 @@ test('音频恢复只在可见、未锁、未运行时尝试，并吞掉 iOS 的
   resumeAudioContext(context('suspended', async () => { resumed += 1; }), { visible: () => false, locked: () => false });
   resumeAudioContext(context('suspended', async () => { resumed += 1; }), { visible: () => true, locked: () => true });
   assert.equal(resumed, 1, '自动事件在锁定状态下不尝试');
-  // 真实手势就是解锁时机：`locked` 是构造时的快照，首次解锁被拒后会一直为 true。
   resumeAudioContext(context('suspended', async () => { resumed += 1; }), { visible: () => true, locked: () => true, gesture: true });
   assert.equal(resumed, 2, '手势不受 locked 快照阻挡');
   resumeAudioContext(context('running', async () => { resumed += 1; }), { visible: () => true, locked: () => false });
@@ -141,11 +140,8 @@ test('回标题清除上一局的音乐历史，同时保留标题曲', async ()
 function harness(options: { suspended?: () => boolean } = {}) {
   const cache = new Set<string>();
   const queued: string[] = [];
-  /** 所有被 loader 请求过的 key，用来断言缓存命中后不再重新加载。 */
   const requested: string[] = [];
-  /** 每次 loader.start() 处理掉的文件数，用来确认预加载分了批。 */
   const batches: number[] = [];
-  /** 一次性音效的播放记录；循环音频走 sound.add()，不进这里。 */
   const played: string[] = [];
   const sounds: (EventEmitter & { key: string; isPlaying: boolean; destroyed: boolean; destroyCalls: number; volume: number; setVolume(value: number): void; destroy(): void; complete(): void })[] = [];
   let sinceStart = 0;
@@ -215,7 +211,6 @@ function harness(options: { suspended?: () => boolean } = {}) {
       await setImmediate();
       await finish();
     },
-    /** 反复推进 loader，直到没有排队中的文件；分批预加载要调用多次。 */
     async drain() {
       await setImmediate();
       for (let guard = 0; queued.length && guard < 200; guard++) await finish();
@@ -243,7 +238,6 @@ test('story audio restores actual loop choices and abandons late cinematic music
   f.audio.enterMap(mapId); await f.drain();
   const saved = f.audio.captureStoryAudio();
   assert.deepEqual(saved, { music: map.music, ambience: map.ambience });
-  // This map keeps the current music; guessing from its map entry loses the actual track.
   f.audio.enterMap('shadow-camp'); await f.drain();
   assert.equal(f.audio.captureStoryAudio().music, saved.music);
   const other = Object.keys(catalog.music).find(id => id !== saved.music)!;
@@ -448,7 +442,6 @@ test('战斗音效预加载覆盖运行时能触发的每一条音效', async ()
     }
   };
   walk(battle);
-  // 这条音效只在动作定义里出现，不在音频目录的技能索引里，是预加载最容易漏掉的一类。
   assert.ok(sounds.has('A_Skill_Attack01'));
 
   const f = harness();
@@ -524,11 +517,9 @@ test('replacing combat audio mid-batch does not evict decoded keys early or log 
     await setImmediate();
     const inFlight = f.queuedKeys();
     assert.ok(inFlight.length >= 2, '首批战斗音效必须已在 Loader 中');
-    // 模拟首批里部分 MP3 已经解码进缓存，但整批 complete 尚未触发。
     const decodedEarly = inFlight[0]!;
     f.addCached(decodedEarly);
 
-    // 模拟快速切图或压测替换战斗音效清单，旧键被移出 combatEffects。
     const second = f.audio.prepareCombat([]);
     assert.ok(f.cachedKeys().has(decodedEarly), '批次 complete 前不应把刚解码的缓存提前删掉');
 
@@ -537,7 +528,6 @@ test('replacing combat audio mid-batch does not evict decoded keys early or log 
     assert.deepEqual(warnings, [], '正常解码的在途音效不应误报音频资源加载失败');
     assert.equal(f.cachedKeys().has(decodedEarly), false, '批次结束后不再需要的旧缓存仍应及时释放');
 
-    // 未进入 5 秒失败冷却：立刻重新准备同一把武器音效可直接重新加载成功。
     const third = f.audio.prepareCombat(['guardian-of-darkness'], [], {
       weaponKinds: ['sword'],
       enemyIds: ['enemy-scorpion-1'],
@@ -572,12 +562,10 @@ test('abandoned batch eviction clears pending synchronously and coalesces loader
   await Promise.resolve();
   assert.equal(updateCalls, 1, '同一轮同步加载事件只排一次 update 微任务');
 
-  // 放弃旧清单后在同一帧同步完成批次（模拟 Phaser PRE_UPDATE 完成加载、紧接着 UPDATE 触发同名音效）。
   const second = f.audio.prepareCombat([]);
   f.completeSync();
   assert.equal(f.cachedKeys().has(key), false, '被放弃的键在 complete 当下已释放');
 
-  // 微任务尚未冲刷前同步再次请求同名音效，不能误复用已失效的 Promise<true> 去读空缓存。
   f.audio.effect(soundName);
   await f.drain();
   await Promise.all([first, second]);

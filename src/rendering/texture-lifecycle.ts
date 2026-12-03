@@ -20,19 +20,16 @@ import { sceneDisplayList, textureManagerGame } from './phaser-internals.ts';
 
 const PENDING_RETRY_MS = 500;
 const MAX_SCAN_DEPTH = 8;
-/** 同一轮扫描里同时记录引用者，诊断不必再全量遍历一次。 */
 interface DrawnIndex { keys: Set<string>; holders: Map<string, DrawnHolder> }
 interface DrawnHolder { scene: string; type: string }
 interface PendingRemoval {
   anims: Phaser.Animations.AnimationManager;
-  /** 排队时的纹理对象；期间被重新加载过就放弃这次删除。 */
   texture: Phaser.Textures.Texture;
   nextAt: number;
 }
 
 const pending = new WeakMap<Phaser.Textures.TextureManager, Map<string, PendingRemoval>>();
 const watchers = new WeakMap<Phaser.Textures.TextureManager, () => void>();
-/** 同一同步块里成批释放时共享一次扫描；跨微任务后重新扫，避免看到过期画面。 */
 let scanned: { textures: Phaser.Textures.TextureManager; index: DrawnIndex } | undefined;
 
 function collectIndex(list: readonly unknown[], index: DrawnIndex, scene: string, depth: number): void {
@@ -117,11 +114,9 @@ function flush(textures: Phaser.Textures.TextureManager): void {
   if (!entries?.size) { pending.delete(textures); detachWatcher(textures); return; }
   const game = textureManagerGame(textures);
   const now = Date.now();
-  // 队列里的项来自不同时间点，必须重新扫描；扫描结果在本次同步块内共享。
   scanned = undefined;
   for (const [key, entry] of [...entries]) {
     if (now < entry.nextAt) continue;
-    // 期间同 key 的纹理被重新加载：旧队列作废，新纹理由新租约管理。
     if (!textures.exists(key) || textures.get(key) !== entry.texture) { entries.delete(key); continue; }
     if (drawnIndex(game, textures).keys.has(key)) { entry.nextAt = now + PENDING_RETRY_MS; continue; }
     entries.delete(key);

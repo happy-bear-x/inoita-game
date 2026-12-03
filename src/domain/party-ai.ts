@@ -22,36 +22,22 @@ interface PartyControllerState {
   destinationRange?: number;
 }
 
-/** 目标点走出 3 格才重算；贴脸 8px 会让跟随者每逻辑帧重开搜索。 */
 const PARTY_REPATH_DISTANCE_PX = PATH_GRID_SIZE * 3;
-/** 两次重算之间的最短间隔。 */
 const PARTY_REPATH_INTERVAL_MS = 180;
-/** 场景中的每名队友每次只推进一小段搜索，独立运行时沿用原有的单次上限。 */
 const PARTY_SEARCH_SLICE = 48;
 const STANDALONE_SEARCH_CAP = 384;
-/** 不可达后的重试间隔。 */
 const PARTY_FAILED_PATH_MS = 600;
-/** 追击目标被卡住后，先停一段时间，避免立刻重选同一目标。 */
 const PARTY_CHASE_RECOVERY_MS = 1500;
-/** 位移超过这个距离才算“还在走”；碰撞抖动不算进展。 */
 const PARTY_FOLLOW_PROGRESS_PX = 4;
-/** 目标离队长超过这个距离就放弃追击。 */
 const PARTY_CHASE_LEASH_PX = 200;
-/** 同一目标至少保持这么久，避免来回跳。 */
 const PARTY_TARGET_STICKY_MS = 2000;
-/** 追击这么久没有位移，就放弃当前目标。 */
 const PARTY_CHASE_STUCK_MS = 2000;
-/** 两名伙伴的中心距小于这个值就算叠在一起，需要按槽位让开。 */
 const PARTY_ALLY_CLEAR_PX = 12;
-/** 已经站到目标对应一侧这么远，才算让开到位。 */
 const PARTY_FLANK_SIDE_PX = 4;
-/** 侧翼锚点走不过去时，先按普通接敌打一阵，避免反复重算。 */
 const PARTY_FLANK_RETRY_MS = 2000;
-/** 近战/远程分界：攻击距离超过这个值的伙伴站后排。 */
 const PARTY_RANGED_RANGE_UNITS = 6;
 const TACTIC_INTERVAL_MS = 2 * LOGIC_FRAME_MS;
 
-/** 搜索只能停在起点或地图网格上。侧翼附近没有合法终点时，直接走普通接敌路线。 */
 function hasFlankLanding(goal: Point, start: Point, bounds: GameRectangle, canStand: (point: Point) => boolean): boolean {
   if (targetDistance(start, goal) <= PATH_GRID_SIZE && canStand(start)) return true;
   const column = Math.floor((goal.x - bounds.x) / PATH_GRID_SIZE);
@@ -78,22 +64,16 @@ export class PartyController {
   private clock = 0;
   private nextPathAt = 0;
   private path: Point[] = [];
-  /** 跨帧推进的寻路搜索；每帧只领一段预算，不能在预算用完时丢掉重来。 */
   private search?: ReturnType<typeof createPathSearch>;
-  /** 当前搜索是否在找战斗侧翼锚点；找不到时退回普通的攻击范围目标。 */
   private flanking = false;
-  /** 侧翼锚点不可达后的冷静期，期间只按普通攻击范围接敌。 */
   private flankFailedUntil = 0;
-  /** 追击敌人时的最近一次真实位移；和队长跟随分开记录。 */
   private chaseProgress?: { targetId: string; position: Point; since: number };
   private chaseRecoveryUntil = 0;
-  /** 当前目标；只来自软集火或正在打队友的敌人。 */
   private targetId?: string;
   private targetSince = 0;
   private destination?: Point;
   private destinationTarget?: string;
   private destinationRange?: number;
-  /** 同一逻辑帧内候选者数组身份不变，队伍 ID 集合可以复用。 */
   private partyIdsCache?: { source: readonly Combatant[]; team: string; value: ReadonlySet<string> };
   private disposed = false;
   readonly follower: PartyFollow;
@@ -177,7 +157,6 @@ export class PartyController {
     if (actionState !== 'idle') { this.follower.leaveFollow(); return; }
     if (returning) {
       if (capabilities.canMove) { this.targetId = undefined; this.clearRoute(); this.follow(actor); return; }
-      // 被定身无法走回队长身边时，停掉移动但允许继续原地治疗队友或还击射程内敌人。
       this.follower.leaveFollow(); this.clearRoute();
     }
     const target = this.selectTarget(actor);
@@ -195,7 +174,6 @@ export class PartyController {
           }
         }
       } else if (target && attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= this.port.attackRange() && this.canAttackTarget(actor, target)) {
-        // 下一次战术判断前保留当前移动，避免普攻抢占刚进入射程的技能。
         return;
       }
       if (this.retreatFromThreat(actor, target)) { this.follower.leaveFollow(); return; }
@@ -214,7 +192,6 @@ export class PartyController {
     this.chaseProgress = undefined;
     this.follow(actor);
   }
-  /** 软集火优先；否则保留黏性目标，再看正在打队友的敌人。附近没交战的敌人不主动接。 */
   private selectTarget(actor: Combatant): Combatant | undefined {
     const leader = this.port.leader();
     const immobile = !combatStateCapabilities(actor.states ?? []).canMove;
@@ -298,10 +275,6 @@ export class PartyController {
     if (attackDistance(actor.position, actor.bounds, target.position, target.bounds) <= this.port.attackRange() && this.canAttackTarget(actor, target)) return true;
     return targetDistance(target.position, leader.position) <= PARTY_CHASE_LEASH_PX;
   }
-  /**
-   * withinLeash 的两种接受方式各对应一个圆：自身攻击距离、队长周围追击范围。
-   * 两圆的并集覆盖全部可接受敌人；没有队长时 withinLeash 不做距离限制，必须回退全量。
-   */
   private threatCandidates(actor: Combatant, leader: Combatant | undefined, full: readonly Combatant[]): readonly Combatant[] {
     const nearby = this.port.nearbyCandidates;
     if (!leader || !nearby) return full;
@@ -315,12 +288,9 @@ export class PartyController {
     if (this.targetId !== target.id) { this.targetId = target.id; this.chaseProgress = undefined; }
     this.targetSince = this.clock; return target;
   }
-  /** 正在攻击玩家或队友的敌人；没有 targetOf 数据时退回最近敌人。 */
   private nearestThreatTarget(actor: Combatant, leader: Combatant | undefined): Combatant | undefined {
     const targetOf = this.port.targetOf;
     if (!targetOf) return undefined;
-    // 队伍 ID 必须从完整候选收集：远处队友也可能正被这名敌人攻击。
-    // 敌人本身按 withinLeash 的联合圆预筛，随后仍走原来的阵营、可选中和 leash 过滤。
     const candidates = this.port.candidates(), partyIds = this.partyIds(candidates, actor.team);
     let best: Combatant | undefined, bestDistance = Infinity, protecting = false;
     for (const candidate of this.threatCandidates(actor, leader, candidates)) {
@@ -337,7 +307,6 @@ export class PartyController {
     }
     return best;
   }
-  /** 同一逻辑帧的候选者数组身份不变；队伍 ID 集合只随成员变化重建。 */
   private partyIds(candidates: readonly Combatant[], team: string): ReadonlySet<string> {
     const cached = this.partyIdsCache;
     if (cached?.source === candidates && cached.team === team) return cached.value;
@@ -351,7 +320,6 @@ export class PartyController {
   private retreatTarget?: string;
   private flankAnchor?: Point;
   private nextRetreatAt = 0;
-  /** 走到治疗边界即可施放；绕墙时沿用同一份分帧寻路预算。 */
   private approachForRescue(actor: Combatant, ally: Combatant, range: number): boolean {
     const leader = this.port.leader();
     if (!combatStateCapabilities(actor.states ?? []).canMove || withinRectRange(actor, ally, range)
@@ -360,7 +328,6 @@ export class PartyController {
     this.followToTarget(actor, ally, range);
     return this.failedRescue?.ally !== ally.id || this.clock >= this.failedRescue.until;
   }
-  /** 后排只尝试能立即走通的短撤步。走廊无安全落点时可在这一帧还击。 */
   private retreatFromThreat(actor: Combatant, target: Combatant | undefined): boolean {
     const range = this.port.attackRange();
     const capabilities = combatStateCapabilities(actor.states ?? []);
@@ -381,7 +348,6 @@ export class PartyController {
     this.nextRetreatAt = this.clock + PARTY_FAILED_PATH_MS;
     const leader = this.port.leader();
     let goal: Point | undefined, best = Infinity;
-    // 两到六个地形格内寻找仍能射击且离队长较近的一步。每段都检查墙角和实际占位。
     for (const distance of [24, 40, 48]) {
       for (let direction = 0; direction < 8; direction++) {
         const angle = direction * Math.PI / 4;
@@ -415,24 +381,15 @@ export class PartyController {
     if (this.trackChaseProgress(actor, target.id)) return;
     this.followToTarget(actor, target, range);
   }
-  /**
-   * 追击已有目标时还没到自己的一侧；两名伙伴挤在同一点就按槽位绕开。
-   * 只有真的叠在一起才让位，单独一名佣兵不会为了站位绕圈。
-   */
   private needsFlank(actor: Combatant, target: Combatant): boolean {
     if (this.clock < this.flankFailedUntil) return false;
     const leaderId = this.port.leader()?.id;
-    // 判断是否和队友挤在一起属于协同扫描，保留完整队伍，避免附近查询改变让位结果。
     const crowded = this.port.candidates().some(other => other.id !== actor.id && other.id !== leaderId
       && other.team === actor.team && targetDistance(other.position, actor.position) < PARTY_ALLY_CLEAR_PX);
     if (!crowded) return false;
     const anchor = this.combatAnchor(actor, target);
     return !!anchor && !this.onAssignedSide(actor, target, anchor);
   }
-  /**
-   * 战斗侧翼锚点：以队长到目标的连线为轴，上阵槽位 0 站一侧、槽位 1 站另一侧。
-   * 同时包住目标和队员后，两名伙伴的落点会分开，不会在攻击距离边缘挤成一点。
-   */
   private combatAnchor(actor: Combatant, target: Combatant): { point: Point; side: 1 | -1; normal: Point } | undefined {
     const slot = this.port.followSlot?.();
     if (slot === undefined) return undefined;
@@ -445,8 +402,6 @@ export class PartyController {
     if (length < .5) return undefined;
     const normal = { x: -dy / length, y: dx / length };
     const side: 1 | -1 = slot === 1 ? 1 : -1;
-    // 锚点必须落在攻击距离内，否则走到锚点也打不到，会在目标外侧停住。
-    // 从偏外的位置往回收，取仍能攻击的最远点，两名伙伴的间距因此尽量大。
     const range = this.port.attackRange();
     const pointAt = (radius: number) => ({
       x: target.position.x + normal.x * radius * side,
@@ -462,7 +417,6 @@ export class PartyController {
     const dx = actor.position.x - target.position.x, dy = actor.position.y - target.position.y;
     return (dx * anchor.normal.x + dy * anchor.normal.y) * anchor.side > PARTY_FLANK_SIDE_PX;
   }
-  /** 追击或自动接近时，连续一段时间没有真实位移就放弃当前目标。 */
   private trackChaseProgress(actor: Combatant, targetId: string): boolean {
     if (!this.port.regroup || this.clock < this.chaseRecoveryUntil) return false;
     if (this.search) return false;
@@ -480,7 +434,6 @@ export class PartyController {
     this.chaseRecoveryUntil = this.clock + PARTY_CHASE_RECOVERY_MS;
     return true;
   }
-  /** 没目标时回到职责站位：前排侧前，后排后方，辅助更靠后。 */
   private follow(actor: Combatant): void {
     const leader = this.port.leader();
     if (!leader || leader.id === actor.id) { this.clearRoute(); return; }
@@ -515,23 +468,19 @@ export class PartyController {
     const next = this.nextWaypoint();
     if (next) this.port.followPath(this.nextWaypoint); else this.port.stop();
   }
-  /** 直线能到落点时不领寻路预算；需要绕到侧翼或前方有墙时仍走 A*。 */
   private directPursuit(actor: Combatant, destination: Point, target?: Combatant): boolean {
     if (target && target.team !== actor.team && this.combatAnchor(actor, target)) return false;
     if (target && target.team !== actor.team && !this.canAttackFrom(actor.position, destination)) return false;
     const goal = this.directGoal(actor, destination, target);
     if (!canTraverse(actor.position, goal, point => this.port.canStand(point))) return false;
-    // 路径终点停在目标身体前；destination 仍记完整目标位置，用于下一次重算距离。
     this.path = [{ ...goal }]; this.destination = { ...destination }; this.flanking = false;
     this.nextPathAt = this.clock + PARTY_REPATH_INTERVAL_MS;
     return true;
   }
-  /** 直线检查停在目标身体前，避免把目标自己的占位当成墙。 */
   private directGoal(actor: Combatant, destination: Point, target?: Combatant): Point {
     if (!target) return destination;
     const dx = destination.x - actor.position.x, dy = destination.y - actor.position.y, length = Math.hypot(dx, dy);
     if (target.team === actor.team && this.destinationRange !== undefined) {
-      // 沿直线找到第一个正式治疗能够命中的位置，避免走进队友的碰撞体。
       const steps = Math.max(1, Math.ceil(length / 4));
       for (let i = 1; i <= steps; i++) {
         const point = { x: actor.position.x + dx * i / steps, y: actor.position.y + dy * i / steps };
@@ -555,7 +504,6 @@ export class PartyController {
     }
     this.flanking = !!anchor;
     this.flankAnchor = anchor ? { ...anchor.point } : undefined;
-    // 绕侧时搜索的是具体站位。朝敌人中心搜索并减去整个攻击半径，会白查身体另一侧的格子。
     const goal = anchor?.point ?? destination;
     const inRange = target && !anchor;
     const radius = inRange ? Math.hypot(actor.bounds.width + target.bounds.width, actor.bounds.height + target.bounds.height) + range * PIXELS_PER_DISTANCE_UNIT
@@ -580,7 +528,6 @@ export class PartyController {
     this.search = undefined;
     if (result.status === 'unreachable') {
       this.path = [];
-      // 侧翼锚点可能落在墙里或目标背后过不去：退回普通攻击范围目标，不能因此站着不动。
       const target = this.destinationTarget ? this.port.actor(this.destinationTarget) : undefined;
       const destination = this.destination, range = this.destinationRange;
       if (target?.team === actor.team) this.failedRescue = { ally: target.id, until: this.clock + PARTY_FAILED_PATH_MS };
@@ -588,7 +535,6 @@ export class PartyController {
         this.flanking = false;
         this.flankAnchor = undefined;
         this.flankFailedUntil = this.clock + PARTY_FLANK_RETRY_MS;
-        // 这一帧的预算已经花在失败的侧翼搜索上；普通退路从下一帧继续领预算。
         this.beginSearch(actor, destination, range, 0, target, false);
         return;
       }
@@ -597,7 +543,6 @@ export class PartyController {
       this.nextPathAt = this.clock + PARTY_FAILED_PATH_MS; return;
     }
     const planned = this.flankAnchor ? [...result.path, { ...this.flankAnchor }] : result.path;
-    // 搜索跨了几帧，角色可能被其他系统挪过；从离当前位置最近的点继续。
     let start = 0, nearest = Infinity;
     for (let index = 0; index < planned.length; index++) {
       const point = planned[index]!, distance = Math.hypot(point.x - actor.position.x, point.y - actor.position.y);

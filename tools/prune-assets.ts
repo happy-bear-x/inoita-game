@@ -3,16 +3,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectAssetKeep, type AssetAtlasKind } from './asset-keep.ts';
 
-/** 素材引用缺失报错时最多列出的路径数。 */
 const MAX_REPORTED_MISSING = 50;
 
 export interface PruneOptions {
   contentDir: string;
   assetsDir: string;
   archiveDir: string;
-  /** 只统计，不移动文件。 */
   dryRun?: boolean;
-  /** 调试用：不裁剪，但仍检查引用是否完整。 */
   keepAll?: boolean;
 }
 
@@ -61,7 +58,6 @@ function reasonOf(covered: ReadonlyMap<string, AssetAtlasKind> | undefined, file
   return covered?.get(file) ?? 'unreferenced';
 }
 
-/** 只负责移动文件和写归档报告；引用检查在 collectAssetKeep 里完成。 */
 export function archiveUnkeptFiles(options: ArchiveOptions): ArchiveResult {
   const { assetsDir, archiveDir, keep, covered, dryRun = false } = options;
   const resolvedAssets = path.resolve(assetsDir);
@@ -117,12 +113,6 @@ export function archiveUnkeptFiles(options: ArchiveOptions): ArchiveResult {
   return { keptFiles, keptBytes, archivedFiles, archivedBytes, reasons };
 }
 
-/**
- * 把构建产物里没有被运行时引用的素材移动到归档目录。
- *
- * 只移动 `assetsDir` 下的文件；内容、图集清单、更新清单和其他产物不动。
- * 任何被引用的路径在磁盘上缺失时直接抛错，不执行移动。
- */
 export async function pruneAssets(options: PruneOptions): Promise<ArchiveResult> {
   const { contentDir, assetsDir, archiveDir, dryRun = false, keepAll = false } = options;
   const report = await collectAssetKeep(contentDir, assetsDir);

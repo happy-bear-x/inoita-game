@@ -41,7 +41,6 @@ function fixture(distance=11){
   const target:Combatant={id:'enemy',team:'hostile',position:{x:distance,y:0},bounds:{x:0,y:0,width:16,height:16}};
   const container={x:distance,y:0,active:true};let present=true,paused=false;
   const actor=structuredClone(catalog.classes.find(character=>character.id==='ranger')!.actor);
-  // 内容构建把原始路径改写成图集规范路径；运行时只认规范路径。
   for(const clip of Object.values(actor.clips))for(const layer of clip!.layers)
     if(layer.file)layer.file=CHARACTER_ATLAS_ALIASES[layer.file]??layer.file;
   const character={actor,entity:{id:'player',actor:actor.id},layers:[],clipName:null,
@@ -65,7 +64,6 @@ function fixture(distance=11){
       emit:event=>presenter.renderFlight(event),effect:(name,position)=>presenter.renderEffect(name,'default',position),
     },center=>contacts.push(center)),
     removeTarget:()=>{present=false;},pause:()=>{paused=true;runtime.setPaused('menu',true);},resume:()=>{paused=false;runtime.setPaused('menu',false);},
-    // 模拟场景补间调度边界；暂停期间不发送 Phaser 的完成回调。
     step:()=>{if(paused)return;const tween=tweens.shift();if(tween){
       tween.targets.x=tween.x;tween.targets.y=tween.y;tween.onUpdate();tween.onComplete?.();}runtime.step(++frame);}};
 }

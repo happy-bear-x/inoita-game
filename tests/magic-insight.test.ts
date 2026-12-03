@@ -95,5 +95,4 @@ test('layers multiply the per-layer cut once and the result may go negative',()=
     conditions.applyBuff('enemy',entry.buff.key,entry.buff.rankPriority,entry.buff.effect,'priest');
   assert.equal(conditions.attribute('enemy','magicResistance',600),120,'三层 -480');
   assert.equal(conditions.attribute('enemy','magicResistance',100),-380,'负值允许');
-  // 750 封顶与实际法术伤害的换算见共享用例 skin-of-steel-runtime。
 });

@@ -2,7 +2,6 @@ import { MAX_STORY_CALL_DEPTH, type StoryGraph, type StoryNodeRef } from './stor
 
 export interface StoryPreparationCursor { node: StoryNodeRef; stack: readonly StoryNodeRef[] }
 
-/** 单次预取最多沿确定路径前进的节点数，防止内容环让查询停不下来。 */
 const MAX_PREPARATION_STEPS = 1000;
 
 /** 只沿确定路径查找下一个地图，不执行命令或猜测玩家选择。 */

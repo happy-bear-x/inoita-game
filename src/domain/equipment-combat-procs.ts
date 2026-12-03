@@ -4,7 +4,6 @@ import { equipmentRecoveryModifiers } from './equipment-recovery.ts';
 import { equipmentThreatReduction } from './equipment-threat.ts';
 import { equipmentModifierTotals, type EquipmentModifierSource } from './equipment-modifiers.ts';
 
-/** 使用已生成的实例和宝石词条；有符号阈值由宿主合并其它来源后钳位。 */
 export function equipmentCombatProcs(source: EquipmentModifierSource) {
   const totals = equipmentModifierTotals(source), get = (stat: string) => totals.get(stat) ?? 0;
   return {

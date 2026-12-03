@@ -78,8 +78,8 @@ test('blocked terrain still rejects the authoritative placement itself', () => {
 test('standstill entities settle without inspection, including ones on blocked terrain or sharing a cell', () => {
   const map = openMap(); map.blocked[6 * 20 + 6] = true;
   const navigation = new NavigationWorld(map);
-  const decoration = actorAt(104, 104);          // 无碰撞盒的装饰，位置本就压在阻挡格上
-  const first = actorAt(100, 100), second = actorAt(100, 100);  // 同格的两个实体，按剧情阶段显隐
+  const decoration = actorAt(104, 104);
+  const first = actorAt(100, 100), second = actorAt(100, 100);
   navigation.register(decoration); navigation.register(first); navigation.register(second);
   assert.equal(navigation.canSettleAll([{ actor: decoration, position: { x: 104, y: 104 }, enabled: true }]), true);
   assert.equal(navigation.canSettleAll([
@@ -104,7 +104,6 @@ test('a hidden entity settles regardless of where it stands', () => {
 
 test('a controllable actor is inspected even when unchanged or hidden', () => {
   const map = openMap(); map.blocked[6 * 20 + 6] = true;
-  // 内容实体保持可信坐标；主角/佣兵同样的坐标必须按整盒复核。
   const contentNavigation = new NavigationWorld(map), content = actorAt(104, 104);
   contentNavigation.register(content);
   assert.equal(contentNavigation.canSettleAll([{ actor: content, position: { x: 104, y: 104 }, enabled: true }]), true);
@@ -165,7 +164,7 @@ test('召唤可达落点：preferred 从主人处走得到就原样使用', () =
 
 test('召唤可达落点：墙另一侧的 preferred 不可达时留在主人这一侧', () => {
   const walled = openMap();
-  for (let row = 0; row < 20; row++) walled.blocked[row * 20 + 10] = true;   // 整列墙，左右不连通
+  for (let row = 0; row < 20; row++) walled.blocked[row * 20 + 10] = true;
   const navigation = new NavigationWorld(walled);
   const body = { x: -8, y: -8, width: 16, height: 16 };
   const owner = actorAt(140, 160); navigation.register(owner);
@@ -230,7 +229,6 @@ test('a party member stays on the hero side of a wall and remains walkable', () 
 
 test('a whole-body candidate with a blocked foot is rejected', () => {
   const map = openMap();
-  // 脚点所在格阻挡，但偏移碰撞盒恰好避开这格：整盒口径会放行，落脚判定不能接受。
   map.blocked[6 * 20 + 6] = true;
   const navigation = new NavigationWorld(map);
   const shape = { collision: { x: -24, y: -4, width: 16, height: 16 } };
@@ -263,7 +261,6 @@ test('every map settles its whole projected cast with the hero standing anywhere
       const actor: NavigationActor = { shape: () => ({ collision: world.actors[e.actor]?.collision }), position: () => point, enabled: () => true };
       navigation.register(actor); return { actor, position: point, enabled: true };
     });
-    // 主角逐个站到本图每个实体上：投影要先让位，再按"只校验移动的"落位。
     for (const spot of list) {
       spots++;
       const heroPoint = { x: spot.x, y: spot.y };
@@ -306,8 +303,6 @@ test('every campaign placement still lands when the hero stands exactly on it', 
     const settled = new Map<NavigationActor, { x: number; y: number }>(targets.map(p => [p.actor, p.position]));
     for (const e of evicted) settled.set(e.actor, e.position);
     if (!settled.has(hero)) settled.set(hero, evicted.find(e => e.actor === hero)?.position ?? spot);
-    // 与生产一致：地图自带的那批人物保持原位时允许贴在障碍格或与邻格重叠（`canSettleAll`），
-    // 只有位置真的被挪动过的那些才按 `canPlaceAll` 的口径校验。
     assert.equal(navigation.canSettleAll([...settled].map(([actor, position]) => ({ actor, position, enabled: true }))), true, `${mapId} 落位失败`);
     for (const t of targets) assert.deepEqual(settled.get(t.actor), t.position, `${mapId} 的剧情人物被挪动`);
   }

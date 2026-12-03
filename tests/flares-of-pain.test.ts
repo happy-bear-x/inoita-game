@@ -42,7 +42,6 @@ test('flares pulse six times from the next shared frame and read the source dama
     assert.deepEqual(event,{casterId:'owner',targetId:'victim'});assert.equal(presentation?.periodic,true);amounts.push(hit.damage);
   };
   harness.settlement.restoreHealth=()=>assert.fail('burning must not heal');
-  // 空的状态表会让 update 提前返回、不推进共享帧余量；放一条长寿增益让时钟保持推进。
   conditions.applyBuff('clock','attack-stun',1,{durationMs:60000,tickMs:0,states:[],modifiers:[],periodic:[]});
   conditions.update(50);
   const buff=reaction(1).buff;

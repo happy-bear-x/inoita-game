@@ -27,7 +27,6 @@ const PUBLIC = path.join(ROOT, 'public');
 const CONTENT = path.join(PUBLIC, 'content');
 const ATLAS_DIR = 'assets/character-atlas';
 const GENERATED = path.join(ROOT, 'src', 'generated', 'character-atlas.ts');
-/** 只给工具做源路径覆盖判断；运行时不导入，避免把别名表打进游戏包。 */
 const TOOL_ALIASES = path.join(ROOT, 'tools', 'character-atlas-aliases.ts');
 const PAGE_KEY_PREFIX = 'characters-atlas:';
 /** PNG 文件头：前 4 字节签名与 IHDR 宽高偏移。 */
@@ -35,14 +34,8 @@ const PNG_SIGNATURE = 0x89504e47;
 const PNG_MIN_HEADER_BYTES = 24;
 const PNG_WIDTH_OFFSET = 16;
 const PNG_HEIGHT_OFFSET = 20;
-/** pngjs 的 colorType 6 = RGBA，图集必须保留透明通道。 */
-/** 帧名前缀取内容哈希前 10 位，帧号补零到 3 位；运行时按同一格式找帧。 */
 const FRAME_PREFIX_HEX_LENGTH = 10;
 const FRAME_INDEX_DIGITS = 3;
-/**
- * 角色页用 1024：2048 页会让一个小怪也拉起整页几十 MB 的解码纹理。
- * 1024 页更多，但单个角色实际加载的页面积显著变小。
- */
 const MAX_SIZE = 1024;
 const PADDING = 2;
 const PACKER_VERSION = 2;
@@ -57,9 +50,7 @@ export interface CharacterAtlasPage {
 }
 
 export interface CharacterAtlasEntry {
-  /** 第 index 帧所在页；数组下标就是帧序号。 */
   pages: readonly number[];
-  /** 文件内容 sha256 前 10 位；帧名是 `${prefix}-${补零帧号}`。 */
   prefix: string;
 }
 
@@ -78,7 +69,6 @@ interface BattleLike {
 }
 interface StoryClassesLike { classes?: { previewActor?: ActorLike; playerActor?: ActorLike }[] }
 
-/** 一个内容哈希 + 帧尺寸组合；同一份图在结构上只解一次。 */
 interface GroupSource {
   id: string;
   hash: string;
@@ -86,28 +76,22 @@ interface GroupSource {
   paths: string[];
   frameWidth: number;
   frameHeight: number;
-  /** 所有引用里最大的帧数。 */
   frames: number;
-  /** 源 PNG 尺寸。 */
   width: number;
   height: number;
-  /** 用到这个文件的所有 actor。 */
   owners: string[];
 }
 
 export interface CharacterAtlasActorSource {
   id: string;
   groups: string[];
-  /** 该 actor 各分组实际引用的最大帧数；只用于统计单角色页占用。 */
   groupFrames: Readonly<Record<string, number>>;
 }
 
 export interface CharacterAtlasSource {
   groups: GroupSource[];
   actors: CharacterAtlasActorSource[];
-  /** 规范文件路径 → 分组 id。 */
   byFile: Readonly<Record<string, string>>;
-  /** 原始路径 → 规范路径；只给工具做覆盖判断，不进入运行时映射。 */
   aliases: Readonly<Record<string, string>>;
 }
 
@@ -151,7 +135,6 @@ function createHashFile(): HashFile {
   };
 }
 
-/** 素材分类目录：`assets/<分类>/...` 的第二段；不同分类的同内容图片不能共用帧。 */
 function assetKindOf(file: string): string {
   return file.split('/')[1] ?? '';
 }
@@ -207,10 +190,6 @@ function canonicalDocuments(hashFile: HashFile): {
     storyClasses: documents.get('story-classes.json') as StoryClassesLike, aliases };
 }
 
-/**
- * world 的全部 actor，加上职业/敌人内嵌 actor 和职业选择的预览、玩家 actor；同 id 合并。
- * story-classes 与 battle/world 走同一套去重，`playerActor` 的重复方向才能落到规范路径。
- */
 function sourceActors(world: WorldLike, battle: BattleLike, storyClasses: StoryClassesLike): ActorLike[] {
   const actors = new Map<string, ActorLike>();
   const add = (actor: ActorLike | undefined): void => {
@@ -227,9 +206,6 @@ function sourceActors(world: WorldLike, battle: BattleLike, storyClasses: StoryC
   return [...actors.values()].sort((a, b) => compareText(a.id, b.id));
 }
 
-/**
- * 收集图集的全部输入。导出给测试用来复算摘要和核对内容覆盖。
- */
 export function collectCharacterAtlasSource(): CharacterAtlasSource {
   const hashFile = createHashFile();
   const { world, battle, storyClasses, aliases } = canonicalDocuments(hashFile);
@@ -315,11 +291,6 @@ function groupItems(group: GroupSource): FrameItem[] {
   return items;
 }
 
-/**
- * 装箱：被多个 actor 共用的文件按「共用同一批 actor」分块，其余文件按 actor 分块。
- * 每个文件只装一次；同一批角色的共用素材仍尽量落在一起，换装/佣兵不会因为
- * 一个巨大公共块被拆到很多页。
- */
 function packSource(source: CharacterAtlasSource): Array<PackedFrameItem[]> {
   const groupById = new Map(source.groups.map(group => [group.id, group]));
   const blocks: AtlasPackBlock<FrameItem>[] = [];
@@ -418,7 +389,6 @@ function digestSource(source: CharacterAtlasSource): string {
   return hash.digest('hex');
 }
 
-/** 只保留角色图集真正接管的别名；特效/剧情路径由特效图集自己映射。 */
 function characterAliases(source: CharacterAtlasSource): Readonly<Record<string, string>> {
   return Object.fromEntries(Object.entries(source.aliases)
     .filter(([, canonical]) => Object.hasOwn(source.byFile, canonical))
@@ -441,7 +411,6 @@ export async function writeCharacterAtlas(): Promise<CharacterAtlasWriteResult> 
     fs.writeFileSync(path.join(PUBLIC, page.file), page.image);
     fs.writeFileSync(path.join(PUBLIC, page.data), page.json);
   }
-  // 自检：每个运行时引用到的文件都有映射，且每个 clip 的帧数都被映射覆盖。
   const pagesByGroup = new Map(source.groups.map(group =>
     [group.id, new Array<number>(group.frames).fill(-1)]));
   for (const [pageIndex, items] of pages.entries())
@@ -454,7 +423,6 @@ export async function writeCharacterAtlas(): Promise<CharacterAtlasWriteResult> 
     const entry = { pages: frames, prefix: group.prefix };
     for (const file of group.paths) entries[file] = entry;
   }
-  // 自检：运行时见到的每个路径都有映射，每个分组所需的帧数都不超过映射长度。
   for (const file of Object.keys(source.byFile))
     if (!entries[file]) throw new Error(`角色图集缺少文件映射：${file}`);
   for (const group of source.groups) {
@@ -484,7 +452,6 @@ export const CHARACTER_ATLAS_SOURCE_DIGEST = ${JSON.stringify(digest)};
 // 源路径 → 规范路径；仅用于内容构建前的素材覆盖判断，不进入运行时包。
 export const CHARACTER_ATLAS_ALIASES: Readonly<Record<string, string>> = ${JSON.stringify(characterAliases(source), null, 2)};
 `);
-  // 构建期报告：单个角色实际会拉起的页并集面积。页越大，小角色被整页拖累越明显。
   const groupById = new Map(source.groups.map(group => [group.id, group]));
   const worst = source.actors.map(actor => {
     const pages = new Set<number>();

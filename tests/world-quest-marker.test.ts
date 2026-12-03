@@ -6,7 +6,6 @@ import { buildTestWorldScene, loadWorldSceneClass } from './support/world-scene-
 
 const WorldScene = await loadWorldSceneClass();
 
-/** 头顶标记只暴露换图和销毁两件事；位置、缩放和显隐由人物容器带过去。 */
 interface Marker {
   setFile(file: string | undefined): void;
   retryTexture(): void;
@@ -75,14 +74,12 @@ test('a quest marker is created when a quest becomes available after the map is 
   scene.refreshState();
   assert.equal(created.length, 0, '任务尚不可接取，不创建头顶标记');
 
-  // 前置任务完成：当前地图和角色没有重建，只是任务状态变为可接取。
   status = 'available'; marked = true; version += 1; session.questBook.version = version;
   scene.refreshState();
   assert.equal(created.length, 1, '任务变为可接取后补建头顶标记');
   assert.equal(markerFile, 'available.png', '头顶标记用原版可接取图标');
   assert.deepEqual(taskLists.at(-1), [{ id: 'npc-1', x: 120, y: 80, status: 'available' }]);
 
-  // 同一状态没有变化时不再刷新；状态再变也复用已有标记，不重复创建。
   scene.refreshState();
   assert.equal(created.length, 1);
   version += 1; session.questBook.version = version;
@@ -115,9 +112,7 @@ test('the minimap receives quest characters on the first refresh after it is cre
     movement: { setEnabled() {} },
     sceneOverrides: { refreshLoadout() {}, noticeQuestChanges() {} },
   });
-  // 进图流程里，第一次刷新发生在小地图创建之前；此时标记列表无人接收。
   scene.refreshState();
-  // 小地图就绪后，即使会话状态没变，也要完整刷新一次并把任务人物交过去。
   scene.worldHud = {minimap: {
     updatePlayer() {},
     updateTasks(tasks: unknown[]) { taskLists.push(tasks); },
@@ -167,7 +162,6 @@ test('journal-external ready deliveries still light the overhead marker and the 
   assert.equal(created.length, 1);
   assert.equal(markerFile, 'available.png', '普通任务仍显示头顶标记');
 
-  // 日志外任务只是不进任务日志；待交付时头顶和小地图仍要提示交付对象。
   status = 'ready'; marked = true; version += 1; session.questBook.version = version;
   scene.refreshState();
   assert.equal(markerFile, 'ready.png', '日志外待交付仍显示头顶图标');

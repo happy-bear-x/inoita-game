@@ -31,14 +31,9 @@ export interface ConditionAppearance { states: readonly BattleStateKey[]; colors
 export interface BuffLoopFrame { buff: BattleBuffKey; effect: string; frameAge: number }
 export interface PeriodicTick { sourceId: string; targetId: string; buffId: BattleBuffKey; stackCount: number; effect: BuffEffect['periodic'][number] }
 type InitializeBuffState = (state: BattleStateKey) => { lastActiveFrame: number } | false;
-/** 结算角色当前装备对属性的影响；缺省表示不检查副手，敌人与召唤物沿自身数据。 */
 interface FighterEquipment { offhandShield?: boolean }
 export type ResourceCapacityKey = 'maxHealth' | 'maxMana';
 export interface ResourceCapacities { maxHealth: number; maxMana: number }
-/**
- * 角色级运行时调试开关的宿主（无敌、无限蓝等）。开关存在会话上，`CombatConditions` 只读取它；
- * 没有宿主时退化为类内集合。开关刻意不进入 `captureState`，因此不写存档、也不随剧情标记回退。
- */
 interface ActorFlagPort { has(actorId: string): boolean; add(actorId: string): void; delete(actorId: string): void }
 interface BuffResourcePort {
   captureResourceCapacities(actorId: string): ResourceCapacities;
@@ -60,17 +55,14 @@ export interface CombatConditionsState {
   simulationFrameRemainderMs?: number;
 }
 
-/** 逐段斜坡已经叠过的段数：年龄 0 就叠第一段，之后每过一个间隔再叠一段。 */
 function attributeRampSteps(buff: StoredBuff, ramp: { intervalFrames: number }): number {
   const frameAge = buff.nextFrameAge ?? Math.floor(buff.elapsedMs / LOGIC_FRAME_MS);
   return Math.floor(frameAge / ramp.intervalFrames) + 1;
 }
 
-/** 同一种 buff 只保留最强的一份；重新施加较弱效果不会缩短原有效期。 */
 export class CombatConditions {
   private buffs = new Map<string, Map<BattleBuffKey, StoredBuff>>();
   private states = new Map<string, Map<BattleStateKey, StoredState>>();
-  /** 状态节点总数；避免每次施加状态都全量遍历所有角色。 */
   private stateCount = 0;
   private temporary = new Map<string, Map<BattleStatKey, number | { operation: CombatOperation }>>();
   private resourceCapacities = new Map<string, Map<ResourceCapacityKey, number>>();
@@ -96,7 +88,6 @@ export class CombatConditions {
     for (const id of this.states.keys()) this.appearanceChanges.add(id);
     for (const id of this.buffs.keys()) this.appearanceChanges.add(id);
   }
-  /** 只有需要表现的角色进入名单；数值增益和无状态角色不会参与逐帧绘制查询。 */
   activeAppearances(): ReadonlyMap<string, ConditionAppearance> {
     for (const id of this.appearanceChanges) {
       const states = this.activeStates(id), colors = this.appearanceColors(id);
@@ -108,11 +99,6 @@ export class CombatConditions {
     }
     this.appearanceChanges.clear(); return this.appearances;
   }
-  /**
-   * Buff/状态集合的修订号。只在集合真正增删时推进：施加或替换 buff、施加或替换 state、
-   * 显式移除、自然到期删除、`clear`、`remove(actorId)`、`restoreState`。
-   * 计时推进、只读快照和属性临时缓存不改变它。
-   */
   get revision(): number { return this.revisionValue; }
   constructor(resources?: BuffResourcePort, invincibility?: ActorFlagPort, infiniteMana?: ActorFlagPort) {
     this.resources = resources; this.invincibility = invincibility; this.infiniteManaPort = infiniteMana;
@@ -142,7 +128,6 @@ export class CombatConditions {
     });
   }
   restoreState(state: CombatConditionsState): void {
-    // 整份集合被替换：即使内容相同，按版本复用的读取结果也要失效。
     const copy = structuredClone(state);
     this.buffs = new Map(copy.buffs.map(([id, buffs]) => [id, new Map(buffs.map(buff => [buff.id, buff]))]));
     this.states = new Map(copy.states.map(([id, states]) => [id, new Map(states.map(value => [value.id, value]))]));
@@ -157,10 +142,6 @@ export class CombatConditions {
     const value = this.temporary.get(actorId)?.get(id);
     return typeof value === 'number' ? value : undefined;
   }
-  /**
-   * 是否有增益会按时间改变蓝耗修正。
-   * 属性增长不进 `revision`，所以调用方不能把蓝耗结果长期缓存；命中时改为每次现算。
-   */
   hasManaCostAttributeRamp(actorId: string): boolean {
     for (const buff of this.buffs.get(actorId)?.values() ?? [])
       for (const ramp of buff.effect.attributeRamps ?? [])
@@ -243,7 +224,6 @@ export class CombatConditions {
         const timing = initializeState(state);
         if (timing) this.applyStateFrames(actorId, state, timing.lastActiveFrame, sourceId);
         else {
-          // 同名 Buff 刷新时先经过了 removeBuff；若本次刷新被目标抵抗，必须恢复原有同名控制节点而非意外解控。
           const preserved = preservedStates.get(state);
           if (preserved) this.storeState(actorId, preserved);
         }
@@ -252,7 +232,6 @@ export class CombatConditions {
       } else if (effect.simulationFrames) {
         this.applyStateFrames(actorId, state, effect.simulationFrames.lastActiveFrame, sourceId);
       } else this.applyState(actorId, state, effect.durationMs, sourceId);
-      // 初始化拒绝仍会将已有同名节点关联给当前Buff，保留它的来源和年龄。
       const current = this.states.get(actorId)?.get(state);
       if (current) current.ownerBuff = id;
     }
@@ -273,14 +252,12 @@ export class CombatConditions {
     const removed = own.delete(state.id);
     if (removed) this.stateCount--;
     if (this.stateCount >= MAX_STATE_NODES) {
-      // 容量不足时旧节点已经被删掉，这也是一次真实变化。
       if (removed) this.changed(actorId);
       return false;
     }
     this.invalidateStateAttributes(actorId, state.id);
     own.set(state.id, state); this.states.set(actorId, own); this.stateCount++; this.changed(actorId); return true;
   }
-  /** 显式解除当前节点时一并移除它的母Buff；自然到期只删节点。 */
   removeState(actorId: string, id: BattleStateKey, sourceId?: string): void {
     const state = this.states.get(actorId)?.get(id);
     if (!state || (sourceId !== undefined && state.sourceId !== sourceId)) return;
@@ -297,13 +274,11 @@ export class CombatConditions {
   update(deltaMs: number, onTick?: (tick: PeriodicTick) => void): void {
     if (!Number.isFinite(deltaMs) || deltaMs <= 0) return;
     this.clockRevision++;
-    // 没有任何状态或增益时，下面只会扫空表；直接返回，不建快照、不推进帧计时。
     if (!this.states.size && !this.buffs.size) return;
     const statesAtStart: { actorId: string; own: Map<BattleStateKey, StoredState>; state: StoredState }[] = [];
     for (const [actorId, own] of this.states) for (const state of own.values()) if (!state.simulationFrames) statesAtStart.push({ actorId, own, state });
     const buffsAtStart: { actorId: string; own: Map<BattleBuffKey, StoredBuff>; buff: StoredBuff }[] = [];
     for (const [actorId, own] of this.buffs) for (const buff of own.values()) if (!buff.effect.simulationFrames) buffsAtStart.push({ actorId, own, buff });
-    // 帧计时先按每个边界推进；毫秒计时仍只推进本次调用开始时存在的节点。
     this.advanceSimulationFrames(deltaMs, onTick);
     for (const { actorId, own, buff } of buffsAtStart) {
       const id = buff.id;
@@ -436,7 +411,6 @@ export class CombatConditions {
     }
     return false;
   }
-  /** 角色身上是否仍有会持续扣血的周期效果（用于定时检查点避开带毒/流血濒死现场，放行纯特效与治疗增益）。 */
   hasHarmfulPeriodic(actorId: string): boolean {
     const own = this.buffs.get(actorId);
     if (!own) return false;
@@ -446,7 +420,6 @@ export class CombatConditions {
     }
     return false;
   }
-  /** 结算内部复用只读定义；计时和叠层保存在 StoredBuff，不修改反应描述。 */
   activeBuffReactions(actorId: string): readonly BuffReaction[] {
     const buffs = this.buffs.get(actorId);
     if (!buffs?.size) return NO_BUFF_REACTIONS;
@@ -456,12 +429,10 @@ export class CombatConditions {
     return reactions;
   }
 
-  /** 只读取当前生效的来源，副本与内部 Buff 的属性及寿命互不影响。 */
   buffReactions(actorId: string): readonly BuffReaction[] {
     return structuredClone(this.activeBuffReactions(actorId));
   }
   buffLoopFrames(actorId: string): readonly BuffLoopFrame[] {
-    // 绝大多数角色没有持续特效；别为每帧的每个角色分配临时数组。
     if (!this.buffs.get(actorId)?.size) return NO_BUFF_LOOPS;
     const cached = this.loopFrames.get(actorId); if (cached?.clock === this.clockRevision) return cached.frames;
     const frames = [...this.buffs.get(actorId)!.values()].reverse().flatMap(buff => {
@@ -479,16 +450,11 @@ export class CombatConditions {
   canTarget(actorId: string, { hostile = true }: { hostile?: boolean } = {}): boolean { return this.capabilities(actorId, hostile).canTarget; }
   /** 原版状态 14（damage-immune）的整单元门槛：敌对单元在 `ProcessActUnit` 入口直接失败。 */
   canReceiveDamage(actorId: string): boolean { return this.capabilities(actorId).canReceiveDamage; }
-  /** HP 伤害门：GM 调试无敌与状态 14 都挡伤害；状态、增益等非伤害效果不受 GM 无敌影响。 */
   canLoseHealth(actorId: string): boolean { return !this.isInvincible(actorId) && this.canReceiveDamage(actorId); }
-  /** MP 扣除门：GM 调试无限蓝期间技能费用与吸蓝都不扣 MP，与无敌独立。 */
   losesMana(actorId: string): boolean { return !this.isInfiniteMana(actorId); }
   canAutoApproach(actorId: string): boolean { return this.capabilities(actorId).canAutoApproach; }
-  /** 药水病禁药：只挡一次性恢复物品，再生药水不受影响。 */
   canUseRecoveryItems(actorId: string): boolean { return this.capabilities(actorId).canUseRecoveryItems; }
-  /** 药水病禁技能：原版只拦快捷栏输入，AI 直接起手不经过这里。 */
   canUseSkillShortcuts(actorId: string): boolean { return this.capabilities(actorId).canUseSkillShortcuts; }
-  /** 睡眠和眩晕都阻止主动动作。 */
   cannotAct(actorId: string): boolean { return !this.canAct(actorId); }
   snapshot(actorId: string): readonly ActiveCondition[] {
     return [
@@ -496,14 +462,12 @@ export class CombatConditions {
       ...[...this.states.get(actorId)?.values() ?? []].map(state => ({ kind: 'state' as const, id: state.id, strength: 0, remainingMs: state.remainingMs, sourceId: state.sourceId, stackCount: 1, ...(state.ownerBuff ? { ownerBuff: state.ownerBuff } : {}) }))
     ];
   }
-  /** 该角色身上某条增益的总寿命上限（帧）。没挂这条增益、或它不走帧计时时返回 undefined。 */
   buffLifetimeFrames(actorId: string, id: BattleBuffKey): number | undefined {
     return this.buffs.get(actorId)?.get(id)?.effect.simulationFrames?.lastActiveFrame;
   }
   appearanceColors(actorId: string): readonly { red: number; green: number; blue: number }[] | undefined {
     const buffs = this.buffs.get(actorId);
     if (!buffs?.size) return undefined;
-    // 等价于 reverse().find：后加上的 buff 优先。
     let found: readonly { red: number; green: number; blue: number }[] | undefined;
     for (const buff of buffs.values()) if (buff.effect.appearanceColors?.length) found = buff.effect.appearanceColors;
     return found;
@@ -538,7 +502,6 @@ export class CombatConditions {
     const effectiveDefense = calculateEffectiveDefense(defense, defenseRate);
     const rawPhysicalResistance = base.defense === undefined ? value('physicalResistanceBonus', base.physicalResistance) :
       physicalResistanceFor(effectiveDefense, base.level) + value('physicalResistanceBonus', base.physicalResistanceBonus ?? 0);
-    // 狂战士防御侧：只对非负减伤率扣自身比例，装备者因此承受更多物理伤害。
     const zealotRate = Math.max(0, value('zealotRate', base.zealotRate ?? 0));
     const physicalResistance = rawPhysicalResistance - Math.trunc(Math.max(0, rawPhysicalResistance) * zealotRate / PER_MILLE);
     const magicResistance = value('magicResistance', base.magicResistance ?? 0);
@@ -553,7 +516,6 @@ export class CombatConditions {
       evasionBonus: value('evasionBonus', base.evasionBonus),
       hitBonus: value('hitBonus', base.hitBonus), hitBase: value('hitBase', base.hitBase), evasionBase: value('evasionBase', base.evasionBase),
       weaponBlock: value('weaponBlock', base.weaponBlock), maxHealth: value('maxHealth', base.maxHealth ?? 0),
-      // 原版 GetAttr20 在实际副手不是盾时把盾挡直接清零：技能与增益都加不出虚拟盾。
       shieldBlock: eligibleShieldBlock(value('shieldBlock', base.shieldBlock), equipment.offhandShield !== false)
     };
   }

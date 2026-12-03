@@ -67,15 +67,11 @@ export class WorldOutfits {
   private readonly companionWardrobes = new Map<string, WardrobePort>();
   private readonly companionAssets = new Map<string, AssetLease>();
   private readonly companionOutfits = new Map<string, { actor: ActorDefinition }>();
-  /** 菜单预览单独准备的外观；与世界外观分开持有，互不释放对方的纹理。 */
   private readonly companionPreviews = new Map<string, { actor: ActorDefinition; equipment: string; learned: string }>();
   private readonly companionPreparations = new Map<string, { equipment: string; learned: string; promise: Promise<void> }>();
-  /** 已经合成了整套动作的伙伴。 */
   private readonly companionFull = new Set<string>();
-  /** 招募时预拼、准备上阵前也要保留的外观；最多留最近两套。 */
   private readonly companionPinned = new Set<string>();
   private readonly companionLearned = new Map<string, string>();
-  /** 最近一次为菜单预览准备的成员；LRU 淘汰时要保留它的外观纹理。 */
   private companionPreviewId?: string;
   private readonly projectedMemberEquipment = new Map<string, string>();
   projectedPlayerEquipment = '';

@@ -17,11 +17,9 @@ test('conditions resume periodic damage, expiry and temporary attributes at the 
   conditions.update(1250);const saved=conditions.captureState();
   conditions.update(5000);assert.equal(conditions.hasState('player','stun'),false);
   conditions.restoreState(saved);let ticks=0;
-  // 保存点是第 20 帧结束、余 50ms：下一帧在 10ms 后，再过 9 帧到第 29 帧，第 30 帧才跳脉冲。
   conditions.update(9+10*60,()=>ticks++);assert.equal(ticks,0);
   conditions.update(60,()=>ticks++);assert.equal(ticks,unit.ranks[0].effect.periodic.length);
   assert.equal(conditions.attribute('enemy','criticalRate',100),150);
-  // 眩晕按保存时剩余的 1750ms 继续计时；到此已过 669ms。
   conditions.update(1080);assert.equal(conditions.hasState('player','stun'),true);
   conditions.update(1);assert.equal(conditions.hasState('player','stun'),false);
   saved.buffs[0][1][0].remainingMs=0;

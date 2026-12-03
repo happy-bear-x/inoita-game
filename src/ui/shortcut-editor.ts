@@ -18,7 +18,6 @@ interface ShortcutEditorHost {
   readonly prompt: DomLabel | undefined;
   acknowledge(): void;
 }
-/** 一次快捷键登记持有自己的对象、分组和槽位节点。 */
 export class ShortcutEditor {
   private readonly app: Pick<StoryUIContext, 'battleCatalog' | 'controlSkin' | 'controlLayout'>;
   private readonly session: Session;
@@ -36,7 +35,6 @@ export class ShortcutEditor {
   private assignShortcut(slot: number): void {
     const edit = this.shortcutEdit; if (!edit) return;
     const current = this.shortcutBar().page(edit.page)[slot];
-    // 技能槽再点一次就是取消；物品沿用原版行为，点击只重新落格。
     const same = edit.kind === 'skill' && current?.kind === 'skill' && current.id === edit.id;
     this.busy = true;
     try { this.shortcutBar().assign(edit.page, slot, same ? null : { kind: edit.kind, id: edit.id }); }
@@ -51,12 +49,9 @@ export class ShortcutEditor {
     const edit = this.shortcutEdit, screen = this.host.screen, skin = this.app.controlSkin;
     if (!edit || !screen) return;
     screen.clear(); this.shortcutSlots = []; const v = screen, { scale, anchor } = controlPlacement(), positions = resolveControlLayout(controlViewport(), this.app.controlLayout.snapshot());
-    // 顶部提示：原版 `GRPX_DrawStringWithFont(TEXTDATABASE[146], 屏宽/2, 110)`，白字居中。
     this.placePrompt();
-    // 攻击按钮是轮盘的中心锚点，登记屏也要按当前布局画出来；只画槽位会让中间空一块。
     const attack = positions.attack, attackWidth = CONTROL_SIZES.attack.width * attack.userScale, attackHeight = CONTROL_SIZES.attack.height * attack.userScale;
     v.image(skin.button, attack.x / scale - attackWidth / 2, attack.y / scale - attackHeight / 2, attackWidth, attackHeight);
-    // 六个圆槽：输入矩形与槽框都乘设备倍率，换组后沿用同一个槽位的尺寸。
     for (let slot = 0; slot < SHORTCUT_SLOT_COUNT; slot++) {
       const point = positions[`slot-${slot}` as ControlId], userScale = point.userScale;
       const slotFrame = CONTROL_SIZES.slot.width * userScale, input = 80 * userScale, slotBleed = (slotFrame - input) / 2;
@@ -65,13 +60,11 @@ export class ShortcutEditor {
       hit.addAt(v.image(skin['slot-shadow'], -slotBleed, -slotBleed, slotFrame, slotFrame), 0); hit.addAt(v.image(skin['slot-ring'], -slotBleed, -slotBleed, slotFrame, slotFrame), 1);
       this.shortcutSlots.push({ button: hit, scale: userScale, input });
     }
-    // 换组按钮：共享交换键尺寸，动作是整组切换（`UIShortcutMenu_ButtonScrollExe @0x161368`）。
     const swapUserScale = positions.swap.userScale, swapFrame = CONTROL_SIZES.swap.width * swapUserScale;
     const swap = v.button('', positions.swap.x / scale - swapFrame / 2, positions.swap.y / scale - swapFrame / 2, swapFrame, swapFrame,
       () => { if (this.shortcutEdit) { this.shortcutEdit.page = (this.shortcutEdit.page + 1) % SHORTCUT_PAGE_COUNT; this.updateShortcutSlots(); } },
       { bare: true, pressed: skin['swap-pressed'] }).setData('label', '切换技能组');
     swap.addAt(v.image(skin.swap, 0, 0, swapFrame, swapFrame), 0);
-    // 待登记的对象：原版把它画在一个单独的圆框容器里，位置见 `PENDING_OFFSET`。
     const slotFrame = CONTROL_SIZES.slot.width, size = this.shortcutIconSize(edit), icon = this.shortcutIcon(edit), pending = { x: anchor.x + PENDING_OFFSET.x, y: anchor.y + PENDING_OFFSET.y };
     v.image(skin['slot-shadow'], pending.x - slotFrame / 2, pending.y - slotFrame / 2, slotFrame, slotFrame);
     v.image(skin['slot-ring'], pending.x - slotFrame / 2, pending.y - slotFrame / 2, slotFrame, slotFrame);

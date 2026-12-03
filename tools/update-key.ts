@@ -44,7 +44,6 @@ export function readUpdatePublicKey(): KeyObject {
   });
 }
 
-/** 首次调用生成私钥并写出公钥；之后只同步公钥，不覆盖私钥。 */
 export function ensureUpdateKey(): UpdateKey {
   mkdirSync(UPDATE_KEY_DIR, { recursive: true, mode: 0o700 });
   let privateKey = tryReadUpdateKey();

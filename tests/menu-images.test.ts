@@ -20,7 +20,6 @@ function framesOf(data: string): Record<string, unknown> {
   return meta.frames;
 }
 
-/** 菜单图片要么作为单文件留在 public，要么已经在图集页里有一帧。 */
 function shippedImage(raw: string): boolean {
   const file = raw.replace(/^\/+/, '');
   if (existsSync(resolve('public', file))) return true;

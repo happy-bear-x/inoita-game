@@ -24,12 +24,9 @@ interface FriendlySummonNavigationSnapshot {
   canStandXY?(x: number, y: number): boolean;
 }
 export interface FriendlySummonPort extends EnemyPort {
-  /** 世界只提供已经接战的敌人；点选和接近本身不构成接战。 */
   tactics(): FriendlySummonTactics;
   navigationSnapshot(): FriendlySummonNavigationSnapshot;
-  /** 再次核对整队脱战、安全落点并移动实体，成功时返回 true。 */
   tryRecall(): boolean;
-  /** 自主索敌是否允许以该敌人为目标；展示型场景物件必须返回 false。 */
   autonomousTarget(id: string): boolean;
 }
 const FRIENDLY_SUMMON_AI = {
@@ -69,7 +66,6 @@ export interface FriendlySummonState {
   combat?: CombatSnapshot;
 }
 
-/** 存档以静止状态恢复；运行中的寻路任务和短期战术记忆不跨读档。 */
 export function friendlySummonStationaryState(saved: FriendlySummonState): FriendlySummonState {
   return {
     ownerId: saved.ownerId, role: saved.role, state: 'idle', returning: false, clock: 0, accumulator: 0,
@@ -101,7 +97,6 @@ function routeLength(start: Point, path: readonly Point[]): number {
   return total;
 }
 
-/** 玩家侧召唤物只决定战术和路径，攻击周期仍由共用战斗控制器执行。 */
 export class FriendlySummonController {
   readonly combatController: CombatController;
   private state: SummonState = 'idle';
@@ -143,7 +138,6 @@ export class FriendlySummonController {
     this.id = id; this.ownerId = ownerId; this.role = role; this.behavior = behavior; this.attack = attack; this.port = port;
     this.combatController = sharedCombat ?? new CombatController(id, attack, {
       ...port,
-      // 普攻只在射程内起手；受命动作也不能绕过有预算的寻路走直线。
       approachTarget: () => false,
     });
   }
@@ -266,12 +260,6 @@ export class FriendlySummonController {
     if (Math.floor(targetDistance(actor.position, target.position) / 8) > enemyAwarenessRangeUnits(this.behavior, bounds)) return false;
     return this.behavior.engagement === 'map-wide' || this.canAttackFrom(actor.position, target.position);
   }
-  /**
-   * 协战查询圆：主人周围 192px 已覆盖 128px 协战和 192px 承诺目标两种范围；
-   * 再用召唤物自身警戒圆覆盖主动发现。validTarget 对每个候选都要求主人距离
-   * 不超过 192px，所以这个并集是最终候选的上界。全图警戒不再额外放大召唤物圆，
-   * 因为承诺目标仍受主人 192px 限制。
-   */
   private nearbyCandidates(actor: Combatant, owner: Combatant): Combatant[] {
     const nearby = this.port.nearbyCandidates;
     if (!nearby) return this.port.candidates();
@@ -371,7 +359,6 @@ export class FriendlySummonController {
         if (frozen.canStand(point) && (kind === 'follow' || (attackDistance(point, actorBounds, destination, bounds) <= range && this.canAttackFrom(point, destination)))) { landing = point; break; }
       }
     }
-    // 落点本身直线可达时不创建搜索任务；需要绕墙或落点被挡时才走 A*。
     if (landing && this.canMove(actor) && canTraverse(actor.position, landing, frozen.canStand)) {
       this.search = undefined; this.nextSearchAt = this.clock + FRIENDLY_SUMMON_AI.decisionMs;
       if (kind === 'follow') {
@@ -508,8 +495,6 @@ export class FriendlySummonController {
     const ownerDistance = distance(actor.position, owner.position);
     this.farElapsed = ownerDistance > FRIENDLY_SUMMON_AI.farRecallPx ? this.farElapsed + LOGIC_FRAME_MS : 0;
     const following = this.returning || (!this.targetId && this.followActive);
-    // 贴身的正常待机不该反复清零计时；但主人就在 64px 内、召唤物却被地形隔开时，
-    // 它同样需要走一次召回，否则会一直停在墙的另一侧。
     const blockedPath = this.followUnreachable || (this.pathTargetId === owner.id && this.path.length > 0);
     if (!following || this.combatController.actionState() !== 'idle' || (ownerDistance <= FRIENDLY_SUMMON_AI.returnStopPx && !blockedPath)) { this.resetStuck(); return; }
     if (!this.progressOrigin) this.progressOrigin = { ...actor.position };

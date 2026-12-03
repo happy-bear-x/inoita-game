@@ -5,7 +5,6 @@ export const DESCRIPTION_TEXT = TEXT_COLORS.white;
 
 interface BagRect { x:number; y:number; width:number; height:number }
 
-/** 与商店分类栏共用的侧边分类文字字号（57×57 格）。 */
 export const SIDE_FILTER_TEXT_SIZE = 19;
 
 const DESCRIPTION_MENU_BUTTON_STRIDE = 126;
@@ -32,7 +31,6 @@ export const DESCRIPTION_PANEL = {
     offsets: { 1: DESCRIPTION_MENU_BUTTON_STRIDE, 2: 64, 3: 0 } as Record<number, number> },
 };
 
-/** 按被遮盖栏的宽度双向平移说明面板子件，保持右侧留边一致。 */
 export function descriptionPanel(width:number) {
   const base = DESCRIPTION_PANEL, shrink = base.width - width;
   return {

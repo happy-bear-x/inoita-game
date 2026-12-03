@@ -188,7 +188,6 @@ export class CombatSkillAssetManager {
     const playerGateChanged = playerGate !== this.playerSkillGate;
     const playerSignature = playerGateChanged ? this.playerSkillSignatureNow() : this.playerSkillSignature;
     let playerChanged = playerGateChanged && playerSignature !== this.playerSkillSignature;
-    // 只是拾取/数量变化这类不改变装备签名的门控变化：直接推进门控，不补载。
     if (playerGateChanged && !playerChanged) this.playerSkillGate = playerGate;
     if (playerChanged && !this.retryReady('player', playerSignature)) playerChanged = false;
 

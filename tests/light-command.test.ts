@@ -49,7 +49,6 @@ test('the first pulse runs at age zero and the buff ends after the inclusive thr
   conditions.applyBuff('ally','light-command',1002,unit.ranks[0]!.effect,'priest');
   conditions.update(0,()=>ages.push(at));
   for(let step=1;step<=302;step++){at=step*60;conditions.update(60,()=>ages.push(at));}
-  // 第一拍落在首个处理步（年龄0），此后每30帧一拍，最后一拍在年龄300。
   assert.deepEqual(ages,[60,1860,3660,5460,7260,9060,10860,12660,14460,16260,18060]);
   assert.equal(conditions.hasBuff('ally','light-command'),false);
 });

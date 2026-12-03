@@ -40,7 +40,6 @@ function pngInfo(file: string): PngInfo {
     hash: createHash('sha256').update(bytes).digest('hex') };
 }
 
-/** 内容里的路径统一成 `assets/...`；不是素材路径时返回 undefined。 */
 function assetPath(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const file = value.replace(/^\//, '');
@@ -52,33 +51,13 @@ function contentPaths(value: unknown): unknown[] {
 }
 
 export interface UiAtlasGroup {
-  /** 加载包名；同一组的图共用一个或多个图集页。 */
   name: string;
-  /** 组内按批装页：不同加载时机的小批各自从新页开始，避免互相提前拉取。 */
   batches: string[][];
   files: string[];
 }
 
-/**
- * 运行时通过 DOM 图片缓存或 UI 图集路径读取的静态图片，按加载包分组。
- *
- * 分组是为了让每个界面只下载自己马上要画的页：打开标题页不会拉菜单页，
- * 打开菜单也不会拉世界立绘页。同一张图只归一组，先出现的组优先。
- *
- * 留在图集外、继续按原文件路径加载的图：
- * - `COMMON_BUTTON_IMAGES`：共用按钮皮肤按整张纹理取图，和图集切片不能混用；
- * - `TITLE_MESSAGE_ASSETS`：标题页只加载这 7 张提示条，进图集会提前拉整页；
- * - `story.assets['quest-popup-window']`：任务窗按整张纹理使用，保留原排除理由；
- * - `controlSkinAssets`：控件皮肤的文件路径同时是 Phaser 纹理键；
- * - `status-hud` 的 `overhead-frame`/`overhead-leader`：世界头顶血条由 Phaser 直接取纹理；
- * - 小地图的 ready/active/available：头顶任务图标由 Phaser 直接取纹理；
- * - 职业选择背景：由 Phaser 场景直接取纹理；
- * - 标题页背景和 logo：`index.html` 直接按原路径预载，必须保留单文件。
- * 另外非 PNG、或单边加渗色边后超过 2048 的图也退回单文件。
- */
 interface UiAtlasPlan {
   groups: UiAtlasGroup[];
-  /** 内容和更早加载包里的文件相同的路径 → 已存在的规范帧。 */
   shared: Map<string, string>;
 }
 
@@ -107,7 +86,6 @@ function planUiAtlas(): UiAtlasPlan {
     story.assets['minimap-active'],
     story.assets['minimap-available'],
     story.assets['minimap-talk'],
-    // index.html 直接预载这两张图，必须保留原路径，否则启动时会出现两次 404。
     'assets/ui/title-menu/background.png',
     'assets/ui/title-menu/logo.png'
   ].map(assetPath).filter((file): file is string => !!file));
@@ -118,7 +96,6 @@ function planUiAtlas(): UiAtlasPlan {
     ...contentPaths(statusHud.buffIcons?.catalog),
     ...MINIMAP_ASSETS.map(key => story.assets[key])
   ];
-  // 世界立绘和对白要用时不一定同时出现，和职业选择页的界面图分开装页。
   const storyBatches: unknown[][] = [
     contentPaths(story.portraits),
     [...contentPaths(storyClasses.assets),
@@ -129,7 +106,6 @@ function planUiAtlas(): UiAtlasPlan {
   const claimed = new Set<string>();
   const canonicalByHash = new Map<string, string>();
   const shared = new Map<string, string>();
-  /** 从候选里挑出能进图集的 PNG；同一文件只归入第一个认领它的组。 */
   const take = (name: string, batches: unknown[][]): UiAtlasGroup => {
     const kept: string[][] = [];
     const all = new Set<string>();
@@ -142,7 +118,6 @@ function planUiAtlas(): UiAtlasPlan {
         const info = pngInfo(file);
         if (info.w + PADDING * 2 > MAX_SIZE || info.h + PADDING * 2 > MAX_SIZE) continue;
         claimed.add(file);
-        // 同一内容只铺一个帧；后来的路径直接指向先出现的那个帧。
         const canonical = canonicalByHash.get(info.hash);
         if (canonical) { shared.set(file, canonical); continue; }
         canonicalByHash.set(info.hash, file);
@@ -156,9 +131,6 @@ function planUiAtlas(): UiAtlasPlan {
     return { name, batches: kept, files: [...all].sort() };
   };
 
-  // 小地图图同时出现在菜单目录和 HUD 加载包里；先归 HUD，菜单页就不会多带它们。
-  // 标题页首屏优先认领自己的小图，否则会被 menu/core 的大页拖住；菜单之后再引用这些图，
-  // 只需要多拉这张很小的标题页。
   const hudGroup = take('hud/status/minimap', [hud]);
   const titleGroup = take('title', [title]);
   const menuGroup = take('menu/core', [menuCore]);
@@ -173,18 +145,15 @@ export function uiAtlasGroups(): UiAtlasGroup[] {
   return planUiAtlas().groups;
 }
 
-/** 内容重复、共用更早加载包帧的路径。 */
 export function uiAtlasSharedFiles(): ReadonlyMap<string, string> {
   return planUiAtlas().shared;
 }
 
-/** 全部进入 UI 图集的文件路径；同一内容只保留一个规范帧，但每个路径都有映射。 */
 export function uiAtlasFiles(): string[] {
   const plan = planUiAtlas();
   return [...plan.groups.flatMap(group => group.files), ...plan.shared.keys()].sort();
 }
 
-/** 进入图集的文件内容摘要；菜单图改了但没重跑图集时，构建期直接失败。 */
 export function uiAtlasSourceDigest(): string {
   const hash = createHash('sha256');
   for (const file of uiAtlasFiles()) {
@@ -207,22 +176,15 @@ interface PageBuild {
 
 interface AtlasBuild {
   pages: PageBuild[];
-  /** 文件 → 该文件内容对应的规范帧（同一内容的多个文件共用一个帧）。 */
   canonical: Map<string, string>;
 }
 
-/**
- * 先按加载包分组，每组从新页开始；组内再按高度做货架装箱。
- * 一页超过 2048 就换下一页，但不会跨组混装。
- * 帧名用文件路径，和图标图集一致，运行时按文件路径取 `{ key, frame }`。
- */
 export function packUiAtlas(): AtlasBuild {
   const plan = planUiAtlas();
   const pages: PageBuild[] = [];
   const canonical = new Map<string, string>();
 
   for (const group of plan.groups) {
-    // 每批从新页开始；职业选择页的界面图不会和对白立绘混在同一页。
     for (const batch of group.batches) {
       const entries = batch.map(file => {
         const bytes = fs.readFileSync(sourceAssetPath(file));
@@ -258,7 +220,6 @@ export function packUiAtlas(): AtlasBuild {
       for (const file of batch) canonical.set(file, file);
     }
   }
-  // 同内容的额外路径不重复铺帧，直接映射到先出现的那一帧。
   for (const [file, source] of plan.shared) canonical.set(file, source);
 
   return { pages, canonical };
@@ -275,7 +236,6 @@ interface UiAtlasWriteResult {
 export async function writeUiAtlas(): Promise<UiAtlasWriteResult> {
   const groups = uiAtlasGroups();
   const packed = packUiAtlas();
-  // 6 页左右，解码后同时驻留约 80 MB，直接并发编码。
   const pageInfo = await Promise.all(packed.pages.map(async (page, index) => {
     const image = `${PREFIX}-${index}.${ATLAS_IMAGE_EXTENSION}`, data = `${PREFIX}-${index}.json`;
     const atlas = new PNG({ width: page.width, height: page.height });
@@ -322,7 +282,6 @@ export async function writeUiAtlas(): Promise<UiAtlasWriteResult> {
       group: page.group, bytes: bytes.byteLength };
   }));
 
-  // 页数变少时删掉上一轮的页，避免 public 里留下不会再被引用的旧图集。
   const directory = path.join(PUBLIC, path.dirname(PREFIX));
   const keep = new Set(pageInfo.flatMap(page => [page.file, page.data]).map(file => path.basename(file)));
   for (const name of fs.readdirSync(directory)) {

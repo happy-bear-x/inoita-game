@@ -10,7 +10,6 @@ const invoke=(host:object,key:string,...args:unknown[])=>{
 };
 const clocks=new WeakMap<object,CombatRuntime>();
 
-/** 视觉桩只收集输出；动作派发来自领域入口。 */
 export function dispatchFrame(presenter:object,...args:Parameters<CombatActionDispatcher['frame']>):void {
   const action=args[0];
   const runtime=clocks.get(presenter)??new CombatRuntime(()=>0);
@@ -37,7 +36,6 @@ export function dispatchFrame(presenter:object,...args:Parameters<CombatActionDi
   }).frame(...args);
 }
 
-/** 测试桩的动画通知只提供经过的时间，结算仍由 CombatRuntime 执行。 */
 export function playCombat(presenter:object,action:ActionPlayback,frame:(index:number)=>void,complete:()=>void):()=>void {
   const visual=invoke(presenter,'visual',action.caster.id) as {actor:{clips:Record<string,{frames:number}>};layers:Array<{on(name:string,fn:(...args:unknown[])=>void):void;off(name:string,fn:(...args:unknown[])=>void):void}>};
   const name=action.skill?(action.skill.clips?.[action.facing]??`skill-${action.skill.id}-${action.facing}`):action.basicAttack?.clips[action.facing];

@@ -15,7 +15,6 @@ export type KeyBindingAction = typeof KEY_ACTIONS[number];
 export const SKILL_BINDING_ACTIONS = KEY_ACTIONS.filter(action => action.startsWith('skill.')) as readonly KeyBindingAction[];
 
 export interface KeyBinding {
-  /** `KeyboardEvent.code`，例如 `KeyW`、`Digit1`、`ArrowUp`。 */
   code: string;
   shift: boolean;
   ctrl: boolean;
@@ -25,7 +24,6 @@ export interface KeyBinding {
 
 const binding = (code: string): KeyBinding => ({ code, shift: false, ctrl: false, alt: false, meta: false });
 
-/** 默认键：WASD 移动、Q/E 切人、数字键 1–6 放快捷位、空格切组、M 开菜单。 */
 export const DEFAULT_KEY_BINDINGS: Readonly<Record<KeyBindingAction, KeyBinding>> = {
   'move.up': binding('KeyW'),
   'move.down': binding('KeyS'),
@@ -108,7 +106,6 @@ const KEY_LABELS: Readonly<Record<string, string>> = {
   MetaRight: 'Command'
 };
 
-/** `KeyboardEvent.code` / `event.key` 的合法形状；所有标准 code 都是字母开头的单词。 */
 const CODE_PATTERN = /^[A-Za-z][A-Za-z0-9]*$/;
 
 function keyLabel(code: string): string {
@@ -126,12 +123,10 @@ export function bindingFromEvent(event: KeyboardEvent): KeyBinding | undefined {
   return { code, shift: event.shiftKey, ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey };
 }
 
-/** 规范串：修饰位按 Shift、Ctrl、Alt、Meta 的顺序加前缀。 */
 export function bindingKey(binding: KeyBinding): string {
   return `${binding.shift ? 'Shift+' : ''}${binding.ctrl ? 'Ctrl+' : ''}${binding.alt ? 'Alt+' : ''}${binding.meta ? 'Meta+' : ''}${binding.code}`;
 }
 
-/** 解析规范串；格式不对时返回 undefined。 */
 export function bindingFromKey(value: string): KeyBinding | undefined {
   if (!value) return undefined;
   const parts = value.split('+');
@@ -148,7 +143,6 @@ export function bindingFromKey(value: string): KeyBinding | undefined {
   return result;
 }
 
-/** 给玩家看的键名：`KeyW → W`、`Digit1 → 1`、`ArrowUp → ↑`、`Shift+KeyW → Shift+W`。 */
 export function formatBinding(binding: KeyBinding): string {
   return `${binding.shift ? 'Shift+' : ''}${binding.ctrl ? 'Ctrl+' : ''}${binding.alt ? 'Alt+' : ''}${binding.meta ? 'Command+' : ''}${keyLabel(binding.code)}`;
 }

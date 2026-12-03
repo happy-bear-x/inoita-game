@@ -100,7 +100,6 @@ test('valid empty-hand shield waits retain intermediate equipment animation leng
     assert.deepEqual(f.select(),{kind:'animation-unavailable',durationFrames:128});
     for(const [kind,frames]of [['dagger',5],['two-handed',12],['staff',8]] as const){
       delete f.equipment['off-hand'];f.equip(kind);world.combat.updateEquipment();
-      // No intervening attack: changing equipment still updates the existing action's animation length.
       delete f.equipment['main-hand'];f.equip('shield','off-hand');world.combat.updateEquipment();
       assert.deepEqual(f.select(),{kind:'animation-unavailable',durationFrames:frames});
     }

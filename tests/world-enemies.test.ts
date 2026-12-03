@@ -21,7 +21,6 @@ const turtleSpawnIds=()=>turtleMap().enemySpawns!.filter(spawn=>spawn.enemyId===
 const applyScriptWorld=(session:Session,scriptId:string)=>{
   for(const node of campaign.scripts[scriptId]!.nodes)for(const cmd of node.commands)if(cmd.type==='world')session.applyStoryCommands([cmd]);
 };
-/** 复现 event-231 的 remove-enemy：先让当前名册消费命令，写入剧情移除和永久死亡。 */
 const removeStoryTurtles=(session:Session,map:WorldMap):void=>{
   session.applyStoryCommands([{type:'world',command:{kind:'remove-enemy',enemyId:'enemy-meadow-turtle-1',map:map.id,all:true}}]);
   const roster=new WorldEnemyRoster(session,map,[]);
@@ -124,7 +123,7 @@ test('unchanged enemy spawn eligibility does not rescan the map on every battle 
   assert.equal(checks,0,'受伤不改变生成资格，不重扫地图');
   session.enemyDefeated(spawn,120);
   assert.deepEqual(roster.refresh().removed,[spawn.id]);
-  roster.refresh(); // 槽位离场会使可破坏物替换记录失效，允许重新建立一次生成投影。
+  roster.refresh();
   const afterDeath=checks;
   session.advanceGameTime(119);assert.equal(roster.refresh().added.length,0);assert.equal(checks,afterDeath);
   session.advanceGameTime(1);assert.deepEqual(roster.refresh().added.map(value=>value.key),[spawn.id]);
@@ -328,7 +327,6 @@ test('loading a save taken during an active encounter restores its boss',()=>{
   session.applyStoryCommands([{type:'encounter',encounter}]);
   const state=session.captureState();
 
-  // 战败后读取这份存档，走的是新建会话再恢复；遭遇仍是 active，Boss 必须重新出现在名册里。
   const loaded=new Session(campaign);loaded.restoreState(state);
   const roster=new WorldEnemyRoster(loaded,map,[]);
   const key=encounterSpawnId(encounter.id,'boss');
@@ -419,7 +417,6 @@ test('re-entering a different map respawns ordinary enemies but not permanent on
   assert.ok(back.source('map-a-spawn-1'),'重新进图后普通怪恢复');
   assert.equal(back.enemies.some(enemy=>enemy.key==='map-a-spawn-2'),false,'一次性敌人不恢复');
 
-  // 同一张图的场景重建（读档、检查点、同图演出）不是新访问，不能把刚杀的怪刷回来。
   session.enemyDefeated(back.source('map-a-spawn-1')!);
   const rebuilt=new WorldEnemyRoster(session,mapA,[]);
   assert.equal(rebuilt.enemies.some(enemy=>enemy.key==='map-a-spawn-1'),false);
@@ -431,7 +428,6 @@ test('restored breakable identities stay pinned to the saved roster',()=>{
     {id:'slot-b',enemyId:'enemy-base-b',x:16,y:0,breakableEligible:true}
   ]} as unknown as WorldMap;
   const saved=new WorldEnemyRoster(new Session(campaign),map,[],undefined,()=>0).captureState();
-  // 新名册构造时本来会把两个槽都解析成原怪；恢复后必须沿用存档里的罐子身份。
   const restored=new WorldEnemyRoster(new Session(campaign),map,[],undefined,()=>0.9);
   assert.deepEqual(restored.enemies.map(enemy=>enemy.enemyId),['enemy-base-a','enemy-base-b']);
   restored.restoreState(saved);

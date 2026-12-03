@@ -13,16 +13,8 @@ import { GOLD, type ScrollArea, type UiSurface } from '../widgets.ts';
 import { appendDescriptionTextSpecs, layoutDescriptionTextForSurface, type DescriptionTextLayout } from './description-text.ts';
 
 type DescriptionLayout = DescriptionTextLayout;
-/** 面板借宿主的滚动区登记位置，滚动时 DOM 文字才能跟着内容一起移动。 */
 type ScrollFactory = (view: UiSurface, name: string, x: number, y: number, width: number, height: number) => ScrollArea;
 
-/**
- * 技能书页面：从背包点「使用」进入的独立菜单页，和强化台同级。
- *
- * 左框只列当前能升级的技能图标，右框显示所选技能当前等级、使用后的等级变化和下一级数值预览。
- * 确认后才真正消耗技能书，结算走 `Bag.use`，和背包弹层用的是同一条领域路径。
- * 图框、图标、滚动、按钮和文字统一交给菜单 DOM 层。
- */
 export class SkillBookPanel {
   readonly bag: Bag;
   readonly skills: StorySkillProgression;
@@ -38,7 +30,6 @@ export class SkillBookPanel {
   private message = '';
   private scroll?: ScrollArea;
   private offset = 0;
-  /** 这一轮绘制要显示的文字；页面重绘时按 key 复用 DOM 标签。 */
   private textSpecs: MenuTextSpec[] = [];
   private surface?: UiSurface;
   private cells = new Map<string, { button: UiNode; marker?: UiImage; rank: number; rankNodes: UiImage[] }>();
@@ -64,7 +55,6 @@ export class SkillBookPanel {
     return this.catalog.classes.find(entry => entry.id === (this.companion?.classId ?? this.bag.classId))?.skills ?? [];
   }
 
-  /** 技能书页自己的显式状态，供页面签名使用。 */
   get viewModel(): { entryId: string; selected?: string; message: string } {
     return { entryId: this.entryId, selected: this.selected, message: this.message };
   }
@@ -79,7 +69,6 @@ export class SkillBookPanel {
     this.offset = this.scroll?.scrollTop ?? this.offset;
   }
 
-  /** 页面文字交给菜单 DOM 层。 */
   renderText(writer: MenuTextWriter): void {
     for (const spec of this.textSpecs) writer.add(spec);
   }
@@ -100,7 +89,6 @@ export class SkillBookPanel {
     this.drawDetails(v);
   }
 
-  /** 当前能升级的技能；页面只列这些，不能升级的不出现在图标格里。 */
   private get upgradable(): string[] {
     return this.skillIds.filter(id => !this.problemFor(id));
   }
@@ -249,7 +237,6 @@ export class SkillBookPanel {
     });
   }
 
-  /** 断行和行高复用共用排版器（优先零 DOM 测宽）。 */
   private descriptionLayout(view: UiSurface, parts: readonly DescriptionTextPart[], width: number, size: number):
     DescriptionLayout {
     return layoutDescriptionTextForSurface(view, parts, width, size);
@@ -279,7 +266,6 @@ export class SkillBookPanel {
     if (this.surface && this.updatePage) { this.renderGrid(this.surface); this.updateDetails(); } else this.changed();
   }
 
-  /** 绑定具体技能的书只能操作那一门；和 `Bag.use` 取 `source.skill` 优先的规则一致。 */
   private problemFor(id: string): string | undefined {
     const bound = this.bag.get(this.entryId)?.skill;
     if (bound && bound !== id) return '这本书只能提升指定的技能';

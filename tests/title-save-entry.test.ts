@@ -26,7 +26,6 @@ class Button {
   getData(key:string){return this.data.get(key);}
 }
 interface TextNode { value:string; x:number; y:number; size:number; origin:[number,number]; handlers:Map<string,()=>void> }
-/** 标题页的滚动区替身：只记录滚动窗口和内容高度，拖动行为由 ScrollArea 自己的用例覆盖。 */
 interface FakeScroll {
   x:number;y:number;width:number;height:number;extent:number;scrollTop:number;
   content:{list:unknown[];add():void;remove():void;removeAll():void};
@@ -45,9 +44,7 @@ class FakeDomLabel {
   remove(){this.removed=true;}
 }
 
-/** 标题页的菜单画布与删除确认画布共用这一份替身，只有尺寸与 `scene` 相同。 */
 function fakeView(width:number,height:number){
-  /** 图片只被链式调用，不需要真的画出来。 */
   const stub=(_file?:string,_x?:number,y=0,_width?:number,_height?:number,parent?:{list:unknown[]})=>{
     const value:{y:number;active:boolean;element:{remove:()=>void};[key:string]:unknown}={y,active:true,element:{remove(){}}};
     for(const name of ['setOrigin','setFlipY','setDisplaySize','setAlpha','setScale','setPosition'])value[name]=()=>value;
@@ -249,7 +246,6 @@ test('menu draws after assets finish while the scene is paused',async()=>{
 
 test('start opens one auto row plus ten manual slots and an empty slot launches class selection',async()=>{
   const f=await fixture();f.click('开始游戏');assert.deepEqual(f.events,[]);
-  // 空自动槽没有动作，所以只有返回钮、云存档入口与十个手动槽。
   assert.deepEqual(f.view.buttons.map(button=>button.getData('label')),
     ['返回主菜单','云存档',...Array.from({length:10},(_,slot)=>`存档槽 ${slot+1}`)]);
   f.click('存档槽 3');assert.deepEqual(f.events,['new']);
@@ -280,7 +276,6 @@ test('title slots delete a manual save only after the native confirmation',async
   const directAudio:string[]=[];
   Object.defineProperty(f.app,'audio',{value:{ui(name:string){directAudio.push(name);}}});
   f.click('开始游戏');
-  // 自动槽没有管理动作；坏档只能删，不能改名。
   assert(!f.view.buttons.some(button=>String(button.getData('label')).startsWith('自动存档 ')));
   assert(f.view.buttons.some(button=>button.getData('label')==='存档槽 1 改名'));
   assert(!f.view.buttons.some(button=>button.getData('label')==='存档槽 2 改名'));
@@ -290,7 +285,6 @@ test('title slots delete a manual save only after the native confirmation',async
   f.click('存档槽 1 删除');
   assert.equal(f.view.buttons.find(button=>button.getData('label')==='存档槽 1 删除'),deleteButton);
   assert.equal(f.view.scrolls.at(-1),slotsScroll);
-  // 确认之前不动存档，底下的存档页也不接受输入。
   assert.equal(f.entries.has('inotia4.story.v1.slot0'),true);
   assert(f.domTexts().includes('删除后无法恢复，确定删除这个存档？'));
   assert(f.domLabels.some(label=>label.visible&&!label.removed&&label.style.opacity==='0.35'),
@@ -377,7 +371,6 @@ test('title settings keeps every row inside a scrolling panel',async()=>{
     ['返回主菜单','全屏：不支持']);
   assert.deepEqual(f.view.sliders.map(slider=>slider.label),['music','effects']);
   assert(f.view.sliders.every(slider=>slider.value===1),'音频默认满音量');
-  // 选项挂在面板内侧的滚动区：边框不滚，行数再多也只滚动，不会画到边线上。
   const scroll=f.view.scrolls.at(-1);assert.ok(scroll);
   assert.deepEqual([scroll.x,scroll.y,scroll.width,scroll.height],[240,190,720,297]);
   const rows=f.view.buttons.filter(button=>String(button.getData('label')).includes('：'));
@@ -568,7 +561,6 @@ test('the cloud page keeps labels, inputs and notes inside the framed panel',asy
   const f=await fixture(undefined,cloud.port);
   f.click('开始游戏');f.click('云存档');await settle();
   const panel=CLOUD_PAGE.panel;
-  // 图框金线内侧至少留 40 像素；内容不能压在边框上，状态说明必须在可滚动区里。
   const inner={left:panel.x+40,top:panel.y+60,right:panel.x+panel.width-40,bottom:panel.y+panel.height-40};
   const inside=(left:number,top:number,width:number,height:number)=>left>=inner.left&&top>=inner.top&&left+width<=inner.right&&top+height<=inner.bottom;
   for(const text of ['账号','密码']){
@@ -613,7 +605,6 @@ test('cloud login switches to the signed-in actions',async()=>{
   const cloud=cloudStub();
   const f=await fixture(undefined,cloud.port);
   f.click('开始游戏');f.click('云存档');await settle();
-  // 账号/密码现在是云页面板里的内嵌输入框；进入云页后由输入回调写入控制状态。
   f.setCredentials('hero','secret1');
   f.click('登录');await settle();
   assert.deepEqual(cloud.calls,['login','list']);

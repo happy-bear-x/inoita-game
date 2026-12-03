@@ -19,7 +19,6 @@ test('dual wield draws once before reading chance and uses the strict native thr
     assert.equal(chooseDualWield('warrior',true,{random:()=>{order.push('roll');return (roll-.5)/999;},chance:()=>{order.push('chance');return chance;}},dualWieldClasses),expected);
     assert.deepEqual(order,['roll','chance']);
   }
-  // 注入的随机源可能返回 1；掷点范围必须仍夹在 1..999，不能让必中判定变成失败。
   assert.equal(chooseDualWield('warrior',true,{random:()=>1,chance:()=>1000},dualWieldClasses),true);
   const forbidden=()=>assert.fail('ineligible attacks do not roll or read the offhand chance');
   assert.equal(chooseDualWield('warrior',false,{random:forbidden,chance:forbidden},dualWieldClasses),false);

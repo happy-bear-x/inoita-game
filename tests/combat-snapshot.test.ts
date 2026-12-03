@@ -66,7 +66,6 @@ test('ordinary enemy AI restores idle with no old target or route while retainin
   assert.equal(saved.state.failedPathUntil,0);
   assert.deepEqual(saved.state.combat?.cooldowns,before.enemies[0].ai!.state.combat!.cooldowns);
   assert.deepEqual(saved.state.spentOnce,['once-only']);
-  // 旧存档缺少可选字段 failedPathUntil 时仍应向下兼容通过校验。
   const legacy=snapshot();
   const legacyState=enemyState();delete legacyState.failedPathUntil;
   legacy.enemies[0].ai={kind:'enemy',state:legacyState};

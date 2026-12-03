@@ -109,12 +109,10 @@ test('side groups resolve the latest referenced main group as their story anchor
   assert.equal(anchorGroup?.id, 'native-group-17');
   assert.equal(anchorGroup?.kind, 'main');
 
-  // quest-223 同时引用 quest-195 和 quest-215；取故事位置最靠后的 quest-215 所在主线组。
   const hunter = catalog.find(group => group.definition.id === 'native-group-104');
   assert.ok(hunter);
   assert.equal(hunter.definition.title, '猎手的遗物');
   assert.equal(hunter.anchorMainGroupTitle, '获得鑫迪的药');
-  // 没有跨组主线引用的支线退回它前面最近的主线组，不能显示成“没有进度归属”。
   const wolf = catalog.find(group => group.definition.title === '坤特的狼狗')!;
   assert.equal(wolf.anchorMainGroupTitle, '孤立的格鲁曼');
   const earlier = campaign.quests.findIndex(quest => quest.id === 'quest-195');

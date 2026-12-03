@@ -59,7 +59,6 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
     detachGmSessionBridge(app);
     hooks.lifetime.current.abort();
     app.director?.dispose();
-    // 必须显式清掉旧局持有的 'game' 锁：abort 后旧导演回调会被忽略。
     ui.lock(false, 'game');
     app.clearMapPrefetch();
     app.clearStoryPrefetch();

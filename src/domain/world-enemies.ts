@@ -51,10 +51,8 @@ export interface StoryEnemyRemovalSessionPort {
 
 type WorldSpawn = EnemySpawn | CampaignEnemyPlacement;
 
-/** 可破坏景物替换成特殊敌人的百分比权重：5% 出本类景物，7% 出箱子。 */
 const BREAKABLE_SPECIAL_ENEMY_PERCENT = 5;
 const BREAKABLE_BOX_PERCENT = 7;
-/** 权重骰按 0..99 的百分比抽取。 */
 const PERCENT_SCALE = 100;
 
 export interface QuestEnemySnapshot {
@@ -78,26 +76,16 @@ export class WorldEnemyRoster extends EnemyRoster {
   private readonly staticSpawns: readonly WorldSpawn[];
   private readonly questEnemies?: QuestEnemyProvider;
   private readonly breakableSpawn?: 'bush' | 'jar';
-  /** 生产场景传 Math.random；测试和离线验证默认不替换，结果稳定可复现。 */
   private readonly random: () => number;
-  /** 本次进图每个静态生成槽的替换结果；槽位真正离场时清掉，重新掷。 */
   private readonly breakableRolls = new Map<string, string>();
-  /** 可能被可破坏物替换的静态槽，按生成点 id 索引；恢复名册时据此对齐替换结果。 */
   private readonly breakableSlots: ReadonlyMap<string, WorldSpawn>;
-  /** 本次进图累计出现过的任务关键敌人；本次访问内保持原怪不被可破坏景物替换。 */
   private readonly questSpawnIds = new Set<string>();
-  /** 地图静态刷怪槽和战役追加槽；只有这些槽允许任务目标豁免剧情移除。 */
   private readonly staticSpawnIds: ReadonlySet<string>;
-  /** 可破坏物替换结果的版本：缓存重建后必须重新掷骰。 */
   private breakableRevision = 0;
   private spawnsCache?: { sources: ReadonlyMap<string, WorldSpawn>; revision: number; value: readonly WorldSpawn[] };
   private sourceProjection?: { story: number; chests: number; quests: number; questVersion: number; sources: ReadonlySet<string> | undefined; byId: ReadonlyMap<string, WorldSpawn> };
   private spawnIndex?: { spawns: readonly WorldSpawn[]; byId: ReadonlyMap<string, WorldSpawn> };
   private membershipRevision = 0;
-  /**
-   * 完成遭遇的判定缓存。遭遇增删/结算、敌人死亡或捕获、名册整份恢复都会改变对应修订号；
-   * 当前只按这些变化失效，不按渲染帧重算。
-   */
   private completedCache?: { encounterRevision: number; enemySpawnRevision: number; membershipRevision: number; value: readonly StoryEncounter[] };
   private lastRefresh?: { spawns: readonly WorldSpawn[]; enemyRevision: number; questVersion: number; membershipRevision: number; members: ReadonlySet<string>; nextSpawnAt: number };
   private readonly offscreenWaiting = new Map<string, WorldSpawn>();
@@ -127,7 +115,6 @@ export class WorldEnemyRoster extends EnemyRoster {
     this.rawMapSpawns = map.enemySpawns ?? [];
     this.staticSpawns = [...this.rawMapSpawns, ...questSpawns];
     this.staticSpawnIds = new Set(this.staticSpawns.map(spawn => spawn.id));
-    // 只索引原始地图槽和战役追加槽；读档恢复时要靠它把名册里的身份写回替换缓存。
     this.breakableSlots = new Map(this.staticSpawns
       .filter(spawn => 'breakableEligible' in spawn && spawn.breakableEligible)
       .map(spawn => [spawn.id, spawn]));
@@ -159,12 +146,10 @@ export class WorldEnemyRoster extends EnemyRoster {
     for (const placed of this.enemies) {
       const slot = this.breakableSlots.get(placed.key);
       if (!slot) continue;
-      // 任务关键敌人由 breakableSpawnFor 强制恢复原怪并自行删缓存，这里保持一致。
       if (this.questSpawnIds.has(slot.enemyId)) this.breakableRolls.delete(placed.key);
       else this.breakableRolls.set(placed.key, placed.enemyId);
     }
     this.breakableRevision++;
-    // source() 要给死亡结算提供恢复后的真实敌人身份，不能停留在构造时的随机结果。
     this.sources.clear();
     for (const spawn of this.spawns) this.sources.set(spawn.id, spawn);
   }
@@ -211,7 +196,6 @@ export class WorldEnemyRoster extends EnemyRoster {
     const cached = this.completedCache;
     if (cached && cached.encounterRevision === encounterRevision && cached.enemySpawnRevision === enemySpawnRevision &&
       cached.membershipRevision === this.membershipRevision) return cached.value;
-    // 判定仍是“死亡已结算且不是捕获”，不能只看血量是否为 0。
     const value = Object.freeze(this.session.storyWorld.activeEncounters.filter(encounter => encounter.map === this.mapId && encounter.spawns.length > 0 &&
       encounter.spawns.every(spawn => {
         const state = this.session.enemyVitals(encounterSpawnId(encounter.id, spawn.id));
@@ -240,7 +224,6 @@ export class WorldEnemyRoster extends EnemyRoster {
       if (oldView) { oldView.x = view.x; oldView.y = view.y; oldView.width = view.width; oldView.height = view.height; }
       else this.respawnView = { x: view.x, y: view.y, width: view.width, height: view.height };
     } else this.respawnView = undefined;
-    // 镜头移动只复核等待中的生成点；没有可提前刷新的点就沿用正常缓存。
     let offscreenReady = false;
     if (viewChanged) for (const spawn of this.offscreenWaiting.values()) {
       if (this.outsideRespawnView(spawn, view) && this.session.canRespawnEnemy(spawn, true)) { offscreenReady = true; break; }
@@ -257,14 +240,11 @@ export class WorldEnemyRoster extends EnemyRoster {
     for (const placed of [...this.enemies]) {
       const spawn = current.get(placed.key) ?? this.sources.get(placed.key);
       if (!spawn) continue;
-      // 槽位离场（死亡、隐藏、从本次生成集合消失）才丢弃替换结果，下次出现重掷。
       const leaving = !current.has(spawn.id) || !this.spawnAllowed(spawn, view);
-      // 同 key 换身份只是这一槽改了外观，缓存仍是本次访问的结果，下一帧不能再掷一次。
       if (!leaving && placed.enemyId === spawn.enemyId) continue;
       super.removeEnemy(placed.key); present.delete(placed.key); removed.push(placed.key);
       if (leaving && this.breakableRolls.delete(placed.key)) this.breakableRevision++;
     }
-    // 主人从名册消失时，它名下的召唤物也一起离场；否则快照里会留下找不到主人的孤儿召唤。
     const removedSet = new Set(removed);
     for (let changed = true; changed;) {
       changed = false;
@@ -291,7 +271,6 @@ export class WorldEnemyRoster extends EnemyRoster {
       const placed: PlacedEnemy = { key: spawn.id, enemyId: spawn.enemyId, x: spawn.x, y: spawn.y, health: vitals.health, mana: vitals.mana };
       this.restoreEnemy(placed); present.add(spawn.id); added.push(placed);
     }
-    // 生成集合缩小时同步丢弃旧来源，避免同图待久后 sources 只增不减。
     for (const id of this.sources.keys()) if (!current.has(id)) this.sources.delete(id);
     this.recordEmptyDiagnostic(spawns);
     this.lastRefresh = {
@@ -300,7 +279,6 @@ export class WorldEnemyRoster extends EnemyRoster {
     };
     return { added, removed };
   }
-  /** 名册公开的实例允许恢复路径修正身份；这里只核对标识，不重建表或查询生成条件。 */
   private identitiesMatchSources(members: ReadonlySet<string>): boolean {
     for (const placed of this.enemies) {
       if (!members.has(placed.key)) return false;
@@ -326,7 +304,6 @@ export class WorldEnemyRoster extends EnemyRoster {
   }
   private breakableSpawnFor(spawn: WorldSpawn): WorldSpawn {
     if (!('breakableEligible' in spawn) || !spawn.breakableEligible) return spawn;
-    // 任务关键敌人优先：任务目标出现时恢复原怪，并让 refresh 替换掉已生成的景物。
     if (this.questSpawnIds.has(spawn.enemyId)) { if (this.breakableRolls.delete(spawn.id)) this.breakableRevision++; return spawn; }
     let enemyId = this.breakableRolls.get(spawn.id);
     if (enemyId === undefined) {
@@ -355,12 +332,10 @@ export class WorldEnemyRoster extends EnemyRoster {
     }
     return snapshot?.revision ?? 0;
   }
-  /** 当前 active 任务的目标怪；任务目标集合由 `collectQuestSpawns` 在每次投影前更新。 */
   private questTarget(spawn: WorldSpawn): boolean {
     if (!this.questSourceIds?.has(spawn.enemyId)) return false;
     return !('activeQuest' in spawn) || this.session.status(spawn.activeQuest) === 'active';
   }
-  /** 有效剧情资格含静态任务恢复：剧情禁用不压当前任务目标，任务结束后恢复剧情禁用。 */
   private spawnAvailable(spawn: WorldSpawn): boolean {
     return this.spawnPresence(spawn) !== 'absent';
   }
@@ -375,7 +350,6 @@ export class WorldEnemyRoster extends EnemyRoster {
     const old = this.sourceProjection;
     if (old?.story === story && old.chests === chests && old.quests === questRevision && old.questVersion === questVersion && old.sources === sources) return old.byId;
     const encounters = this.session.storyWorld.activeEncounters.filter(encounter => encounter.map === this.mapId);
-    // 遭遇占用同格同身份的地图槽时，地图实例让位给这次遭遇。
     const claimed = new Set(encounters.flatMap(encounter => encounter.spawns.map(spawn => occupiedKey(spawn.enemyId, spawn.x, spawn.y))));
     const resident = [...this.staticSpawns.filter(spawn => this.spawnAvailable(spawn)),
     ...this.session.storyWorld.enemySpawns(this.mapId), ...this.session.chests.spawns];
@@ -390,16 +364,13 @@ export class WorldEnemyRoster extends EnemyRoster {
     return spawn.x < view.x - margin || spawn.x > view.x + view.width + margin ||
       spawn.y < view.y - margin || spawn.y > view.y + view.height + margin;
   }
-  /** 刷新统一消费剧情资格与死亡计时；静态任务槽可以解除剧情清场留下的永久死亡。 */
   private spawnAllowed(spawn: WorldSpawn, view?: EnemyRespawnView): boolean {
     const presence = this.spawnPresence(spawn);
     if (presence === 'absent') return false;
     const offscreen = this.outsideRespawnView(spawn, view);
     if (!this.session.canRespawnEnemy(spawn, offscreen)) {
-      // 永久死亡只在剧情移除的静态任务槽上解除；捕捉记录由清理入口继续保护。
       if (presence !== 'quest' || this.session.storyWorld.visible(spawn.id) || this.session.enemyVitals(spawn.id).deadUntil !== 'permanent') return false;
     }
-    // 清理死亡记录只发生在刷新入口，查询保留原始记录。
     return this.session.clearEnemyDefeat(spawn.id, offscreen);
   }
   private recordEmptyDiagnostic(spawns: readonly WorldSpawn[]): void {
@@ -414,14 +385,11 @@ export class WorldEnemyRoster extends EnemyRoster {
   }
 }
 
-/** 同一格同一敌人的判定键：用来让遭遇点和地图常驻怪不各生成一只。 */
 function occupiedKey(enemyId: string, x: number, y: number): string { return `${enemyId}|${x}|${y}`; }
 
 /** 剧情移除以当前实例为准；它不产生经验和掉落。进行中遭遇被移走时，任务目标按战斗结束结算。 */
 export function applyStoryEnemyRemovals(session: StoryEnemyRemovalSessionPort, map: string, enemies: readonly Pick<PlacedEnemy, 'key' | 'enemyId'>[], remove: (key: string) => void): void {
   const removed = new Set<string>();
-  // 进行中的剧情遭遇被移走时，这场战斗本身已经结束，按击败记录任务目标；
-  // 普通地图敌人的清场不计击杀，避免把剧情清场当成玩家亲手击败。
   const activeEncounterKeys = new Set(session.storyWorld.activeEncounters.flatMap(encounter =>
     encounter.spawns.map(spawn => encounterSpawnId(encounter.id, spawn.id))));
   for (const command of session.storyWorld.pendingEnemyRemovals) {
@@ -432,6 +400,5 @@ export function applyStoryEnemyRemovals(session: StoryEnemyRemovalSessionPort, m
       session.removeStoryEnemy(enemy.key); remove(enemy.key); removed.add(enemy.key);
     }
   }
-  // 只消费这张地图的命令；其他地图的待处理移除留到它们各自的场景再生效。
   session.storyWorld.consumeEnemyRemovals(command => command.map === undefined || command.map === map);
 }

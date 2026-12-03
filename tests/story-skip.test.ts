@@ -120,7 +120,6 @@ test('跳过落在界面建立对白等待之前时，导演仍会结束这一�
     { type: 'dialogue', speaker: '', actor: null, text: '一句' },
     { type: 'dialogue', speaker: '', actor: null, text: '两句' }
   ]) } }, {
-    // 模拟按钮按下时界面还在准备立绘：等待尚未建立，skipDialogue 结束时无处可放。
     dialogue: (_line, signal) => new Promise<void>((_resolve, reject) => {
       signal?.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true });
     }),
@@ -186,7 +185,6 @@ test('跳过不等卡住的立绘预取，剧情仍会结束并解锁', async ()
   ]) } }, {}, {
     capture: () => undefined, restore: async () => {}, project: async () => {}, checkpoint: () => {},
     normalize: async () => {}, settle: async () => {},
-    // 模拟一直加载不完的立绘/音效：跳过只结束等待，不取消后台准备。
     prefetch: () => new Promise<void>(() => {})
   });
   const playing = h.director.trigger({ id: 'skip-prefetch', script: 'demo' });

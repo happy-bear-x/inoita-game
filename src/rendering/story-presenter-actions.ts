@@ -97,7 +97,6 @@ async function executeTownPoseAction(
       try {
         refreshed = await scene.refreshActorAppearance(player, next, host.appearance, signal);
       } catch {
-        // 外观加载失败时由下方的完整舞台重建接手。
         signal.throwIfAborted();
       }
     });

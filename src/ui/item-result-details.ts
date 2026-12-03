@@ -1,6 +1,5 @@
 import type { ItemCatalog, ItemResult } from '../domain/items.ts';
 
-/** Concrete contents remain available in the bag's detail pane after an operation. */
 export function itemResultDetails(result: ItemResult | undefined, catalog: ItemCatalog,
   skillName: (id: string) => string, className: (id: string) => string): string[] {
   if (!result) return [];

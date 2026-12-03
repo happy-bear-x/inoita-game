@@ -20,7 +20,6 @@ const require=createRequire(import.meta.url);
 const AnimationState=require('../node_modules/phaser/src/animations/AnimationState.js');
 const Animation=require('../node_modules/phaser/src/animations/Animation.js');
 const battle=JSON.parse(readFileSync(new URL('../public/content/battle.json',import.meta.url),'utf8'));
-/** 原始内容里的路径由内容构建改写成规范路径；运行时只认规范路径的图集映射。 */
 function canonicalActor(actor:ActorDefinition):ActorDefinition{
   const copy=structuredClone(actor);
   for(const clip of Object.values(copy.clips))for(const layer of clip!.layers)
@@ -28,10 +27,6 @@ function canonicalActor(actor:ActorDefinition):ActorDefinition{
   return copy;
 }
 const goblin=canonicalActor(battle.enemies.find((enemy:{id:string})=>enemy.id==='enemy-goblin-1').actor as ActorDefinition);
-/**
- * 职业预览图目前没有进角色图集；用同等帧数的图集文件做替身，
- * 继续验证六个职业的预览待机都会循环播放。
- */
 function mappedPreviewActor(actor:ActorDefinition):ActorDefinition{
   const copy=canonicalActor(actor);
   for(const clip of Object.values(copy.clips))for(const layer of clip!.layers){

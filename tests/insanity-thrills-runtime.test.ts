@@ -97,7 +97,6 @@ test('the first sixteen eligible slots include immunity while rejected allies an
   f.conditions.applyState('hidden','stealthed',10000);f.conditions.applyState('enemy-0','damage-immune',10000);
   f.area();assert.deepEqual(f.hits.map(value=>value.event.targetId),targets.slice(0,16).map(value=>value.id));
   assert.deepEqual(f.hits.map(value=>value.hit.damage),[0,...Array.from({length:15},()=>100)]);
-  // 每个物理命中还会消耗残影的无条件抽签，因此抽签数是掉落数的两倍。
   assert.equal(rolls,30);assert.equal(f.drops.length,15);assert.equal(f.stats.get('enemy-16')!.health,10000);
   assert.equal(f.stats.get('enemy-17')!.health,10000);
 });

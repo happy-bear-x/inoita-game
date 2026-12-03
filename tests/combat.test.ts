@@ -115,9 +115,7 @@ test('continuous basic attacks advance the melee combo; a gap or cancel resets i
   const attack=()=>{assert.equal(run.combat.requestTarget(enemy.id),'started');run.advanceFrames(10);run.finish();};
   attack();attack();attack();attack();
   assert.deepEqual(steps,[0,1,2,0]);
-  // 停 3 个逻辑帧再打：超过连段窗口，回到第一段。
   run.advanceFrames(3);attack();assert.deepEqual(steps,[0,1,2,0,0]);
-  // 取消也会清掉连段。
   attack();assert.equal(steps.at(-1),1);run.combat.cancel();attack();assert.equal(steps.at(-1),0);
 });
 
@@ -173,7 +171,6 @@ test('stealth rejects hostile selection and area hits while friendly healing and
  assert.equal(run.combat.request(),'no-target');
  assert.equal(run.combat.selectTarget(immune.id),true);
  assert.deepEqual(resolveCueTargets({target:'area',targetRangePx:100},caster,concealed,[concealed,immune]),[immune]);
- // 治疗按队伍槽与原版评分选人：隐身不影响友方治疗，评分低者胜。
  assert.deepEqual(resolveCueTargets({target:'ally-heal',targetRangePx:100},caster,undefined,[ally,concealed],
    [{actor:caster,active:true,hasDisplay:true},{actor:ally,active:true,hasDisplay:true}],0,
    id=>id==='ally'?50:70),[ally]);
@@ -422,7 +419,6 @@ test('curse of screams releases in place without a target and keeps the current 
  const skill={id:'curse-of-screams',action:catalog.skills['curse-of-screams'].action!};
  for(const candidates of [[],[enemy],[{...enemy,position:{x:1000,y:192}}]]){
   const run=setup();
-  // A previously selected enemy must not turn a free cast into an approach.
   run.combat.request();run.finish();
   run.port.candidates=()=>candidates;run.port.facing=()=> 'north';
   run.port.moveToward=()=>assert.fail('area cast requested movement');

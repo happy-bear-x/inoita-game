@@ -359,7 +359,6 @@ test('party aura guardian-of-darkness and ally buff holy-sacrifice grant tank st
     states: [],
     appearanceColors: [],
   };
-  // 黑暗骑士开全队守护光环：仅施法者本人 +400‰，周围双持狂战保持 1300‰（非坦克）、法师保持 700‰
   for (const targetId of ['dk', 'dps', 'mage']) {
     conditions.applyBuff(targetId, 'guardian-of-darkness', 1, emptyBuff, 'dk');
   }
@@ -369,7 +368,6 @@ test('party aura guardian-of-darkness and ally buff holy-sacrifice grant tank st
   assert.equal(harness.stats.isTankRole('dps'), false);
   assert.equal(harness.stats.actorAttribute('mage', 'threatGenerationRate'), 700);
 
-  // 祭司对狂战释放圣徒之牺牲：仅施法祭司 +400‰（1000 -> 1400），被保护狂战仍为 1300‰ 不会误标成主坦
   conditions.applyBuff('dps', 'holy-sacrifice', 1, emptyBuff, 'priest');
   assert.equal(harness.stats.actorAttribute('priest', 'threatGenerationRate'), 1400);
   assert.equal(harness.stats.actorAttribute('dps', 'threatGenerationRate'), 1300);

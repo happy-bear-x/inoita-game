@@ -6,14 +6,11 @@ import { UiSurface, GOLD, type ScrollArea } from './widgets.ts';
 import { layoutMarkupText, type DialogueTextLayout } from './dialogue-text.ts';
 import { layoutChoicePanel } from './choice-layout.ts';
 const UI_LINE_SPACING = 5;
-/** 选项里一段 DOM 文字的固定横向位置和滚动前的纵向位置，滚动时只改纵向偏移。 */
 interface ChoiceDomPlacement { label: DomLabel; x: number; y: number }
 interface ChoiceDomScroll { clip: DomLabel; labels: DomLabel[]; placements: ChoiceDomPlacement[]; scroll?: ScrollArea; top: number; scale: number }
-/** 选项面板的 DOM 文字节点池；整个场景生命周期内复用，内容变化只改文本。 */
 interface ChoiceDom { prompt: DomLabel[]; description: ChoiceDomScroll; list: ChoiceDomScroll }
 
 
-/** 选项独立持有按钮、滚动区和文字池；其他提示变化不重建它。 */
 export class FormalChoiceView {
   private readonly surface: UiSurface;
   private readonly domUi: DomUi | undefined;
@@ -25,13 +22,10 @@ export class FormalChoiceView {
     const descriptionTop = previous?.description?.scrollTop ?? 0, listTop = previous?.list.scrollTop ?? 0;
     let description: ScrollArea | undefined;
     const v = this.surface; v.clear(); v.layout(0); v.visible(true); this.resetChoiceDom();
-    // 选项竖排：整行宽度、按钮高度按标签实际换行后的高度算，文字不会压在按钮框外。
     const left = 30, width = 900, optionFontSize = 22;
-    // 提示、说明和选项标签都按原版控制码排版：`$X` 换色、`&N` 换行；文字全部交给 DOM。
     const promptLayout = this.markupLayout(choices.prompt, 24, width);
     const descriptionLayout = choices.description ? this.markupLayout(choices.description, 22, width) : undefined;
     const optionLayouts = choices.options.map(option => this.markupLayout(option.label, optionFontSize, width - 12));
-    // 行距只加在行与行之间，末行之后不再多算一截。
     const optionTextHeights = optionLayouts.map(option => option.lines.length ? option.lines.length * option.lineHeight - UI_LINE_SPACING : 0);
     const layout = layoutChoicePanel({
       promptHeight: promptLayout.lines.length * promptLayout.lineHeight,
@@ -112,10 +106,6 @@ export class FormalChoiceView {
     const { measure, lineHeight } = measureUiTextMetrics(size, UI_LINE_SPACING);
     return { ...layoutMarkupText(value, GOLD, width, measure), lineHeight };
   }
-  /**
-   * 选项的 DOM 文字容器：滚动区各包一层 `overflow:hidden`，里面的标签只按
-   * “排版位置 − 滚动量”移动。标签节点只建一次，之后反复改文本和位置。
-   */
   private ensureChoiceDom(): ChoiceDom | undefined {
     const domUi = this.domUi; if (!domUi) return undefined;
     if (this.choiceDom) return this.choiceDom;
@@ -133,7 +123,6 @@ export class FormalChoiceView {
     state.description.clip.setVisible(false);
     state.list.clip.setVisible(false);
   }
-  /** 重建 Phaser 面板前先断开旧滚动区；节点池保留到下次选项出现。 */
   private resetChoiceDom(): void {
     const state = this.choiceDom; if (!state) return;
     state.description.scroll = undefined; state.description.placements = [];
@@ -159,7 +148,6 @@ export class FormalChoiceView {
   private hideChoiceLabels(labels: DomLabel[], used: number): void {
     for (let index = used; index < labels.length; index++)labels[index]!.setVisible(false);
   }
-  /** 滚动区拖动、滚轮或键盘聚焦后，只挪纵向偏移，不重排文字。 */
   private updateChoiceDomScroll(): void {
     const state = this.choiceDom; if (!state) return;
     for (const group of [state.description, state.list]) {

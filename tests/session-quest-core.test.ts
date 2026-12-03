@@ -94,7 +94,6 @@ function refreshCounter(t:test.TestContext,session:Session){
   const originalChanges=session.questBook.refreshChanges.bind(session.questBook);
   const originalPlan=session.questBook.plan.bind(session.questBook);
   t.mock.method(session.questBook,'refreshChanges',(changes:Parameters<typeof originalChanges>[0])=>{calls++;return originalChanges(changes);});
-  // 全量刷新（启动、恢复、世界上下文改变）仍走 plan({type:'refresh'})，也要计入“刷新了一次”。
   t.mock.method(session.questBook,'plan',(command:Parameters<typeof originalPlan>[0],options?:Parameters<typeof originalPlan>[1])=>{
     if(!Array.isArray(command)&&(command as {type:string}).type==='refresh')calls++;
     return originalPlan(command,options);
@@ -273,8 +272,6 @@ test('node batches evaluate earlier flags and item grants before quest acceptanc
 });
 
 test('a failed batch restores quest progress refreshed in the middle of the batch',()=>{
-  // item-give 会触发进行中任务的物品目标刷新；随后任务命令失败时，回滚必须回到批次前的
-  // 目标与状态，而不是把中途刷新后的结果当成基线。
   const session=new Session(campaign([quest('letters',{completion:'all',
     goals:[{id:'letter',kind:'item',target:'letter',quantity:2}]})]));
   session.accept('letters');
@@ -361,7 +358,6 @@ test('a deferred commit receipt rolls back the batch while ordinary callers keep
   assert.equal(session.itemCount('letter'),1);assert.equal(session.flags.has('temporary'),true);
   receipt.rollback();
   assert.deepEqual(session.captureState(),before);
-  // 普通调用方在返回前已经 finalize：再回滚是空操作。
   const ordinary=session.applyStoryCommands([{type:'flag',flag:'kept'}]);
   ordinary.rollback();assert.equal(session.flags.has('kept'),true);
   const deferred=session.applyStoryCommands([{type:'item-give',item:'letter',quantity:1}],undefined,{deferFinalize:true});
@@ -508,7 +504,6 @@ test('branches read the travel destination and quest availability after the comm
   session.setStoryWorldContext(()=>({map:'camp'}));
   const travel={type:'travel' as const,destination:{map:'next',x:16,y:32,facing:'south' as const}};
   assert.equal(session.status('destination'),'locked');
-  // 分支在命令落地后求值：转场一落地，世界键与任务可用性都能被条件读到。
   session.applyStoryCommands([travel]);
   assert.equal(session.storyWorld.currentLocation?.map,'next');
   assert.equal(session.evaluateCondition({type:'world',key:'map',value:'next'}),true);
@@ -548,14 +543,12 @@ test('waiting checkpoints require one active encounter with the declared node an
 test('unequip-destroy removes both hands when unequipping the main hand cascades the off hand',()=>{
   const hero=new BattleCharacter('assassin',stats,items),
     session=new Session(campaign([quest('one')]),undefined,undefined,items,hero,battle,stats,companions);
-  // 不用初始武器 basic-dagger，避免替换主手时把起始装备退回背包混进计数。
   hero.bag.add('basic-longsword',2);
   const [first,second]=hero.bag.entries.filter(entry=>entry.item==='basic-longsword');
   hero.bag.equip(first!.id,'main-hand');
   hero.bag.equip(second!.id,'off-hand');
   assert.equal(hero.bag.equipmentFor()['main-hand'],first!.id);
   assert.equal(hero.bag.equipmentFor()['off-hand'],second!.id);
-  // 卸主手时游戏会级联卸下双持副手；命令仍要把副手那件也销毁，不能因槽位已空而整批回滚。
   session.applyStoryCommands([{type:'unequip-destroy',member:'player',item:'basic-longsword'}]);
   assert.deepEqual(hero.bag.equipmentFor(),{});
   assert.equal(hero.bag.count('basic-longsword'),0);

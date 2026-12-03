@@ -20,7 +20,6 @@ function memory(initial:Record<string,string>={}):SaveStorage & { entries:Map<st
   const entries=new Map(Object.entries(initial));
   return { entries, getItem:key=>entries.get(key) ?? null, setItem:(key,value)=>{entries.set(key,value);}, removeItem:key=>{entries.delete(key);} };
 }
-/** 与 `story-class.ts` 的 newStorySession 同构：读档时也是先建同职业的新会话再灌状态。 */
 function createSession():Session {
   return new Session(campaign,undefined,undefined,items,new BattleCharacter('dark-knight',stats,items),battle,stats,companions);
 }
@@ -41,7 +40,6 @@ test('a save slot round-trips the whole session and the world view into a fresh 
   assert.equal(reading.kind,'ok');
   if(reading.kind!=='ok')return;
   assert.equal(reading.game.format,SAVE_FORMAT);
-  // 摘要字段逐一核对；`savedAt` 是写入时刻，不参与固定值比较。
   assert.deepEqual({ ...reading.game.summary, savedAt:undefined },{ classId:'dark-knight', className:'黑暗骑士', portrait:'assets/ui/menus/character-kiyan.png',
     level:hero.player.level, mapId:campaign.start.map, mapName:'黑暗骑士团营地', savedAt:undefined });
   assert.ok(Number.isFinite(reading.game.summary.savedAt),'存档带上写入时间');
@@ -50,7 +48,6 @@ test('a save slot round-trips the whole session and the world view into a fresh 
   assert.deepEqual(world,{ location:{ map:campaign.start.map } });
   assert.deepEqual(loaded.captureState(),before);
 
-  // 槽里的记录是快照：改读出来的那份，既不动会话也不动槽里存的字节。
   reading.game.session.money=9;
   assert.equal(session.captureState().money,before.money);
   const again=slots.inspect(1);
@@ -66,7 +63,6 @@ test('save summary carries the captured screenshot when present',()=>{
   assert.equal(reading.kind,'ok');
   assert.equal(reading.kind==='ok'&&reading.summary.screenshot,'data:image/jpeg;base64,AAAA');
 
-  // 当前格式也可以没有截图字段；界面据此不画图片。
   slots.write(3,record(session));
   const plain=slots.inspect(3);
   assert.equal(plain.kind,'ok');
@@ -128,7 +124,6 @@ test('renaming only rewrites the summary name and keeps the saved state untouche
   assert.equal(after.game.summary.savedAt,before.game.summary.savedAt,'改名不动写入时间');
   assert.deepEqual(after.game.session,before.game.session);
   assert.deepEqual(after.game.world,before.game.world);
-  // 覆盖保存时保留旧名字；空名回退到默认叫法。
   slots.write(1,record(session));
   const kept=slots.inspect(1);assert.equal(kept.kind==='ok'&&kept.game.summary.name,'第一章');
   assert.equal(slots.rename(1,'   '),undefined);
@@ -238,7 +233,6 @@ test('raw cloud import distinguishes versions and writes the cloud name without 
 
 test('overwriting a manual slot parses the old save at most once while the auto slot never reads it',()=>{
   const storage=memory(),writeSession=createSession();
-  // 预置一份旧档：自动槽也放一份，用来确认写入时完全没读它。
   storage.setItem('inotia4.story.v1.slot1',JSON.stringify(record(writeSession)));
   storage.setItem('inotia4.story.v1.auto',JSON.stringify(record(writeSession)));
   const slots=new SaveSlots<World>(storage),original=JSON.parse;
@@ -247,7 +241,6 @@ test('overwriting a manual slot parses the old save at most once while the auto 
   try{
     slots.write(1,record(writeSession));
     assert.ok(parses<=1,`首次覆盖手动槽最多解析一次旧档，实际 ${parses} 次`);
-    // 先清零再读槽：若 write 没有回填缓存，这次 peek 会重新解析，parses 就不会是 0。
     parses=0;
     const cached=slots.peek(1);
     assert.equal(parses,0,'写完回填摘要，读槽复用缓存');

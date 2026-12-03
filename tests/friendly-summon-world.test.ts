@@ -55,7 +55,6 @@ async function summonWorldFixture(options:{
     })}
     :catalog;
   const blocked=Array<boolean>(4096).fill(false);
-  // 地形在 NavigationWorld 构造时冻结，墙必须在建图前铺好。
   if(options.walledColumn!==undefined)for(let row=0;row<64;row++)blocked[row*64+options.walledColumn]=true;
   if(options.blockTiles)for(let row=0;row<64;row++)for(let col=0;col<64;col++)if(options.blockTiles(col,row))blocked[row*64+col]=true;
   const map:WorldMap={
@@ -203,13 +202,11 @@ test('world observation requires a continuous three seconds without hostile cont
   });
   f.stepMs(3000);
   assert.deepEqual(f.summonPosition(),{x:64,y:64});
-  // 第 3000ms 时对远程怪发动一次真实命中，然后移除该怪，把最后一次真实交战锁在命中那一帧。
   f.combat.selectEnemy('remote');
   f.combat.attack();
   f.stepMs(240);
   f.session.enemyDefeated(f.world.roster.source('remote')!);
   f.combat.removeEnemy('remote');
-  // 推进到距上次交战 2940ms：仍差 60ms 才满 3 秒脱战，不能召回。
   f.stepMs(2940);
   assert.equal(f.tactics().quietForMs,2940);
   assert.deepEqual(f.summonPosition(),{x:64,y:64});
@@ -241,7 +238,6 @@ test('nearby hidden enemies cover both the old summon position and its owner pos
 
 test('recall waits for runtime work, pause, story takeover and movement restrictions',async()=>{
   const f=await summonWorldFixture();
-  // 在 4980ms 时施放自身增益（非敌对动作），保持 runtime 非空闲但 quietFor 继续累计超过 3 秒。
   f.stepMs(4980);
   f.combat.attack('pain-overture');
   f.stepMs(60);
@@ -252,7 +248,6 @@ test('recall waits for runtime work, pause, story takeover and movement restrict
   f.combat.update(10_000,false);
   assert.deepEqual(f.summonPosition(),{x:64,y:64},'剧情接管期间不能召回');
 
-  // 眩晕（禁止行动）和定身（禁止移动）同样阻止召回；恢复后满足脱战与远距即刻召回。
   const f2=await summonWorldFixture();
   const base=f2.combat.captureState();
   const cond=new CombatConditions();
@@ -284,7 +279,6 @@ test('recall chooses a legal landing on the owners side of a wall without needin
 });
 
 test('recall rejects occupied landing rings and map exits',async()=>{
-  // 主角站在 (512, 512) 对应格子 (32, 32)；封死周围 (24..48px) 全部落点格。
   const occupied=await summonWorldFixture({
     blockTiles:(col,row)=>col>=28&&col<=36&&row>=28&&row<=36&&!(col===32&&row===32),
   });

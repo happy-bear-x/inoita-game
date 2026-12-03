@@ -43,7 +43,6 @@ function emptyPinnedItems(): Record<InventoryView, Set<string>> {
   return Object.fromEntries(INVENTORY_SIDE_FILTERS.map(view => [view, new Set<string>()])) as Record<InventoryView, Set<string>>;
 }
 
-/** 校验全部页、分类袋与固定表的双写一致性（进出边界自动调用）。 */
 export function verifyBagState(state: BagState, catalog: ItemCatalog): void {
   const knownItems = Object.keys(catalog.items).length > 0;
   if (!Number.isSafeInteger(state.serial) || state.serial < 0) throw new Error('背包物品序号无效');
@@ -87,10 +86,8 @@ export function verifyBagState(state: BagState, catalog: ItemCatalog): void {
       equipped.add(id);
       if (!knownItems) continue;
       const entry = state.instances.find(value => value.id === id)!, rule = catalog.items[entry.item]?.equipment;
-      // 存档里的槽位必须与物品定义匹配；双持武器可以放副手，戒指可以放饰品槽。
       const fits = !!rule && (rule.slot === slot || (slot === 'off-hand' && rule.dualWield) || (slot === 'accessory' && rule.slot === 'ring'));
       if (!fits) throw new Error('装备槽位与物品不匹配');
-      // 双手主手时副手必须为空，否则换装外观会找不到对应姿态。
       if (slot === 'main-hand' && rule.twoHanded && equipment['off-hand'] !== undefined) throw new Error('双手武器不能同时占用副手');
     }
   }
@@ -98,7 +95,6 @@ export function verifyBagState(state: BagState, catalog: ItemCatalog): void {
   for (const recipe of state.recipes) if (knownItems && !catalog.recipes[recipe]) throw new Error('背包配方引用不存在');
 }
 
-/** 同 id、同绑定技能的书仍可叠成一格；其余单件状态会阻止合并。 */
 function instanceStackKey(entry: ItemInstance): string | undefined {
   if (entry.locked || entry.lootLevel !== undefined || entry.numbers !== undefined || entry.enhancement > 0 || entry.gems.length > 0) return undefined;
   return `${entry.item}\u0000${entry.skill ?? ''}`;
@@ -106,7 +102,6 @@ function instanceStackKey(entry: ItemInstance): string | undefined {
 function stackKey(item: string, skill?: string): string {
   return `${item}\u0000${skill ?? ''}`;
 }
-/** Inventory operations own both loose items and equipped instances. */
 export class Bag {
   readonly catalog: ItemCatalog;
   readonly classId: string;
@@ -136,7 +131,6 @@ export class Bag {
       this.all = this.orderedIds();
       for (const [slot, item] of Object.entries(catalog.startingEquipment[classId] ?? {})) {
         const entry = this.create(item!), step = this.equipStep(entry, slot as EquipmentSlot, 'player', classId, undefined, true);
-        // 初始装备也走同一套槽位与主副手判定，避免内容写出双手加副手的非法组合。
         if (step.problem) { this.instances.delete(entry.id); throw new Error(`初始装备无效：${step.problem}`); }
         this.worn = step.next!;
       }
@@ -190,21 +184,16 @@ export class Bag {
     this.retiredEquipment.clear(); for (const [owner, equipment] of restored.retiredEquipment ?? []) this.retiredEquipment.set(owner, equipment);
     this.shortcuts.clear(); for (const [owner, row] of restored.shortcuts) this.shortcuts.set(owner, row);
     this.recipeBook = new Set(restored.recipes); this.lastResult = undefined;
-    // Invalidate equipment operations prepared before the checkpoint was restored.
     this.revision++;
   }
-  /** 实例所在袋的格位表。实例不存在时没有袋；穿在身上的实例有袋但不在格里，见 `cellOf`。 */
   private cellsOf(id: string): (string | undefined)[] | undefined {
     const entry = this.instances.get(id);
     return entry ? this.pouches[pouchFor(this.catalog.items[entry.item])] : undefined;
   }
-  /** 实例在它自己袋里的格位号；不在背包里（未知实例或穿在身上）返回 -1。 */
   private cellOf(id: string): number { return this.cellsOf(id)?.indexOf(id) ?? -1; }
-  /** 去掉袋尾多余的空格：格数只由最大已用格位决定，否则一次远距离落格会把滚动区永久撑长。 */
   private trim(cells: (string | undefined)[]): void {
     while (cells.length && cells[cells.length - 1] === undefined) cells.pop();
   }
-  /** 剧情装备离身即销毁；普通物品在全部与所属分类分别填第一个空位。 */
   private put(id: string): void {
     const entry = this.instances.get(id);
     if (entry && this.catalog.items[entry.item]?.equipment?.locked) { this.instances.delete(id); return; }
@@ -213,16 +202,13 @@ export class Bag {
       if (free < 0) cells.push(id); else cells[free] = id;
     }
   }
-  /** 物品离开背包时，两套格位都留空，其他物品保持位置。 */
   private clearCells(id: string): void {
     for (const cells of [this.all, this.cellsOf(id)]) {
       const cell = cells?.indexOf(id) ?? -1;
       if (cells && cell >= 0) { cells[cell] = undefined; this.trim(cells); }
     }
-    // 物品离开格位后不再固定：固定只属于还在背包里的实例。
     for (const view of INVENTORY_SIDE_FILTERS) this.pinned[view].delete(id);
   }
-  /** 五个袋依次拼接的紧凑 id 列表，即背包里所有散装物品的次序。 */
   private orderedIds(): string[] {
     return INVENTORY_POUCHES.flatMap(pouch => this.pouches[pouch].filter((id): id is string => id !== undefined));
   }
@@ -230,7 +216,6 @@ export class Bag {
   get allCells(): (ItemInstance | undefined)[] {
     return this.all.map(id => id === undefined ? undefined : copy(this.instances.get(id)!));
   }
-  /** 五个袋各自的格位视图：下标是该袋自己的格位号，空格是 undefined。界面逐格读它。 */
   get pouchCells(): Record<InventoryPouch, (ItemInstance | undefined)[]> {
     const view = (cells: (string | undefined)[]) => cells.map(id => { const entry = id ? this.instances.get(id) : undefined; return entry ? copy(entry) : undefined; });
     return {
@@ -240,12 +225,10 @@ export class Bag {
   }
   get equipment(): Equipment { return { ...this.worn }; }
   equipmentFor(owner = 'player'): Equipment { return { ...(owner === 'player' ? this.worn : this.companionEquipment.get(owner) ?? {}) }; }
-  /** 直接创建并穿上一件装备；同样受槽位、职业、等级与主副手规则约束。 */
   addEquipped(item: string, slot: EquipmentSlot, owner: string, classId: string, level?: number): string {
     if (!this.catalog.items[item]?.equipment) throw new Error('初始装备不存在');
     const entry = this.create(item), step = this.equipStep(entry, slot, owner, classId, level, true);
     if (step.problem) { this.instances.delete(entry.id); throw new Error(step.problem); }
-    // 统一由提交入口处理被挤下的旧装备，避免它既不在背包也不在装备表里。
     this.commitEquipment(step.next!, owner);
     return entry.id;
   }
@@ -255,8 +238,6 @@ export class Bag {
     this.shortcuts.delete(owner);
     if (!equipment) { this.notify(); return; }
     this.companionEquipment.delete(owner);
-    // 剧情伙伴会随剧本反复离队、归队。记住离队时的装备表，归队时按实例穿回，
-    // 既不复制新装备，也不会误穿玩家背包里的同名物品。
     if (retireEquipment) this.retiredEquipment.set(owner, Object.fromEntries(Object.entries(equipment).filter(([, id]) =>
       id && !this.catalog.items[this.instances.get(id)!.item]?.equipment?.locked)));
     for (const id of Object.values(equipment)) {
@@ -265,32 +246,21 @@ export class Bag {
     }
     this.notify();
   }
-  /** 取出剧情伙伴上次离队时的装备表；没有记录时返回 undefined。 */
   takeRetiredEquipment(owner: string): Equipment | undefined {
     const equipment = this.retiredEquipment.get(owner);
     if (!equipment) return undefined;
     this.retiredEquipment.delete(owner);
     return { ...equipment };
   }
-  /**
-   * 该角色的十二格快捷栏。这一行还不存在时用 `defaults` 铺开并记下来——铺开前后的可见内容
-   * 完全一样，所以这里不通知订阅者；默认值只在第一次读到时算一次，之后这一行就是权威数据。
-   * 读取与落格都由 `shortcut-bar.ts` 的 `ShortcutBar` 经手，界面不直接拿它。
-   */
   ensureShortcuts(owner: string, defaults: ShortcutRow): ShortcutRow {
     const existing = this.shortcuts.get(owner);
     if (existing) return structuredClone(existing);
     const row = structuredClone(defaults); this.shortcuts.set(owner, row); return structuredClone(row);
   }
-  /** 写入整行快捷栏并通知订阅者。 */
   setShortcuts(owner: string, row: ShortcutRow): void {
     if (row.length !== SHORTCUT_ENTRY_COUNT) throw new Error('快捷栏格数无效');
     this.shortcuts.set(owner, dedupeSkillShortcuts(row)); this.notify();
   }
-  /**
-   * 分类计数按 revision 缓存：背包没变时同一份 Map 直接复用。
-   * `count()` 和 `observeChanges` 会在一次通知里按物品反复读它，重建整张 Map 是 O(n²) 的根。
-   */
   get counts(): ReadonlyMap<string, number> {
     const cached = this.countsCache;
     if (cached && cached.revision === this.revision) return cached.value;
@@ -308,7 +278,6 @@ export class Bag {
     this.rules?.initialize(entry);
     this.instances.set(entry.id, entry); return entry;
   }
-  /** Called by the session's pickup/quest notification batch; notification belongs to its caller. */
   add(item: string, quantity = 1, skill?: string): void {
     if (this.catalog.items[item]?.equipment?.locked) throw new Error('剧情专属装备不能放入背包');
     if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new Error('物品数量必须为正整数');
@@ -322,7 +291,6 @@ export class Bag {
       const entry = this.create(item, skill); entry.quantity = quantity; this.put(entry.id);
     } else for (let index = 0; index < quantity; index++)this.put(this.create(item, skill).id);
   }
-  /** Resolve a ground item's modifiers when it drops; collecting it keeps this result. */
   prepareDrop(item: string, drop?: { grade?: EquipmentGradeSeed; sockets?: boolean; lootLevel?: number }): ItemInstance {
     if (!this.catalog.items[item]) throw new Error('物品定义不存在');
     const entry: ItemInstance = { id: `ground-${++this.serial}`, item, quantity: 1, enhancement: 0, gems: [] };
@@ -339,7 +307,6 @@ export class Bag {
   }
   remove(item: string, quantity: number): boolean {
     if (!Number.isSafeInteger(quantity) || quantity <= 0 || this.count(item) < quantity) return false;
-    // 按五个袋的顺序直接读实例引用，顺序语义不变；不再为拿 id/数量深拷贝整包散装实例。
     for (const id of this.orderedIds()) {
       const entry = this.instances.get(id);
       if (!entry || entry.item !== item) continue;
@@ -357,23 +324,16 @@ export class Bag {
     }
     const cached = this.countsCache, wasCurrent = cached !== undefined && cached.revision === this.revision;
     this.revision++;
-    // counts 缓存按条目增量更新：只搬这一条，避免每次喝药/出售都重建整张 Map。
     if (wasCurrent) {
       const value = new Map(cached.value), remaining = (value.get(entry.item) ?? 0) - quantity;
       if (remaining > 0) value.set(entry.item, remaining); else value.delete(entry.item);
       this.countsCache = { revision: this.revision, value };
     }
-    // 库存见底就把快捷栏里的这瓶药水一起撤掉，只清物品格，技能格不动。
     if (emptied && !this.orderedIds().some(other => this.instances.get(other)?.item === entry.item))
       for (const row of this.shortcuts.values())
         row.forEach((slot, index) => { if (slot?.kind === 'item' && slot.id === entry.item) row[index] = null; });
   }
   private notify(): void { this.revision++; this.changed(); }
-  /**
-   * 同时整理六个页面：按分类及中文自然名称排序。玩家手动摆过的物品留在原格号，
-   * 其余物品排序后填进剩下的格号；没有固定物品的页面仍收拢空位。
-   * 顺序与空位都没变就不通知更新。
-   */
   organize(items: Readonly<Record<string, StoryItem>> = this.catalog.items): void {
     const ranks = new Map(organizedInventory(this.counts, items).map(([item], index) => [item, index]));
     const compare = (left: string, right: string) => {
@@ -391,7 +351,6 @@ export class Bag {
     }
     if (changed) this.notify();
   }
-  /** 目标格为空则移入、非空则互换，仅修改对应视图格位。 */
   placeInCell(id: string, view: InventoryView, cell: number): boolean {
     const entry = this.instances.get(id);
     if (!entry) return false;
@@ -404,14 +363,12 @@ export class Bag {
     const occupant = cells[cell];
     cells[cell] = id; cells[from] = occupant;
     this.trim(cells);
-    // 只固定玩家直接拖动的这件；被换走的对方解除固定，重新参与整理。
     if (occupant !== undefined) this.pinned[view].delete(occupant);
     this.pinned[view].add(id);
     this.notify(); return true;
   }
   private slotCandidates(entry: ItemInstance, classId: string, allowLocked: boolean): EquipmentSlot[] {
     const rule = this.catalog.items[entry.item]?.equipment;
-    // 剧情装备只由内容入口创建；创建时不按玩家职业卡，普通装备仍要求职业匹配。
     if (!rule || (rule.locked && !allowLocked) || (!rule.locked && !rule.classes.includes(classId))) return [];
     const slots = [rule.slot];
     if (rule.dualWield && this.catalog.dualWieldClasses.includes(classId)) slots.push('off-hand');
@@ -422,29 +379,18 @@ export class Bag {
     const entry = this.instances.get(id);
     return entry ? this.slotCandidates(entry, classId, false) : [];
   }
-  /** 这件物品能装备且当前为空的槽位；没有空位时返回 undefined。 */
   emptyEquipSlot(id: string, owner = 'player', classId = this.classId, level?: number): EquipmentSlot | undefined {
     const equipment = this.equipmentFor(owner);
     return this.equippableSlots(id, owner, classId, level).find(slot => !equipment[slot]);
   }
 
-  /** 这件物品实际可装备的槽位；职业、等级或槽位规则不满足的会被过滤掉。 */
   equippableSlots(id: string, owner = 'player', classId = this.classId, level?: number): EquipmentSlot[] {
     return this.slotsFor(id, classId).filter(slot => this.planEquipStep(id, slot, owner, classId, level).problem === undefined);
   }
 
-  /**
-   * 只读的装备判定：可以装备时返回 undefined，否则返回不能装备的原因。
-   * 与 `planEquip` 共用同一次计算，界面用它禁用按钮并显示原因，不复制规则。
-   * 人物等级限制由 `rules.equipProblem` 给出；伙伴没有规则对象，改用 `level` 参数。
-   */
   equipProblem(id: string, slot: EquipmentSlot, owner = 'player', classId = this.classId, level?: number): string | undefined {
     return this.planEquipStep(id, slot, owner, classId, level).problem;
   }
-  /**
-   * 槽位、职业、等级与主副手关系的唯一判定入口。
-   * 背包里的装备和直接创建的初始/剧情装备共用它，不再各写一份规则。
-   */
   private equipStep(entry: ItemInstance, slot: EquipmentSlot, owner: string, classId: string, level?: number, allowLocked = false): { next?: Equipment; problem?: string } {
     if (!this.slotCandidates(entry, classId, allowLocked).includes(slot)) return { problem: '该物品不能装备在此位置' };
     const problem = owner === 'player' ? this.rules?.equipProblem(entry) :
@@ -456,7 +402,6 @@ export class Bag {
     if (slot === 'off-hand') {
       const mainId = next['main-hand'];
       if (mainId && this.catalog.items[this.instances.get(mainId)!.item].equipment?.twoHanded) delete next['main-hand'];
-      // 双手主手被清掉后，副手武器同样失去「单手主武器」前提。
       if (rule.dualWield && !next['main-hand']) return { problem: '请先装备一件单手主武器' };
     }
     if (!allowLocked) { const problem = this.equipmentChangeProblem(next, owner); if (problem) return { problem }; }
@@ -486,7 +431,6 @@ export class Bag {
   }
 
   unequipProblem(slot: EquipmentSlot, owner = 'player'): string | undefined { return this.planUnequipStep(slot, owner).problem; }
-  /** 剧情命令可以移除剧情装备；玩家操作使用 planUnequip / unequip。 */
   unequipForStory(slot: EquipmentSlot, owner = 'player'): void {
     const step = this.planUnequipStep(slot, owner, true);
     if (step.problem) throw new Error(step.problem);
@@ -513,7 +457,6 @@ export class Bag {
   unequip(slot: EquipmentSlot, owner = 'player'): void { this.commitEquipment(this.planUnequip(slot, owner), owner); }
   private commitEquipment(next: Equipment, owner = 'player'): void {
     const oldIds = new Set(Object.values(this.equipmentFor(owner))), newIds = new Set(Object.values(next));
-    // 先让新穿上的离开格位、再让换下的回包，换下来的装备就落进新装备腾出的那一格。
     for (const id of newIds) {
       if (!id) continue;
       this.clearCells(id);
@@ -542,7 +485,6 @@ export class Bag {
     }
     return this.rules?.targetProblem(source, target);
   }
-  /** 界面用：只有当前确实能应用时才返回概率，避免给灰掉的行展示误导数字。 */
   applicationOdds(sourceId: string, targetId: string): EnhancementOdds | undefined {
     const source = this.instances.get(sourceId), target = this.instances.get(targetId);
     if (!source || !target || !this.canApply(sourceId, targetId) || this.applicationProblem(sourceId, targetId)) return undefined;
@@ -553,7 +495,6 @@ export class Bag {
     const problem = this.applicationProblem(sourceId, targetId);
     return problem ? ITEM_NOTICE_TEXT[problem] : undefined;
   }
-  /** 合成在原装备实例上写入混沌属性，保留格位、强化、词条和宝石。 */
   applyChaos(id: string, chaos: EquipmentChaos, expectedRevision: number): void {
     const entry = this.instances.get(id), item = entry ? this.catalog.items[entry.item] : undefined;
     if (this.revision !== expectedRevision || !entry?.numbers || this.cellOf(id) < 0 || !item?.equipment || !['weapon', 'armor'].includes(item.priceKind ?? '')) throw new Error('合成装备已变化');
@@ -561,7 +502,6 @@ export class Bag {
     entry.numbers.chaos = { ...chaos }; this.notify();
   }
 
-  /** 开孔：写入更高的总孔数；强化、词条和已镶宝石不动。 */
   applySockets(id: string, sockets: number, expectedRevision: number): void {
     const entry = this.instances.get(id), item = entry ? this.catalog.items[entry.item] : undefined;
     if (this.revision !== expectedRevision || !entry?.numbers || this.cellOf(id) < 0 || !item?.equipment) throw new Error('合成装备已变化');
@@ -573,7 +513,6 @@ export class Bag {
     if (!source || this.cellOf(id) < 0) throw new Error('物品已不在背包中');
     const definition = this.catalog.items[source.item], use = definition.use;
     if (!use) throw new Error('此物品不能直接使用');
-    // 回复、招募和复活由界面入口结算；用途尚未实现的物品保留并说明原因。
     if (USE_HANDLING[use.kind] === 'ui') throw new Error(USE_INTERFACE_ONLY);
     const unimplemented = unimplementedItemUse(source.item, definition);
     if (unimplemented) throw new Error(unimplemented);
@@ -594,9 +533,7 @@ export class Bag {
     const enchantOutcome = use.kind === 'enchant' ? this.rules?.enchant?.(source, this.instances.get(target!)!, random) : undefined;
     const useMessage = this.rules?.applyUse(source, target ? this.instances.get(target) : undefined, learnedSkill, memberId);
     if (useMessage) result.message = useMessage;
-    // 每种用途都要有一个 case；新增用途时，default 的 never 兜底会在编译时提示。
     switch (use.kind) {
-      // consume 与技能点类由 applyUse 结算；神灯在地图召唤事务中扣除。
       case 'consume': case 'merchant': break;
       case 'enchant': {
         const entry = this.instances.get(target!)!, outcome = enchantOutcome;
@@ -616,7 +553,6 @@ export class Bag {
       }
       case 'recipe': result.recipe = pick(use.recipes!); break;
       case 'learn': result.skill = learnedSkill; break;
-      // 界面专用入口已在上方拒绝，这些 case 保持用途检查完整。
       case 'recover-health': case 'regenerate': case 'recruit': case 'revive': throw new Error(USE_INTERFACE_ONLY);
       case 'dungeon': throw new Error(USE_NOT_IMPLEMENTED);
       default: { const missing: never = use.kind; throw new Error(`未处理的物品用途：${missing}`); }
@@ -626,12 +562,6 @@ export class Bag {
     if (result.recipe) this.recipeBook.add(result.recipe);
     this.lastResult = result; this.notify(); return result;
   }
-  /**
-   * 把一件装备上的一颗宝石放回背包。
-   *
-   * 每颗宝石生成时恰好一条词条，`numbers.gemModifiers[i]` 与 `gems[i]` 一一对应；
-   * 旧档/损坏档长度不一致时拒绝，避免把错位的数据继续写下去。
-   */
   unsocket(targetId: string, index: number): { gemId: string; name: string } {
     const target = this.instances.get(targetId), item = target ? this.catalog.items[target.item] : undefined;
     if (!target || !item?.equipment) throw new Error('装备已不存在');
@@ -655,7 +585,6 @@ export class Bag {
     this.notify();
     return { gemId: restored.id, name: this.catalog.items[gemItem].name };
   }
-  /** 用背包里的一颗宝石替换已镶孔；旧宝石按原词条回到背包。 */
   swapGem(targetId: string, index: number, sourceId: string): { removedId: string; name: string } {
     const target = this.instances.get(targetId), targetItem = target ? this.catalog.items[target.item] : undefined;
     const source = this.instances.get(sourceId), sourceItem = source ? this.catalog.items[source.item] : undefined;
@@ -700,7 +629,6 @@ export class Bag {
     if (!Number.isSafeInteger(quantity) || quantity <= 0 || quantity > entry.quantity) throw new Error('丢弃数量无效');
     this.consume(id, quantity); this.notify();
   }
-  /** Remove a selected loose instance after a shop operation has validated it. */
   take(id: string, quantity: number, notify = true): void {
     const entry = this.instances.get(id);
     if (!entry || this.cellOf(id) < 0 || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > entry.quantity)

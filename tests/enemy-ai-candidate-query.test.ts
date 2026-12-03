@@ -35,7 +35,7 @@ function setup(overrides:Partial<EnemyBehavior>={}) {
 test('nearby awareness query keeps the full-scan target and covers diagonal 8px distance',()=>{
   const build=(nearby:boolean)=>{
     const run=setup();
-    run.player.states=['stealthed']; // 不让 96px 外的玩家抢走最近目标
+    run.player.states=['stealthed'];
     const diagonal:Combatant={id:'diagonal',team:'party',
       position:{x:run.actor.position.x+70,y:run.actor.position.y+70},bounds:box};
     const outside:Combatant={id:'outside',team:'party',

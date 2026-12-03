@@ -72,7 +72,6 @@ test('the map combat plan follows the hero learned skills', () => {
   const starter = character.skills[0]!;
   const levels: Record<string, number> = Object.fromEntries(character.skills.map(id => [id, id === starter ? 1 : 0]));
   const scoped = { ...inputs, heroSkills: { draft: () => ({ levels }) } } as unknown as WorldAssetInputs;
-  // 特效也会进图集页，按 firestorm 实际需要的页/纹理判断，而不是单个纹理键。
   const firestorm = effectAssets({ 'firestorm-swing': battle.attackEffects['firestorm-swing'] }).map(asset => asset.key);
   const planKeys = (value: WorldAssetInputs) => new Set(planMapCombat(map, value, { scripts: [] }).map(asset => asset.key));
   const full = planKeys(inputs), without = planKeys(scoped);
@@ -178,7 +177,6 @@ test('enemy summons are expanded recursively with a cycle guard', () => {
 test('no texture key is described with two different frame layouts', () => {
   const pack = residentCombatAssets({ battle, wardrobe, world, companions });
   const inputs = assetInputs();
-  // 图集页的 frames 是各计划实际用到的帧集合，合并后本来就会不同；布局冲突只看其余字段。
   const layout = (asset: unknown): string => {
     const rest = { ...(asset as Record<string, unknown>) };
     delete rest.frames;

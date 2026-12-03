@@ -911,7 +911,6 @@ test('every equipment attribute maps to at most one non-panel bonus field exactl
   };
 
   EQUIPMENT_IDS.forEach((id, itemIndex) => {
-    // 每件装备用自己的数值偏移，避免同一组输入和同一份期望重复 662 次。
     const normal = ATTRIBUTE_IDS.map((stat, index) => ({ stat, value: 1 + itemIndex * 37 + index }));
     const gems = ATTRIBUTE_IDS.map((stat, index) => ({ stat, value: 1000 + itemIndex * 53 + index }));
     normal.push(...UNKNOWN_STATS.map((stat, index) => ({ stat, value: 1_000_000 + itemIndex * 10 + index })));

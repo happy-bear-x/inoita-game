@@ -37,14 +37,9 @@ interface AtlasBuild {
   width: number;
   height: number;
   frames: Map<string, PackedFrame>;
-  /** 内容相同的图标指向同一个 frame。 */
   canonical: Map<string, string>;
 }
 
-/**
- * 行业常用的图集做法：按像素内容去重，再按高度做货架装箱。图标尺寸小、数量多，
- * 一张 2048 图集就能装下；运行时只需一次纹理上传，绘制也能合批。
- */
 export function packIcons(): AtlasBuild {
   const files = iconFiles();
   const hashes = new Map<string, string>();
@@ -83,7 +78,6 @@ export function packIcons(): AtlasBuild {
   atlas.data.fill(0);
   for (const entry of entries) {
     const frame = placements.get(entry.file)!;
-    // 同一套 RGBA 直接拷贝，不做颜色混合，透明边缘保持原样。
     for (let row = 0; row < entry.png.height; row++) {
       const from = row * entry.png.width * 4;
       const to = ((frame.y + row) * width + frame.x) * 4;
@@ -101,7 +95,6 @@ export function packIcons(): AtlasBuild {
   return { width, height, frames, canonical };
 }
 
-/** 内容里的图标文件内容摘要；图标改了但没重跑图集时，构建期直接失败。 */
 export function iconSourceDigest(): string {
   const hash = createHash('sha256');
   for (const file of iconFiles()) {
@@ -143,7 +136,6 @@ export async function writeIconAtlas(): Promise<{ width: number; height: number;
     meta: { image: path.basename(ATLAS_IMAGE), format: 'RGBA8888', size: { w: packed.width, h: packed.height }, scale: '1' }
   }));
   fs.mkdirSync(path.dirname(GENERATED), { recursive: true });
-  // 帧名与文件名相同的只写名字；去重后指向别的源图时，第二个字段写完整帧名。
   const rows = [...packed.canonical].map(([file, source]) => [file, source === file ? [] : [source]] as const);
   fs.writeFileSync(GENERATED, `// 由 npm run atlas:icons 生成，勿手改。
 export const UI_ICON_ATLAS_FILE = ${JSON.stringify(ATLAS_IMAGE)};

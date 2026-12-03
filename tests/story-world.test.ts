@@ -125,7 +125,6 @@ test('completed encounters keep only the most recent 64 by completion order whil
   const world=new StoryWorldState();
   world.apply({kind:'encounter',encounter:{id:'always-active',map:'forest',status:'active',spawns:[]}});
   for(let index=0;index<66;index++)world.apply({kind:'encounter',encounter:{id:`battle-${index}`,map:'forest',status:'active',spawns:[]}});
-  // 倒序完成：裁剪淘汰的是最早结束的遭遇，不是最早创建的那条。
   for(let index=65;index>=0;index--)world.apply({kind:'encounter-result',id:`battle-${index}`,result:'won'});
   assert.equal(world.encounter('battle-65'),undefined,'最早完成的遭遇已被裁掉');
   assert.equal(world.encounter('battle-64'),undefined);

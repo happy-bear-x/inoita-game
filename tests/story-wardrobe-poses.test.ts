@@ -270,8 +270,6 @@ test('equipped hero and in-party companions keep worn hats across live poses, he
   };
   const poolHost = { textures, anims: { exists: () => false, get: () => undefined, remove() {} }, game: { renderer } };
   const outfits = new OutfitPool(poolHost as never, wardrobeCatalog as never, items as never);
-  // 中段入队：舞台开场时沃尔达克还不在队伍里，只能先画基础外观；
-  // 执行第一次动作前必须补合成实时穿戴，否则整段剧情都裸装。
   let olafJoined = true;
   const app = {
     world: {
@@ -486,7 +484,6 @@ test('equipped hero and in-party companions keep worn hats across live poses, he
   assert.equal(stage.player!.actor.clips['look-around-south'], undefined, '播放转头前不预合剧情姿态，也不保留裸装静态图');
   assert.equal(stage.characters.get('member:story-mercenary-olaf')!.actor.clips['pick-up-south'], undefined, '开场时未入队的伙伴只有基础外观');
 
-  // 1. 主角转头（look-around）：使用佩戴头盔的动态合成纹理，播完回待机仍佩戴头盔
   await presenter.execute({ type: 'pose', target: 'player', pose: 'look-around', durationMs: 0 }, livePlayback);
   assert.equal(stage.player!.clipName, 'look-around-south');
   const lookLayer = stage.player!.actor.clips['look-around-south']!.layers[0]!;
@@ -496,7 +493,6 @@ test('equipped hero and in-party companions keep worn hats across live poses, he
   assert.equal(stage.player!.clipName, 'idle-south');
   assert.deepEqual(stampedByTexture.get(stage.player!.actor.clips['idle-south']!.layers[0]!.key), ['hero-body', 'hero-hat']);
 
-  // 2. 主角保持姿态（cry + hold）后转身（face north）及切换城镇收放武器（town-pose）：始终保留头盔
   await presenter.execute({ type: 'pose', target: 'player', pose: 'cry', durationMs: 0, hold: true }, livePlayback);
   await presenter.execute({ type: 'face', target: 'player', facing: 'north' }, livePlayback);
   assert.equal(stage.player!.clipName, 'cry-north');
@@ -508,7 +504,6 @@ test('equipped hero and in-party companions keep worn hats across live poses, he
   assert.equal(stage.player!.clipName, 'cry-north');
   assert.deepEqual(stampedByTexture.get(stage.player!.actor.clips['cry-north']!.layers[0]!.key), ['hero-body', 'hero-hat']);
 
-  // 3. 中段入队的沃尔达克在第一次动作前补合成；随后佩戴面具执行 pick-up，保留专属身体与面具
   olafJoined = true;
   await presenter.execute({ type: 'pose', target: 'story-olaf', pose: 'pick-up', durationMs: 0, hold: true }, livePlayback);
   const olafVisual = stage.characters.get('member:story-mercenary-olaf')!;
@@ -517,7 +512,6 @@ test('equipped hero and in-party companions keep worn hats across live poses, he
   assert.equal(olafPickLayer.file, '');
   assert.deepEqual(stampedByTexture.get(olafPickLayer.key), ['olaf-body', 'olaf-mask']);
 
-  // 4. 跳过剧情期间遇到未合姿态（lie-side + hold），flushStage 补画定格帧仍保留头盔
   const skip = new AbortController();
   skip.abort();
   await presenter.execute({ type: 'face', target: 'player', facing: 'south' }, { signal, skipSignal: skip.signal });

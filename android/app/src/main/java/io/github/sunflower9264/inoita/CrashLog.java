@@ -12,7 +12,6 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.Locale;
 
-/** 启动与崩溃日志：写到应用外部文件目录，真机排查时可以直接拷出来。 */
 final class CrashLog {
 
     private static final String TAG = "InotiaCrash";

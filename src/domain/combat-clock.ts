@@ -2,7 +2,6 @@ import { LOGIC_FRAME_MS } from './battle.ts';
 
 export interface CombatClockState { frame: number; remainderMs: number }
 
-/** 所有战斗角色在一次逻辑步内读取同一帧号。 */
 export class CombatClock {
   private frame = 0;
   private remainderMs = 0;

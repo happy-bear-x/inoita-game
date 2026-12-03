@@ -3,7 +3,6 @@ import type { AttackPlacement } from '../domain/battle.ts';
 import type { CharacterVisual } from './characters.ts';
 import { retainLoadedSceneAssets } from './scene-assets.ts';
 
-/** 地面特效高于场地（0），低于人物（y + 0.5）。 */
 const GROUND_DEPTH = 0.4;
 
 /** 已生成的战斗特效按自身动画回收，角色附着效果同时随所属角色销毁。 */

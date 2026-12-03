@@ -233,13 +233,11 @@ function integer(value: number, minimum: number, description: string): void {
   if (!Number.isSafeInteger(value) || value < minimum) throw new Error(`${description}无效`);
 }
 const EMPTY_IDS: ReadonlySet<string> = new Set();
-/** 重算一条任务的可接取状态与物品目标（全量刷新、增量刷新及 plan 共用）。 */
 function evaluateProgress(quest: QuestRules, state: QuestProgress, view: QuestEvaluationView): QuestProgress {
   const forced = view.forcedProgress?.get(quest.id);
   if (forced) return forced;
   const available = quest.completion !== 'internal'
     && (evaluateStoryCondition(quest.availableWhen, view.conditionContext) || view.forcedAvailable?.has(quest.id) === true);
-  // 只有「可接取 ⇄ 锁定」会翻转；已接取任务不会因条件失效退回。
   let status = state.status;
   if (status === 'available' && !available) status = 'locked';
   else if (status === 'locked' && available) status = 'available';
@@ -262,7 +260,6 @@ function evaluateProgress(quest: QuestRules, state: QuestProgress, view: QuestEv
   if (status === state.status && goals === state.goals) return state;
   return frozenProgress({ ...state, status, goals });
 }
-/** 冻结进度以支持写时复制，未改动条目可跨批次按引用共享。 */
 function frozenProgress(progress: QuestProgress): QuestProgress {
   return Object.freeze({ ...progress, goals: Object.freeze({ ...progress.goals }) });
 }
@@ -292,7 +289,6 @@ interface PlanEntry {
   releasedForced: string[];
   snapshot?: QuestBookState;
 }
-/** 递归冻结；依赖“自底向上先冻子对象再冻父对象”的不变量短路。 */
 function freeze<T>(value: T): T {
   if (value && typeof value === 'object') {
     if (Object.isFrozen(value)) return value;
@@ -309,7 +305,6 @@ interface PreparedDefinitions {
 }
 const definitionCache = new WeakMap<readonly QuestRules[], PreparedDefinitions>();
 
-/** 克隆、深冻结并校验任务定义，按内容数组身份缓存。 */
 function preparedDefinitions(definitions: readonly QuestRules[]): PreparedDefinitions {
   const cached = definitionCache.get(definitions);
   if (cached) return cached;
@@ -369,7 +364,6 @@ export class QuestBook {
   private readonly restores = new WeakMap<QuestRestorePlan, QuestBookState>();
   private readonly context: () => QuestContext;
   private readonly sideQuests: ReadonlySet<string>;
-  /** 仅存活于内存的调试覆盖，不进状态快照与存档。 */
   private readonly forcedAvailable = new Set<string>();
   private readonly forcedProgress = new Map<string, QuestProgress>();
 
@@ -440,7 +434,6 @@ export class QuestBook {
     if (flags.items || flags.equipped) for (const id of this.runningIds) if (!queue.includes(id)) queue.push(id);
     const queued = new Set(queue);
     const context = this.context();
-    // 写时复制：检查点与计划沙盒共享状态根，首次真正改动时才浅拷贝容器。
     let next: Map<string, QuestProgress> | undefined;
     const current = (id: string): QuestProgress | undefined => next?.get(id) ?? this.states.get(id);
     const view: QuestEvaluationView = {
@@ -471,7 +464,6 @@ export class QuestBook {
   }
 
   plan(command: QuestCommand | readonly QuestCommand[], options: { stateIsCurrent?: boolean } = {}): QuestPlan {
-    // 写时复制：仅拷贝容器，条目不可变可跨批次按引用共享。
     const states = new Map(this.states), runningIds = [...this.runningIds], factSequences = new Map(this.factSequences);
     const actions = Array.isArray(command) ? command : [command];
     const context = this.context();
@@ -576,7 +568,6 @@ export class QuestBook {
       const quest = this.definitions.get(action.quest), state = states.get(action.quest);
       if (!quest || !state) throw new Error(`未知任务 ${action.quest}`);
       if (action.cycle !== undefined && action.cycle !== state.cycle) throw new Error(`任务 ${action.quest} 周期已改变`);
-      // 正式任务命令优先于调试钉住；必须在写入前移除本地副本中的覆盖，以免后续刷新写回 ready。
       releasedForced.add(action.quest);
       forcedProgress.delete(action.quest);
       runSingleQuestCommand(ctx, action, quest, state);
@@ -586,7 +577,6 @@ export class QuestBook {
     const changed = progressChanged || !sameNumbers(factSequences, this.factSequences);
     const delta = new Map([...new Set([...grants.keys(), ...removals.keys()])].map(item => [item, (grants.get(item) ?? 0) - (removals.get(item) ?? 0)]));
     const entry: PlanEntry = { states, runningIds, factSequences, changed, progressChanged, releasedForced: [...releasedForced] };
-    // nextState 为惰性 getter，此处仅浅冻计划对象以免提前物化整份快照。
     const plan: QuestPlan = Object.freeze({
       baseRevision: this.revision, changed,
       itemGrants: Object.freeze([...delta].filter(([, quantity]) => quantity > 0).map(([item, quantity]) => Object.freeze({ item, quantity }))),
@@ -603,7 +593,6 @@ export class QuestBook {
     if (!entry || plan.baseRevision !== this.revision) throw new Error('任务计划已失效');
     this.plans.delete(plan);
     if (!entry.changed) return;
-    // 直接接管计划那份容器：条目不可变，所以没有「谁还会再写它」的问题，连浅拷贝都不用做。
     this.states = entry.states; this.runningIds = entry.runningIds;
     this.factSequences = entry.factSequences; this.revision++;
     if (entry.progressChanged) this.progressRevision++;
@@ -660,7 +649,6 @@ export class QuestBook {
     const states = new Map(state.quests);
     for (const id of states.keys()) if (!this.definitions.has(id)) throw new Error(`任务快照引用未知任务 ${id}`);
     for (const [id, quest] of this.definitions) if (!states.has(id)) states.set(id, initialProgress(quest));
-    // 就地冻结以满足不可变共享不变量。
     for (const progress of states.values()) freeze(progress);
     this.states = states; this.runningIds = [...state.runningQuestIds];
     this.factSequences = new Map(state.factSequences); this.revision++; this.progressRevision++;

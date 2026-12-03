@@ -11,7 +11,6 @@ const legacyEffect=():BattleBuffEffect=>({durationMs:1000,tickMs:0,modifiers:[],
 const pulseEffect=(lastActiveFrame:number,interval:number,extra:Partial<BattleBuffEffect>={}):BattleBuffEffect=>
   frameEffect(lastActiveFrame,{tickMs:interval*60,simulationFrames:{lastActiveFrame,pulseIntervalFrames:interval},
     periodic:[{kind:'fixed-damage',amount:1}],...extra});
-/** 空的条件表会让 update 提前返回；需要推进共享帧余量时先挂一条长寿增益。 */
 const clockAnchor=():BattleBuffEffect=>({durationMs:60000,tickMs:0,modifiers:[],states:[],periodic:[]});
 
 test('frame buffs apply immediately, start at the next shared boundary and expire only after the inclusive last age',()=>{
@@ -92,7 +91,6 @@ test('all actors share the next frame while empty time freezes the phase without
   conditions.applyBuff('second','blood-curse',1,pulseEffect(3,1));
   conditions.update(3,tick=>pulses.push(tick.targetId));
   assert.deepEqual(pulses,['first','second']);
-  // clear 不清共享余量；空的条件表也不会推进它，所以第三名要等满一帧。
   conditions.remove('first');conditions.clear();conditions.update(17);
   conditions.applyBuff('third','blood-curse',1,pulseEffect(3,1));
   conditions.update(42,tick=>pulses.push(tick.targetId));assert.equal(pulses.length,2);

@@ -34,7 +34,6 @@ test('the curse slows movement, damages on every pulse and ends on its inclusive
   assert.equal(conditions.attribute('hero','moveSpeed',1000),1000);
   conditions.applyBuff('target','blood-curse',unit.ranks[7]!.strength,effect,'caster');
   assert.equal(conditions.attribute('target','moveSpeed',1000),300);
-  // 年龄 0 就跳一次，之后每 30 帧一次；上限是含端点的第 255 帧。
   const pulses:number[]=[];let at=0;
   for(let frame=0;frame<255;frame++){
     at+=60;conditions.update(60,tick=>{if(tick.effect.kind==='magic-curse')pulses.push(at);});

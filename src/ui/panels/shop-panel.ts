@@ -33,7 +33,6 @@ const CLEANUP_RARITIES = [
   { name: '紫装', color: '#b977ff' },
 ] as const;
 
-/** 商店面板：货架、背包侧栏、批量出售与清理模式，详情/数量弹层委托给 ShopTradeModalController。 */
 export class ShopPanel {
   private selection?: ShopTradeSelection;
   private batch = false;

@@ -23,7 +23,6 @@ function campaignOf(quests: CampaignQuest[]): Campaign {
 function fixture(quests: CampaignQuest[]) {
   const hero = new BattleCharacter('dark-knight', stats, items);
   const session = new Session(campaignOf(quests), undefined, undefined, items, hero, battle, stats, companions);
-  // 预演沙盒是隔离的：命令不该在真实对象上留下任何痕迹。非任务模块逐字节对照即可证明这一点。
   const snapshot = () => ({ world: session.storyWorld.captureState(), loot: groundLootFor(session).captureState(),
     bag: session.bag.captureState(), hero: hero.captureState(), party: session.party?.captureState(), money: session.money });
   return { session, hero, snapshot };
@@ -34,7 +33,7 @@ test('a quest-only batch leaves the world, loot, bag, hero, party and coins unto
   session.accept('hunt');
   const before = snapshot();
   session.recordQuestFact('defeat', 'wolf', 'combat');
-  assert.equal(session.questBook.state('hunt')!.goals.g, 1);   // 事实确实记进了任务
+  assert.equal(session.questBook.state('hunt')!.goals.g, 1);
   assert.deepEqual(snapshot(), before);
 });
 
@@ -48,7 +47,6 @@ test('a batch keeps the real stores untouched when a later quest command cannot 
   const batches: StoryCommand[][] = [
     [{ type: 'item-give', item: 'healing-potion-s', quantity: 1 }, { type: 'quest', command: { type: 'accept', quest: 'locked-one' } }],
     [{ type: 'quest', command: { type: 'accept', quest: 'locked-one' } }, { type: 'item-give', item: 'healing-potion-s', quantity: 1 }],
-    // 交付物品不足只在规划期暴露，整批也不能落地。
     [{ type: 'item-give', item: 'healing-potion-s', quantity: 1 }, { type: 'quest', command: { type: 'complete', quest: 'ready-one', cycle: 0 } }],
   ];
   for (const batch of batches) {
@@ -59,7 +57,6 @@ test('a batch keeps the real stores untouched when a later quest command cannot 
 });
 
 test('one defeat does not run a second quest plan for the notification it publishes', (t) => {
-  // 提交命令时只规划一次；提交后紧跟的 `emit → refresh` 复用已认领的投影，不再规划。
   const { session } = fixture([quest('hunt', { completion: 'all', goals: [{ id: 'g', kind: 'defeat', target: 'wolf', quantity: 2 }] })]);
   session.accept('hunt');
   let plans = 0;
@@ -68,21 +65,18 @@ test('one defeat does not run a second quest plan for the notification it publis
   session.enemyDefeated({ id: 'wolf-1', enemyId: 'wolf', x: 0, y: 0 });
   assert.equal(plans, 1, '提交击杀事实时规划一次，通知刷新不重复规划');
   assert.equal(session.questBook.state('hunt')!.goals.g, 1);
-  // 真的改了任务输入时仍然要重算：认领的投影是缓存，不是一次性结论。
   session.bag.add('healing-potion-s', 1);
   session.emit();
   assert.equal(plans, 1);
 });
 
 test('movePlayer writes the same world state as a travel command batch', () => {
-  // 逐步走位不再走整批剧情命令，但落点簿记必须是同一段：跨图仍只走剧情转场命令。
   const destination = { map: 'camp', x: 48, y: 32, facing: 'east' } as const;
   const viaBatch = fixture([quest('first')]);
   viaBatch.session.applyStoryCommands([{ type: 'travel', destination: { ...destination } }]);
   const viaMove = fixture([quest('first')]);
   assert.equal(viaMove.session.movePlayer({ ...destination }), true);
   assert.deepEqual(viaMove.session.storyWorld.captureState(), viaBatch.session.storyWorld.captureState());
-  // 同图内再挪一步：mapVisit 不变，visit 作用域的实体不会被清掉。
   const visit = viaMove.session.storyWorld.visit;
   viaMove.session.movePlayer({ ...destination, x: 64 });
   assert.equal(viaMove.session.storyWorld.visit, visit);

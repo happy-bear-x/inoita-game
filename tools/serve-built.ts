@@ -18,9 +18,7 @@ const COMPRESSION_MIN_BYTES = 1024;
 /** 打包静态服务的默认端口；生产由 nginx 的 443 入口转发到本机 4014。 */
 const DEFAULT_SERVE_PORT = 4004;
 const MAX_PORT = 65535;
-/** 构建替换 dist 的瞬间会短暂读不到文件，重试前等 75 ms。 */
 const DIST_REPLACE_RETRY_DELAY_MS = 75;
-/** 带版本号的资源和更新清单可以缓存一年。 */
 const IMMUTABLE_CACHE_SECONDS = 60 * 60 * 24 * 365;
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -248,7 +246,6 @@ export function createGameServer(options: GameServerOptions): Server {
     const resolved = path.resolve(distDir, relative);
     if (resolved !== distDir && !resolved.startsWith(distDir + path.sep)) { sendError(res, 404, 'Not Found'); return; }
     const isIndex = relative === 'index.html';
-    // 构建替换 dist 的极短窗口：先确认 dist 在，重试一次；仍不在则 503，避免缓存成 404。
     try { await stat(distDir); }
     catch {
       await new Promise(resolve => setTimeout(resolve, DIST_REPLACE_RETRY_DELAY_MS));

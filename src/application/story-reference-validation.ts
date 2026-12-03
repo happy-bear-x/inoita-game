@@ -42,13 +42,6 @@ export function validateStoryReferences(campaign: Campaign, world: WorldIndex, b
   const ensure = (value: unknown, message: string): void => { if (!value) throw new Error('剧情引用无效：' + message); };
   for (const id of storyReferenceMaps(campaign)) ensure(world.maps.some(map => map.id === id) && maps.has(id), '地图不存在 ' + id);
   const entities = new Set([...[...campaign.placements, ...campaign.mapEntryPlacements ?? []].map(entity => entity.id), ...[...maps.values()].flatMap(map => map.entities.map(entity => entity.id))]);
-  /**
-   * 每个世界实体的归属地图。演出把绑定演员写回正式世界时用的是舞台地图（`story-presenter.getWorldChanges`），
-   * 所以舞台与实体必须同图：跨图绑定会把这个 NPC 从原图抹掉、再放到舞台上，而且全程不报错。
-   * 摆放点优先于地图实体——它是剧情侧的权威声明。
-   */
-  // 世界实体 ID 只在单张地图内唯一：同一扇石门的编号可以在多个地图重复。
-  // 因此这里记录每个实体出现过的地图集合，舞台绑定只要在本图出现就能通过。
   const entityMaps = new Map<string, Set<string>>();
   const rememberEntityMap = (id: string, map: string): void => {
     const homes = entityMaps.get(id);
@@ -146,8 +139,6 @@ export function validateStoryReferences(campaign: Campaign, world: WorldIndex, b
       ensure(!!node.exit.outcomes.won, '遭遇缺少胜利出口 ' + node.exit.encounter.id);
       encounter(node.exit.encounter);
     }
-    // 舞台绑定的跨图检查已经覆盖 cast；这里补 `appear` 和 `mapFromStage` 摆放：
-    // 它们同样会把一个世界实体写到舞台地图上，跨图时会把原图的 NPC 抹掉。
     const nodeStage = node.stage ?? node.presentation.find(action => action.type === 'stage');
     const nodeStageMap = nodeStage && !nodeStage.mapFromWorld ? nodeStage.map : undefined;
     if (nodeStageMap) for (const action of node.presentation) {
@@ -165,7 +156,6 @@ export function validateStoryReferences(campaign: Campaign, world: WorldIndex, b
       ensure(new Set(bindings).size === bindings.length, '同一舞台重复绑定世界实体 ' + node.id);
       for (const id of bindings) {
         ensure(entities.has(id), '舞台世界实体不存在 ' + id);
-        // `place` 命令临时创建的实体没有静态归属，只做存在性检查。
         checkEntityMap(id, stage.map, '舞台绑定跨越地图');
       }
     }

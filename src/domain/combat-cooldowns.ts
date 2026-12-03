@@ -17,16 +17,13 @@ function requireFrame(value: number, name: string): number {
   return value;
 }
 
-/** 保存角色技能的绝对截止帧；时钟推进及角色生命周期由宿主负责。 */
 export class CombatCooldownStore {
   private readonly currentFrame: () => number;
   private actors = new Map<string, Map<string, CooldownDeadline>>();
-  /** 调试开关：这些角色不记冷却，也不读时钟。刻意不进入 `CombatCooldownState`，不写存档。 */
   private readonly freeActors = new Set<string>();
 
   constructor(currentFrame: () => number) { this.currentFrame = currentFrame; }
 
-  /** GM 用：开启后该角色技能始终就绪；关闭后从下一次施放开始恢复计时。 */
   setFree(actorId: string, free: boolean): void {
     if (free) this.freeActors.add(actorId); else this.freeActors.delete(actorId);
   }
@@ -41,9 +38,7 @@ export class CombatCooldownStore {
     };
   }
 
-  /** 清掉当前冷却但保留「无冷却」开关：复活等流程不应该顺手关掉调试开关。 */
   resetActor(actorId: string): void { this.actors.delete(actorId); }
-  /** 角色离开队伍：连同开关一起清掉。 */
   removeActor(actorId: string): void { this.actors.delete(actorId); this.freeActors.delete(actorId); }
 
   checkpointActor(actorId: string): () => void {

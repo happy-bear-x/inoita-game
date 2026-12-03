@@ -48,7 +48,6 @@ test('blood curse uses raw magic attack and separately truncated mentality witho
     [{kind:'heal-party',amount:163},{kind:'damage-target',amount:163}]);
   assert.deepEqual(resolve({kind:'magic-curse',ratePerThousand:333},{source:{...source,lifeFeastRate:-10}}),
     [{kind:'heal-source',amount:65},{kind:'damage-target',amount:65}]);
-  // 血咒自带的吸血表现随命令一起给出，由施放者给每名实际恢复到的角色各播一次。
   assert.deepEqual(resolve({kind:'magic-curse',ratePerThousand:333,healEffect:'life-drain'},
     {stackCount:2,source:{...source,lifeFeastRate:255}}),
     [{kind:'heal-party',amount:163,effect:'life-drain'},{kind:'damage-target',amount:163}]);

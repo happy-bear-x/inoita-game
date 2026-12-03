@@ -23,7 +23,6 @@ test('each story class supplies its own equipment and stats without changing sto
     const appearance = session.character!.appearance;
     assert.equal(appearance.id, hero.id);
     assert.equal(appearance.portrait, hero.portrait);
-    // 职业动作覆盖战斗动作，但动作表本身是新的合成结果，不再是职业外观的引用。
     assert.notEqual(appearance.clips, entry.playerActor.clips);
     for (const [name, clip] of Object.entries(entry.playerActor.clips))
       assert.equal(appearance.clips[name as keyof typeof appearance.clips], clip, `职业动作 ${name}`);
@@ -106,8 +105,6 @@ test('cross-map performances place native actors before the map is revealed', ()
     assert.ok(reveal>0,name);
     if(first?.type!=='stage')continue;
     for(const member of first.cast){
-      // 未定位的继承角色是否在场由世界投影决定；不在场时演出的 face/camera/effect
-      // 都会被 StoryPresenter.present() 跳过，不能要求它在揭幕前 appear。
       if(member.unpositioned)continue;
       assert.ok(member.visible || actions.slice(0,reveal).some(action=>action.type==='appear'&&action.target===member.id),`${name}: ${member.id}`);
     }

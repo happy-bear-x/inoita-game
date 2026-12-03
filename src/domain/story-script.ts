@@ -1,7 +1,6 @@
 import type { StoryEvent, StoryNode, StoryNodeRef, StoryScript } from './story-graph.ts';
 import { storyExitTargets } from './story-graph.ts';
 
-/** 收集可达地图时最多遍历的脚本节点数，防止脚本出口成环时无限展开。 */
 const MAX_TRAVERSED_NODES = 4000;
 
 /** Includes branches once; intended for resource collection and authored-action validation. */

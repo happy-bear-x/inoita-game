@@ -146,8 +146,6 @@ export function applyActorStoryCommand(command: StoryCommand, context: ActorStor
       if (command.ifPresent) return;
       throw new Error('剧情装备拥有者不存在');
     }
-    // 先记下命中槽位和实例：卸主手会级联卸下双持副手，那一轮槽位已经空了，
-    // 但快照里的副手实例仍在背包里，仍要按命令销毁。
     const targets = Object.entries(bag.equipmentItems(bag.equipmentFor(command.member)))
       .filter(([, item]) => item === command.item)
       .map(([slot]) => [slot as EquipmentSlot, bag.equipmentFor(command.member)[slot as EquipmentSlot]] as const);

@@ -1,6 +1,5 @@
 import type { StoryEvent, StoryGraph } from './story-graph.ts';
 
-/** 索引只依赖角色的身份和可见性，不关心 Phaser 的视觉对象。 */
 interface TriggerCharacter {
   entity: { id: string; actor: string; characterId?: string };
   container: { visible: boolean };

@@ -51,7 +51,6 @@ test('the quest panel selects the first group and shows its detail on open', () 
   assert.match(text().map(spec => spec.text).join(''), /格里普顿伯爵/);
   assert(text().some(spec => spec.key.startsWith('quest-detail-')), '详情文字同样交给 DOM 层');
 
-  // 再次绘制（会话通知）仍保留选中；滚动收起详情后不会因为重画又自动弹出。
   panel.render(view as never);
   assert.equal(scrolls.length, 4);
   scrolls[0]!.onScroll?.();

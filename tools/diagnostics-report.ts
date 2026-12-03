@@ -17,7 +17,6 @@ import { isErrorEntry } from './diagnostic-collector.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DIR = path.join(path.dirname(HERE), '.diagnostics');
-/** GM 面板和安卓壳的记录没有网页会话 id，单独归为一组显示，不能被过滤掉。 */
 export const NO_SESSION = '(无会话)';
 
 export interface DiagnosticBuildInfo {

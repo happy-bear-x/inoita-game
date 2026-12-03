@@ -179,7 +179,6 @@ test('a quest completion popup finishes before the follow-up story starts',async
   const log:string[]=[];let closePopup!:()=>void;
   const ui:StoryUI={
     async dialogue(line){log.push('dialogue:'+line.text.slice(0,4));},
-    // 教学菜单会重复出现；显式选“现在没事了”，避免测试一直停在同一个选项上。
     async choice(_prompt,options){log.push('choice');return options.find(option=>option.value==='option-3')??options[0];},
     questPopup(kind,quest){log.push('popup:'+kind+':'+quest.id);return new Promise<void>(resolve=>{closePopup=resolve;});},
     closeDialogue(){},skipDialogue(){}
@@ -188,7 +187,6 @@ test('a quest completion popup finishes before the follow-up story starts',async
   const director=new StoryDirector(base,session,ui,()=>{},{begin(){log.push('begin');},async execute(action){log.push('execute:'+action.type);},
     getStageState(){return stageSnapshot(stage);},getWorldChanges(){return [];},async finish(){log.push('finish');},async release(){log.push('release');}});
   const errors:unknown[]=[];director.onError=error=>errors.push(error);
-  // 交付时 Session.complete 会立刻发出会话变化；后续事件必须等这次手动播放收好再开演。
   const running=director.interact({id:'quest-npc-located-npc-40',actor:'darius',characterId:'npc-40',x:392,y:328},worldBase.actors.darius);
   for(let index=0;index<20;index++)await tick();
   assert.deepEqual(log,['popup:complete:grafton-mission'],'奖励弹窗还开着时不能开演后续事件');
@@ -319,7 +317,6 @@ test('cancelling a performance lazily rolls back external quest, coin and health
   };
   const cancelled=run();
   for(let index=0;index<10;index++)await tick();
-  // 演出期间由外部交互触发的任务提交没有 deferFinalize，回执已 finalize；取消要靠演出日志回滚。
   cancelled.h.session.recordQuestFact('talk','elder','test');
   cancelled.h.session.gainMoney(20);
   cancelled.h.session.setHealth(3);
@@ -355,11 +352,9 @@ test('a checkpoint restored mid-performance keeps its state under either cancel 
     h.session.gainMoney(20);
     return {h,checkpoint,finish:async(started:Promise<boolean>)=>{held=false;release();await tick();await started;}};
   };
-  // 正式地图先取消旧演出再恢复快照。
   const first=build();const firstRun=first.h.director.start();await tick();
   first.h.director.cancel();first.h.session.restoreState(first.checkpoint);
   assert.equal(first.h.session.money,10);await first.finish(firstRun);assert.equal(first.h.session.money,10);
-  // 旧演出仍持有基线时先恢复快照，随后取消不得把它拉回演出基线。
   const second=build();const secondRun=second.h.director.start();await tick();
   second.h.session.restoreState(second.checkpoint);second.h.director.cancel();
   assert.equal(second.h.session.money,10);await second.finish(secondRun);assert.equal(second.h.session.money,10);
@@ -522,7 +517,6 @@ test('the latest completed encounter still triggers its battle event after older
       'guards-script':{entry:'done',nodes:[{id:'done',presentation:[],commands:[{type:'flag',flag:'guards-played'}],exit:{type:'end'}}]}},
     events:[{id:'guards-event',source:'battle',key:'guards',script:'guards-script'}]};
   const session=new Session(content);
-  // 先攒满 64 条已完成遭遇；构造导演时它们都已被观察过，不会补发 battle 触发。
   for(let index=0;index<64;index++){
     session.storyWorld.apply({kind:'encounter',encounter:{id:`filler-${index}`,map:base.start.map,status:'active',spawns:[]}});
     session.storyWorld.apply({kind:'encounter-result',id:`filler-${index}`,result:'won'});

@@ -39,7 +39,6 @@ import { sourceAssetPath } from './asset-source.ts';
 const PNG_HEADER_BYTES = 24;
 const PNG_WIDTH_OFFSET = 16;
 const PNG_HEIGHT_OFFSET = 20;
-/** 错误信息里最多列出 20 个缺口，避免刷屏。 */
 const MAX_REPORTED_GAPS = 20;
 
 interface AtlasFrameData {

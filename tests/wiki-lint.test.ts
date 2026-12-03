@@ -105,9 +105,7 @@ test('minimal compliant workspace passes lintWiki and tolerates historical paths
 test('lintWiki catches missing frontmatter, stale sources/code paths/scripts, orphan pages, dead links, missing wiki backlink, line bloat and broken symlinks', async () => {
   const root = await buildMinimalWorkspace();
   try {
-    // 1. 孤儿页 + 缺失 frontmatter
     await writeFile(path.join(root, 'docs', 'orphan.md'), '# 孤儿页\n', 'utf8');
-    // 2. sources 指向不存在源码、正文反引号失效路径、失效 npm 脚本 & Markdown 相对死链
     await writeFile(
       path.join(root, 'docs', 'architecture.md'),
       [
@@ -123,14 +121,12 @@ test('lintWiki catches missing frontmatter, stale sources/code paths/scripts, or
       ].join('\n'),
       'utf8',
     );
-    // 3. 子目录 AGENTS.md 缺少 docs/ 链接且超出行数上限，同时删除 src/CLAUDE.md 软链
     await writeFile(
       path.join(root, 'src', 'AGENTS.md'),
       Array.from({ length: MAX_SUBDIR_AGENTS_LINES + 5 }, (_, index) => `- line ${index + 1}`).join('\n') + '\n',
       'utf8',
     );
     await unlink(path.join(root, 'src', 'CLAUDE.md'));
-    // 4. 破坏 log.md 标题格式
     await writeFile(path.join(root, 'docs', 'log.md'), '# 空日志\n', 'utf8');
 
     const result = lintWiki(root);

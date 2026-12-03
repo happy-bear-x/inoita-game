@@ -103,7 +103,6 @@ export function buildQuestCatalog(campaign: Campaign): QuestCatalogIndex {
   ordered.sort((left, right) =>
     left.storyPosition - right.storyPosition || left.sourcePosition - right.sourcePosition);
 
-  // 没有直接可用主线引用的支线，归到它前面最近的主线组，避免出现没有进度归属的支线。
   let previousMainTitle: string | undefined;
   for (const group of ordered) {
     if (group.kind === 'main') previousMainTitle = group.definition.title;
@@ -151,10 +150,6 @@ export function projectQuestCatalog(
   });
 }
 
-/**
- * 支线的「解锁于」锚点：在所有组内任务的 `availableWhen` 引用里，取故事位置最靠后的跨组主线任务，
- * 显示它所属的主线组标题。没有引用主线组时返回 `undefined`。
- */
 function sideGroupAnchorTitle(
   group: OrderedGroup,
   questPosition: ReadonlyMap<string, number>,
@@ -176,7 +171,6 @@ function sideGroupAnchorTitle(
   return anchor?.title;
 }
 
-/** 任务状态表里没有这个任务时，按未解锁显示，避免调试页漏掉内容。 */
 function lockedProgress(quest: CampaignQuest): QuestProgress {
   return {
     status: 'locked',

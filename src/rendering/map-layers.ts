@@ -6,15 +6,10 @@ export { mapSurfaceAssets } from './map-assets.ts';
 
 let serial = 0;
 
-/** 底图压在所有人物、物件和特效的深度之下。 */
 const MAP_GROUND_DEPTH = -10000;
-/** 树冠盖住人物和地面物件，但低于头顶任务图标（10001）。 */
 const MAP_CANOPY_DEPTH = 10000;
-/** 8 位颜色的单通道最大值。 */
 const COLOR_CHANNEL_MAX = 255;
-/** 图像数据里一个 RGBA 像素占 4 个通道。 */
 const RGBA_STRIDE = 4;
-/** 一个像素的前 3 个通道是 RGB，第 4 个是透明度。 */
 const RGB_CHANNEL_COUNT = 3;
 
 export interface MapLayerHandles {
@@ -28,10 +23,6 @@ export function dodgePixel(background: number, foreground: number): number {
     : Math.min(COLOR_CHANNEL_MAX, Math.floor(background * COLOR_CHANNEL_MAX / (COLOR_CHANNEL_MAX - foreground)));
 }
 
-/**
- * 把 feature 叠在地图 ground 上做颜色减淡，生成一张独立画布纹理。
- * 失败时删除刚创建的键再抛出，调用方不需要知道半成品纹理。
- */
 function composeColorDodge(
   scene: Phaser.Scene, groundKey: string, feature: MapFeature, textureKey: string
 ): string {
@@ -46,7 +37,6 @@ function composeColorDodge(
     const context = texture.context;
     context.drawImage(ground, left, top, width, height, 0, 0, width, height);
     const backdrop = context.getImageData(0, 0, width, height);
-    // 物件那层单独画一次，翻转按最终朝向镜像；图集页只取 frame 的矩形。
     const scratch = document.createElement('canvas');
     scratch.width = width; scratch.height = height;
     const scratchContext = scratch.getContext('2d');
@@ -56,7 +46,7 @@ function composeColorDodge(
     const source = scratchContext.getImageData(0, 0, width, height).data;
     const pixels = backdrop.data;
     for (let index = 0; index < pixels.length; index += RGBA_STRIDE) {
-      if (!source[index + RGB_CHANNEL_COUNT]) continue;   // 物件透明处保留背景
+      if (!source[index + RGB_CHANNEL_COUNT]) continue;
       for (let channel = 0; channel < RGB_CHANNEL_COUNT; channel++)
         pixels[index + channel] = dodgePixel(pixels[index + channel], source[index + channel]);
     }
@@ -94,7 +84,6 @@ export function drawMapLayers(
       const left = feature.x - (feature.flip ? feature.width - feature.offsetX : feature.offsetX);
       const top = feature.y - feature.offsetY;
       const image = scene.add.image(left, top, key, frame).setOrigin(0).setDepth(feature.y);
-      // 合成好的贴图已经按最终朝向画好，不再翻转。
       if (!dodged) image.setFlipX(feature.flip).setBlendMode(blendModeOf(feature.blend));
       images.push(image);
     }

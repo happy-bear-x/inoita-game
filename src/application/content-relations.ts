@@ -11,17 +11,6 @@ import { questItemOverflows } from './quest-item-grants.ts';
 import { validateStoryPerformance } from './story-performance-validation.ts';
 import { validateStoryReferences } from './story-reference-validation.ts';
 
-/**
- * 跨文件的内容一致性规则：单独一份内容文件合法，彼此对不上仍然会让游戏在运行到某张
- * 地图、某段剧情时才坏掉。这里集中检查这些引用关系。
- *
- * 规则原先写在 `tools/validate-content.mjs`（无类型的 `.mjs`，不在 tsconfig 的 include 里），
- * 字段名写错没有任何工具会发现。搬到 `src/` 下之后受 `strict` 检查，
- * 也能在测试里脱离文件系统调用。
- *
- * 这里只接受**已解析**的内容对象——读文件与解析留在调用方，
- * 因为资源存在性与图集头那两项检查需要文件系统，浏览器侧不能有。
- */
 interface ContentRelations {
   world: WorldIndex;
   battle: BattleCatalog;
@@ -38,10 +27,6 @@ export function validateContentRelations(input: ContentRelations): void {
   const ensure = (value: unknown, message: string): void => { if (!value) throw new Error(message); };
   const ids = new Set(world.maps.map(map => map.id));
 
-  // 音频目录：每条音乐与音效都要能落到实际文件，且覆盖全部地图、怪物与技能。
-  // 「13 首音乐 / 170 个音效」是当前导出结果的快照而非契约，加一首 BGM 就要改这里。
-  // `version` 是运行时认得的格式版本，属契约；条目数量只是「当前导出结果长这样」的快照，
-  // 加一首 BGM 就要改这里，所以只要求目录非空。引用完整性由下面的对象映射数量与逐项检查保证。
   ensure(audio.version === AUDIO_CATALOG_VERSION && Object.keys(audio.music).length > 0 && Object.keys(audio.effects).length > 0, '音频目录不完整');
   ensure(audio.music[audio.menuMusic], '主菜单背景音乐缺失');
   ensure(Object.keys(audio.maps).length === world.maps.length && Object.keys(audio.enemies).length === battle.enemies.length, '音频对象映射不完整');
@@ -79,7 +64,6 @@ export function validateContentRelations(input: ContentRelations): void {
   ensure(audio.effects[audio.ui.chestOpen], '宝箱开启音效缺失');
   for (const cue of Object.values(audio.ui)) ensure(audio.effects[cue], '界面音效缺失 ' + cue);
 
-  // 地图之间的引用：出口目标、人物、场景物件、敌人出生点。
   const enemyIds = new Set(battle.enemies.map(enemy => enemy.id));
   const spawnIds = new Set<string>();
   for (const reference of world.maps) {
@@ -99,7 +83,6 @@ export function validateContentRelations(input: ContentRelations): void {
     }
   }
 
-  // 剧情与地图、人物、脚本之间的引用。
   ensure(ids.has(campaign.start.map) && world.actors[campaign.start.actor] && campaign.scripts[campaign.start.script], '剧情起点不完整');
   for (const entity of [...campaign.placements,...campaign.mapEntryPlacements??[]]) {
     ensure(ids.has(entity.map) && world.actors[entity.actor], `剧情人物缺失 ${entity.id}`);
@@ -113,7 +96,6 @@ export function validateContentRelations(input: ContentRelations): void {
     ensure(!spawnIds.has(enemy.id), `敌人出生点标识重复 ${enemy.id}`);
     spawnIds.add(enemy.id);
   }
-  // 地点坐标只校验它落在真实地图范围内。
   const checkSpot = (spot: StorySpot, owner: string) => {
     ensure(ids.has(spot.map), `地点地图缺失 ${owner}`);
     const map = maps.get(spot.map) as WorldMap | undefined;
@@ -153,7 +135,6 @@ export function validateContentRelations(input: ContentRelations): void {
       for (const command of node.commands) if (command.type === 'encounter') checkEncounter(`${name}/${node.id}`, command.encounter);
     }
 
-  // 任务道具发放超过交付需求，交完就会剩一件占着背包：任务类道具既不能丢也不能卖。
   for (const overflow of questItemOverflows(campaign))
     ensure(false, `任务 ${overflow.quest} 的 ${overflow.item} 发了 ${overflow.granted} 件，交付只需要 ${overflow.required} 件`);
 

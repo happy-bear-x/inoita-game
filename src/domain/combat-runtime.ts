@@ -24,10 +24,8 @@ interface FlightRequest {
   switchFrame?: number; directional?: boolean; aboveCharacters?: boolean;
 }
 
-/** 单帧最多执行 4096 个到期任务，防止任务互相排队造成死循环。 */
 const MAX_TASKS_PER_FRAME = 4096;
 
-/** 一份世界实例的动作与在途攻击。画面只消费进度，不提交抵达或伤害。 */
 export class CombatRuntime {
   private readonly now: () => number;
   private serial = 0;
@@ -41,7 +39,6 @@ export class CombatRuntime {
 
   constructor(now: () => number) { this.now = now; this.lastFrame = now(); }
   get paused(): boolean { return this.pauses.size > 0; }
-  /** 谁把运行时冻住了：卡住时先看这里（`control` 是全局暂停，`combat-*` 等在途动作）。 */
   get pauseOwners(): readonly string[] { return [...this.pauses]; }
   get idle(): boolean { return this.actions.size === 0 && this.tasks.size === 0 && this.flights.size === 0; }
   get pendingCount(): number { return this.tasks.size; }
@@ -104,7 +101,6 @@ export class CombatRuntime {
         const duration = attack && attack.timing !== 'fixed-animation' && !track.action.skill && !track.action.basicAttackWait
           ? attackCycleFrames(attack.cycleFrames, track.action.getAttackSpeedRate?.() ?? 1000, attack.strikeFrame)
           : track.frames - (track.action.skill ? skillRepeatSkippedFrames(track.action.skill.action, track.action.skill.level ?? 1, track.action.repeatState) : 0);
-        // 普攻的节奏锁跟着动作的当前预计结束帧走；取消动作后最后一次值保留。
         if (!track.action.skill) this.controllers.get(track.ownerId)?.setBasicReadyAt(track.startedFrame + duration);
         if (next >= duration) { this.actions.delete(track.id); track.complete(); break; }
         track.frame = next; if (!track.action.basicAttackWait) track.frameWork(next);
@@ -112,8 +108,6 @@ export class CombatRuntime {
       }
       if (this.paused || this.closed) break;
     }
-    // 先移除再执行，嵌套任务及取消可安全改变这一集合。
-    // 没有待办任务时直接跳过复制、过滤和排序；这是战斗和非战斗都会走到的空路径。
     if (!this.tasks.size) return;
     let budget = MAX_TASKS_PER_FRAME;
     while (!this.paused && !this.closed) {

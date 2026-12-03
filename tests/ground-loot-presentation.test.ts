@@ -200,7 +200,6 @@ test('pickup messages stop writing styles while the projected position and visib
   assert.equal(message.style.display,'unchanged','显隐没变时不写 display');
   shown=false;h.update();assert.equal(message.style.display,'none','可见性变化时立即更新');
   shown=true;h.update();assert.ok(at(message,120,63));
-  // 画框变化后即使坐标刚好相同也要重新写一次，不能沿用旧缓存的“已画好”状态。
   message.style.transform='stale';h.frame.width=900;h.update();
   assert.ok(at(message,120,63));
   message.style.transform='stale';h.scene.cameras.main.zoom=2;h.update();

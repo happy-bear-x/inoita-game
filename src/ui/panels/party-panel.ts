@@ -21,23 +21,18 @@ import type { CharacterPreviewPort } from '../character-preview-port.ts';
 
 type DetailTab = 'info' | 'equipment' | 'skills';
 type PartyModal = { kind: 'dismiss'; id: string; error?: string } | { kind: 'skill'; id: string; skill: string } | { kind: 'group-skill'; id: string; skill: CompanionGroupEffect };
-/** 面板借宿主的滚动区登记文字位置；未注入时退回本画布自己的滚动区。 */
 type ScrollFactory = (view: UiSurface, name: string, x: number, y: number, width: number, height: number) => ScrollArea;
 
-/** 名册每页排 3×3 九格；两页共 18 个佣兵槽。 */
 const ROSTER_COLUMNS = 3;
 const ROSTER_ROWS = 3;
 const ROSTER_SLOTS_PER_PAGE = ROSTER_COLUMNS * ROSTER_ROWS;
-/** 每名佣兵最多两个佣兵团技能，技能页固定留两行。 */
 const GROUP_SKILL_SLOTS = 2;
 function storyRoleLabel(id: string, active: readonly string[]): string {
   return id === 'player' ? '主角' : active.includes(id) ? '上阵' : '候补';
 }
 
-/** 菜单人物待机预览的最小能力接口，隔离 `ui/phaser/` 渲染适配。 */
 export type PartyCharacterPreview = Pick<CharacterPreviewPort, 'available' | 'show' | 'detach' | 'destroy'>;
 
-/** Original two-page mercenary roster, with character details kept beside the roster. */
 export class PartyPanel {
   private readonly session: Session;
   private readonly world: WorldIndex;
@@ -47,15 +42,12 @@ export class PartyPanel {
   private readonly inspect: (id: string, page: 'bag' | 'skills') => void;
   private readonly scrollArea: ScrollFactory;
   private readonly refreshText: () => void;
-  /** 这一页要显示的文字；图框和按钮仍由 Phaser 画。 */
   private pageText: MenuTextSpec[] = [];
-  /** 弹层打开时只保留弹层文字，页面文字不叠在框上。 */
   private modalText: MenuTextSpec[] = [];
   private page = 0;
   private selected?: string;
   private tab: DetailTab = 'info';
   private modal?: PartyModal;
-  /** 弹层尺寸交给菜单保存，重绘和缩放共用该尺寸。 */
   private placeModal?: PlaceModal;
   private error = '';
   private skillsScroll?: ScrollArea;
@@ -87,7 +79,6 @@ export class PartyPanel {
     this.updateSelection = updateSelection; this.removeScroll = removeScroll; this.modalChanged = modalChanged; this.runAction = runAction;
   }
   get modalOpen(): boolean { return !!this.modal; }
-  /** 重绘前收起并销毁合成角色，同时归还借用的外观纹理；下次显示时按当前外观重建。 */
   detachPreview(): void { this.preview?.detach(); }
   destroyPreview(): void { this.preview?.destroy(); }
   close(): void { this.modal = undefined; this.preparation?.abort(); }
@@ -109,7 +100,6 @@ export class PartyPanel {
     } else { this.skillsScroll = undefined; this.changed(); }
     this.prepare(id);
   }
-  /** 选中项的外观资源就绪后重绘；切换选择时旧请求作废。 */
   private prepare(id: string): void {
     this.preparation?.abort(); const request = this.preparation = new AbortController();
     void this.app.preparePartyMember?.(id, request.signal).then(() => { if (!request.signal.aborted && this.selected === id && this.tab === 'equipment') this.updatePreview(); })
@@ -135,11 +125,9 @@ export class PartyPanel {
     try { this.runAction(action); } catch (error) { this.error = (error as Error).message; }
     this.updatePartyState();
   }
-  /** 页面文字交给菜单 DOM 层；弹层打开时页面文字仍输出，由宿主统一压暗和裁剪。 */
   renderText(writer: MenuTextWriter): void {
     for (const spec of this.pageText) writer.add(spec);
   }
-  /** 弹层文字仍是弹层本地坐标，由宿主的包装器换算。 */
   renderModalText(writer: MenuTextWriter): void {
     for (const spec of this.modalText) writer.add(spec);
   }
@@ -163,7 +151,6 @@ export class PartyPanel {
   private modalButtonText(key: string, label: string, x: number, y: number, width: number, height: number): void {
     this.modalEntry(key, label, x + width / 2, y + height / 2, Math.min(22, height * .42), GOLD, .5, .5);
   }
-  /** 优先零 DOM 测宽并保持与原排版同一行高。 */
   private measure(view: UiSurface, value: string, width: number, size: number): { lineHeight: number; height: number } {
     if (!value) return { lineHeight: size + 5, height: 0 };
     return withSurfaceTextMetrics(view, size, (measure, lineHeight) => {
@@ -175,10 +162,8 @@ export class PartyPanel {
     this.placeModal = placeModal; this.pageText = []; this.storyRoleSpecs.clear(); this.surface = v; this.selectionMarks.clear(); this.deployedMarkers.clear(); this.rosterCells.clear(); this.tabs.clear();
     const party = this.session.party; if (!party) return;
     const snapshot = party.snapshot(), assets = this.app.menuPanels.assets;
-    // The protagonist and story members do not consume mercenary roster slots.
     const story = ['player', ...snapshot.members.filter(member => member.source === 'story').map(member => member.id)];
     if (this.selected && !this.member(this.selected)) { this.selected = undefined; this.modal = undefined; }
-    // 没有选中项时落在名册第一个条目（主角）上，右侧详情才有内容。
     if (!this.selected) { this.selected = story[0]; this.prepare(this.selected); }
     this.pageButton = v.button('', 9, -4, 56, 56, () => this.switchRosterPage(),
       { image: assets[`party-page-${this.page + 1}`] }).setData('label', `佣兵名册第 ${this.page + 1} 页，切换页面`);
@@ -190,10 +175,7 @@ export class PartyPanel {
     });
     this.renderRoster(v);
     const id = this.selected, member = id ? this.member(id) : undefined;
-    // 原版佣兵页只调 `UI_DrawBorderRect`（`UIMercenary_Draw @0x151ae4`），不铺底：
-    // 面板里露出的是黑色 65% 遮罩下的世界画面。
     v.border(assets, 482, 0, 409, 431);
-    // 面板里那条压暗的圆角带：`UIMercenary_Draw @0x151ae4` 画在 `(x+34, y+136, 341, 101)`、强度 50。
     let bandStart = v.root.list.length;
     drawRoundBand(v, 516, 136, 341, 101, 50);
     this.bands.plain = v.root.list.slice(bandStart);
@@ -287,7 +269,6 @@ export class PartyPanel {
     if (this.error) this.text('error', this.error, 70, 434, 18, TEXT_COLORS.dangerSoft, 0, 0, { width: 808, wrap: 'word' });
     this.detailNodes = v.root.list.filter(node => !before.has(node));
   }
-  /** 底部动作按钮；文字单独写进 DOM，按钮本身只保留图框和命中区。 */
   private menuButton(v: UiSurface, key: 'deployed' | 'dismiss', label: string, x: number, action: () => void, disabled: boolean): void {
     v.button('', x, 374, 197, 52, action, { disabled }).setData('label', label);
     this.buttonText(`action-${key}`, label, x, 374, 197, 52);
@@ -339,7 +320,6 @@ export class PartyPanel {
     const companion = id === 'player' ? undefined : (member as CompanionMember).snapshot();
     this.skillsScroll = this.scrollArea(v, 'party-skills', 503, 18, 374, 342); const scroll = this.skillsScroll;
     scroll.onScroll = () => this.refreshText();
-    // 列标题改成 DOM 文字，不再从 72×17 的烘焙图读取。
     panels.skillColumns.forEach((column, index) => this.scrolledText(`skill-column-${index}`, column.label,
       503 + index * 91 + 36, 18 + 8.5, 14, '#9a9a9a', 'party-skills', { top: 18, bottom: 360 }, { anchorX: .5, anchorY: .5 }));
     character.skills.forEach((skillId, index) => {

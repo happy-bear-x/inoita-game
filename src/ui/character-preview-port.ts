@@ -8,7 +8,6 @@ export interface PreviewRect {
   height: number;
 }
 
-/** Port isolating menu/class UI pages from Phaser character preview rendering. */
 export interface CharacterPreviewPort {
   available(actor: ActorDefinition): boolean;
   show(surface: UiSurface, actor: ActorDefinition, rect: PreviewRect): void;

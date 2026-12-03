@@ -28,10 +28,6 @@ interface AssetReport {
   runtime?: RuntimeAssetReport;
 }
 
-/**
- * 生产构建口径：构建期会把字节、帧尺寸、帧数、帧率和循环类型都相同的动画图层
- * 合并到同一个贴图键。这里复用同一套合并规则，统计运行时实际会引用的素材量。
- */
 interface RuntimeAssetReport {
   clipKeysBefore: number;
   clipKeysAfter: number;
@@ -44,9 +40,7 @@ interface RuntimeAssetReport {
 }
 
 interface AssetReportRoots {
-  /** 源素材归档根目录，下面直接包含 assets/。默认仓库根目录的 asset-source。 */
   sourceRoot?: string;
-  /** 编译后的内容目录，直接包含 world.json / battle.json。默认 public/content。 */
   contentRoot?: string;
 }
 
@@ -144,10 +138,6 @@ function filesUnder(directory: string, relative = ''): { relative: string; absol
   return result;
 }
 
-/**
- * 构建期资产归因：按文件内容 SHA-256 分组，再按图片尺寸估算解码后的 RGBA 字节。
- * 只看磁盘内容，不依赖业务代码，因此不会因为内容/加载策略调整而失真。
- */
 export async function reportAssets(roots: AssetReportRoots = {}): Promise<AssetReport> {
   const sourceRoot = roots.sourceRoot ?? path.resolve('asset-source');
   const contentRoot = roots.contentRoot ?? path.resolve('public/content');
@@ -166,7 +156,6 @@ export async function reportAssets(roots: AssetReportRoots = {}): Promise<AssetR
     if (existing) {
       existing.count++;
       existing.files.push(file.relative);
-      // 相同内容尺寸必然相同；保留第一份的尺寸即可。
     } else {
       groups.set(hash, {
         hash, count: 1, bytes: content.byteLength, decodedBytes: decoded,
@@ -199,10 +188,6 @@ export async function reportAssets(roots: AssetReportRoots = {}): Promise<AssetR
   };
 }
 
-/**
- * 按运行时实际加载规则收集贴图：命中特效图集的图层只加载图集页，
- * 不加载 battle-effects 里的原始帧图；其余图层仍按文件路径加载。
- */
 function runtimeFiles(docs: ReadonlyMap<string, unknown>): string[] {
   const files = new Set<string>();
   for (const document of docs.values())
@@ -220,10 +205,6 @@ function runtimeFiles(docs: ReadonlyMap<string, unknown>): string[] {
   return [...files];
 }
 
-/**
- * 读取 content/world.json 与 battle.json，按构建期的合并规则算出运行时贴图引用。
- * 没有内容文件时返回 undefined，让报告仍可只统计纯素材目录。
- */
 async function runtimeReport(
   sourceRoot: string,
   contentRoot: string,

@@ -323,7 +323,6 @@ test('a failed kill settlement restores a quest actor released by the same kill'
   const add=session.party!.addExperience.bind(session.party);
   t.mock.method(session.party!,'addExperience',(amount:number)=>{add(amount);throw new Error('injected experience failure');});
   assert.throws(()=>run.settle(),/injected experience/);
-  // 任务和交付人一起退回：不能任务还在进行中，人物却已经出现。
   assert.equal(session.status('quest-351'),'active');
   assert.equal(session.storyWorld.actorVisible(map,characterId),false);
   assert.equal(session.visitorReleaseRevision,0,'回滚后投影信号不能领先真实状态');
@@ -345,7 +344,6 @@ test('failed kill settlement restores companions in place for existing world bin
   const run=harness({members:[{id:'player',level:10},{id:'ally',level:10}]}),party=run.session.party!;
   const id=party.activeIds.find(id=>id!=='player')!;
   const member=party.get(id)!,skills=member.skills;
-  // 世界的队友记录与头顶血条都会保留这一成员引用。
   const ally={member},readOverhead=()=>member.player;
   const before=run.session.captureState(),beforeMember=member.captureState();
   const add=party.addExperience.bind(party);

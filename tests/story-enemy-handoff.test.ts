@@ -3,7 +3,6 @@ import test from 'node:test';
 import {playthrough} from './helpers/story-playthrough.ts';
 import {DEFAULT_ENEMY_RESPAWN_MS} from '../src/domain/session.ts';
 
-// Isolated lawful entrance conditions; the main chapter run independently reaches this point.
 const fixture=async()=>{
   const h=playthrough();
   h.session.applyStoryCommands([{type:'travel',destination:{map:'sealed-dungeon-1-3-3275afd4',x:216,y:328,facing:'north'}}]);

@@ -37,7 +37,6 @@ import { createGmActions } from '../src/debug/gm-actions.ts';
 import type { ForgePanel } from '../src/ui/panels/forge-panel.ts';
 import { InputRouter } from '../src/application/input-router.ts';
 
-// DOM 节点、原生事件、菜单、输入锁和交易运行真实代码；只替换浏览器环境。
 class Events {
   private listeners = new Map<string, { callback: (...args: any[]) => void; context?: unknown; once: boolean }[]>();
   on(event: string, callback: (...args: any[]) => void, context?: unknown) {
@@ -74,10 +73,7 @@ after(installMenuDom());
 const preloaded = await domAssets.preloadFiles([...Object.keys(UI_ATLAS_FRAMES), ...Object.keys(UI_ICON_FRAMES), ...COMMON_BUTTON_IMAGES], new AbortController().signal, ()=>{});
 after(()=>{preloaded.release();});
 
-// Drawn objects remain inspectable, but only live, visible objects are returned.
-// click() executes the production UiSurface hit callback and pointer handlers.
 class MenuScene {
-  /** 键盘事件由测试桥接给全局 router；生产里由正式界面场景做同一件事。 */
   router?: InputRouter;
   readonly nodes: Display[] = [];
   onNodeCreated(node: UiNode): void {
@@ -147,7 +143,6 @@ class FakeDomLabel {
   remove() { this.removed = true; }
 }
 
-/** 当前还活着的 DOM 文字；菜单隐藏或换页后旧标签会被移除或隐藏。 */
 function visibleDomLabels(f: ReturnType<typeof fixture>): FakeDomLabel[] {
   return f.domLabels.filter(label => label.visible && !label.removed);
 }
@@ -157,7 +152,6 @@ function domLabel(f: ReturnType<typeof fixture>, text: string): FakeDomLabel | u
 function domLabelsStarting(f: ReturnType<typeof fixture>, prefix: string): FakeDomLabel[] {
   return visibleDomLabels(f).filter(label => label.text.startsWith(prefix));
 }
-/** DOM 标签的屏幕坐标反算回内容块坐标，和 `menuTextPoint` 同一口径。 */
 function labelPagePoint(f: ReturnType<typeof fixture>, label: FakeDomLabel): { x: number; y: number } {
   const matrix = f.internals.body.root.getWorldTransformMatrix(), origin = matrix.transformPoint(0, 0);
   return { x: (label.x - origin.x) / matrix.scaleX, y: (label.y - origin.y) / matrix.scaleY };
@@ -179,9 +173,7 @@ interface MenuInternals {
   selectedItem?: string;
   itemResult?: unknown;
   keyboardFocus?: Display;
-  /** 菜单 DOM 文字层；滚动刷新次数的用例从这里取。 */
   menuText?: { refresh(): void };
-  /** 控件布局编辑器；缩放合并重排的用例从这里取。 */
   controlEditor?: { layout(): void };
   body: UiSurface;
   scrollNames: Map<string, ScrollArea>;
@@ -205,7 +197,6 @@ function fixture(classId = 'dark-knight') {
   const controls = new GameUI(); controls.mode = 'game'; controls.ready = true;
   let textFocused = false;
   const inputRouter = new InputRouter({ textInputFocused: () => textFocused });
-  // 存档走内存存储；世界快照在菜单测试里只求能原样写回，语义由 save-game 的用例覆盖。
   const stored = new Map<string, string>();
   const storageListeners = new Set<() => void>();
   const saves = new SaveSlots<StoryWorldViewSnapshot>({
@@ -227,7 +218,6 @@ function fixture(classId = 'dark-knight') {
       signal?.throwIfAborted(); const member = owner === 'player' ? hero : session.party!.get(owner)!;
       if (entry) session.bag.equip(entry, slot as EquipmentSlot, owner, member.classId, member.level); else session.bag.unequip(slot, owner);
     } };
-  // 菜单文字走 DOM：这里只记录标签内容，不碰真实 document。
   const domLabels: FakeDomLabel[] = [];
   Object.defineProperty(app, 'domUi', { value: { label: () => {
     const label = new FakeDomLabel(); domLabels.push(label); return label;
@@ -794,10 +784,8 @@ test('system exposes load alongside save while settings keeps the working displa
   f.scene.click(f.scene.button('设置'));
   assert.equal(f.scene.buttons('读取存档').length,0);assert.equal(f.scene.buttons('读档').length,0);
   assert(!f.scene.texts().some(text=>text.includes('语言')||text.includes('简体中文')));
-  // 设置页的文字、图框、按钮和滑条共用 DOM 层。
   const domTexts=()=>f.domLabels.filter(label=>label.visible&&!label.removed).map(label=>label.text);
   assert(domTexts().includes('音乐'));assert(domTexts().includes('音效'));
-  // 音乐、音效改成滑动条；帧率显示和暴击光效仍是开关。
   const sliders=f.internals.body.sliders;
   assert.deepEqual(sliders.map(slider=>slider.label),['music','effects']);
   assert.equal(sliders[0]!.value,1);assert.equal(sliders[1]!.value,1);
@@ -845,10 +833,8 @@ test('system exposes load alongside save while settings keeps the working displa
   assert.equal(f.scene.button('1×').getData('selected'),false);
   f.scene.click(f.scene.button('1×'));
   assert.equal(displaySettings.renderScale,1);
-  // 设置项按 90 行距排，谁也盖不住谁；操作方式位于滚动内容末尾，不要求在首屏视口内。
   const control=f.scene.nodes.find(node=>node.shown&&node.getData('uiAction')&&String(node.getData('label')).startsWith('操作方式：'))!,criticalToggle=toggle(rows.critical);
   assert(control.y>=criticalToggle.y+criticalToggle.input!.hitArea.height,'操作方式排在暴击光效下方');
-  // 设置页在滚动区里，拖动过的抬手不能算点击。
   f.scene.press(toggle(rows.critical));
   f.scene.input.activePointer.y-=40;
   f.scene.input.emit('pointermove',f.scene.input.activePointer);
@@ -923,7 +909,6 @@ test('equipment description keeps the character column and restores on close', t
 test('custom menu buttons share native art and keep labels above their pressed layer', t => {
   const f=fixture();t.after(f.cleanup);
   Object.defineProperty(f.app,'audio',{value:{settings:{music:1,effects:1},setVolume(){}}});
-  // 分类为平铺行，整理按钮使用共用皮肤。
   for(const page of ['bag','system','status'] as const){
     f.menu.show(page);
     if(page==='status')f.scene.click(f.scene.button('查看属性加点'));
@@ -947,7 +932,6 @@ test('custom menu buttons share native art and keep labels above their pressed l
       assert.equal(enabled.getData('highlight')!.visible,false,'取消输入后原版亮图收回');
     }
   }
-  // 设置页仍用同一套原版按钮，只是文字改由 DOM 绘制。
   f.menu.show('settings');
   assert(f.scene.nodes.filter(node=>node.shown&&node.getData('uiAction')&&node.getData('face')).length>0,'设置页包含共用按钮');
   assert.equal(f.scene.nodes.filter(node=>node.shown&&node.getData('uiAction')&&node.getData('labelText')).length,0,'设置页文字改由 DOM 绘制');
@@ -956,7 +940,6 @@ test('custom menu buttons share native art and keep labels above their pressed l
 test('DOM common buttons use a continuous image and preserve selected feedback on input cancellation', t => {
   const f=fixture();t.after(f.cleanup);f.scene.game.renderer.type=2;f.menu.show('system');
   for(const file of COMMON_BUTTON_IMAGES)assert.equal(UI_ATLAS_FRAMES[file],undefined,'连续按钮使用独立图片');
-  // 窄按钮和方按钮覆盖两种宽高比，后者触及两端的最小宽度。
   const narrow=f.internals.surface.button('窄按钮',0,0,84,44,()=>{}, {selected:true}) as unknown as Display;
   f.internals.surface.button('方按钮',0,70,58,58,()=>{});
   const tabLabels=new Set(['人物','背包','技能','队伍','任务','系统','关闭菜单']);
@@ -1416,7 +1399,6 @@ test('skill book page only lists upgradable skills and has an empty state', t =>
 test('skill description colors, unchanged comparisons and learning button share native requirements',t=>{
   const f=fixture();t.after(f.cleanup);const skill=battle.skills['phantom-clash'];
   f.hero.addExperience(Number.MAX_SAFE_INTEGER);f.menu.show('skills');f.scene.click(f.scene.button(skill.name));
-  // 说明区可以滚动，停在视口外的行会被 DOM 层隐藏；颜色取自仍在页面上的标签。
   const pageLabels=()=>f.domLabels.filter(label=>!label.removed);
   const condition=()=>pageLabels().find(label=>label.text==='条件：投入6技能点')!;
   const learn=()=>f.scene.nodes.find(node=>node.shown&&String(node.getData('label')).startsWith('学习'))!;
@@ -1437,7 +1419,6 @@ test('shop equipment condition colors use the viewed member across menu pages',t
   const f=fixture();t.after(f.cleanup);const member=f.recruit('warlock');
   const [key,item]=Object.entries(items.items).find(([,item])=>item.equipment?.classes.includes('warlock')&&!item.equipment.classes.includes('dark-knight')&&item.sellable)!;
   f.add(key);
-  // 双手武器（法杖、弓、弩、水晶球）的类型行统一显示「双手武器」，不能再拿 item.typeName 找这一行。
   const typeLine=item.equipment!.twoHanded?'双手武器':item.typeName;
   for(const [owner,color]of [[member.id,'#ffffff'],['player','#ff0000']]){
     f.select(owner);f.menu.openShop('merchandise-dealer-b09d9585','');f.scene.click(f.scene.button(`出售 ${item.name}`));
@@ -1822,7 +1803,6 @@ test('control editor saves only on release, allows overlap, resets in place and 
   const pointer=f.scene.input.activePointer;
   for(const id of CONTROL_IDS) {
     const object=editingControl(f,id);
-    // 从控件中心按下：这个位置离四角足够远，走的是移动而不是缩放。
     Object.assign(pointer,{x:object.x,y:object.y});
     object.emit('dragstart',pointer);object.emit('drag',pointer,512,320);
     f.menu.sync();assert.deepEqual([object.x,object.y],[512,320],'普通同步保留正在拖动的位置');
@@ -1835,7 +1815,6 @@ test('control editor saves only on release, allows overlap, resets in place and 
   assert.deepEqual(f.app.controlLayout.snapshot(),{});assert(f.controls.controlLayoutEditing);
   const defaultLayout=resolveControlLayout(controlViewport());
   for(const id of CONTROL_IDS)assert.deepEqual([editingControl(f,id).x,editingControl(f,id).y],[defaultLayout[id].x,defaultLayout[id].y]);
-  // 工具栏依次是关闭、恢复默认、移动、缩放；从“恢复默认”往后 Tab 三次到关闭钮。
   assert(f.scene.key('Tab'));assert(f.scene.key('Tab'));assert(f.scene.key('Tab'));
   assert(f.scene.key('Enter'));assert.equal(f.controls.controlLayoutEditing,false);
 });
@@ -1845,13 +1824,11 @@ test('control editor switches between move and scale modes, defaulting to move',
   f.app.controlLayout.set('attack',{x:.5,y:.5});openControls(f);
   const pointer=f.scene.input.activePointer,object=editingControl(f,'attack');
   const placement=()=>resolveControlLayout(controlViewport(),f.app.controlLayout.snapshot()).attack;
-  // 默认是移动：拖动改位置，不写倍率。
   assert.equal(f.scene.button('移动').getData('selected'),true);
   assert.equal(f.scene.button('缩放').getData('selected'),false);
   Object.assign(pointer,{x:object.x,y:object.y});
   object.emit('dragstart',pointer);object.emit('drag',pointer,700,400);object.emit('dragend',pointer);
   assert.equal(f.app.controlLayout.snapshot().attack?.scale,undefined,'默认移动不写倍率');
-  // 切到缩放后，从任何位置拖动都以中心缩放，位置保持不变。
   f.app.controlLayout.set('attack',{x:.5,y:.5});
   const move=f.scene.button('移动'),scale=f.scene.button('缩放'),reset=f.scene.button('恢复默认');
   f.scene.click(scale);
@@ -1869,7 +1846,6 @@ test('control editor switches between move and scale modes, defaulting to move',
   assert.ok(saved.scale!==undefined&&saved.scale>1.2,`拖向外侧放大：${saved.scale}`);
   assert.deepEqual([saved.x,saved.y],[.5,.5],'缩放不改变中心位置');
   assert.deepEqual([object.x,object.y],[before.x,before.y]);
-  // 切回移动继续改位置，已保存的倍率保持不变。
   f.scene.click(f.scene.button('移动'));
   Object.assign(pointer,{x:object.x,y:object.y});
   object.emit('dragstart',pointer);object.emit('drag',pointer,600,300);object.emit('dragend',pointer);
@@ -1934,7 +1910,6 @@ test('scale dragging lays out once per frame and commits the last preview on rel
   assert.ok(saved.scale!==undefined&&saved.scale>1.2,`松手提交最后倍率：${saved.scale}`);
   const expected=resolveControlLayout(controlViewport(),f.app.controlLayout.snapshot()).attack;
   assert.deepEqual([object.x,object.y],[expected.x,expected.y],'松手当帧落在最终位置');
-  // 取消排队中的缩放：撤掉待处理帧，也不把未松手的倍率写进偏好。
   Object.assign(pointer,{x:placement.x,y:placement.y});
   object.emit('dragstart',pointer);
   Object.assign(pointer,{x:placement.x+60,y:placement.y+60});
@@ -1950,14 +1925,12 @@ test('settings cycles operation modes in place and shows the matching editor ent
   const f=fixture();t.after(f.cleanup);t.after(()=>controlSettings.setMode('stick'));
   controlSettings.setMode('stick');
   f.menu.show('settings');
-  // 这些行在滚动区末尾，先滚到可见再点，和玩家实际操作的路径一致。
   const clickRow=(label:string)=>{const row=f.scene.button(label);f.internals.body.scrolls.at(-1)?.reveal(row as unknown as UiNode);f.scene.click(row);};
   const touchObjects=()=>f.scene.nodes.filter(node=>node.shown&&node.getData('controlId')).length;
   assert.equal(f.scene.buttons('操作方式：虚拟摇杆').length,1);
   assert.equal(f.scene.buttons('拖动调整').length,1,'触屏模式提供控件位置入口');
   assert.equal(f.scene.buttons('修改键位').length,0);
 
-  // 点一下换下一种：摇杆 → 十字 → 电脑模式 → 摇杆，全程留在设置页。
   clickRow('操作方式：虚拟摇杆');
   assert.equal(controlSettings.mode,'dpad');
   assert.equal(f.scene.buttons('操作方式：十字按键').length,1);
@@ -1974,7 +1947,6 @@ test('settings cycles operation modes in place and shows the matching editor ent
   assert.equal(f.scene.buttons('操作方式：虚拟摇杆').length,1);
   assert.equal(f.scene.buttons('拖动调整').length,1);
 
-  // 触屏的“拖动调整”打开的就是可拖动控件面板。
   clickRow('拖动调整');
   assert(f.controls.controlLayoutEditing);
   assert.equal(touchObjects(),CONTROL_IDS.length);
@@ -2591,17 +2563,14 @@ test('save page writes the loaded world into the chosen slot and asks before ove
   assert.equal(selectSounds,2,'点确认关闭提示框再播放一次点击音');
   assert.equal(f.internals.modal.root.visible,false);
 
-  // 槽里的摘要回到面板上：标题、地图名与等级/职业。
   f.menu.show('save');
   assert(domTexts(f).includes('测试地图')&&domTexts(f).includes('LV.1 · 黑暗骑士'));
 
-  // 已有存档的槽再存要先确认；选「否」时槽里的字节一个都不动。
   const bytes=JSON.stringify(f.app.saves.inspect(1));
   f.scene.click(f.scene.button('存档槽 2'));
   assert(domTexts(f).includes('这个存档槽里已经有存档，确定覆盖？'));
   const pageTitle=domLabel(f,'存档槽');assert.ok(pageTitle,'确认框打开时页面标题仍在');
   assert.equal(pageTitle.style.opacity,'0.35','页面文字随确认横带压暗');
-  // 确认层铺满整屏：花纹从屏幕左缘平铺，最后一格覆盖到右缘之外由画布裁掉。
   const edgeKey=`interface:${f.app.menuPanels.assets['message-edge']}`;
   const edges=f.scene.nodes.filter(node=>node.shown&&`interface:${node.getData('file')}`===edgeKey);
   assert.ok(edges.length>0);
@@ -2640,27 +2609,23 @@ test('a story jump waits for a manual save and is cancelled by leaving the save 
   assert.equal(f.internals.page,'save');
   assert.ok(f.internals.notice?.includes('先保存当前进度'));
 
-  // 离开存档页取消待办；之后普通保存不会执行跳转。
   f.menu.show('bag');
   assert.equal(menu.pendingStoryJump,undefined);
   f.menu.show('save');f.scene.click(f.scene.button('存档槽 1'));
   assert.deepEqual(jumps,[]);
   f.scene.click(f.scene.button('确认'));
 
-  // 重新发起后，保存成功才执行跳转。
   menu.requestStoryJump(plan);
   f.scene.click(f.scene.button('存档槽 2'));
   assert.deepEqual(jumps,[plan]);
   assert.equal(jumps[0],plan);
 });
 
-/** 存档行按钮所在的滚动区；按行按钮的直接父容器匹配，顺带验证行确实画进了滚动内容。 */
 const domTexts=(f:ReturnType<typeof fixture>)=>f.domLabels.filter(label=>label.visible&&!label.removed).map(label=>label.text);
 function slotRowScroll(f:ReturnType<typeof fixture>,row:Display):ScrollArea{
   const scroll=f.internals.surface.scrolls.find(value=>(value.content as unknown as Display)===row.parentContainer);
   assert.ok(scroll,'行按钮位于滚动区内容容器里');return scroll;
 }
-/** 在行上按下、纵向拖动超过阈值再抬手；返回这次手势所在的滚动区。 */
 function dragSlotRow(f:ReturnType<typeof fixture>,row:Display):ScrollArea{
   const scroll=slotRowScroll(f,row);
   f.scene.press(row);
@@ -2680,22 +2645,18 @@ test('dragging a save slot scrolls instead of saving or confirming an overwrite'
   assert(!domTexts(f).includes('保存成功'));
   assert.equal(f.internals.modal.root.visible,false);
 
-  // 拖动后原地点同一行仍然存档：新的 pointerdown 会重置滚动区的拖动标记。
   f.scene.click(f.scene.button('存档槽 2'));
   assert.equal(f.app.saves.inspect(1).kind,'ok');
   assert(domTexts(f).includes('保存成功'));
   f.scene.click(f.scene.button('确认'));
 
-  // 行内「删除」控件也在同一个 content 里：拖动不弹删除确认。
   dragSlotRow(f,f.scene.button('存档槽 2 删除'));
   assert(!domTexts(f).includes('删除后无法恢复，确定删除这个存档？'));
   assert.equal(f.internals.modal.root.visible,false);
 
-  // 已有存档：拖动抬手不弹覆盖确认，原地点击才弹。
   dragSlotRow(f,f.scene.button('存档槽 2'));
   assert(!domTexts(f).includes('这个存档槽里已经有存档，确定覆盖？'));
   assert.equal(f.internals.modal.root.visible,false);
-  // 存档后列表按时间倒序，刚存的槽会跳到第一行；先把滚动位置拉回顶部再点。
   const row=f.scene.button('存档槽 2');
   slotRowScroll(f,row).scrollTop=0;
   f.scene.click(row);
@@ -2759,11 +2720,9 @@ test('save refusal distinguishes map loading, a missing world and a wiped party'
 test('the auto row is read-only while manual slots can be deleted after a confirmation', t => {
   const f=fixture();t.after(f.cleanup);
   f.menu.show('save');
-  // 自动槽没有改名/删除入口，也没有保存动作。
   assert.equal(f.scene.buttons('自动存档 改名').length,0);
   assert.equal(f.scene.buttons('自动存档 删除').length,0);
   assert.equal(f.scene.buttons('自动存档').length,0);
-  // 十个手动槽都在列表里。
   for(let slot=1;slot<=10;slot++)assert.equal(f.scene.buttons(`存档槽 ${slot}`).length,1,`存档槽 ${slot}`);
   f.scene.click(f.scene.button('存档槽 1'));f.scene.click(f.scene.button('确认'));
   assert.equal(f.app.saveSlot,0);
@@ -3024,11 +2983,9 @@ test('the GM item page scrolls addable items, shows details and gives a chosen q
   assert.equal(f.scene.button('数量 +10'),quantityControl);
   assert.ok(f.scene.nodes.some(node => node.shown && `interface:${node.getData('file')}` === 'interface:assets/ui/menus/inventory-selected.png'),
     '选中后叠背包选中框');
-  // 点物品打开与背包同一套说明面板；标题是物品名，关闭按钮独立于菜单关闭。
   assert.ok(visibleDomLabels(f).some(label => label.text.includes(items.items[id]!.name)),
     visibleDomLabels(f).map(label => label.text).join(' | '));
   assert.equal(f.scene.buttons('关闭').length, 1);
-  // 详情层停在左半边：右栏的数量/发放按钮（x≥786）与底排金币按钮（y≥404）都不被盖住。
   const detailClose = f.scene.button('关闭');
   assert.ok(detailClose.x < 496, '详情层在左半边');
   assert.ok(detailClose.x + detailClose.input!.hitArea.width < 786, '详情层停在右侧交互按钮左边');
@@ -3048,7 +3005,6 @@ test('the GM item page scrolls addable items, shows details and gives a chosen q
   assert.equal(f.session.bag.count(id), before + 21);
   assert.equal(gm.actions().at(-1)?.call, 'giveItem');
 
-  // 列表用滚动，不再有翻页按钮。
   assert.equal(f.scene.buttons('上一页').length, 0);
   assert.equal(f.scene.buttons('下一页').length, 0);
   assert.ok(visibleDomLabels(f).some(label => label.text === '滚轮或拖动列表查看更多'));
@@ -3075,10 +3031,8 @@ test('session notifications only repaint the menu page whose data changed', t =>
   const f=fixture();t.after(f.cleanup);
   f.menu.show('bag');
   const close=f.scene.button('关闭菜单');
-  // 背包页不显示生命值；战斗回血/掉血的会话通知不该把整页背包重建一遍。
   f.hero.setHealth(Math.max(1,f.hero.player.health-1));
   assert.equal(f.scene.button('关闭菜单'),close,'只改生命值时背包页保持原对象');
-  // 钱是背包页真正显示的数据；变化后必须更新数字，但整页和滚动区都保持原对象。
   const bagScroll=f.internals.body.scrolls[0];
   const moneyText=visibleDomLabels(f).map(label=>label.text).join('|');
   f.session.gainMoney(1);
@@ -3088,13 +3042,11 @@ test('session notifications only repaint the menu page whose data changed', t =>
   assert.notEqual(visibleDomLabels(f).map(label=>label.text).join('|'),moneyText,'钱变化后数字更新');
   assert.equal(close.active,true,'静态对象仍在使用');
 
-  // 系统页不消费会话数据，任何会话通知都不该重绘它。
   f.menu.show('system');
   const systemClose=f.scene.button('关闭菜单');
   f.session.gainMoney(1);
   assert.equal(f.scene.button('关闭菜单'),systemClose,'系统页不因会话通知重绘');
 
-  // 状态页显示生命值，变化时必须重绘动态内容；静态关闭按钮保持同一个对象。
   f.menu.show('status');
   const statusClose=f.scene.button('关闭菜单');
   const statusDynamic=f.internals.body.root.list.find(child=>child!==f.internals.body.staticRoot);
@@ -3564,7 +3516,6 @@ test('sampling changes preserve discard and save popup coverage, text and pointe
     bandFillsFrame();
     assert.deepEqual([f.internals.popupMask.width,f.internals.popupMask.height],[width,height]);
   }
-  // 画框变宽但没有整页重画：横带是靠 left/right 铺满的，不依赖绘制时量到的宽度。
   const current=cover();
   menuFrame.width+=120;f.menu.sync();
   assert.equal(cover(),current,'只做布局时保留同一个覆盖层');
@@ -3784,12 +3735,10 @@ test('挑战调试页支持职业与怪物双页签切换、调整怪物数量�
   assert.ok(panel,'应打开独立挑战调试弹层');
   assert.equal(panel.currentTab,'class','默认停留在职业页签');
   assert.ok(panel.backdrop.element.style.background.includes('rgba(0, 0, 0')||panel.backdrop.element.style.background.includes('rgba(0,0,0'),'保留全屏半透明黑色遮罩');
-  // 弹层自身透明无棕色实体底框
   const hasBrownRect=panel.surface.root.list.some((node:any)=>
     typeof node.element?.style?.background==='string'&&node.element.style.background.includes('33, 25, 15'));
   assert.equal(hasBrownRect,false,'挑战调试弹层不应有棕色背景底框');
 
-  // 所有 7 个职业卡片底边严格高于底部「关闭 / 以 1 级重新挑战」按钮行，留白 >= 40px
   const closeBtn=f.scene.button('关闭');
   const confirmBtn=f.scene.button('以 1 级重新挑战');
   const actionTop=Math.min(closeBtn.y,confirmBtn.y);
@@ -3798,7 +3747,6 @@ test('挑战调试页支持职业与怪物双页签切换、调整怪物数量�
     assert.ok(card.y+card.height<=actionTop-40,`${entry.name} 卡片底边 (${card.y+card.height}) 不得接近或碰到底部按钮行 (${actionTop})`);
   }
 
-  // 点击切换职业与切换页签均严格复用同一批根节点，零重建闪烁
   const beforeNodes=[...panel.surface.root.list];
   assert.equal(confirmBtn.input?.enabled,false,'初始选中当前职业时确认按钮禁用');
   f.scene.click(f.scene.button('忍者'));
@@ -3808,7 +3756,6 @@ test('挑战调试页支持职业与怪物双页签切换、调整怪物数量�
   assert.deepEqual(panel.surface.root.list,beforeNodes,'多次切换职业仍严格复用原节点');
   assert.equal(panel.selectedClassId,'lancer');
 
-  // 切换到怪物页签
   const panelTexts=()=>f.scene.nodes.filter(node=>node.shown&&node.list.length===0&&node.element.textContent).map(node=>node.element.textContent!);
   f.scene.click(f.scene.button('怪物'));
   assert.equal(panel.currentTab,'monster');
@@ -3816,7 +3763,6 @@ test('挑战调试页支持职业与怪物双页签切换、调整怪物数量�
   assert.equal(f.scene.button('恢复默认').input?.enabled,false,'初始默认状态下恢复默认按钮禁用');
   assert.ok(panelTexts().includes('当前场上：7 只'),'显示当前场上怪物数量');
 
-  // 怪物数量：快捷挡位、加减、数字输入卡与防碰撞
   const monsterClose=f.scene.button('关闭');
   const healthPresetBottom=f.scene.button('怪物血量 100万').y+f.scene.button('怪物血量 100万').height;
   assert.ok(healthPresetBottom<=monsterClose.y-40,'怪物页签内容与底部操作行保留足够净空');
@@ -3836,7 +3782,6 @@ test('挑战调试页支持职业与怪物双页签切换、调整怪物数量�
   assert.equal(settings.maxEnemies,100);
   assert.equal(f.scene.button('增加怪物数量').input?.enabled,false,'数量为 100 时禁用加号');
 
-  // 长按减号后打开数字输入卡：停止长按、校验超限、Escape 仅关输入卡不误关调试页
   const documentRoot=domWindow.children[0]!;
   const findPrompt=()=>documentRoot.children.filter(node=>String(node.className).includes('number-prompt')).at(-1);
   const findNode=(node:any,predicate:(entry:any)=>boolean):any=>
@@ -3853,14 +3798,12 @@ test('挑战调试页支持职业与怪物双页签切换、调整怪物数量�
   let confirm=findNode(promptRoot,node=>node.type==='submit');
   input.value='101';input.dispatchEvent(new Event('input',{bubbles:true}));
   assert.equal(confirm.disabled,true,'超过 100 禁用确定');
-  // Escape 由输入卡处理，不关闭挑战调试页
   assert.equal(f.scene.key('Escape'),false,'输入卡打开时调试页键盘让路');
   const escEvent=new Event('keydown',{bubbles:true,cancelable:true});Object.assign(escEvent,{key:'Escape'});
   documentRoot.dispatchEvent(escEvent);
   assert.equal(findPrompt(),undefined,'Escape 关闭输入卡');
   assert.ok((f.menu as any).pages.pressureDebug,'挑战调试页保持打开');
 
-  // 重新输入有效怪物数量 25
   f.scene.click(f.scene.button('输入怪物数量'));
   promptRoot=findPrompt()!;
   input=findNode(promptRoot,node=>node.inputMode==='numeric');
@@ -3868,7 +3811,6 @@ test('挑战调试页支持职业与怪物双页签切换、调整怪物数量�
   input.parentElement!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
   assert.equal(settings.maxEnemies,25);
 
-  // 怪物血量：快捷挡位、自定义数字输入、恢复默认
   f.scene.click(f.scene.button('怪物血量 1万'));
   assert.equal(settings.enemyMaxHealth,10_000);
   assert.ok(panelTexts().includes('10,000'));
@@ -3891,7 +3833,6 @@ test('挑战调试页支持职业与怪物双页签切换、调整怪物数量�
   assert.equal(settings.enemyMaxHealth,undefined);
   assert.equal(f.scene.button('恢复默认').input?.enabled,false);
 
-  // 关闭恢复世界，再重新打开并换职业
   f.scene.click(f.scene.button('关闭'));
   assert.deepEqual(pauses,[true,false]);
   assert.deepEqual(chosen,[]);
@@ -4002,7 +3943,6 @@ test('pressing Escape while a manual save is waiting for screenshot or flush doe
   assert.equal(f.menu.menuOpen,true);
   assert.equal(f.internals.savePage?.isSaving,true);
 
-  // 保存等待截图期间按 Escape：菜单不关闭，也不丢弃待落盘手动存档。
   f.scene.key('Escape');
   assert.equal(f.menu.menuOpen,true,'保存中按 Escape 不关闭菜单');
   assert.equal(f.internals.savePage?.isSaving,true);

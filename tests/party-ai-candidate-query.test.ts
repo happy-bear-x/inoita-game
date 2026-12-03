@@ -82,7 +82,6 @@ test('nearby threat scan matches full candidates for own range, leader leash and
     if(nearby)enableNearby(run);
     run.ai.update(60);
     const state=run.ai.captureState();
-    // 近身目标会由战斗控制器锁定；队长圆内的远处目标只体现在追击目的地。
     return state.destinationTarget==='enemy'?'enemy':run.ai.selectedTargetId();
   };
   for(const kind of ['own','leader','outside'] as const)
@@ -112,7 +111,6 @@ test('nearby threat scan keeps oversized boss bodies',()=>{
   const build=(nearby:boolean)=>{
     const run=setup();
     run.member.position={x:32,y:32};run.leader.position={x:1000,y:1000};
-    // 脚点在 240px 外，但 400×400 的身体已经贴到成员，矩形攻击距离仍在范围内。
     const boss:Combatant={id:'boss',team:'enemy',position:{x:240,y:32},
       bounds:{x:-200,y:-200,width:400,height:400}};
     run.actors.set(boss.id,boss);run.setTarget('boss','member');

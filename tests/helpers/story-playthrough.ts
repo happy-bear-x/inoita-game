@@ -32,7 +32,6 @@ const drops=parseDrops(read('drops'),items,battle.enemies.map(enemy=>enemy.id));
 const springs=parseSprings(read('springs'));
 const maps=new Map(world.maps.map(ref=>[ref.id,read('maps/'+ref.id) as WorldMap]));
 const tick=()=>new Promise<void>(resolve=>setImmediate(resolve));
-/** 无头回放测试共用同一份解析后的内容。 */
 export const headlessContent={campaign,world,maps,items,battle,stats,storyClasses:classes,companions};
 
 /** Runs the real director and session. Only elapsed presentation time and combat damage are omitted. */
@@ -87,8 +86,6 @@ export function playthrough(saved?:SessionState){
         assertScenePlan(planScene(stage.scene,stage.bindings));
       }
     },
-    // 失败重试与读档恢复共用这条入口：与真实 presenter 一样，用快照重建已访问地图清单，
-    // 而不是只把演员名单塞回去。以前缺少这一项，重试会静默跳过场景恢复。
     async restoreStage(saved){
       stage=structuredClone(saved);
       scenes.clear();
@@ -115,9 +112,6 @@ export function playthrough(saved?:SessionState){
     async finish(){},release(){worldNeedsLanding=!!stage;stage=undefined;scenes.clear();committedScenes.clear();}
   };
   const ui:StoryUI={async dialogue(line){lines.push(line.text);},async choice(_prompt,options){
-    // 排队的值命中某个选项时优先用它：跟一个 NPC 说话时菜单项是任务号，这样才能指名接哪一条。
-    // 队首不在本次选项里、但队列后面有能命中的值，说明这一次没有对应的选择点
-    // （典型例子：NPC 只有一个任务时不弹多任务菜单），跳过队首继续找。
     while(choiceQueue.length>0){
       const queued=choiceQueue[0];
       const hit=options.find(option=>option.value===queued);
@@ -131,8 +125,6 @@ export function playthrough(saved?:SessionState){
   },async questPopup(kind,quest){popups.push(kind+':'+quest.id);},closeDialogue(){},skipDialogue(){}};
   const director=new StoryDirector(campaign,session,ui,()=>{},presentation);
   director.onError=error=>errors.push(error);
-  // 每次建场都按 WorldScene 的出生落位规则修正玩家：出口给的 spawn 可能压在巨石或人物身上，
-  // 正式场景会在整盒站不住时换到最近的合法落点。落点本来就合法时扫描原样返回，不会挪人。
   const landPlayer=()=>{
     const location=session.storyWorld.currentLocation!,map=maps.get(location.map)!;
     const navigation=new NavigationWorld(map);
@@ -146,13 +138,11 @@ export function playthrough(saved?:SessionState){
     if(!director.busy){await tick();if(!director.busy){
       const location=session.storyWorld.currentLocation!,map=maps.get(location.map)!;
       session.enterMap(map.id,map.questItemSpawns??[],map);
-      // 演出期间人物互不阻挡；回到正式世界时按正式建场规则落位。
       if(worldNeedsLanding){worldNeedsLanding=false;landPlayer();}
       return;
     }}
   }throw new Error('剧情队列未停止');};
   if(!saved)session.applyStoryCommands([{type:'travel',destination:{...campaign.start,facing:'south'}}]);
-  // 找得到就返回那个落脚点，不移动玩家。
   const findPoint=(goal:(point:Point)=>boolean,standable=true):Point|undefined=>{
     const location=session.storyWorld.currentLocation!,map=maps.get(location.map)!;
     const navigation=new NavigationWorld(map);
@@ -168,12 +158,8 @@ export function playthrough(saved?:SessionState){
       return undefined;
     };
     if(!standable){
-      // 只检查目标形状、不要求可站立：区域本身压在出口格或墙上时用这条。
       return scanCandidates(false);
     }
-    // 在原扫描用的 8px 网格上做一次可达性 BFS，再取欧氏距离最近的目标点。
-    // 原实现为每个候选点单独跑 A*；目标不可达时会做上千次整图搜索，
-    // 单次 walk 就能把整条用例拖到几十分钟。
     const step=8,lattice=(point:Point):Point=>({x:4+Math.round((point.x-4)/step)*step,y:4+Math.round((point.y-4)/step)*step});
     const free=(point:Point)=>navigation.canStand(player,point);
     const start=lattice(location);
@@ -197,8 +183,6 @@ export function playthrough(saved?:SessionState){
     }
     return best;
   };
-  // 触发层跑纯 TS 的 WorldTriggerCoordinator：区域／近身／出口的判定顺序、占用表与条件求值与
-  // WorldScene.afterMovement 完全同源。渲染、物理、UI 与切图重建是桩——这里要验的是「这一帧该不该触发、该触发哪一个」。
   interface SceneHost {
     map: WorldMap;
     characters: TriggerCharacter[];
@@ -212,7 +196,6 @@ export function playthrough(saved?:SessionState){
   const enterVisit=():void=>{
     const location=session.storyWorld.currentLocation!,map=maps.get(location.map)!;
     if(visit?.mapId===map.id)return;
-    // 切图会重建场景，占用表随之清空——真实场景在 create 时也是这么做的。
     const triggers=new WorldTriggerCoordinator();
     triggers.setExitTrigger(map.exits??[],{x:location.x,y:location.y},false);
     let lastPlayerPosition={x:location.x,y:location.y};
@@ -253,11 +236,6 @@ export function playthrough(saved?:SessionState){
   const afterMovement=(scope:'none'|'near'|'all'='none',only?:string|readonly string[]):void=>{
     enterVisit();
     const location=session.storyWorld.currentLocation!,host=visit!.host;
-    // 这一帧放行哪些触发由调用方决定：辅助器的 walk 只负责把玩家带到某处，
-    // 让半路的戏把脚本化走位截走会让每个用例的时序都不可预期。
-    // `region` 要验的是门口竞争，用 all；`approach` 要验的是走近就起演，用 near；
-    // 其余（travel／pickup）只走出口触发，用 none。
-    // only 用来把放行范围收窄到某一个事件：走到它的区域不该顺手点燃沿途别的戏。
     const wanted=typeof only==='string'?[only]:only;
     const events=wanted?campaign.events.filter(event=>wanted.includes(event.id))
       :scope==='all'?campaign.events
@@ -275,7 +253,6 @@ export function playthrough(saved?:SessionState){
     host.update(0, 0);
     await idle();
   };
-  /** 分步走过一段直线，每一步都跑真实的 afterMovement。返回 true 表示途中切了图。 */
   const stride=async(to:Point,scope:'none'|'near'|'all'='none',only?:string|readonly string[],quiet:'none'|'transit'|'all'='none'):Promise<boolean>=>{
     const start={...session.storyWorld.currentLocation!};
     const distance=Math.hypot(to.x-start.x,to.y-start.y);
@@ -290,7 +267,6 @@ export function playthrough(saved?:SessionState){
       session.applyStoryCommands([{type:'travel',destination:{...session.storyWorld.currentLocation!,...origin}}]);
       if(quiet==='none')afterMovement(scope,only);
       else{
-        // 退到起步点时也别让脚下的门生效：这一步只是为走进目标做准备。
         enterVisit();
         const host=visit!.host as unknown as {exitTrigger:unknown},saved=host.exitTrigger;
         host.exitTrigger=new ExitTrigger([],{x:origin.x,y:origin.y});
@@ -303,7 +279,6 @@ export function playthrough(saved?:SessionState){
         await director.enterMap(exit.destination);await idle();return true;}
     }
     const span=Math.hypot(to.x-origin.x,to.y-origin.y);
-    // 上限防止病态输入把整轮测试拖死；正常走位都在几十步以内。
     const steps=Math.max(1,Math.min(400,Math.ceil(span/8)));
     enterVisit();
     const host=visit!.host as unknown as {exitTrigger:unknown},savedTrigger=host.exitTrigger;
@@ -311,13 +286,9 @@ export function playthrough(saved?:SessionState){
     // 否则上面收起出口的起步/途中帧不会经过它，出生保护会一直把最后一帧锁住。
     if(quiet!=='none')(savedTrigger as {update?:(point:Point,moving:boolean)=>unknown}).update?.(origin,false);
     for(let index=1;index<=steps;index++){
-      // 途中把出口收起来：穿过别的门会被传送走，目的地的事件就轮不到了。
-      // 最后一帧恢复真实出口——发生在门口的那次判定必须是真的。
       if(quiet!=='none')host.exitTrigger=quiet==='transit'&&index===steps?savedTrigger:new ExitTrigger([],{x:origin.x,y:origin.y});
       const point={x:Math.round(origin.x+(to.x-origin.x)*index/steps),y:Math.round(origin.y+(to.y-origin.y)*index/steps)};
       const before=session.storyWorld.currentLocation!;
-      // 逐步走位只是位置推进，真实运行时不经过剧情命令批次（玩家位置由 Arcade 物理推进），
-      // 所以走 `movePlayer` 这条同一段簿记的轻通路；触发层仍在下一行按真实帧序跑。
       session.movePlayer({...before,...point});
       afterMovement(scope,only);
       if(requestedExit){
@@ -327,7 +298,6 @@ export function playthrough(saved?:SessionState){
         landPlayer();
         await director.enterMap(exit.destination);await idle();return true;
       }
-      // 剧情可能在这一帧把玩家送去别的舞台：继续按原路径走会把它的落点覆盖掉。
       const after=session.storyWorld.currentLocation!;
       if(after.map!==before.map||Math.hypot(after.x-point.x,after.y-point.y)>1){await idle();return true;}
       if(director.busy)await idle();
@@ -337,15 +307,8 @@ export function playthrough(saved?:SessionState){
   };
   const walkTo=async(goal:(point:Point)=>boolean,scope:'none'|'near'|'all'='none',only?:string|readonly string[],quiet:'none'|'transit'|'all'='transit'):Promise<boolean>=>{
     const point=findPoint(goal);if(!point)return false;
-    // 途中收起别的出口：直线走过去可能穿过一扇无关的门，把玩家送进另一个房间。
-    // 走向 NPC 时连最后一帧也收起（`all`）；走向出口时最后一帧恢复真实出口（`transit`）。
     await stride(point,scope,only,quiet);return true;
   };
-  /**
-   * 走到指定的那一个出口。走过去时只让这个出口生效：地图上别的门如果被脚底矩形碰到，
-   * 场景会按出口表顺序把玩家带去别处（矮人村去矿区的路上会穿过村长之家那扇门）。
-   * 到门口那一帧的判定仍然是真实的——出生保护、是否在移动、区域与出口的先后顺序都不变。
-   */
   const approachExit=async(exit:WorldMap['exits'][number]):Promise<void>=>{
     enterVisit();
     const host=visit!.host as unknown as {exitTrigger:unknown};
@@ -353,7 +316,6 @@ export function playthrough(saved?:SessionState){
     // 只能走目标出口，但同图自指向出口是原版用来连接互不连通区域的传送点：
     // `walk` 的图内传送依赖它们真的能触发，关掉就会把「要走传送才能到的出口」判成无路。
     const map=maps.get(location.map)!;
-    // 剧情路线是定向探测：视为玩家已走到目标出口前，不套用真实进图的到达缓冲区。
     host.exitTrigger=new ExitTrigger([exit,...(map.exits??[]).filter(candidate=>candidate!==exit&&candidate.destination===map.id)],
       {x:location.x,y:location.y},false);
     try{await walk(point=>within(point,exit),`出口 ${exit.destination}`);}
@@ -361,9 +323,6 @@ export function playthrough(saved?:SessionState){
   };
   const walk=async(goal:(point:Point)=>boolean,label:string,scope:'none'|'near'|'all'='none',only?:string|readonly string[],quiet:'none'|'transit'|'all'='transit')=>{
     if(await walkTo(goal,scope,only,quiet))return;
-    // 一张图可能有互不连通的区域，原版用「目标还是本图的出口」在图内传送把它们连起来。
-    // 选传送点不能贪心：已经进过的区域可能还得再进一次（旧宅地下迷宫就是这样）。
-    // 先在可行走区域上求连通分量，再把自指向出口当成分量之间的边做最短路，按计划逐跳走进去。
     const map=maps.get(session.storyWorld.currentLocation!.map)!;
     const shape=world.actors[campaign.start.actor];
     const navigation=new NavigationWorld(map);
@@ -380,7 +339,6 @@ export function playthrough(saved?:SessionState){
       const next=index.get((point.x+dx)+','+(point.y+dy));
       if(next!==undefined)link(index.get(point.x+','+point.y)!,next);
     }
-    /** 离这个点最近的可站立格所在的分量；落点由场景在建场时修正，规划按最近的合法区域算。 */
     const componentAt=(point:Point):number|undefined=>{
       let best:number|undefined,distance=Infinity;
       for(const node of nodes){const d=(node.x-point.x)**2+(node.y-point.y)**2;if(d<distance){distance=d;best=component(index.get(node.x+','+node.y)!);}}
@@ -414,7 +372,6 @@ export function playthrough(saved?:SessionState){
         for(let at=target;at!==start;){const hop=previous.get(at)!;hops.push({exit:hop.exit,spawn:hop.spawn});at=hop.from;}
         for(const hop of hops.reverse()){
           if(process.env.DEBUG_WALK)console.error('walk-teleport',map.id,JSON.stringify(hop.spawn));
-          // 走进出口就够了：传送由场景的 ExitTrigger 判定，并把转场位置写回会话。
           if(!await walkTo(point=>within(point,hop.exit),scope,only))break;
           await idle();
         }
@@ -429,32 +386,19 @@ export function playthrough(saved?:SessionState){
     const event=campaign.events.find(event=>event.id===id)!;
     assert.equal(session.storyWorld.currentLocation?.map,event.map,id+' 所在地图');
     assert.ok(!event.condition||session.evaluateCondition(event.condition),id+' 前置条件');
-    // 优先停在「区域里不是门口」的落脚点：区域紧贴出口格时（旧圣殿的 event-54 就是），
-    // 停在门口会让演出刚一结束就被出口传送走。区域本身盖在出口格上时（事件 1）找不到
-    // 这样的点，回落到门口走进区域——那正是要验的出口竞争。
-    // 只放行这一个事件：出口竞争照旧，沿途别的戏不点燃。
     const map=maps.get(event.map!)!;
     const clear=(point:Point)=>!(map.exits??[]).some(exit=>overlapsFootRect(point,exit));
     const clean=findPoint(point=>overlapsFootRect(point,event.region!)&&clear(point));
-    // 有干净落脚点就安静地走过去（途中收起出口，免得被别的门带走），最后一帧出口是真的；
-    // 区域本身盖在出口格上时（事件 1）没有这样的点，照旧走进去让出口竞争发生。
     if(clean)await stride(clean,'all',id,'transit');
     else{
-      // 没有可站立的落脚点时放下这个要求，但仍然避开出口：辅助器不做物理，位置本来就由
-      // 转场命令直接写，可落脚性不是它要验的；被别的门带走才是。
       const loose=findPoint(point=>overlapsFootRect(point,event.region!)&&clear(point),false);
-      // 区域整个压在出口格上（事件 1 那种）时找不到避开出口的点，这时才走进去，
-      // 让区域与出口的先后顺序照着场景的判定发生。
       if(loose)await stride(loose,'all',id,'all');
       else await walk(point=>overlapsFootRect(point,event.region!),id,'all',id);
     }
     await idle();
-    // 只核对场景确实上报过：直接通知导演会绕过占用表、条件求值与出口竞争，
-    // 那样「走位时先碰出口还是先进区域」这类缺陷就测不出来。
     assert.notEqual(director.runtime.eventStatus(id),'idle',id+' 由场景触发');
   };
   const travel=async(target:string)=>{
-    // 只有导出的出口能切图；演出带的转场仍由导演负责。切图本身由场景的出口触发完成。
     const trace:string[]=[];
     const blocked=new Set<string>();
     const edge=(map:string,exit:WorldMap['exits'][number])=>`${map}:${exit.x},${exit.y}:${exit.destination}`;
@@ -473,11 +417,9 @@ export function playthrough(saved?:SessionState){
       try{await approachExit(hopExit);}
       catch(error){
         if(!(error instanceof assert.AssertionError)||!error.message.includes(`无路到达 出口 ${hopExit.destination}`))throw error;
-        // 地图相邻不代表机关已经打开；保留门的状态，排除这条边后重新选路。
         blocked.add(edge(from,hopExit));continue;
       }
       await idle();
-      // 跳不过去时这条轨迹是唯一能看出「卡在哪一跳」的东西：只记走了哪条边。
       const at=session.storyWorld.currentLocation!;
       trace.push(`${from}->${at.map}${at.map===next?'':'!'}[触发${firedExit?firedExit.destination+'@'+firedExit.x+','+firedExit.y:'无'}/目标${next}@${hopExit.x},${hopExit.y}]`);
       firedExit=undefined;
@@ -538,7 +480,6 @@ export function playthrough(saved?:SessionState){
     while(received<quantity){
       const map=maps.get(session.storyWorld.currentLocation!.map)!,store=groundLootFor(session);
       const drop=store.forMap(map.id).find(drop=>drop.reward.kind==='item'&&drop.reward.item===item);
-      // 生成点拾取后会进入刷新计时，地面会空一段时间；等一轮再看，连续三轮没有才报错。
       if(!drop){if(++stalled>=3)assert.fail(`地面物品 ${item} 三轮没有刷新，停在 ${received}/${quantity}`);
         await wait(60_000);continue;}
       await walk(point=>Math.abs(point.x-drop.x)<=12&&Math.abs(point.y-drop.y)<=12,'拾取 '+item);
@@ -551,8 +492,6 @@ export function playthrough(saved?:SessionState){
       session.questItemGenerators.collected(picked.map(drop=>drop.id),session.combatTick);
       const gained=picked.reduce((sum,drop)=>sum+(drop.reward.kind==='item'&&drop.reward.item===item?drop.reward.quantity:0),0);
       received+=gained;
-      // 捡到的东西不是目标物品时数量不会涨；只有连续三轮都没有进展才报错，
-      // 找到目标后必须清零，否则残留的停滞计数会误伤下一轮正常拾取。
       if(gained===0){if(++stalled>=3)assert.fail(`拾取 ${item} 三轮没有进展，停在 ${received}/${quantity}`);}
       else stalled=0;
       session.emit();await idle();

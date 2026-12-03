@@ -50,7 +50,6 @@ test('Application restoration requires its exact named resource behavior and ope
   action.kind='unknown-application';assert.throws(()=>parseBattle(data),/未知 kind/);
   action.kind='restore-health-from-max-health';action.operation={kind:'increase-thousandth'};
   assert.throws(()=>parseBattle(data),/ratePerThousand/);
-  // 回魔是另一种具名行为：它只带定值，不再要求「按生命上限的某个运算」。
   delete action.operation;action.kind='add-mana';action.value=3;
   const parsed=parseBattle(data),applied=parsed.skills.enrage.action!.combatUnits![0];
   if(applied.effect!=='buff')throw new Error('missing Enrage buff');

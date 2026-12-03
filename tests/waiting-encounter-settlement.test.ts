@@ -7,7 +7,6 @@ test('被 30% 锁血或击败剧情接管的挂起战斗在完成时与旧档恢
   const h = playthrough();
   const { session, director } = h;
   try {
-    // 1. 实时流程：古神殿 event-54 进入 waitEncounter（鑫迪），随后 event-55（鑫迪 30% 血切图）完成时自动结清 event-54
     session.accept('quest-41');
     session.applyStoryCommands([
       { type: 'travel', destination: { map: 'old-sanctuary-54cffd62', x: 200, y: 200, facing: 'north' } },
@@ -24,7 +23,6 @@ test('被 30% 锁血或击败剧情接管的挂起战斗在完成时与旧档恢
     assert.ok(session.runtimeState.completedEvents.includes('event-54'));
     assert.equal(session.storyWorld.activeEncounters.length, 0);
 
-    // 2. 历史存档恢复：模拟线上 gm:1795788466651 中同时残留 event-54、event-40 与双阶段首领链的存档，读档即自动排空
     const legacy = playthrough();
     try {
       const snapshot = legacy.session.captureState();
@@ -138,13 +136,11 @@ test('被 30% 锁血或击败剧情接管的挂起战斗在完成时与旧档恢
         },
       } as never;
       try {
-        // 内部沙盒/检查点调用 Session.restoreState 时不触发存档修补诊断
         const sandbox = legacy.session.createStorySandbox();
         sandbox.restoreState(snapshot);
         assert.equal(sandbox.hasWaitingStoryRun, true, '内部 restoreState 保持原样，不误报修补');
         assert.equal(diagnostics.length, 0);
 
-        // 正式读档入口 restoreSaveGame 一次性不动点结清全部单阶段与双阶段残留 waiting 运行
         const saved = captureSaveGame(
           sandbox,
           { map: 'border-gateway-67e044a2' },
