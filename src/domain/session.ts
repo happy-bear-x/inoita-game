@@ -510,18 +510,18 @@ export class Session {
 
   restoreState(state: SessionState): void {
     this.transactions.resetPerformanceLog();
-    const restored = this.snapshotter.prepareRestoreCandidate(state);
-    const before = this.captureState();
+    const applyRestore = this.snapshotter.prepareRestore(state);
+    const rollback = this.snapshotter.captureRollback();
     const pending = this.pendingNotification;
     this.batchNotifications(() => {
       try {
-        this.snapshotter.restoreUnchecked(restored);
+        applyRestore();
         this.refresh();
         this.releaseReadyQuestActors();
         this.restoreRevision++;
         this.emit();
       } catch (error) {
-        this.snapshotter.restoreUnchecked(before);
+        rollback();
         this.pendingNotification = pending;
         throw error;
       }

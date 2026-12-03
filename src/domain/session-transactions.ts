@@ -174,7 +174,7 @@ export class SessionTransactionCoordinator {
   captureBaseline(touched: ReadonlySet<AtomicSubsystem>): StoryCommandBaseline {
     const h = this.host;
     const baseline: StoryCommandBaseline = {};
-    if (touched.has('bag')) baseline.bag = h.bag.captureState();
+    if (touched.has('bag')) baseline.restoreBag = h.bag.captureRollback();
     if (touched.has('hero') && h.hero) baseline.hero = h.hero.captureState();
     if (touched.has('skills')) baseline.skills = h.skills.captureState();
     if (touched.has('party') && h.party) baseline.restoreParty = h.party.checkpoint();
@@ -201,7 +201,7 @@ export class SessionTransactionCoordinator {
 
   restoreBaseline(touched: ReadonlySet<AtomicSubsystem>, baseline: StoryCommandBaseline): void {
     const h = this.host;
-    if (touched.has('bag')) h.bag.restoreUnchecked(baseline.bag!);
+    if (touched.has('bag')) baseline.restoreBag?.();
     if (touched.has('hero') && baseline.hero) h.hero!.restoreState(baseline.hero);
     if (touched.has('skills')) h.skills.restoreState(baseline.skills!);
     if (touched.has('party')) baseline.restoreParty?.();

@@ -32,6 +32,9 @@ import type { StoryWorldSnapshot } from './story-world.ts';
 
 type SnapshotSlot = 'questBook' | 'storyWorld' | 'bag' | 'enemies' | 'receipts' | 'chests' | 'groundLoot';
 
+/** 会话恢复闭包：调用方只能应用已校验或已捕获的状态。 */
+export type SessionRestore = () => void;
+
 /** 会话拥有的游戏状态；渲染对象与订阅由运行现场持有。 */
 export interface SessionState {
   classId?: string;
@@ -160,7 +163,8 @@ export class SessionStateSnapshotter {
     };
   }
 
-  prepareRestoreCandidate(state: SessionState): SessionState {
+  /** 校验读档状态，返回只能应用这份状态的闭包。 */
+  prepareRestore(state: SessionState): SessionRestore {
     const h = this.host;
     const restored = structuredClone(state);
     if (
@@ -187,14 +191,20 @@ export class SessionStateSnapshotter {
     new QuestItemGenerators().restoreState(restored.questItemGeneration, ground);
     validateSessionStoryLinks(h.campaign, restored.storyWorld, restored.runtime);
     validateSessionRestoreScalars(restored, { definition: id => h.definition(id), catalog: h.bag.catalog });
-    return restored;
+    return () => this.applyValidated(restored);
   }
 
-  restoreUnchecked(restored: SessionState): void {
+  /** 捕获当前会话状态并返回回滚闭包；读档中途失败时原样恢复。 */
+  captureRollback(): SessionRestore {
+    const state = this.capture(undefined);
+    return () => this.applyValidated(state);
+  }
+
+  private applyValidated(restored: SessionState): void {
     const h = this.host;
     this.invalidate();
     h.questCoordinator.invalidateProjections();
-    h.bag.restoreUnchecked(restored.bag);
+    h.bag.restoreState(restored.bag);
     if (restored.hero) h.hero!.restoreState(restored.hero);
     h.skills.restoreState(restored.skills);
     if (restored.party) h.party!.restoreState(restored.party);

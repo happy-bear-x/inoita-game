@@ -1,4 +1,4 @@
-import type { Bag, BagState } from './bag.ts';
+import type { Bag, BagRollback } from './bag.ts';
 import type { BattleCharacter, BattleCharacterState } from './character-stats.ts';
 import type { Campaign } from './campaign.ts';
 import type { ChestVisitsState } from './chests.ts';
@@ -42,7 +42,7 @@ export interface StoryCommitReceipt {
 }
 
 export interface StoryCommandBaseline {
-  bag?: BagState;
+  restoreBag?: BagRollback;
   hero?: BattleCharacterState;
   skills?: SkillConfigurationState;
   restoreParty?: () => void;

@@ -26,6 +26,9 @@ export interface SkillUnlockRules {
   atomic<T>(operation: () => T): T;
 }
 
+/** 回滚闭包：由背包在捕获时生成，调用方只能原样回放，不能传入任意状态。 */
+export type BagRollback = () => void;
+
 export interface BagState {
   instances: ItemInstance[];
   pouches: Record<InventoryPouch, (string | undefined)[]>;
@@ -160,8 +163,11 @@ export class Bag {
     verifyBagState(state, this.catalog);
     return state;
   }
-  /** 内部回滚路径专用：跳过校验以免掩盖外层异常。 */
-  restoreUnchecked(state: BagState): void { this.writeState(structuredClone(state)); }
+  /** 捕获当前已校验的背包状态并返回回滚闭包；回写只接受这份闭包。 */
+  captureRollback(): BagRollback {
+    const state = this.captureState();
+    return () => this.writeState(structuredClone(state));
+  }
   restoreState(state: BagState): void {
     const restored = structuredClone(state);
     verifyBagState(restored, this.catalog);

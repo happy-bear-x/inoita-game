@@ -159,17 +159,30 @@ test('packs, boxes and recipes retain their actual rewards',()=>{
   assert.deepEqual(bag.learnedRecipes,[learned]);assert.ok(catalog.recipes[learned].materials.length);
 });
 
-test('an inconsistent bag state is refused at both boundaries and by the explicit self-check',()=>{
+test('an inconsistent bag state is refused at the only restore boundary',()=>{
   const bag=create(),entry=bag.entries[0]!;
   const orphaned=bag.captureState();
   for(const row of Object.values(orphaned.pouches)){const at=row.indexOf(entry.id);if(at>=0){row.splice(at,1);break;}}
   assert.throws(()=>bag.restoreState(orphaned),/全部页与分类袋的物品不一致/);
   assert.equal(bag.count(entry.item),1,'入口边界拒绝后，现有背包保持原样');
-  bag.restoreUnchecked(orphaned);
-  assert.throws(()=>bag.verifyConsistency(),/全部页与分类袋的物品不一致/);
-  assert.throws(()=>bag.captureState(),/全部页与分类袋的物品不一致/);
+  assert.throws(()=>verifyBagState(orphaned,catalog),/全部页与分类袋的物品不一致/);
   const ghost=create().captureState();ghost.worn['main-hand']='ghost-instance';
   assert.throws(()=>verifyBagState(ghost,catalog),/背包装备引用无效/);
+});
+
+test('a captured rollback restores the exact bag and can be replayed',()=>{
+  const bag=create();
+  const material=prepareItem(bag,d=>d.discardable&&d.stackable&&d.category==='material');
+  bag.add(material.item,2);
+  const count=bag.count(material.item);
+  const rollback=bag.captureRollback();
+  bag.discard(material.id,1);
+  assert.equal(bag.count(material.item),count-1);
+  rollback();
+  assert.equal(bag.count(material.item),count,'回滚后恢复捕获时的数量');
+  bag.discard(material.id,1);
+  rollback();
+  assert.equal(bag.count(material.item),count,'回滚闭包可以重复调用');
 });
 
 test('items whose effect is not implemented are refused instead of silently consumed',()=>{

@@ -119,7 +119,7 @@ test('equipment effects share one read per member and follow changes to socketed
   const state = bag.captureState();
   const entry = state.instances.find(item => item.id === weapon)!;
   entry.numbers!.gemModifiers = [...entry.numbers!.gemModifiers, { stat: 'fire', value: 7 }];
-  bag.restoreUnchecked(state);
+  bag.restoreState(state);
   const next = harness.stats.equipmentEffects('player');
   assert.equal(next.attack.fireSplashChance, first.attack.fireSplashChance + 7);
   assert.equal(harness.stats.equipmentEffects('player'), next);
