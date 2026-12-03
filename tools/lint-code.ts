@@ -14,12 +14,6 @@ export const DEFAULT_MAX_FILE_LINES = 900;
 export const DEFAULT_MAX_FUNCTION_LINES = 200;
 export const DEFAULT_MAX_COMPLEXITY = 65;
 
-/** Temporary ratchet limits for monoliths (0 remaining). */
-export const FILE_LINE_RATCHET: Readonly<Record<string, number>> = {};
-
-/** Temporary ratchet limits for oversized functions (0 remaining). */
-export const FUNCTION_LINE_RATCHET: Readonly<Record<string, number>> = {};
-
 export const COMPLEXITY_RATCHET: Readonly<Record<string, number>> = {
   'src/application/story-reference-validation.ts:validateStoryReferences': 94,
   'src/domain/party-tactics.ts:choosePartyAction': 77,
@@ -169,7 +163,7 @@ export function lintCode(rootDir: string): LintViolation[] {
 
     if (isSrcNonGenerated) {
       const lineCount = content.split('\n').length;
-      const maxLines = FILE_LINE_RATCHET[rel] ?? DEFAULT_MAX_FILE_LINES;
+      const maxLines = DEFAULT_MAX_FILE_LINES;
       if (lineCount > maxLines) {
         violations.push({ file: rel, line: 1, rule: 'max-file-lines', message: `File has ${lineCount} lines (limit ${maxLines})` });
       }
@@ -227,7 +221,7 @@ export function lintCode(rootDir: string): LintViolation[] {
         const length = endLine - line + 1;
         const label = functionLabel(node);
         const key = `${rel}:${label}`;
-        const maxFunc = FUNCTION_LINE_RATCHET[key] ?? DEFAULT_MAX_FUNCTION_LINES;
+        const maxFunc = DEFAULT_MAX_FUNCTION_LINES;
         if (length > maxFunc) {
           violations.push({ file: rel, line, rule: 'max-function-lines', message: `Function ${label} has ${length} lines (limit ${maxFunc})` });
         }
