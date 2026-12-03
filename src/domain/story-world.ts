@@ -29,6 +29,10 @@ export interface StoryEncounter {
 const COMPLETED_ENCOUNTER_HISTORY_LIMIT = 64;
 const isCompletedEncounter = (encounter: Readonly<StoryEncounter>): boolean =>
   encounter.status === 'won' || encounter.status === 'lost';
+function mergedAuthority(entity: StoryEntityState, previous: StoryEntityState | undefined): PlacementAuthority | undefined {
+  return entity.authority ?? previous?.authority;
+}
+
 export interface StoryWorldSnapshot {
   entities: StoryEntityState[];
   exits: [string, boolean][];
@@ -233,7 +237,7 @@ export class StoryWorldState {
             if (other.authority === 'story' && other.characterId === entity.characterId && other.map === entity.map && !other.removed) this.entities.delete(id);
         const previous = this.entities.get(entity.id);
         this.entities.set(entity.id, {
-          ...previous, ...entity, authority: entity.authority ?? previous?.authority, removed: false,
+          ...previous, ...entity, authority: mergedAuthority(entity, previous), removed: false,
           mapVisit: command.scope === 'visit' ? this.mapVisit + (entity.map !== this.location?.map ? 1 : 0) : undefined
         });
         if (entity.visible !== false && entity.characterId) {
