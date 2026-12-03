@@ -119458,6 +119458,36 @@
               }
             },
             {
+              "type": "world",
+              "command": {
+                "kind": "remove-character",
+                "characterId": "npc-383",
+                "map": "shadow-camp",
+                "mapFromStage": true,
+                "all": false
+              }
+            },
+            {
+              "type": "world",
+              "command": {
+                "kind": "remove-character",
+                "characterId": "npc-385",
+                "map": "shadow-camp",
+                "mapFromStage": true,
+                "all": false
+              }
+            },
+            {
+              "type": "world",
+              "command": {
+                "kind": "remove-character",
+                "characterId": "npc-386",
+                "map": "shadow-camp",
+                "mapFromStage": true,
+                "all": false
+              }
+            },
+            {
               "type": "item-give",
               "item": "eara-s-necklace",
               "quantity": 1
@@ -124492,6 +124522,16 @@
               "type": "flag",
               "flag": "quest-npc-located-npc-384",
               "value": false
+            },
+            {
+              "type": "world",
+              "command": {
+                "kind": "remove-character",
+                "characterId": "npc-384",
+                "map": "shadow-camp",
+                "mapFromStage": true,
+                "all": false
+              }
             }
           ],
           "exit": {
