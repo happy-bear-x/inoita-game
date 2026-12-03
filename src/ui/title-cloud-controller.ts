@@ -5,18 +5,16 @@ import {
   CLOUD_NEW_PASSWORD_SAME_MESSAGE,
   CLOUD_PASSWORD_CHANGED_MESSAGE,
   CLOUD_SESSION_RENEW_WINDOW_MS,
-  cloudSlotLabel,
   normalizeCloudAccount,
   validateCloudAccount,
   validateCloudPassword,
 } from '../domain/cloud-save.ts';
 import type { CredentialInputRect } from './cloud-credentials-input.ts';
-import { CLOUD_PAGE, cloudStatusColor, cloudStatusKind, cloudStatusText, type CloudPageActions, type CloudPageState, type CloudPageStatus } from './cloud-save-layout.ts';
+import { CLOUD_PAGE, cloudStatusLine, summarizeCloudFailures, type CloudPageActions, type CloudPageState, type CloudPageStatus } from './cloud-save-layout.ts';
 import type { MenuTextLayer, MenuTextSpec } from './dom/menu-text.ts';
 import type { UiNode } from './dom/node.ts';
-import { drawCloudSavePage } from './panels/cloud-save-panel.ts';
+import { drawCloudSavePage, fitCloudStatusScroll } from './panels/cloud-save-panel.ts';
 import { PasswordChangePrompt } from './password-change-prompt.ts';
-import { TEXT_COLORS } from './text-style.ts';
 import { frameRect } from './viewport.ts';
 import { GOLD, type ScrollArea, type UiSurface } from './widgets.ts';
 
@@ -235,9 +233,13 @@ export class TitleCloudController {
       const spec = domSpecs.find(item => item.key === `cloud-button-${label}`);
       if (spec) spec.style.color = disabled ? fadeColor(GOLD, .4) : GOLD;
     }
-    const status = cloudStatusText(state);
-    const color = !state.available && !status ? TEXT_COLORS.dangerSoft : cloudStatusColor(cloudStatusKind(state));
-    replace('cloud-status', status ?? (!state.available ? '云存档暂不可用，本机存档不受影响。' : ''), color);
+    const line = cloudStatusLine(state);
+    const statusSpec = domSpecs.find(item => item.key === 'cloud-status');
+    const previousStatus = statusSpec?.text;
+    replace('cloud-status', line.text, line.color);
+    if (statusSpec && previousStatus !== line.text && this.scroll) {
+      fitCloudStatusScroll(view, this.scroll, line.text);
+    }
     this.host.menuText?.renderPage('cloud');
     this.host.layout();
   }
@@ -505,7 +507,7 @@ export class TitleCloudController {
     if (result.aborted) return '操作已取消。';
     if (result.error) return result.error;
     if (result.total === 0) return '没有可处理的存档。';
-    const details = result.failures.map(failure => `${cloudSlotLabel(failure.slot)}：${failure.reason}`).join('；');
+    const details = summarizeCloudFailures(result.failures);
     const summary = `${verb}成功 ${result.completed} 个`;
     return details ? `${summary}，${result.failures.length} 个失败（${details}）` : `${summary}。`;
   }

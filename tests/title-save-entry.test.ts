@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, {after, afterEach} from 'node:test';
-import {SaveSlots,SAVE_FORMAT,type SaveSlotRef} from '../src/domain/save-game.ts';
+import {AUTO_SAVE_SLOT,MANUAL_SAVE_SLOT_COUNT,SaveSlots,SAVE_FORMAT,type SaveSlotRef} from '../src/domain/save-game.ts';
 import type {MenuContext} from '../src/application/ports.ts';
 import type {StoryWorldViewSnapshot} from '../src/application/world-snapshot.ts';
 import type {CloudSaveEntry,CloudSavePort,CloudSession} from '../src/application/cloud-save.ts';
@@ -466,8 +466,8 @@ test('a rejected title load returns to usable slots after dismissing the loading
 });
 
 const settle=async()=>{for(let index=0;index<12;index+=1)await new Promise(resolve=>setImmediate(resolve));};
-const cloudEntry=(slot:SaveSlotRef):CloudSaveEntry=>({
-  slot,format:SAVE_FORMAT,bytes:100,updatedAt:1,
+const cloudEntry=(slot:SaveSlotRef,format=SAVE_FORMAT):CloudSaveEntry=>({
+  slot,format,bytes:100,updatedAt:1,
   summary:{classId:'dark-knight',className:'黑暗骑士',portrait:'portrait.png',level:1,mapId:'map',mapName:'营地'},
 });
 interface CloudStubOptions {
@@ -663,6 +663,33 @@ test('cloud download writes local slots and returns to the save list',async()=>{
   assert.deepEqual(cloud.downloads,[0]);
   assert.equal(f.saves.inspect(0).kind,'ok');
   assert(f.view.buttons.some(button=>button.getData('label')==='存档槽 1'));
+});
+
+test('cloud download restores every slot written in the current development format',async()=>{
+  const slots:SaveSlotRef[]=[AUTO_SAVE_SLOT,...Array.from({length:MANUAL_SAVE_SLOT_COUNT},(_,slot)=>slot)];
+  const cloud=cloudStub({loggedIn:true,entries:slots.map(slot=>cloudEntry(slot))});
+  const f=await fixture(undefined,cloud.port);
+  f.click('开始游戏');f.click('云存档');await settle();
+  f.click('下载云存档');await settle();
+  assert.deepEqual(cloud.downloads,slots);
+  for(const slot of slots)assert.equal(f.saves.inspect(slot).kind,'ok',`${slot} 应写入本机`);
+});
+
+test('an obsolete cloud format produces one compressed and readable status row',async()=>{
+  const slots:SaveSlotRef[]=[AUTO_SAVE_SLOT,...Array.from({length:MANUAL_SAVE_SLOT_COUNT},(_,slot)=>slot)];
+  const cloud=cloudStub({loggedIn:true,entries:slots.map(slot=>cloudEntry(slot,SAVE_FORMAT-1))});
+  const f=await fixture(undefined,cloud.port);
+  f.click('开始游戏');f.click('云存档');await settle();
+  f.click('下载云存档');await settle();
+  assert.deepEqual(cloud.downloads,[],'过旧版本不发起下载');
+  const texts=f.domTexts();
+  assert(texts.some(text=>text.includes('自动存档、存档槽 1–10：云端存档版本过旧，无法恢复')));
+  const occurrences=(texts.filter(text=>text.includes('云端存档版本过旧')).join('').match(/云端存档版本过旧/g)??[]);
+  assert.equal(occurrences.length,1,'同一原因只出现一次');
+  const note=f.view.scrolls.at(-1);
+  assert.ok(note);
+  assert.equal(note.extent,note.height,'短摘要不需要额外滚动范围');
+  assert.equal(note.scrollTop,0);
 });
 
 test('cloud backup asks before overwriting and does not upload when cancelled',async()=>{

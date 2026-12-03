@@ -3,13 +3,17 @@ import type { UiNode } from '../dom/node.ts';
 import { TEXT_COLORS } from '../text-style.ts';
 import {
   CLOUD_PAGE,
-  cloudStatusColor,
-  cloudStatusKind,
-  cloudStatusText,
+  CLOUD_STATUS_SIZE,
+  CLOUD_STATUS_Y,
+  cloudStatusLine,
+  cloudStatusScroll,
   type CloudPageActions,
   type CloudPageState,
 } from '../cloud-save-layout.ts';
 import { GOLD, type ScrollArea, type UiSurface } from '../widgets.ts';
+import { measureWrappedTextHeight } from './description-text.ts';
+
+const CLOUD_NOTE_EXTENT = 260;
 
 interface CloudSavePageAssets {
   frame: string;
@@ -29,7 +33,7 @@ interface CloudTextSink {
 
 function drawStatus(
   view: UiSurface,
-  state: CloudPageState,
+  line: { text: string; color: string },
   left: number,
   y: number,
   width: number,
@@ -37,21 +41,35 @@ function drawStatus(
   scroll: ScrollArea,
   sink?: CloudTextSink,
 ): void {
-  const text = cloudStatusText(state) ?? (!state.available ? '云存档暂不可用，本机存档不受影响。' : '');
-  const color = !state.available && !cloudStatusText(state) ? TEXT_COLORS.dangerSoft : cloudStatusColor(cloudStatusKind(state));
   if (sink) {
     sink.add({
       key: 'cloud-status',
-      text,
+      text: line.text,
       x: scroll.x + left,
       y: scroll.y + y,
-      style: { size: 22, color, width, wrap: 'word' },
+      style: { size: CLOUD_STATUS_SIZE, color: line.color, width, wrap: 'word' },
       scroll: 'cloud-note',
       clip: { top: scroll.y, bottom: scroll.y + scroll.height },
     });
     return;
   }
-  view.text(text, left, y, width, 22, color, parent);
+  view.text(line.text, left, y, width, CLOUD_STATUS_SIZE, line.color, parent);
+}
+
+/**
+ * 状态行比滚动区视口高时，撑大可滚动范围并滚到刚好完整显示的位置。
+ * 没有状态时保留原来的说明文字可滚动范围。
+ */
+export function fitCloudStatusScroll(view: UiSurface, note: ScrollArea, statusText: string): void {
+  if (!statusText) {
+    note.setHeight(CLOUD_NOTE_EXTENT);
+    note.scrollTop = 0;
+    return;
+  }
+  const statusHeight = measureWrappedTextHeight(view, statusText, note.width, CLOUD_STATUS_SIZE);
+  const { extent, top } = cloudStatusScroll(note.height, statusHeight);
+  note.setHeight(extent);
+  note.scrollTop = top;
 }
 
 export function drawCloudSavePage(
@@ -185,8 +203,9 @@ export function drawCloudSavePage(
       + '连续输错 3 次锁定 15 分钟；同一账号只允许一处登录。忘记密码无法找回。',
       0, 0, width, 18, TEXT_COLORS.secondary,
     );
-    drawStatus(view, state, 0, 72, width, note.content, note, sink);
-    note.setHeight(260);
+    const line = cloudStatusLine(state);
+    drawStatus(view, line, 0, CLOUD_STATUS_Y, width, note.content, note, sink);
+    fitCloudStatusScroll(view, note, line.text);
     return { texts, controls, scroll: note };
   }
 
@@ -210,7 +229,8 @@ export function drawCloudSavePage(
     CLOUD_PAGE.loggedInNote.width, CLOUD_PAGE.loggedInNote.height);
   emitNoteText(note, '上传：把本机现有存档上传到云端。', 0, 0, width, 20, TEXT_COLORS.secondary);
   emitNoteText(note, '下载：把云端存档写回本机同号槽位；覆盖后本机原内容无法恢复。', 0, 30, width, 20, TEXT_COLORS.secondary);
-  drawStatus(view, state, 0, 72, width, note.content, note, sink);
-  note.setHeight(260);
+  const line = cloudStatusLine(state);
+  drawStatus(view, line, 0, CLOUD_STATUS_Y, width, note.content, note, sink);
+  fitCloudStatusScroll(view, note, line.text);
   return { texts, controls, scroll: note };
 }
