@@ -1,13 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {ActorDefinition} from '../src/domain/content.ts';
-import type {SceneActorState,SceneSnapshot} from '../src/domain/scene-snapshot.ts';
+import {actorWorldPlacement,type SceneActorState,type SceneSnapshot} from '../src/domain/scene-snapshot.ts';
 import type {PerformanceAction,StoryCastMember,StoryStage} from '../src/domain/story-performance.ts';
 import {applyStorySceneAction,boundSceneActor,findSceneActor,hidePendingEntrances,hideUnboundStageActors,resolveStoryScene,syncStoryScene} from '../src/domain/story-scene.ts';
 import {validateStoryStageSnapshot} from '../src/domain/story-performance.ts';
 import {stageSnapshot} from './helpers/story-stage.ts';
 
-const actor=(id:string,extra:Partial<SceneActorState>={}):SceneActorState=>({id,actor:id,x:10,y:20,facing:'south',visible:true,...extra});
+type ActorFixture = Partial<SceneActorState> & { worldEntityId?: string; memberId?: string; enemyKey?: string; map?: string };
+const actor=(id:string,extra:ActorFixture={}):SceneActorState=>{
+  const {worldEntityId,memberId,enemyKey,map='camp',...rest}=extra;
+  const placement=memberId&&worldEntityId?{map,entityId:worldEntityId}:undefined;
+  const ref=memberId?{source:'party' as const,memberId}
+    :enemyKey?{source:'combat' as const,map,enemyKey}
+      :worldEntityId?{source:'world' as const,map,entityId:worldEntityId}
+        :{source:'story' as const,runId:'scene',instanceId:id};
+  const authority=rest.authority??((ref.source==='world'||placement)?'static' as const:undefined);
+  return {id,ref,...(placement?{placement}:{}),...(authority?{authority}:{}),actor:id,x:10,y:20,facing:'south',visible:true,...rest};
+};
 const member=(id:string,extra:Partial<StoryCastMember>={}):StoryCastMember=>({id,actor:id,x:0,y:0,facing:'south',visible:false,binding:'world',...extra});
 const stage=(cast:StoryCastMember[]=[]):StoryStage=>({type:'stage',map:'camp',x:1,y:2,facing:'east',playerVisible:true,retainPlayerPosition:true,cast});
 const source=(actors:SceneActorState[]=[]):SceneSnapshot=>({map:'camp',actors:[actor('player'),...actors]});
@@ -62,14 +72,14 @@ test('reuse preserves canonical instance and real outfit while explicit create k
   snapshot=applyStorySceneAction(snapshot,{type:'world-object',target:'soldier',mode:'reuse',command:{kind:'place',entity:{
     id:'registered',actor:'soldier',characterId:'soldier-character',authority:'story',map:'camp',x:30,y:40}}});
   assert.equal(boundSceneActor(snapshot,'soldier')?.id,'entity:original');
-  assert.equal(boundSceneActor(snapshot,'soldier')?.worldEntityId,'registered');
+  assert.equal(actorWorldPlacement(boundSceneActor(snapshot,'soldier')!)?.entityId,'registered');
   assert.deepEqual(boundSceneActor(snapshot,'soldier')?.appearance,appearance);
   snapshot=applyStorySceneAction(snapshot,{type:'appear',target:'soldier',mode:'create',x:50,y:60,facing:'north'});
   const first=boundSceneActor(snapshot,'soldier')!;
   snapshot=applyStorySceneAction(snapshot,{type:'appear',target:'soldier',mode:'create',x:70,y:80,facing:'east'});
   assert.notEqual(boundSceneActor(snapshot,'soldier')!.id,first.id);
   assert.equal(snapshot.scene.actors.filter(actor=>actor.characterId==='soldier-character'&&actor.visible).length,3);
-  assert.equal(boundSceneActor(snapshot,'soldier')!.worldEntityId,undefined);
+  assert.equal(actorWorldPlacement(boundSceneActor(snapshot,'soldier')!),undefined);
 });
 
 test('delayed object placement and sequential removals update the roster at the action boundary',()=>{
@@ -112,14 +122,14 @@ test('a temporary performer sharing an appearance cannot take over an explicitly
   assert.notEqual(persistent.id,temporary.id);
   assert.deepEqual([persistent.x,persistent.y],[60,70]);
   assert.deepEqual([temporary.x,temporary.y],[80,90]);
-  assert.equal(temporary.worldEntityId,undefined);
+  assert.equal(actorWorldPlacement(temporary),undefined);
 });
 
 test('unbound combat actors stay in the world instead of appearing in the story stage',()=>{
   const enemy=actor('enemy:shin',{actor:'enemy-shin-1',enemyId:'enemy-shin-1',enemyKey:'encounter',x:139,y:152,visible:true});
   const snapshot=resolveStoryScene(stage([member('shinty',{actor:'shinty',characterId:'npc-56',binding:undefined,x:168,y:168,visible:true})]),source([enemy]));
   hideUnboundStageActors(snapshot);
-  assert.equal(snapshot.scene.actors.find(candidate=>candidate.enemyKey==='encounter')!.visible,false);
+  assert.equal(snapshot.scene.actors.find(candidate=>candidate.ref.source==='combat'&&candidate.ref.enemyKey==='encounter')!.visible,false);
   assert.equal(boundSceneActor(snapshot,'shinty')!.visible,true);
 });
 test('a combat actor explicitly named by the current cast stays visible',()=>{
@@ -132,7 +142,7 @@ test('a friendly summon never appears on the story stage',()=>{
   const summon=actor('enemy:summon',{actor:'hell-soldier',enemyId:'enemy-hell-s-pawn-1',enemyKey:'summon',summonedBy:'player',x:20,y:20,visible:true});
   const snapshot=resolveStoryScene(stage(),source([summon]));
   hideUnboundStageActors(snapshot);
-  assert.equal(snapshot.scene.actors.find(candidate=>candidate.enemyKey==='summon')!.visible,false);
+  assert.equal(snapshot.scene.actors.find(candidate=>candidate.ref.source==='combat'&&candidate.ref.enemyKey==='summon')!.visible,false);
 });
 
 test('an unbound mercenary stays in the world while a cast companion appears',()=>{
@@ -187,10 +197,10 @@ test('appearance instance IDs survive action replay and keep distinct created id
   const id=boundSceneActor(snapshot,'goblin')!.id;
   snapshot=applyStorySceneAction(snapshot,first);
   assert.equal(boundSceneActor(snapshot,'goblin')!.id,id);
-  assert.equal(snapshot.scene.actors.filter(actor=>actor.worldEntityId==='spawn-one').length,1);
+  assert.equal(snapshot.scene.actors.filter(actor=>actorWorldPlacement(actor)?.entityId==='spawn-one').length,1);
   snapshot=applyStorySceneAction(snapshot,{...first,worldEntityId:'spawn-two',x:50});
   assert.equal(snapshot.scene.actors.filter(actor=>actor.visible&&actor.characterId==='goblin-character').length,2);
-  assert.equal(boundSceneActor(snapshot,'goblin')!.worldEntityId,'spawn-two');
+  assert.equal(actorWorldPlacement(boundSceneActor(snapshot,'goblin')!)?.entityId,'spawn-two');
 });
 
 test('pose reduction preserves a held last frame and resumes idle for a non-held pose',()=>{
@@ -215,7 +225,7 @@ test('a companion without a party instance binds the world entity of the same ch
   assert.equal(boundSceneActor(snapshot,'story-olaf')?.id,'entity:story-character-npc-249');
   const appeared=applyStorySceneAction(snapshot,{type:'appear',target:'story-olaf',x:456,y:136,facing:'south',
     worldEntityId:'story-character-npc-249'});
-  assert.equal(appeared.scene.actors.filter(actor=>actor.worldEntityId==='story-character-npc-249'&&actor.visible).length,1);
+  assert.equal(appeared.scene.actors.filter(actor=>actorWorldPlacement(actor)?.entityId==='story-character-npc-249'&&actor.visible).length,1);
 });
 
 test('an ambiguous character number fails instead of taking the first matching actor',()=>{
@@ -254,8 +264,8 @@ test('a party member named together with its map copy leaves only the party inst
     actor('member:story-mercenary-olaf',{actor:'olaf',memberId:'story-mercenary-olaf',x:40,y:50}),
     actor('entity:story-character-npc-249',{actor:'olaf',characterId:'npc-249',worldEntityId:'story-character-npc-249',x:40,y:50}),
   ]));
-  const party=snapshot.scene.actors.find(candidate=>candidate.memberId==='story-mercenary-olaf')!;
-  const worldCopy=snapshot.scene.actors.find(candidate=>candidate.worldEntityId==='story-character-npc-249')!;
+  const party=snapshot.scene.actors.find(candidate=>candidate.ref.source==='party'&&candidate.ref.memberId==='story-mercenary-olaf')!;
+  const worldCopy=snapshot.scene.actors.find(candidate=>actorWorldPlacement(candidate)?.entityId==='story-character-npc-249')!;
   assert.equal(party.visible,true);
   assert.equal(worldCopy.visible,false);
   assert.equal(worldCopy.stageHidden,true);
@@ -267,7 +277,7 @@ test('a companion alias before joining does not hide the map NPC',()=>{
   ]),source([
     actor('entity:story-character-npc-249',{actor:'olaf',characterId:'npc-249',worldEntityId:'story-character-npc-249',x:40,y:50}),
   ]));
-  const worldCopy=snapshot.scene.actors.find(candidate=>candidate.worldEntityId==='story-character-npc-249')!;
+  const worldCopy=snapshot.scene.actors.find(candidate=>actorWorldPlacement(candidate)?.entityId==='story-character-npc-249')!;
   assert.equal(worldCopy.visible,true,'尚未入队时地图上的 NPC 仍应显示');
   assert.notEqual(worldCopy.stageHidden,true);
 });
@@ -292,8 +302,8 @@ test('a registered location wins over the older static copy of the same characte
     actor('entity:boulder2-static',{actor:'boulder',characterId:'npc-100',worldEntityId:'boulder2-static',authority:'static',x:504,y:72}),
     actor('entity:quest-npc-located-npc-100',{actor:'boulder',characterId:'npc-100',worldEntityId:'quest-npc-located-npc-100',authority:'registered',x:520,y:88}),
   ]));
-  const registered=snapshot.scene.actors.find(candidate=>candidate.worldEntityId==='quest-npc-located-npc-100')!;
-  const stale=snapshot.scene.actors.find(candidate=>candidate.worldEntityId==='boulder2-static')!;
+  const registered=snapshot.scene.actors.find(candidate=>actorWorldPlacement(candidate)?.entityId==='quest-npc-located-npc-100')!;
+  const stale=snapshot.scene.actors.find(candidate=>actorWorldPlacement(candidate)?.entityId==='boulder2-static')!;
   assert.equal(boundSceneActor(snapshot,'boulder')?.id,registered.id);
   assert.equal(registered.visible,true);
   assert.equal(stale.visible,false);
@@ -429,16 +439,17 @@ test('an unnamed actor cannot borrow a declared identity unless it is the same p
     member('olaf', { actor: 'olaf', memberId: 'story-mercenary-olaf', characterId: 'npc-249', x: 1, y: 2, visible: true }),
   ]));
   const bound = snapshot.scene.actors.find(candidate => candidate.id === 'cast:olaf')!;
-  bound.id = 'member:story-mercenary-olaf'; delete bound.characterId;
+  bound.id = 'member:story-mercenary-olaf'; bound.ref = { source: 'party', memberId: 'story-mercenary-olaf' }; delete bound.characterId;
   snapshot.bindings = snapshot.bindings.map(([alias, id]) =>
     [alias, id === 'cast:olaf' ? 'member:story-mercenary-olaf' : id] as [string, string]);
   validateStoryStageSnapshot(snapshot);
   const other = structuredClone(snapshot);
-  other.scene.actors.find(candidate => candidate.id === 'member:story-mercenary-olaf')!.memberId = 'another-member';
+  other.scene.actors.find(candidate => candidate.id === 'member:story-mercenary-olaf')!.ref = { source: 'party', memberId: 'another-member' };
   assert.throws(() => validateStoryStageSnapshot(other), /演员身份不一致/);
   const wrongShape = structuredClone(snapshot);
   const wrongActor = wrongShape.scene.actors.find(candidate => candidate.id === 'member:story-mercenary-olaf')!;
   wrongActor.id = 'cast:olaf';
+  wrongActor.ref = { source: 'story', runId: 'scene', instanceId: 'cast:olaf' };
   wrongShape.bindings = wrongShape.bindings.map(([alias, id]) =>
     [alias, id === 'member:story-mercenary-olaf' ? 'cast:olaf' : id] as [string, string]);
   assert.throws(() => validateStoryStageSnapshot(wrongShape), /演员身份不一致/);
@@ -454,7 +465,7 @@ test('a rebuilt unnamed actor does not borrow the declared character id', () => 
     command: { kind: 'place', entity: { id: 'story-unnamed', map: 'camp', actor: 'olaf', x: 8, y: 9 } } });
   const bound = boundSceneActor(snapshot, 'olaf')!;
   assert.equal(bound.id, 'entity:story-unnamed');
-  assert.equal(bound.memberId, undefined);
+  assert.equal(bound.ref.source === 'party' ? bound.ref.memberId : undefined, undefined);
   assert.equal(snapshot.cast[0]?.characterId, undefined, '重绑到无名实体后不借声明身份');
   validateStoryStageSnapshot(snapshot);
 });

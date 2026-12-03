@@ -464,7 +464,7 @@ test('WorldCombat same-map restore rebinds replaced CompanionMember instances an
     await worldCombat.combat.restoreState(savedCombat, new AbortController().signal);
 
     const capturedActors = worldCombat.combat.captureStoryActors(false);
-    const allyActor = capturedActors.find(actor => actor.memberId === originalAlly.id);
+    const allyActor = capturedActors.find(actor => actor.ref.source === 'party' && actor.ref.memberId === originalAlly.id);
     assert.equal(allyActor?.visible, true, '同图恢复后伙伴载体必须绑定新实例而不是 0 血旧对象');
   } finally {
     worldCombat.combat.destroy();

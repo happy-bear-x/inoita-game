@@ -29,8 +29,10 @@ export class WorldCombatSnapshotCoordinator {
     const placements: { visual: CharacterVisual; position: { x: number; y: number }; enabled: boolean }[] = [];
     for (const actor of actors) {
       if (actor.removed || actor.unpositioned || actor.stageHidden) continue;
-      const ally = actor.memberId && host.party.allies.find(entry => entry.id === actor.memberId);
-      const enemy = actor.enemyKey && host.enemies.arena.find(entry => entry.key === actor.enemyKey);
+      const memberId = actor.ref.source === 'party' ? actor.ref.memberId : undefined;
+      const enemyKey = actor.ref.source === 'combat' ? actor.ref.enemyKey : undefined;
+      const ally = memberId && host.party.allies.find(entry => entry.id === memberId);
+      const enemy = enemyKey && host.enemies.arena.find(entry => entry.key === enemyKey);
       const visual = ally ? ally.visual : enemy ? enemy.visual : undefined;
       if (!visual) continue;
       if ((ally && !ally.member.alive) || (enemy && (!host.isActorAlive(enemy.key) || host.pendingDefeats.has(enemy.key)))) continue;
@@ -51,14 +53,14 @@ export class WorldCombatSnapshotCoordinator {
     return state;
   }
 
-  captureStoryActors(includeActorAppearance = true): SceneActorState[] {
+  captureStoryActors(includeActorAppearance = true, mapId = this.host.app.session.storyWorld.currentLocation?.map ?? 'scene'): SceneActorState[] {
     const host = this.host;
     const allies: SceneActorState[] = host.party.allies.map(ally => {
       const animation = characterAnimationState(ally.visual);
       return {
         id: `member:${ally.id}`,
+        ref: { source: 'party', memberId: ally.id },
         actor: ally.member.definition.actor,
-        memberId: ally.id,
         followsPlayer: true,
         ...host.movement.position(ally.visual),
         facing: ally.facing,
@@ -75,8 +77,8 @@ export class WorldCombatSnapshotCoordinator {
       const animation = characterAnimationState(enemy.visual);
       return {
         id: `enemy:${enemy.key}`,
+        ref: { source: 'combat', map: mapId, enemyKey: enemy.key },
         actor: enemy.definition.actor.id,
-        enemyKey: enemy.key,
         enemyId: enemy.definition.id,
         summonedBy: enemy.summonedBy,
         ...host.movement.position(enemy.visual),

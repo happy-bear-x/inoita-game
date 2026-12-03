@@ -447,8 +447,8 @@ test('director recovers the full scene baseline after a failed node without reco
   const first=node('first',[],{type:'next',target:{script:'demo',node:'second'}});first.presentation=[stage];
   const second=node('second');second.presentation=[{type:'wait',durationMs:1}];
   const stable=stageSnapshot(stage,[
-    {id:'entity:portal',actor:'portal',x:12,y:24,facing:'south',visible:true},
-    {id:'entity:spring',actor:'spring-empty',x:32,y:24,facing:'south',visible:true},
+    {id:'entity:portal',ref:{source:'world',map:stage.map,entityId:'portal'},authority:'static',actor:'portal',x:12,y:24,facing:'south',visible:true},
+    {id:'entity:spring',ref:{source:'world',map:stage.map,entityId:'spring'},authority:'static',actor:'spring-empty',x:32,y:24,facing:'south',visible:true},
   ]);
   let visible=structuredClone(stable),fail=true,restores=0,acknowledged=0;
   const h=harness([first,second],{

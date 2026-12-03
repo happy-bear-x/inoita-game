@@ -1,5 +1,5 @@
 import type { SceneActorState, SceneSnapshot } from './scene-snapshot.ts';
-import { actorRefFromState, actorRefKey } from './actor-ref.ts';
+import { actorRefKey } from './actor-ref.ts';
 
 interface PlannedActor {
   refKey: string;
@@ -15,7 +15,7 @@ interface ScenePlan {
 }
 
 /** 从当前快照派生只读计划；不修改快照，也不写回世界。 */
-export function planScene(snapshot: SceneSnapshot, bindings: readonly (readonly [string, string])[] = [], runId?: string): ScenePlan {
+export function planScene(snapshot: SceneSnapshot, bindings: readonly (readonly [string, string])[] = []): ScenePlan {
   const aliasesByActor = new Map<string, string[]>();
   const bindingMap = new Map<string, string>();
   for (const [alias, actorId] of bindings) {
@@ -23,10 +23,9 @@ export function planScene(snapshot: SceneSnapshot, bindings: readonly (readonly 
     const aliases = aliasesByActor.get(actorId);
     if (aliases) aliases.push(alias); else aliasesByActor.set(actorId, [alias]);
   }
-  const actors = snapshot.actors.map(actor => {
-    const ref = actorRefFromState(actor, { map: snapshot.map, runId });
-    return { refKey: actorRefKey(ref), actorId: actor.id, actor, aliases: [...(aliasesByActor.get(actor.id) ?? [])] };
-  });
+  const actors = snapshot.actors.map(actor => ({
+    refKey: actorRefKey(actor.ref), actorId: actor.id, actor, aliases: [...(aliasesByActor.get(actor.id) ?? [])],
+  }));
   const visible = new Map<string, PlannedActor[]>();
   for (const planned of actors) {
     if (!planned.actor.visible || planned.actor.removed || planned.actor.stageHidden) continue;

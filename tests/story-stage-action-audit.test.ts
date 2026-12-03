@@ -18,11 +18,11 @@ test('every stage declaration can replay its local presentation without duplicat
         const map=maps.get(stage.map);
         assert.ok(map,`${script}/${node.id}: 地图不存在 ${stage.map}`);
         const actors:SceneActorState[]=[
-          {id:'player',actor:campaign.start.actor,memberId:'player',x:stage.x,y:stage.y,facing:stage.facing,
+          {id:'player',ref:{source:'party',memberId:'player'},actor:campaign.start.actor,x:stage.x,y:stage.y,facing:stage.facing,
             visible:stage.playerVisible},
           ...mapPlacementCandidates(map!,campaign as never).map(entity=>({
-            id:`entity:${entity.id}`,actor:entity.actor,characterId:entity.characterId,worldEntityId:entity.id,
-            x:entity.x??0,y:entity.y??0,
+            id:`entity:${entity.id}`,ref:{source:'world' as const,map:stage.map,entityId:entity.id},authority:entity.authority,
+            actor:entity.actor,characterId:entity.characterId,x:entity.x??0,y:entity.y??0,
             facing:(entity as typeof entity & {facing?:'north'|'south'|'east'|'west'}).facing??'south',visible:true,
           })),
         ];

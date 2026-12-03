@@ -96,7 +96,7 @@ test('a cinematic stage cannot travel the formal map or adopt uncommitted player
 
 test('same-map projection adopts surviving combat actors after ordinary world projection',async()=>{
   const f=fixture(),performed=stageSnapshot({type:'stage',map:'home',x:10,y:20,facing:'south',playerVisible:true,cast:[]});
-  performed.scene.actors.push({id:'member:ally',actor:'ally',memberId:'ally',x:50,y:60,facing:'east',visible:true});
+  performed.scene.actors.push({id:'member:ally',ref:{source:'party',memberId:'ally'},actor:'ally',x:50,y:60,facing:'east',visible:true});
   await f.scene.projectStoryWorld(performed,new AbortController().signal);
   assert.deepEqual(f.adopted,[performed.scene.actors]);
 });

@@ -233,7 +233,7 @@ test('stage-only hidden combat actors do not disable or move the formal battle e
   const visual=f.findVisual('enemy-shin')!;
   f.movement.moved.length=0;
   f.combat.adoptStoryPositions([
-    {id:'enemy:enemy-shin',actor:'enemy-shin-1',enemyKey:'enemy-shin',x:200,y:200,facing:'south',visible:false,stageHidden:true},
+    {id:'enemy:enemy-shin',ref:{source:'combat',map:'party-regroup',enemyKey:'enemy-shin'},actor:'enemy-shin-1',x:200,y:200,facing:'south',visible:false,stageHidden:true},
   ]);
   assert.deepEqual(f.movement.position(visual),{x:100,y:100},'仅为舞台隐藏的敌人不能把正式敌人停用或挪走');
   assert.deepEqual(f.movement.moved,[]);

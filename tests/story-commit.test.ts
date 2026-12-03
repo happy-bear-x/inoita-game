@@ -8,6 +8,7 @@ import type { StoryNodeCommit, StoryRuntimeSnapshot } from '../src/domain/story-
 import type { StoryCommand, StoryScript } from '../src/domain/story-graph.ts';
 import { applyStorySceneAction, resolveStoryScene } from '../src/domain/story-scene.ts';
 import { validateStoryStageSnapshot, type StoryStage } from '../src/domain/story-performance.ts';
+import { actorWorldPlacement } from '../src/domain/scene-snapshot.ts';
 
 const runtime: StoryRuntimeSnapshot = { version: 2, sequence: 0, runs: [], completedEvents: [],
   handledOccurrences: [], encounterResults: [], pendingOccurrences: [], occurrenceSequences: [] };
@@ -44,9 +45,9 @@ test('回到兽人部落交接后，离队的奥尔夫留在长老屋', () => {
   let stage = resolveStoryScene(declaration, {
     map: declaration.map,
     actors: [
-      { id: 'player', actor: 'kiyan', x: declaration.x, y: declaration.y, facing: declaration.facing, visible: true },
-      { id: 'member:story-mercenary-olaf', actor: 'mercenary-olaf', memberId: 'story-mercenary-olaf', x: 216, y: 184, facing: 'south', visible: true },
-      { id: 'entity:quest-npc-located-npc-249', actor: 'story-olaf-d48a31ff', characterId: 'npc-249', worldEntityId: 'quest-npc-located-npc-249', x: 216, y: 184, facing: 'south', visible: true },
+      { id: 'player', ref: { source: 'party', memberId: 'player' }, actor: 'kiyan', x: declaration.x, y: declaration.y, facing: declaration.facing, visible: true },
+      { id: 'member:story-mercenary-olaf', ref: { source: 'party', memberId: 'story-mercenary-olaf' }, actor: 'mercenary-olaf', x: 216, y: 184, facing: 'south', visible: true },
+      { id: 'entity:quest-npc-located-npc-249', ref: { source: 'world', map: declaration.map, entityId: 'quest-npc-located-npc-249' }, authority: 'registered', actor: 'story-olaf-d48a31ff', characterId: 'npc-249', x: 216, y: 184, facing: 'south', visible: true },
     ],
   });
   for (const action of handoff.presentation) {
@@ -71,9 +72,9 @@ test('峡谷怪人的接取演出结束后移除队伍成员的地图副本', ()
   let stage = resolveStoryScene(declaration, {
     map: declaration.map,
     actors: [
-      { id: 'player', actor: 'kiyan', x: declaration.x, y: declaration.y, facing: declaration.facing, visible: true },
-      { id: 'member:story-mercenary-olaf', actor: 'mercenary-olaf', memberId: 'story-mercenary-olaf', x: 640, y: 540, facing: 'south', visible: true },
-      { id: 'entity:story-character-npc-249', actor: 'story-olaf-d48a31ff', characterId: 'npc-249', worldEntityId: 'story-character-npc-249', x: 696, y: 520, facing: 'south', visible: true },
+      { id: 'player', ref: { source: 'party', memberId: 'player' }, actor: 'kiyan', x: declaration.x, y: declaration.y, facing: declaration.facing, visible: true },
+      { id: 'member:story-mercenary-olaf', ref: { source: 'party', memberId: 'story-mercenary-olaf' }, actor: 'mercenary-olaf', x: 640, y: 540, facing: 'south', visible: true },
+      { id: 'entity:story-character-npc-249', ref: { source: 'world', map: declaration.map, entityId: 'story-character-npc-249' }, authority: 'story', actor: 'story-olaf-d48a31ff', characterId: 'npc-249', x: 696, y: 520, facing: 'south', visible: true },
     ],
   });
   for (const action of node.presentation) {
@@ -109,8 +110,8 @@ test('同类演出的队伍成员副本按收尾规则统一移除', () => {
       const stage = resolveStoryScene(declaration, {
         map: declaration.map,
         actors: [
-          { id: 'player', actor: 'kiyan', x: declaration.x, y: declaration.y, facing: declaration.facing, visible: true },
-          { id: 'member:story-mercenary-olaf', actor: 'mercenary-olaf', memberId: 'story-mercenary-olaf',
+          { id: 'player', ref: { source: 'party', memberId: 'player' }, actor: 'kiyan', x: declaration.x, y: declaration.y, facing: declaration.facing, visible: true },
+          { id: 'member:story-mercenary-olaf', ref: { source: 'party', memberId: 'story-mercenary-olaf' }, actor: 'mercenary-olaf',
             x: declaration.x, y: declaration.y, facing: 'south', visible: true },
         ],
       });
@@ -203,7 +204,7 @@ test('an explicit reuse replaces the old world binding without duplicating its s
   const state=world();
   const destination={...ENTITY,id:'new-binding',x:300};
   const performed=stageSnapshot({type:'stage',map:ENTITY.map,x:1,y:2,facing:'south',playerVisible:true,cast:[]});
-  performed.scene.actors.push({id:`entity:${ENTITY.id}`,worldEntityId:destination.id,actor:ENTITY.actor,
+  performed.scene.actors.push({id:`entity:${ENTITY.id}`,ref:{source:'world',map:ENTITY.map,entityId:destination.id},authority:'story',actor:ENTITY.actor,
     characterId:ENTITY.characterId,x:300,y:ENTITY.y,facing:'south',visible:true});
   const commands=storyCommitCommands(commit([{type:'world',command:{kind:'place',entity:destination}}],performed),state,[]);
   assert.deepEqual(commands.slice(0,2),[
@@ -222,7 +223,7 @@ test('explicit create and a re-registered actor on another map preserve unrelate
     state.apply({kind:'place',entity:{...ENTITY,map}});
     const destination={...ENTITY,id:'new-binding'};
     const performed=stageSnapshot({type:'stage',map:ENTITY.map,x:1,y:2,facing:'south',playerVisible:true,cast:[]});
-    performed.scene.actors.push({id:canonical,worldEntityId:destination.id,actor:ENTITY.actor,
+    performed.scene.actors.push({id:canonical,ref:{source:'world',map:ENTITY.map,entityId:destination.id},authority:'story',actor:ENTITY.actor,
       x:ENTITY.x,y:ENTITY.y,facing:'south',visible:true});
     const commands=storyCommitCommands(commit([{type:'world',command:{kind:'place',entity:destination}}],performed),state,[]);
     assert.equal(commands.some(command=>command.type==='world'&&command.command.kind==='remove'),false);
@@ -245,17 +246,20 @@ for (const [scriptId, nodeId, entityId, expected] of [
     if (candidate === node) break;
   }
   assert.ok(declaration);
-  let stage = resolveStoryScene(declaration, { map: declaration.map, actors: [{ id: 'player', actor: 'kiyan',
+  let stage = resolveStoryScene(declaration, { map: declaration.map, actors: [{ id: 'player', ref: { source: 'party', memberId: 'player' }, actor: 'kiyan',
     x: declaration.x, y: declaration.y, facing: declaration.facing, visible: true }] });
   for (const action of node.presentation) {
     if (action.type === 'stage') stage = resolveStoryScene(action, stage.scene);
     else if (action.type !== 'dialogue' && action.type !== 'choice' && action.type !== 'quest-popup') stage = applyStorySceneAction(stage, action);
   }
-  const finalActor = stage.scene.actors.find(actor => actor.worldEntityId === entityId)!;
+  const finalActor = stage.scene.actors.find(actor => actorWorldPlacement(actor)?.entityId === entityId)!;
   assert.deepEqual([finalActor.x, finalActor.y], expected);
-  const changes = stage.scene.actors.filter(actor => actor.worldEntityId && !actor.unpositioned && !actor.removed)
-    .map(actor => ({ id: actor.worldEntityId!, actor: actor.actor, characterId: actor.characterId, map: stage.map,
-      x: actor.x, y: actor.y, facing: actor.facing, visible: actor.visible }));
+  const changes = stage.scene.actors.flatMap(actor => {
+    const placement = actorWorldPlacement(actor);
+    if (!placement || actor.unpositioned || actor.removed) return [];
+    return [{ id: placement.entityId, actor: actor.actor, characterId: actor.characterId, map: placement.map,
+      x: actor.x, y: actor.y, facing: actor.facing, visible: actor.visible }];
+  });
   const state = world({ entities: [], location: { map: stage.map, x: stage.x, y: stage.y, facing: stage.facing } });
   const original = structuredClone(node.commands);
   const commands = storyCommitCommands(commit(node.commands, stage), state, changes);
@@ -273,7 +277,7 @@ test('final pose merging preserves the order of subsequent removal and cross-map
     const state = world();
     const final = { ...ENTITY, x: 600, y: 240, facing: 'east' as const, visible: false };
     const stage = stageSnapshot({ type: 'stage', map: ENTITY.map, x: 1, y: 2, facing: 'south', playerVisible: true, cast: [] });
-    stage.scene.actors.push({ ...final, id: `entity:${ENTITY.id}`, worldEntityId: ENTITY.id });
+    stage.scene.actors.push({ ...final, id: `entity:${ENTITY.id}`, ref: { source: 'world', map: ENTITY.map, entityId: ENTITY.id }, authority: 'story' });
     const terminal: StoryCommand = ending === 'remove'
       ? { type: 'world', command: { kind: 'remove', id: ENTITY.id } }
       : { type: 'world', command: { kind: 'place', entity: { ...ENTITY, map: 'castle01', x: 80 } } };

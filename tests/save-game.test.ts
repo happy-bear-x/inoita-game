@@ -181,12 +181,12 @@ test('current saves keep playback state but resolve actor appearances again on l
   const session=createSession(),script=Object.keys(campaign.scripts)[0],definition=campaign.scripts[script];
   const portalAppearance:ActorDefinition={id:'portal',name:'传送门',description:'',clips:{},portrait:null};
   const stage=stageSnapshot({type:'stage',...campaign.start,facing:'south',playerVisible:true,cast:[]},[
-    {id:'entity:portal',actor:'portal',x:48,y:64,facing:'south',visible:true,appearance:portalAppearance,clip:'idle-south'},
-    {id:'entity:spring',actor:'spring-empty',x:80,y:64,facing:'south',visible:true},
+    {id:'entity:portal',ref:{source:'world',map:campaign.start.map,entityId:'portal'},authority:'static',actor:'portal',x:48,y:64,facing:'south',visible:true,appearance:portalAppearance,clip:'idle-south'},
+    {id:'entity:spring',ref:{source:'world',map:campaign.start.map,entityId:'spring'},authority:'static',actor:'spring-empty',x:80,y:64,facing:'south',visible:true},
   ]);
   stage.scenes=[{map:'training-dungeon-one',actors:[
-    {id:'player',actor:'player',x:80,y:88,facing:'east',visible:true},
-    {id:'entity:random-chest',actor:'chest',x:104,y:120,facing:'south',visible:false},
+    {id:'player',ref:{source:'party',memberId:'player'},actor:'player',x:80,y:88,facing:'east',visible:true},
+    {id:'entity:random-chest',ref:{source:'world',map:'training-dungeon-one',entityId:'random-chest'},authority:'static',actor:'chest',x:104,y:120,facing:'south',visible:false},
   ]}];
   const runtime=session.runtimeState;
   runtime.runs=[{id:'story:1',script,occurrence:'fixture',cursor:{script,node:definition.entry},status:'running',stage}];

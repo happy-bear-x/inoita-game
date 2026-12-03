@@ -6,6 +6,7 @@ import { registerHooks } from 'node:module';
 import test from 'node:test';
 import type { StoryContext } from '../src/application/ports.ts';
 import type { ActorDefinition, WorldIndex, WorldMap } from '../src/domain/content.ts';
+import { actorWorldPlacement } from '../src/domain/scene-snapshot.ts';
 import type { Campaign } from '../src/domain/campaign.ts';
 import { mirroredCollision, NavigationWorld } from '../src/domain/navigation-world.ts';
 import { WalkRoute } from '../src/domain/walk-route.ts';
@@ -137,7 +138,7 @@ test('the stage backdrop turns opaque only after a map is drawn and transparent 
     assert.equal(scene.player,previousPlayer);assert.equal(scene.characters.size,1);
     assert.ok(previousPlayer?.container.scene,'下一幕构造失败保留当前角色');
     previousPlayer!.container.x=99;
-    scene.ensureActors(stageSnapshot({...stage},[{id:'entity:door',actor:'hero',x:24,y:40,facing:'west',visible:true}]));
+    scene.ensureActors(stageSnapshot({...stage},[{id:'entity:door',ref:{source:'world',map:stage.map,entityId:'door'},authority:'static',actor:'hero',x:24,y:40,facing:'west',visible:true}]));
     assert.equal(scene.player,previousPlayer);assert.equal(scene.player!.container.x,99,'补充物件不打断既有走位');
     assert.ok(scene.characters.has('entity:door'));
 
@@ -191,7 +192,7 @@ test('a stage map draws static map entities and removes them with the map', asyn
     { id: 'chest', actor: 'treasure-box-x', x: 8, y: 16 },
     { id: 'spring', actor: 'clear-springs-x', x: 4, y: 8, spring: true }
   ] } as unknown as WorldMap;
-  const actors = map.entities.map(entity => ({...entity, facing:'south' as const, visible:true}));
+  const actors = map.entities.map(entity => ({...entity, ref:{source:'world' as const,map:map.id,entityId:entity.id}, authority:'static' as const, facing:'south' as const, visible:true}));
   const appearances = new Map(actors.map(actor => [actor.id, {id:actor.actor,clips:{}} as ActorDefinition]));
   const characters = drawStoryCharacters(scene as unknown as Parameters<typeof drawStoryCharacters>[0], actors, appearances);
   assert.equal(containers.length, 5, '完整名单中的门、火把、宝箱与泉水全部绘制');
@@ -226,8 +227,8 @@ function harness(map = openStageMap('home'), playerAppearance = appearance) {
     cameras: { main: { scrollX: 5, scrollY: 6 } },
     scene: { launch() { throw new Error('active stage must be reused'); }, restart() { throw new Error('formal world must be retained'); } },
     captureStoryScene(this: WorldScene){return {map:this.map!.id,actors:[
-      {id:'player',actor:'hero',x:this.player!.container.x,y:this.player!.container.y,facing:this.facing,visible:true},
-      ...this.characters.map(visual=>({id:'entity:'+visual.entity.id,worldEntityId:visual.entity.id,actor:visual.entity.actor,
+      {id:'player',ref:{source:'party',memberId:'player'},actor:'hero',x:this.player!.container.x,y:this.player!.container.y,facing:this.facing,visible:true},
+      ...this.characters.map(visual=>({id:'entity:'+visual.entity.id,ref:{source:'world',map:this.map!.id,entityId:visual.entity.id},authority:'static',actor:visual.entity.actor,
         characterId:visual.entity.characterId,x:visual.container.x,y:visual.container.y,facing:'south',visible:visual.container.visible}))]};},
     prefetchMap() {}, showStage() { throw new Error('formal world must not prepare cinematics'); }
   } as unknown as WorldScene;
@@ -319,7 +320,7 @@ function harness(map = openStageMap('home'), playerAppearance = appearance) {
     content: { map: async (id: string) => openStageMap(id) }, campaign: { start: { actor: 'hero' } } } as unknown as StoryContext;
   const presenter = new StoryPresenter(app, () => world, () => stage);
   const prepared=(presenter as unknown as {scenes:Map<string,unknown>}).scenes;
-  for(const map of ['hall','remote'])prepared.set(map,{map,actors:[{id:'player',actor:'hero',x:10,y:20,facing:'south',visible:true}]});
+  for(const map of ['hall','remote'])prepared.set(map,{map,actors:[{id:'player',ref:{source:'party' as const,memberId:'player'},actor:'hero',x:10,y:20,facing:'south',visible:true}]});
   return { presenter, stage, world, storyWorld, released: () => released, rendered: () => rendered, refreshed: () => refreshed,
     placeAllGroups: () => placeAllGroups, audioMaps: () => audioMaps, music: () => currentMusic };
 }
@@ -411,7 +412,7 @@ test('a pending entrance hides a world-bound actor until appear, then commits th
   const boss=run.presenter.captureStage()!.scene.actors.find(actor=>actor.id==='entity:boss')!;
   assert.deepEqual([boss.visible,boss.x,boss.y],[true,40,50]);
   assert.deepEqual(run.presenter.getWorldChanges(),
-    [{id:'boss',map:'home',actor:'guard',characterId:'boss-character',x:40,y:50,facing:'south',visible:true}]);
+    [{id:'boss',map:'home',actor:'guard',authority:'static',characterId:'boss-character',x:40,y:50,facing:'south',visible:true}]);
 });
 
 test('a create-mode entrance keeps the old map copy hidden and out of world changes', async () => {
@@ -426,7 +427,7 @@ test('a create-mode entrance keeps the old map copy hidden and out of world chan
   await run.presenter.execute(stage,playback,['boss']);
   await run.presenter.execute({type:'appear',target:'boss',mode:'create',x:40,y:50,facing:'south'},playback);
   const snapshot=run.presenter.captureStage()!;
-  const old=snapshot.scene.actors.find(actor=>actor.worldEntityId==='boss')!;
+  const old=snapshot.scene.actors.find(actor=>actorWorldPlacement(actor)?.entityId==='boss')!;
   assert.deepEqual([old.visible,old.stageHidden],[false,true]);
   const boundId=snapshot.bindings.find(([alias])=>alias==='boss')![1];
   assert.notEqual(boundId,old.id);
@@ -669,8 +670,8 @@ test('failed construction destroys every newly created character before exposing
   const containers:{scene?:object;destroy():void}[]=[];
   const scene={add:{container(){const container={scene:{} as object|undefined,setDepth(){return this;},setVisible(){return this;},setAlpha(){return this;},destroy(){this.scene=undefined;}};
     containers.push(container);return container;}}};
-  const actors=[{id:'first',actor:'good',x:1,y:2,facing:'south' as const,visible:true},
-    {id:'second',actor:'bad',x:3,y:4,facing:'south' as const,visible:true}];
+  const actors=[{id:'first',ref:{source:'story' as const,runId:'scene',instanceId:'first'},actor:'good',x:1,y:2,facing:'south' as const,visible:true},
+    {id:'second',ref:{source:'story' as const,runId:'scene',instanceId:'second'},actor:'bad',x:3,y:4,facing:'south' as const,visible:true}];
   const appearances=new Map([['first',{id:'good',clips:{}} as ActorDefinition],
     ['second',{id:'bad',clips:{'idle-east':{}}} as ActorDefinition]]);
   assert.throws(()=>drawStoryCharacters(scene as never,actors,appearances),/角色动作缺少资源/);
@@ -726,7 +727,7 @@ test('scene reconstruction restores held animation frames on every character lay
     sprite(){return {anims:{progress:0,currentAnim:{},getProgress(){return this.progress;},isPlaying:false,timeScale:1,accumulator:0,setProgress(value:number){this.progress=value;},stop(){this.isPlaying=false;}},
       setOrigin(){return this;},setBlendMode(){return this;},setScale(){return this;},play(){this.anims.isPlaying=true;},destroy(){}};}
   }};
-  const characters=drawStoryCharacters(scene as never,[{id:'player',actor:'hero',x:10,y:20,facing:'south',visible:true,
+  const characters=drawStoryCharacters(scene as never,[{id:'player',ref:{source:'party',memberId:'player'},actor:'hero',x:10,y:20,facing:'south',visible:true,
     clip:'die-south',animationProgress:1,animationPlaying:false}],new Map([['player',appearance]]));
   const visual=characters.get('player')!;
   assert.equal(visual.clipName,'die-south');assert.equal(visual.layers.length,2);
@@ -774,7 +775,7 @@ test('normal and skipped poses settle on identical held or idle animation frames
       sprite(){return Object.assign(new EventEmitter(),{anims:{progress:0,currentAnim:{},getProgress(){return this.progress;},isPlaying:false,timeScale:1,accumulator:0,setProgress(value:number){this.progress=value;},stop(){this.isPlaying=false;}},
         setOrigin(){return this;},setBlendMode(){return this;},setScale(){return this;},play(){this.anims.isPlaying=true;},destroy(){}});}
     }};
-    const visual=drawStoryCharacters(scene as never,[{id:'entity:guard',actor:'guard',x:10,y:20,facing:'south',visible:true}],new Map([['entity:guard',appearance]])).get('entity:guard')!;
+    const visual=drawStoryCharacters(scene as never,[{id:'entity:guard',ref:{source:'world',map:'map',entityId:'guard'},authority:'static',actor:'guard',x:10,y:20,facing:'south',visible:true}],new Map([['entity:guard',appearance]])).get('entity:guard')!;
     const presenter=new StoryPresenter({} as never,()=>({} as never),()=>scene as never);
     Object.assign(presenter,{delay:async()=>{},state:{bindings:[['guard','entity:guard']]},actors:new Map([['entity:guard',{visual,facing:'south'}]])});
     const signal=new AbortController().signal,skipping=new AbortController();if(skip)skipping.abort();
@@ -886,7 +887,9 @@ for(const skip of [false,true]){
     const run=harness(),skipRequest=new AbortController();
     const actor={actor:'guard',x:8,y:8,visible:true,facing:'south' as const,appearance};
     const snapshot=stageSnapshot({type:'stage',map:'home',x:8,y:8,playerVisible:true,facing:'south',cast:[]},[
-      {...actor,id:'partner',actor:'saint',memberId:'story-priest'},{...actor,id:'guard'},{...actor,id:'extra',actor:'extra'},
+      {...actor,id:'partner',actor:'saint',ref:{source:'party' as const,memberId:'story-priest'}},
+      {...actor,id:'guard',ref:{source:'story' as const,runId:'scene',instanceId:'guard'}},
+      {...actor,id:'extra',actor:'extra',ref:{source:'story' as const,runId:'scene',instanceId:'extra'}},
     ]);
     snapshot.scene.actors[0]!.appearance=appearance;
     run.storyWorld.apply({kind:'actor-appearance',actor:'guard',appearance:'guard'});
@@ -1019,7 +1022,7 @@ test('a run skipped before its first frame never launches the stage scene', asyn
 test('restoring a scene on map B retains prepared map A objects and positions for the return trip',async()=>{
   const signal=new AbortController().signal,run=harness();
   const sceneCache=(run.presenter as unknown as {scenes:Map<string,import('../src/domain/scene-snapshot.ts').SceneSnapshot>}).scenes;
-  sceneCache.get('hall')!.actors.push({id:'entity:portal',worldEntityId:'portal',actor:'guard',x:140,y:180,facing:'south',visible:true});
+  sceneCache.get('hall')!.actors.push({id:'entity:portal',ref:{source:'world',map:'hall',entityId:'portal'},authority:'static',actor:'guard',x:140,y:180,facing:'south',visible:true});
   await run.presenter.begin(signal);
   const declaration:StoryStage={type:'stage',map:'hall',x:30,y:40,facing:'east',playerVisible:true,
     cast:[{id:'guard',worldEntityId:'persistent-guard',actor:'guard',x:60,y:70,facing:'west',visible:true}]};
@@ -1030,7 +1033,7 @@ test('restoring a scene on map B retains prepared map A objects and positions fo
   const saved=JSON.parse(JSON.stringify(run.presenter.captureStage()!)) as StoryStageSnapshot;
   assert.ok(saved.scenes?.some(scene=>scene.map==='hall'));
   saved.audio={music:null,ambience:null};
-  const objects=(scene:typeof sceneA)=>scene.actors.filter(actor=>actor.id!=='player').map(actor=>[actor.id,actor.worldEntityId,actor.x,actor.y,actor.visible]);
+  const objects=(scene:typeof sceneA)=>scene.actors.filter(actor=>actor.id!=='player').map(actor=>[actor.id,actorWorldPlacement(actor)?.entityId,actor.x,actor.y,actor.visible]);
   for(const skipImmediately of [false,true]){
     const restored=harness(),skip=new AbortController();
     if(skipImmediately)skip.abort();
@@ -1061,7 +1064,7 @@ test('skipping an in-flight stage load continues logically and ignores the late 
   run.stage.showStage = show; await run.presenter.flushStage(signal);
   const frame = run.rendered(); release(); await new Promise(resolve => setImmediate(resolve));
   assert.equal(run.rendered(), frame, '迟到的旧加载不能覆盖补画');
-  const actor = run.presenter.captureStage()!.scene.actors.find(actor => actor.worldEntityId === 'persistent-guard')!;
+  const actor = run.presenter.captureStage()!.scene.actors.find(actor => actorWorldPlacement(actor)?.entityId === 'persistent-guard')!;
   assert.deepEqual([actor.x, actor.y], [90, 100]);
 });
 

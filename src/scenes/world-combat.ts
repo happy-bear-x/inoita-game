@@ -292,7 +292,9 @@ export class WorldCombat {
 
   adoptStoryPositions(actors: readonly SceneActorState[]): void { this.snapshotCoordinator.adoptStoryPositions(actors); }
   captureStoryVisit(): Pick<PreparedSceneVisit, 'roster' | 'breakableRolls'> { return this.snapshotCoordinator.captureStoryVisit(); }
-  captureStoryActors(includeActorAppearance = true): SceneActorState[] { return this.snapshotCoordinator.captureStoryActors(includeActorAppearance); }
+  captureStoryActors(includeActorAppearance = true, mapId?: string): SceneActorState[] {
+    return this.snapshotCoordinator.captureStoryActors(includeActorAppearance, mapId);
+  }
   specialEnemyMarkers(): { id: string; x: number; y: number }[] { return this.snapshotCoordinator.specialEnemyMarkers(); }
   captureState(): WorldCombatState { return this.snapshotCoordinator.captureState(); }
   restoreState(state: WorldCombatState, signal?: AbortSignal, breakableRolls?: readonly [string, string][]): Promise<void> {

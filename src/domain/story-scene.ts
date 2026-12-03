@@ -1,4 +1,4 @@
-import type { SceneActorState, SceneSnapshot } from './scene-snapshot.ts';
+import { actorWorldPlacement, type SceneActorState, type SceneSnapshot } from './scene-snapshot.ts';
 import type { PerformanceAction, StoryCastMember, StoryStage, StoryStageSnapshot } from './story-performance.ts';
 import { faceTarget } from './basic-attack.ts';
 import { assertUniqueActorInstances } from './actor-census.ts';
@@ -14,8 +14,9 @@ const UNPOSITIONED_COORDINATE = 2048;
  * 说明内容写得不唯一，必须让内容补 `worldEntityId`，不能静默拿第一个。
  */
 export function findSceneActor(scene: SceneSnapshot, member: StoryCastMember): SceneActorState | undefined {
-  if (member.worldEntityId) return scene.actors.find(actor => !actor.removed && actor.worldEntityId === member.worldEntityId);
-  let matches = scene.actors.filter(actor => !actor.removed && (member.memberId ? actor.memberId === member.memberId
+  if (member.worldEntityId) return scene.actors.find(actor => !actor.removed && actorWorldPlacement(actor)?.entityId === member.worldEntityId);
+  let matches = scene.actors.filter(actor => !actor.removed && (member.memberId
+    ? actor.ref.source === 'party' && actor.ref.memberId === member.memberId
     : member.characterId ? actor.characterId === member.characterId
       : member.enemyId ? actor.enemyId === member.enemyId : actor.actor === member.actor));
   if (!matches.length && member.memberId && member.characterId)
@@ -47,8 +48,9 @@ export function findSceneActor(scene: SceneSnapshot, member: StoryCastMember): S
 export function hideUnboundStageActors(snapshot: StoryStageSnapshot): StoryStageSnapshot {
   const bound = new Set(snapshot.bindings.map(([, id]) => id));
   for (const actor of snapshot.scene.actors) {
-    const partyMember = (!!actor.memberId && actor.memberId !== 'player') || actor.id.startsWith('member:');
-    const combatant = !!(actor.enemyKey || actor.enemyId);
+    const memberId = partyMemberId(actor);
+    const partyMember = (memberId !== undefined && memberId !== 'player') || actor.id.startsWith('member:');
+    const combatant = actor.ref.source === 'combat' || !!actor.enemyId;
     if (!actor.summonedBy && !partyMember && !combatant) continue;
     actor.stageHidden = !!actor.summonedBy || !bound.has(actor.id);
     if (actor.stageHidden) {
@@ -92,11 +94,21 @@ function newId(scene: SceneSnapshot, alias: string): string {
   return id;
 }
 
-function actorFrom(member: StoryCastMember, id: string): SceneActorState {
+function partyMemberId(actor: Pick<SceneActorState, 'ref'>): string | undefined {
+  return actor.ref.source === 'party' ? actor.ref.memberId : undefined;
+}
+
+function actorFrom(member: StoryCastMember, id: string, map: string): SceneActorState {
+  const placement = member.worldEntityId ? { map, entityId: member.worldEntityId } : undefined;
+  const ref = member.memberId
+    ? { source: 'party' as const, memberId: member.memberId }
+    : member.worldEntityId
+      ? { source: 'world' as const, map, entityId: member.worldEntityId }
+      : { source: 'story' as const, runId: 'scene', instanceId: id };
   return {
-    id, actor: member.actor, characterId: member.characterId, worldEntityId: member.worldEntityId,
-    authority: member.authority ?? 'story',
-    memberId: member.memberId, enemyId: member.enemyId, x: member.x, y: member.y, facing: member.facing,
+    id, ref, ...(member.memberId && placement ? { placement } : {}),
+    actor: member.actor, characterId: member.characterId, authority: member.authority ?? 'story',
+    enemyId: member.enemyId, x: member.x, y: member.y, facing: member.facing,
     visible: member.visible, unpositioned: member.unpositioned
   };
 }
@@ -116,7 +128,8 @@ function syncPartyFollowers(snapshot: StoryStageSnapshot, player: SceneActorStat
 }
 
 function controlIndependently(actor: SceneActorState): void {
-  if (!actor.memberId || actor.memberId === 'player') return;
+  const memberId = partyMemberId(actor);
+  if (!memberId || memberId === 'player') return;
   actor.followsPlayer = false;
   delete actor.followVisibility;
 }
@@ -131,11 +144,11 @@ export function syncStoryScene(snapshot: StoryStageSnapshot): StoryStageSnapshot
   snapshot.cast = snapshot.cast.map(member => {
     const actor = snapshot.scene.actors.find(actor => actor.id === bindings.get(member.id));
     if (!actor) throw new Error(`剧情演员绑定失效：${member.id}`);
-    const boundPartyMember = actor.id === `member:${member.memberId}`;
+    const boundPartyMember = partyMemberId(actor) === member.memberId;
     return {
-      ...member, actor: actor.actor, worldEntityId: actor.worldEntityId,
+      ...member, actor: actor.actor, worldEntityId: actorWorldPlacement(actor)?.entityId,
       characterId: actor.characterId ?? (boundPartyMember ? member.characterId : undefined),
-      memberId: actor.memberId, enemyId: actor.enemyId, x: actor.x, y: actor.y, facing: actor.facing,
+      memberId: partyMemberId(actor), enemyId: actor.enemyId, x: actor.x, y: actor.y, facing: actor.facing,
       visible: actor.visible, unpositioned: actor.unpositioned
     };
   });
@@ -160,7 +173,7 @@ export function resolveStoryScene(declaration: StoryStage, source: SceneSnapshot
     const referencesWorld = member.binding === 'world' || member.inheritPosition || member.worldEntityId || member.characterId || member.memberId || member.enemyId;
     let actor = referencesWorld ? findSceneActor(scene, member) : undefined;
     if (!actor) {
-      actor = actorFrom(member, newId(scene, member.id));
+      actor = actorFrom(member, newId(scene, member.id), scene.map);
       if (member.binding === 'world' || member.inheritPosition) {
         actor.x = UNPOSITIONED_COORDINATE; actor.y = UNPOSITIONED_COORDINATE; actor.visible = false; actor.unpositioned = true;
       }
@@ -172,7 +185,8 @@ export function resolveStoryScene(declaration: StoryStage, source: SceneSnapshot
       });
       delete actor.alpha;
     }
-    if (actor.memberId && actor.memberId !== 'player') {
+    const memberId = partyMemberId(actor);
+    if (memberId && memberId !== 'player') {
       controlIndependently(actor);
       actor.visible = member.visible;
       delete actor.alpha;
@@ -186,9 +200,10 @@ export function resolveStoryScene(declaration: StoryStage, source: SceneSnapshot
     const boundId = bindings.find(([alias]) => alias === member.id)?.[1];
     const actor = boundId ? scene.actors.find(candidate => candidate.id === boundId) : undefined;
     const registered = !!actor && actor.authority === 'registered';
-    if (!actor || (!registered && (!actor.id.startsWith('member:') || actor.memberId === 'player'))) continue;
+    const memberId = actor ? partyMemberId(actor) : undefined;
+    if (!actor || (!registered && (memberId === undefined || memberId === 'player'))) continue;
     for (const other of scene.actors) {
-      if (other === actor || boundIds.has(other.id) || !other.worldEntityId || other.removed) continue;
+      if (other === actor || boundIds.has(other.id) || !actorWorldPlacement(other) || other.removed) continue;
       const sameCharacter = member.characterId ? other.characterId === member.characterId : other.actor === member.actor;
       if (!sameCharacter) continue;
       other.visible = false;
@@ -215,6 +230,18 @@ function bind(snapshot: StoryStageSnapshot, alias: string, actor: SceneActorStat
   snapshot.bindings.push([alias, actor.id]);
 }
 
+/** 把演员绑定到一个世界摆放：world 身份改 ref，其他身份只记写回目标。 */
+function setWorldPlacement(actor: SceneActorState, map: string, entityId: string, authority?: SceneActorState['authority']): void {
+  if (actor.ref.source === 'world') {
+    if (actor.ref.map !== map || actor.ref.entityId !== entityId) actor.ref = { source: 'world', map, entityId };
+    delete actor.placement;
+  } else {
+    actor.placement = { map, entityId };
+  }
+  if (authority !== undefined) actor.authority = authority;
+  else actor.authority ??= 'story';
+}
+
 /** 普通播放与跳过共用动作结束状态；时间、动画和寻路由 Phaser 表现层负责。 */
 export function applyStorySceneAction(previous: StoryStageSnapshot, action: PerformanceAction): StoryStageSnapshot {
   if (action.type === 'stage') throw new Error('切换舞台需要先准备目标地图');
@@ -234,19 +261,20 @@ export function applyStorySceneAction(previous: StoryStageSnapshot, action: Perf
       const map = command.mapFromStage ? state.map : entity.map;
       if (map !== state.map) return state;
       const member = action.target ? state.cast.find(member => member.id === action.target) : undefined;
-      let actor = state.scene.actors.find(actor => actor.worldEntityId === entity.id)
+      let actor = state.scene.actors.find(actor => actorWorldPlacement(actor)?.entityId === entity.id)
         ?? (action.mode !== 'create' && member ? findSceneActor(state.scene, member) : undefined);
       if (!actor) {
         actor = {
-          id: `entity:${entity.id}`, actor: entity.actor!, worldEntityId: entity.id, authority: entity.authority,
-          characterId: entity.characterId, x: entity.x!, y: entity.y!, facing: entity.facing ?? 'south', visible: true
+          id: `entity:${entity.id}`, ref: { source: 'world', map, entityId: entity.id }, authority: entity.authority ?? 'story',
+          actor: entity.actor!, characterId: entity.characterId, x: entity.x!, y: entity.y!, facing: entity.facing ?? 'south', visible: true
         };
         if (state.scene.actors.some(other => other.id === actor!.id)) actor.id = newId(state.scene, entity.id);
         state.scene.actors.push(actor);
       }
+      setWorldPlacement(actor, map, entity.id, entity.authority);
       const appearanceChanged = actor.actor !== entity.actor;
       Object.assign(actor, {
-        actor: entity.actor!, worldEntityId: entity.id, authority: entity.authority ?? actor.authority,
+        actor: entity.actor!, authority: entity.authority ?? actor.authority,
         characterId: entity.characterId, x: entity.x!, y: entity.y!,
         facing: entity.facing ?? actor.facing, visible: entity.visible !== false, unpositioned: false, removed: false
       });
@@ -262,7 +290,7 @@ export function applyStorySceneAction(previous: StoryStageSnapshot, action: Perf
         controlIndependently(actor); actor.visible = false; actor.removed = true;
       }
     } else {
-      for (const actor of state.scene.actors) if (actor.worldEntityId === command.id) {
+      for (const actor of state.scene.actors) if (actorWorldPlacement(actor)?.entityId === command.id) {
         controlIndependently(actor);
         actor.visible = command.kind === 'show'; actor.removed = command.kind === 'remove';
         if (command.kind === 'show') delete actor.alpha;
@@ -276,15 +304,16 @@ export function applyStorySceneAction(previous: StoryStageSnapshot, action: Perf
   if (action.type === 'appear') {
     if (action.mode === 'create' && action.target !== 'player') {
       const member = state.cast.find(member => member.id === action.target)!;
-      actor = action.worldEntityId ? state.scene.actors.find(actor => actor.worldEntityId === action.worldEntityId) : undefined;
+      actor = action.worldEntityId ? state.scene.actors.find(actor => actorWorldPlacement(actor)?.entityId === action.worldEntityId) : undefined;
       if (!actor) {
-        actor = actorFrom(member, newId(state.scene, action.target));
-        delete actor.worldEntityId; delete actor.memberId; delete actor.enemyKey;
+        actor = actorFrom(member, newId(state.scene, action.target), state.map);
+        actor.ref = { source: 'story', runId: 'scene', instanceId: actor.id };
+        delete actor.placement;
         state.scene.actors.push(actor);
       }
       bind(state, action.target, actor);
     }
-    if (action.worldEntityId) actor.worldEntityId = action.worldEntityId;
+    if (action.worldEntityId) setWorldPlacement(actor, state.map, action.worldEntityId);
     Object.assign(actor, { x: action.x, y: action.y, facing: action.facing, visible: true, unpositioned: false, removed: false });
     delete actor.alpha;
     delete actor.storyPoseHold; actor.clip = `idle-${actor.facing}`; actor.animationProgress = 0; actor.animationPlaying = true;

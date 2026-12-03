@@ -6,7 +6,7 @@ import { StoryWorldState } from '../src/domain/story-world.ts';
 import { generateMapEntities } from '../src/domain/scene-visit.ts';
 import type { SpringCatalog } from '../src/domain/springs.ts';
 import { resolveStoryScene } from '../src/domain/story-scene.ts';
-import type { SceneSnapshot } from '../src/domain/scene-snapshot.ts';
+import { actorWorldPlacement, type SceneSnapshot } from '../src/domain/scene-snapshot.ts';
 import { parseCampaign } from '../src/application/content-validation.ts';
 
 const read = <T>(name: string): T => JSON.parse(readFileSync(new URL(`../public/content/${name}.json`, import.meta.url), 'utf8')) as T;
@@ -22,13 +22,16 @@ test('script bindings retain the complete projected scene including gates chests
   const visit=world.visit+1;
   const base=generateMapEntities(map,campaign,read<SpringCatalog>('springs'),1,()=>0);
   const roster=world.projectEntities(map.id,base,campaign.placements,visit).filter(entity=>world.visible(entity.id,visit));
-  const actors = roster.map(member => ({ ...member, id: 'entity:' + member.id,worldEntityId:member.id,facing:'south' as const,visible:true }));
+  const actors = roster.map(member => ({ ...member, id: 'entity:' + member.id,ref:{source:'world' as const,map:map.id,entityId:member.id},facing:'south' as const,visible:true }));
   const snapshot = resolveStoryScene({ type: 'stage', map: map.id, x: 200, y: 408, facing: 'south', playerVisible: true,
     cast: [{ id: 'laiman', actor: 'story-lehman-90989efd', characterId: 'npc-59', binding: 'world',
       x: 200, y: 408, facing: 'south', visible: true }] }, {
-    map: map.id, actors: [{ id: 'player', actor: campaign.start.actor, x: 200, y: 408, facing: 'south', visible: true }, ...actors]
+    map: map.id, actors: [{ id: 'player', ref: { source: 'party', memberId: 'player' }, actor: campaign.start.actor, x: 200, y: 408, facing: 'south', visible: true }, ...actors]
   });
-  const ids = new Set(snapshot.scene.actors.filter(actor => actor.visible).map(actor => actor.worldEntityId));
+  const ids = new Set(snapshot.scene.actors.filter(actor => actor.visible).flatMap(actor => {
+    const placement = actorWorldPlacement(actor);
+    return placement ? [placement.entityId] : [];
+  }));
   assert.ok(ids.has('quest-npc-located-npc-62'));
   assert.ok(ids.has('quest-npc-npc-351'));
   assert.ok(ids.has('leap-gate-253891b2-000'));
@@ -44,8 +47,8 @@ test('Lehman events 47→48→49 retain each map portal through consecutive stag
   const fresh=(id:string):SceneSnapshot=>{
     const map=read<WorldMap>('maps/'+id);
     const entities=world.projectEntities(id,generateMapEntities(map,campaign,springs,1,()=>0),campaign.placements,world.visit+1);
-    return {map:id,actors:[{id:'player',actor:campaign.start.actor,x:360,y:408,facing:'south' as const,visible:true},
-      ...entities.map(entity=>({id:'entity:'+entity.id,worldEntityId:entity.id,actor:entity.actor,characterId:entity.characterId,
+    return {map:id,actors:[{id:'player',ref:{source:'party' as const,memberId:'player'},actor:campaign.start.actor,x:360,y:408,facing:'south' as const,visible:true},
+      ...entities.map(entity=>({id:'entity:'+entity.id,ref:{source:'world' as const,map:id,entityId:entity.id},actor:entity.actor,characterId:entity.characterId,
         authority:entity.authority,x:entity.x,y:entity.y,flip:entity.flip,facing:'south' as const,visible:world.visible(entity.id,world.visit+1)}))]};
   };
   let snapshot=resolveStoryScene({type:'stage',map:map.id,x:360,y:408,facing:'south',playerVisible:true,cast:[]},fresh(map.id));

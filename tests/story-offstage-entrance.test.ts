@@ -55,7 +55,7 @@ function replayUntil(
   const source: SceneSnapshot = {
     map: stage.map,
     actors: [
-      { id: 'player', actor: campaign.start.actor, memberId: 'player', x: stage.x, y: stage.y, facing: stage.facing, visible: true },
+      { id: 'player', ref: { source: 'party', memberId: 'player' }, actor: campaign.start.actor, x: stage.x, y: stage.y, facing: stage.facing, visible: true },
       ...worldActors,
     ],
   };
@@ -113,16 +113,18 @@ test('中途入场的 NPC/敌人不会在开场提前站在地图角落或入口
     {
       script: 'event-388', node: 'scene-2', target: 'dominique-850ecc9b', expectXY: [344, 184],
       existingOnMap: {
-        id: 'entity:dominique-world', actor: 'dominique-850ecc9b', characterId: 'npc-452',
-        worldEntityId: 'dominique-world', x: 120, y: 152, facing: 'south', visible: true,
+        id: 'entity:dominique-world', ref: { source: 'world', map: 'offstage', entityId: 'dominique-world' },
+        authority: 'static', actor: 'dominique-850ecc9b', characterId: 'npc-452',
+        x: 120, y: 152, facing: 'south', visible: true,
       },
     },
     { script: 'event-411', node: 'scene-2', target: 'portia', expectXY: [248, 200] },
     {
       script: 'event-456', node: 'scene-4', target: 'elinia-603', expectXY: [232, 184],
       existingOnMap: {
-        id: 'entity:elinia-world', actor: 'elinia-603', characterId: 'npc-603',
-        worldEntityId: 'elinia-world', x: 232, y: 184, facing: 'south', visible: true,
+        id: 'entity:elinia-world', ref: { source: 'world', map: 'offstage', entityId: 'elinia-world' },
+        authority: 'static', actor: 'elinia-603', characterId: 'npc-603',
+        x: 232, y: 184, facing: 'south', visible: true,
       },
     },
     { script: 'event-4', node: 'scene-1', target: 'berkel-soldier-1f8decbe', expectXY: [8, 184] },

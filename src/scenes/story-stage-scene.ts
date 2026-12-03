@@ -124,7 +124,7 @@ export class StoryStageScene extends Phaser.Scene {
     return actor.appearance ?? (actor.id === 'player' ? playerAppearance : undefined) ?? storyAppearance();
   }
   private isWorldEnemy(actor: SceneActorState, stage: StoryStageSnapshot): boolean {
-    if (actor.enemyId || actor.enemyKey) return true;
+    if (actor.enemyId || actor.ref.source === 'combat') return true;
     const aliases = new Set(stage.bindings.filter(([, id]) => id === actor.id).map(([alias]) => alias));
     return stage.cast.some(member => member.binding === 'world' && aliases.has(member.id)
       && (!!member.enemyId || member.actor.startsWith('enemy-')));
@@ -154,7 +154,7 @@ export class StoryStageScene extends Phaser.Scene {
       const appearance = this.appearanceFor(actor, stage, playerAppearance);
       if (!appearance) throw new Error('角色资源缺失：' + actor.actor);
       appearances.set(actor.id, appearance);
-      const memberId = actor.id === 'player' ? 'player' : actor.memberId;
+      const memberId = actor.id === 'player' ? 'player' : actor.ref.source === 'party' ? actor.ref.memberId : undefined;
       const usesWardrobe = !!memberId && !!this.app.wardrobe && !!resolveMemberWardrobeInput(this.app, memberId);
       if (!usesWardrobe) needed.push(...characterAssets(appearance, characterSceneClips(appearance, actor.clip)));
     }
@@ -173,7 +173,7 @@ export class StoryStageScene extends Phaser.Scene {
     try {
       guard();
       for (const actor of actors) {
-        const memberId = actor.id === 'player' ? 'player' : actor.memberId;
+        const memberId = actor.id === 'player' ? 'player' : actor.ref.source === 'party' ? actor.ref.memberId : undefined;
         if (!memberId || !this.app.wardrobe) continue;
         const input = resolveMemberWardrobeInput(this.app, memberId);
         if (!input) continue;
@@ -212,7 +212,7 @@ export class StoryStageScene extends Phaser.Scene {
       for (const actor of actors) {
         const visual = nextCharacters.get(actor.id)!;
         const controlled = bound.has(actor.id);
-        nextMovement.register(visual, controlled, false, actor.id === 'player' || actor.memberId || actor.summonedBy ? 'party' : undefined);
+        nextMovement.register(visual, controlled, false, actor.id === 'player' || actor.ref.source === 'party' || actor.summonedBy ? 'party' : undefined);
         nextMovement.setGhost(visual, controlled);
         nextMovement.setEnabled(visual, actor.visible && !actor.unpositioned);
       }
@@ -326,7 +326,7 @@ export class StoryStageScene extends Phaser.Scene {
       for (const actor of actors) {
         const existing = this.characters.get(actor.id);
         const appearance = this.appearanceFor(actor, stage);
-        const equipped = actor.id === 'player' || !!actor.memberId;
+        const equipped = actor.id === 'player' || actor.ref.source === 'party';
         if (existing && existing.entity.actor === actor.actor && (equipped || !appearance
           || existing.actor.id === appearance.id && JSON.stringify(existing.actor.clips) === JSON.stringify(appearance.clips))) continue;
         if (!appearance) throw new Error('角色资源缺失：' + actor.actor);
@@ -354,7 +354,7 @@ export class StoryStageScene extends Phaser.Scene {
     this.player = this.characters.get('player');
     for (const actor of actors) {
       const visual = this.characters.get(actor.id)!;
-      this.movement.register(visual, bound.has(actor.id), false, actor.id === 'player' || actor.memberId || actor.summonedBy ? 'party' : undefined);
+      this.movement.register(visual, bound.has(actor.id), false, actor.id === 'player' || actor.ref.source === 'party' || actor.summonedBy ? 'party' : undefined);
       this.movement.setGhost(visual, bound.has(actor.id));
     }
   }
@@ -366,7 +366,7 @@ export class StoryStageScene extends Phaser.Scene {
     playerAppearance: ActorDefinition | undefined, signal: AbortSignal): Promise<CharacterVisual | undefined> {
     const current = this.characters.get(actor.id), map = this.map, movement = this.movement;
     if (!current || !map || !movement || map.id !== stage.map) return undefined;
-    const memberId = actor.id === 'player' ? 'player' : actor.memberId;
+    const memberId = actor.id === 'player' ? 'player' : actor.ref.source === 'party' ? actor.ref.memberId : undefined;
     if (!memberId) return undefined;
     const input = resolveMemberWardrobeInput(this.app, memberId, playerAppearance);
     if (!input) return undefined;
@@ -422,7 +422,7 @@ export class StoryStageScene extends Phaser.Scene {
   hasPendingMemberAppearances(stage: StoryStageSnapshot): boolean {
     if (!this.movement || this.map?.id !== stage.map) return false;
     for (const actor of stage.scene.actors) {
-      const memberId = actor.id === 'player' ? 'player' : actor.memberId;
+      const memberId = actor.id === 'player' ? 'player' : actor.ref.source === 'party' ? actor.ref.memberId : undefined;
       if (!memberId || this.actorMembers.has(actor.id) || !this.characters.has(actor.id)) continue;
       if (resolveMemberWardrobeInput(this.app, memberId)) return true;
     }
@@ -433,7 +433,7 @@ export class StoryStageScene extends Phaser.Scene {
     const refreshed = new Map<string, CharacterVisual>();
     if (!this.movement || this.map?.id !== stage.map) return refreshed;
     for (const actor of stage.scene.actors) {
-      const memberId = actor.id === 'player' ? 'player' : actor.memberId;
+      const memberId = actor.id === 'player' ? 'player' : actor.ref.source === 'party' ? actor.ref.memberId : undefined;
       if (!memberId || this.actorMembers.has(actor.id) || !this.characters.has(actor.id)) continue;
       if (!resolveMemberWardrobeInput(this.app, memberId)) continue;
       const visual = await this.refreshActorAppearance(actor, stage, playerAppearance, signal);

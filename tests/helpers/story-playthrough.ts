@@ -16,7 +16,7 @@ import { assertScenePlan, planScene } from '../../src/domain/scene-plan.ts';
 import { prepareSceneVisit } from '../../src/domain/scene-visit.ts';
 import { authoredPlacements, baseMapEntities } from '../../src/domain/map-placement.ts';
 import { parseSprings } from '../../src/domain/springs.ts';
-import type { SceneSnapshot } from '../../src/domain/scene-snapshot.ts';
+import { actorWorldPlacement, type SceneSnapshot } from '../../src/domain/scene-snapshot.ts';
 import { WorldEnemyRoster } from '../../src/domain/world-enemies.ts';
 import { QuestEnemyWatch } from '../../src/domain/quest-enemies.ts';
 import { parseDrops, rollQuestDrops } from '../../src/domain/drops.ts';
@@ -55,7 +55,7 @@ export function playthrough(saved?:SessionState){
     const map=declaration&&!declaration.mapFromWorld?declaration.map:location.map;
     const player=map===location.map?location:declaration!;
     return prepareSceneVisit({session,campaign,world,battleCatalog:battle,drops,springs},maps.get(map)!,
-      {id:'player',actor:campaign.start.actor,x:player.x,y:player.y,facing:player.facing,visible:true},()=>0.5);
+      {id:'player',ref:{source:'party',memberId:'player'},actor:campaign.start.actor,x:player.x,y:player.y,facing:player.facing,visible:true},()=>0.5);
   };
   const resolve=(declaration:StoryStage):StoryStageSnapshot=>{
     remember();
@@ -100,11 +100,13 @@ export function playthrough(saved?:SessionState){
     getWorldChanges(){
       remember();
       return [...scenes].flatMap(([map,scene])=>scene.actors.flatMap(actor=>{
-        if(!actor.worldEntityId||actor.unpositioned||actor.stageHidden)return [];
+        const placement=actorWorldPlacement(actor);
+        if(!placement||actor.unpositioned||actor.stageHidden)return [];
         const previous=committedScenes.get(map)?.actors.find(value=>value.id===actor.id);
-        if(previous&&previous.worldEntityId===actor.worldEntityId&&previous.actor===actor.actor
+        const previousPlacement=previous?actorWorldPlacement(previous):undefined;
+        if(previous&&previousPlacement?.map===placement.map&&previousPlacement.entityId===placement.entityId&&previous.actor===actor.actor
           &&previous.x===actor.x&&previous.y===actor.y&&previous.facing===actor.facing&&previous.visible===actor.visible)return [];
-        return [{id:actor.worldEntityId,map,actor:actor.actor,characterId:actor.characterId,
+        return [{id:placement.entityId,map:placement.map,actor:actor.actor,characterId:actor.characterId,
           x:actor.x,y:actor.y,facing:actor.facing,visible:actor.visible}];
       }));
     },

@@ -66,9 +66,9 @@ test('stationary interaction reuses candidates until scene positions or visibili
   host.updateInteractionTarget();assert.equal(host.near,npc);inspected=0;
   for(let frame=0;frame<60;frame++)host.updateInteractionTarget();
   assert.equal(inspected,0,'unchanged player and world do not inspect map characters');
-  host.restoreScenePositions({map:'map',actors:[{id:'npc',actor:'npc',worldEntityId:'npc',x:80,y:0,facing:'south',visible:true}]});
+  host.restoreScenePositions({map:'map',actors:[{id:'npc',ref:{source:'world',map:'map',entityId:'npc'},authority:'static',actor:'npc',x:80,y:0,facing:'south',visible:true}]});
   host.updateInteractionTarget();assert.equal(host.near,null,'restored NPC position invalidates the nearby result');
-  host.restoreScenePositions({map:'map',actors:[{id:'npc',actor:'npc',worldEntityId:'npc',x:8,y:0,facing:'south',visible:true}]});
+  host.restoreScenePositions({map:'map',actors:[{id:'npc',ref:{source:'world',map:'map',entityId:'npc'},authority:'static',actor:'npc',x:8,y:0,facing:'south',visible:true}]});
   host.updateInteractionTarget();assert.equal(host.near,npc);
   session.visible=()=>false;host.refreshState();
   host.updateInteractionTarget();assert.equal(host.near,null,'visibility updates invalidate a stationary target');
@@ -379,7 +379,7 @@ test('restoring a story scene adopts its hero posture and forces a new outfit', 
   host.outfits.playerTownPose=true;
   host.outfits.projectedPlayerEquipment='signature';
   host.restoreScenePositions({map:'town',actors:[
-    {id:'player',actor:'hero',x:10,y:20,facing:'south',visible:true,townPose:false}
+    {id:'player',ref:{source:'party',memberId:'player'},actor:'hero',x:10,y:20,facing:'south',visible:true,townPose:false}
   ]});
   assert.equal(host.outfits.playerTownPose,false);
   assert.equal(host.outfits.projectedPlayerEquipment,'','姿态变化必须重新合成主角外观');

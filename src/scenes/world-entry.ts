@@ -428,7 +428,7 @@ async function mountWorldRuntime(
   if (options.preparedScene?.visit) {
     const prepared = structuredClone(options.preparedScene.visit);
     for (const enemy of prepared.roster.enemies) {
-      const actor = options.preparedScene.actors.find(candidate => candidate.enemyKey === enemy.key);
+      const actor = options.preparedScene.actors.find(candidate => candidate.ref.source === 'combat' && candidate.ref.enemyKey === enemy.key);
       if (actor) Object.assign(enemy, { x: actor.x, y: actor.y });
     }
     roster.adoptPreparedState(prepared);

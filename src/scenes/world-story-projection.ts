@@ -5,7 +5,7 @@ import type { SaveWorldResult, StoryWorldViewSnapshot } from '../application/wor
 import type { ClipName, EntityPlacement, ExitFacing, Facing, TravelDestination, WorldMap } from '../domain/content.ts';
 import { freezeSnapshot, storyDevMode } from '../domain/dev-mode.ts';
 import { resolveMapActors } from '../domain/map-placement.ts';
-import type { SceneActorState, SceneSnapshot } from '../domain/scene-snapshot.ts';
+import { actorWorldPlacement, type SceneActorState, type SceneSnapshot } from '../domain/scene-snapshot.ts';
 import type { SpringCatalog } from '../domain/springs.ts';
 import type { StoryStageSnapshot } from '../domain/story-performance.ts';
 import type { BasicAttackRepeat } from '../domain/basic-attack-repeat.ts';
@@ -224,11 +224,12 @@ export class WorldStoryProjectionSync {
       const animation = characterAnimationState(character);
       return {
         id: player ? 'player' : `entity:${character.entity.id}`,
+        ref: player
+          ? { source: 'party', memberId: 'player' }
+          : { source: 'world', map: map.id, entityId: character.entity.id },
         actor: character.entity.actor,
         characterId: character.entity.characterId,
-        worldEntityId: player ? undefined : character.entity.id,
-        authority: player ? undefined : character.entity.authority,
-        memberId: player ? 'player' : undefined,
+        authority: player ? undefined : character.entity.authority ?? 'story',
         townPose: player ? host.outfits.playerTownPose : undefined,
         ...movement.position(character),
         facing: facing ?? 'south',
@@ -244,7 +245,7 @@ export class WorldStoryProjectionSync {
     const visit = host.combat?.captureStoryVisit();
     return {
       map: map.id,
-      actors: [...actors, ...(host.combat?.captureStoryActors(includeActorAppearance) ?? [])],
+      actors: [...actors, ...(host.combat?.captureStoryActors(includeActorAppearance, map.id) ?? [])],
       ...(visit ? { visit: { generatedEntities: structuredClone(host.baseEntities), ...visit } } : {}),
     };
   }
@@ -282,8 +283,9 @@ export class WorldStoryProjectionSync {
     host.outfits.adoptSceneTownPose(pose);
     const placements: { visual: WorldCharacter; position: { x: number; y: number }; enabled: boolean }[] = [];
     for (const actor of snapshot.actors) {
-      if (!actor.worldEntityId || actor.removed || actor.unpositioned) continue;
-      const character = host.characters.find(entry => entry.entity.id === actor.worldEntityId);
+      const placement = actorWorldPlacement(actor);
+      if (!placement || actor.removed || actor.unpositioned) continue;
+      const character = host.characters.find(entry => entry.entity.id === placement.entityId);
       if (!character) continue;
       if (actor.appearance) {
         character.actor = structuredClone(actor.appearance);

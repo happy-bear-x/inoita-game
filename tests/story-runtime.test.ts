@@ -256,7 +256,7 @@ test('a committed semantic stage is supplied when restoring the following node',
   const h = harness(graph([node('setup', { type: 'next', target: { script: 'main', node: 'continue' } }), continuation]));
   const stage = stageSnapshot({ type: 'stage' as const, map: 'camp', x: 3, y: 4, facing: 'east' as const, playerVisible: true,
     cast: [{ id: 'guard', actor: 'soldier', x: 5, y: 6, facing: 'west' as const, visible: true }] },
-    [{ id: 'entity:portal', actor: 'portal', worldEntityId: 'portal', x: 90, y: 20, facing: 'south', visible: true }]);
+    [{ id: 'entity:portal', ref: { source: 'world', map: 'camp', entityId: 'portal' }, authority: 'static', actor: 'portal', x: 90, y: 20, facing: 'south', visible: true }]);
   h.port.present = async action => { if (action.id === 'continue') throw new Error('continue failed'); return { stage }; };
   await assert.rejects(h.runtime.start('main'), /continue failed/);
   h.port.present = async (_action, context) => { assert.deepEqual(context.stage, stage); return {}; };
@@ -403,9 +403,9 @@ test('cancel preserves every background object at the last stable node and ignor
   second.presentation = [{ type: 'dialogue', speaker: '', actor: null, text: '第二幕' }];
   const h = harness(graph([node('first', { type: 'next', target: { script: 'main', node: 'second' } }), second]));
   const stage = stageSnapshot({ type: 'stage', map: 'camp', x: 3, y: 4, facing: 'east', playerVisible: true, cast: [] }, [
-    { id: 'entity:open-chest', actor: 'chest', x: 12, y: 16, facing: 'south', visible: true },
-    { id: 'enemy:a', actor: 'enemy', enemyKey: 'a', enemyId: 'wolf', x: 32, y: 48, facing: 'west', visible: true },
-    { id: 'enemy:b', actor: 'enemy', enemyKey: 'b', enemyId: 'wolf', x: 64, y: 48, facing: 'east', visible: false },
+    { id: 'entity:open-chest', ref: { source: 'world', map: 'camp', entityId: 'open-chest' }, authority: 'static', actor: 'chest', x: 12, y: 16, facing: 'south', visible: true },
+    { id: 'enemy:a', ref: { source: 'combat', map: 'camp', enemyKey: 'a' }, actor: 'enemy', enemyId: 'wolf', x: 32, y: 48, facing: 'west', visible: true },
+    { id: 'enemy:b', ref: { source: 'combat', map: 'camp', enemyKey: 'b' }, actor: 'enemy', enemyId: 'wolf', x: 64, y: 48, facing: 'east', visible: false },
   ]);
   let release!: (value: { stage: typeof stage }) => void;
   h.port.present = async action => action.id === 'first' ? { stage } : new Promise(done => { release = done; });
@@ -422,7 +422,7 @@ test('cancel preserves every background object at the last stable node and ignor
 
 test('completed and deferred runs release full scene payloads after handing the final frame to commit',async()=>{
   const stage=stageSnapshot({type:'stage',map:'camp',x:3,y:4,facing:'south',playerVisible:true,cast:[]},[
-    {id:'entity:gate',actor:'gate',x:80,y:120,facing:'south',visible:true}]);
+    {id:'entity:gate',ref:{source:'world',map:'camp',entityId:'gate'},authority:'static',actor:'gate',x:80,y:120,facing:'south',visible:true}]);
   for(const type of ['end','defer'] as const){
     const h=harness(graph([node('one',{type})]));
     h.port.present=async()=>({stage});

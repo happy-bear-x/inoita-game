@@ -55,8 +55,8 @@ export function prepareSceneVisit(inputs: SceneVisitInputs, map: WorldMap, playe
     const visible = session.visible(entity) && session.storyWorld.actorVisible(map.id, entity.actor, entity.characterId)
       && !(original.chest && session.chests.isOpened(map.id, entity.id, session.storyWorld.isPlaced(entity.id)));
     return {
-      id: `entity:${entity.id}`, actor: entity.actor, worldEntityId: entity.id, characterId: entity.characterId,
-      authority: entity.authority,
+      id: `entity:${entity.id}`, ref: { source: 'world', map: map.id, entityId: entity.id },
+      actor: entity.actor, characterId: entity.characterId, authority: entity.authority,
       x: entity.x, y: entity.y,
       facing: session.storyWorld.entity(entity.id)?.facing ?? (entity.flip && appearance.clips['idle-east'] ? 'east' : 'south'),
       visible, flip: entity.flip,
@@ -69,7 +69,7 @@ export function prepareSceneVisit(inputs: SceneVisitInputs, map: WorldMap, playe
   });
   for (const actor of actors) register(actor, 'neutral');
   const hero = structuredClone(player);
-  hero.id = 'player'; hero.memberId = 'player'; hero.visible = true;
+  hero.id = 'player'; hero.ref = { source: 'party', memberId: 'player' }; delete hero.placement; hero.visible = true;
   delete hero.townPose;
   hero.appearance ??= structuredClone(world.actors[hero.actor]);
   if (!hero.appearance) throw new Error('剧情地图缺少主角外观');
@@ -77,12 +77,12 @@ export function prepareSceneVisit(inputs: SceneVisitInputs, map: WorldMap, playe
   actors.unshift(hero); register(hero, 'party');
   for (const id of session.party?.activeIds.slice(1) ?? []) {
     const member = session.party!.get(id); if (!member) continue;
-    const previous = inputs.partyActors?.find(actor => actor.memberId === id);
+    const previous = inputs.partyActors?.find(actor => actor.ref.source === 'party' && actor.ref.memberId === id);
     const appearance = previous?.appearance ?? world.actors[member.definition.actor];
     if (!appearance) throw new Error(`剧情地图队员外观缺失：${id}`);
     const position = choosePartyLanding(navigation, appearance, hero) ?? hero;
     const actor: SceneActorState = {
-      id: `member:${id}`, memberId: id, followsPlayer: true, actor: member.definition.actor,
+      id: `member:${id}`, ref: { source: 'party', memberId: id }, followsPlayer: true, actor: member.definition.actor,
       x: position.x, y: position.y, facing: 'south', visible: member.alive, appearance: structuredClone(appearance)
     };
     actors.push(actor); register(actor, 'party');
@@ -95,8 +95,8 @@ export function prepareSceneVisit(inputs: SceneVisitInputs, map: WorldMap, playe
     const position = navigation.nearestBody(definition.actor, placed) ?? navigation.nearest(definition.actor, placed);
     roster.moveEnemy(placed.key, position.x, position.y);
     const actor: SceneActorState = {
-      id: `enemy:${placed.key}`, actor: definition.actor.id, enemyKey: placed.key,
-      enemyId: placed.enemyId, ...position, facing: 'south', visible: (roster.enemySnapshot(placed.key, definition, level)?.health ?? 0) > 0,
+      id: `enemy:${placed.key}`, ref: { source: 'combat', map: map.id, enemyKey: placed.key },
+      actor: definition.actor.id, enemyId: placed.enemyId, ...position, facing: 'south', visible: (roster.enemySnapshot(placed.key, definition, level)?.health ?? 0) > 0,
       appearance: structuredClone(definition.actor)
     };
     actors.push(actor); register(actor, 'hostile');

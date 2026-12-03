@@ -141,7 +141,7 @@ test('跟随中的伙伴按物理位移选择行走动作', async () => {
   const { world, allyId, requested } = await setupAllyClipWorld(true);
   world.combat.afterMovement();
   assert.ok(requested.includes('walk-south'), `期望 walk-south，实际 ${requested.join(',')}`);
-  assert.equal(world.combat.captureStoryActors().find(actor => actor.memberId === allyId)?.clip, 'walk-south');
+  assert.equal(world.combat.captureStoryActors().find(actor => actor.ref.source === 'party' && actor.ref.memberId === allyId)?.clip, 'walk-south');
   world.combat.destroy();
 });
 
@@ -149,6 +149,6 @@ test('停下的伙伴回到待机动作', async () => {
   const { world, allyId, requested } = await setupAllyClipWorld(false);
   world.combat.afterMovement();
   assert.ok(requested.includes('idle-south'), `期望 idle-south，实际 ${requested.join(',')}`);
-  assert.equal(world.combat.captureStoryActors().find(actor => actor.memberId === allyId)?.clip, 'idle-south');
+  assert.equal(world.combat.captureStoryActors().find(actor => actor.ref.source === 'party' && actor.ref.memberId === allyId)?.clip, 'idle-south');
   world.combat.destroy();
 });

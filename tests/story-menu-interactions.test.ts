@@ -212,7 +212,7 @@ function fixture(classId = 'dark-knight') {
   const app: StoryUIContext = { inputRouter, content:{shopEquipment:async()=>({})}, controlLayout:new ControlLayoutPreferences(null), keyBindings:new KeyBindingPreferences(null), ui: controls, battleCatalog: battle, storyClasses: read<StoryClassCatalog>('story-classes'), menuPanels: panels,
     saves, captureSaveWorld: () => ({ ok: true, map: { id: campaign.start.map, name: '测试地图' },
       world: { location: { map: campaign.start.map, x: 16, y: 24, facing: 'south' as const }, generatedEntities: [],
-        scene:{map:campaign.start.map,actors:[{id:'player',actor:campaign.start.actor,memberId:'player',x:16,y:24,facing:'south',visible:true}]} } }),
+        scene:{map:campaign.start.map,actors:[{id:'player',ref:{source:'party',memberId:'player'},actor:campaign.start.actor,x:16,y:24,facing:'south',visible:true}]} } }),
     crafting:parseCrafting(read('crafting')),controlSkin: read<ControlSkin>('control-skin'), shops: read<ShopCatalog>('shops'), characterStats: stats,
     changeEquipment: async (entry, slot, signal, owner = 'player') => {
       signal?.throwIfAborted(); const member = owner === 'player' ? hero : session.party!.get(owner)!;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { assertUniqueActorInstances } from '../../src/domain/actor-census.ts';
 import { assertScenePlan, planScene } from '../../src/domain/scene-plan.ts';
-import type { SceneSnapshot } from '../../src/domain/scene-snapshot.ts';
+import { actorWorldPlacement, type SceneSnapshot } from '../../src/domain/scene-snapshot.ts';
 import { prepareSceneVisit } from '../../src/domain/scene-visit.ts';
 import type { Session } from '../../src/domain/session.ts';
 import type { PerformanceAction, StoryPresentationPort, StoryStage, StoryStageSnapshot } from '../../src/domain/story-performance.ts';
@@ -29,6 +29,7 @@ export function createStoryPresentationPorts(params: {
       const actors: SceneSnapshot['actors'] = [
         {
           id: 'player',
+          ref: { source: 'party', memberId: 'player' },
           actor: content.campaign.start.actor,
           x,
           y,
@@ -39,16 +40,23 @@ export function createStoryPresentationPorts(params: {
       const bindings: [string, string][] = [['player', 'player']];
       for (const member of declaration.cast) {
         if (member.id === 'player') continue;
+        const placement = member.memberId && member.worldEntityId ? { map, entityId: member.worldEntityId } : undefined;
+        const ref = member.memberId
+          ? { source: 'party' as const, memberId: member.memberId }
+          : member.worldEntityId
+            ? { source: 'world' as const, map, entityId: member.worldEntityId }
+            : { source: 'story' as const, runId: 'scene', instanceId: member.id };
         actors.push({
           id: member.id,
+          ref,
+          ...(placement ? { placement } : {}),
           actor: member.actor,
+          authority: member.authority ?? 'story',
           x: member.x,
           y: member.y,
           facing: member.facing,
           visible: member.visible,
           ...(member.characterId !== undefined ? { characterId: member.characterId } : {}),
-          ...(member.worldEntityId !== undefined ? { worldEntityId: member.worldEntityId } : {}),
-          ...(member.memberId !== undefined ? { memberId: member.memberId } : {}),
           ...(member.enemyId !== undefined ? { enemyId: member.enemyId } : {}),
           ...(member.unpositioned !== undefined ? { unpositioned: member.unpositioned } : {}),
         });
@@ -145,7 +153,7 @@ export function createStoryPresentationPorts(params: {
     return prepareSceneVisit(
       { session, campaign: content.campaign, world: content.world, battleCatalog: content.battle, drops: content.drops, springs: content.springs },
       map,
-      { id: 'player', actor: content.campaign.start.actor, x: player.x, y: player.y, facing: player.facing, visible: true },
+      { id: 'player', ref: { source: 'party', memberId: 'player' }, actor: content.campaign.start.actor, x: player.x, y: player.y, facing: player.facing, visible: true },
       () => 0.5,
     );
   };
@@ -219,11 +227,14 @@ export function createStoryPresentationPorts(params: {
       remember();
       return [...scenes].flatMap(([map, scene]) =>
         scene.actors.flatMap(actor => {
-          if (!actor.worldEntityId || actor.unpositioned || actor.stageHidden) return [];
+          const placement = actorWorldPlacement(actor);
+          if (!placement || actor.unpositioned || actor.stageHidden) return [];
           const previous = committedScenes.get(map)?.actors.find(value => value.id === actor.id);
+          const previousPlacement = previous ? actorWorldPlacement(previous) : undefined;
           if (
             previous &&
-            previous.worldEntityId === actor.worldEntityId &&
+            previousPlacement?.map === placement.map &&
+            previousPlacement.entityId === placement.entityId &&
             previous.actor === actor.actor &&
             previous.x === actor.x &&
             previous.y === actor.y &&
@@ -234,8 +245,8 @@ export function createStoryPresentationPorts(params: {
           }
           return [
             {
-              id: actor.worldEntityId,
-              map,
+              id: placement.entityId,
+              map: placement.map,
               actor: actor.actor,
               characterId: actor.characterId,
               x: actor.x,

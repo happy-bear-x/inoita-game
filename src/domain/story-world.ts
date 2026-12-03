@@ -193,13 +193,14 @@ export class StoryWorldState {
       const stored = this.entities.get(entity.id);
       const override = stored?.mapVisit !== undefined && stored.mapVisit !== visit ? undefined : stored;
       if (override?.removed || (override?.map && override.map !== map) || !this.actorVisible(map, override?.actor ?? entity.actor, override?.characterId ?? entity.characterId, visit)) continue;
-      projected.set(entity.id, { ...entity, ...override });
+      projected.set(entity.id, { ...entity, ...override, authority: override?.authority ?? entity.authority });
     }
     for (const entity of this.entities.values()) {
       if (entity.removed || entity.map !== map || entity.mapVisit !== undefined && entity.mapVisit !== visit
         || entity.authority !== 'registered' && located.has(entity.characterId ?? entity.actor)
         || !entity.actor || !this.actorVisible(map, entity.actor, entity.characterId, visit) || entity.x === undefined || entity.y === undefined || projected.has(entity.id)) continue;
-      projected.set(entity.id, { ...definitions.find(definition => definition.id === entity.id), ...entity, actor: entity.actor, x: entity.x, y: entity.y });
+      const definition = definitions.find(candidate => candidate.id === entity.id);
+      projected.set(entity.id, { ...definition, ...entity, authority: entity.authority ?? definition?.authority, actor: entity.actor, x: entity.x, y: entity.y });
     }
     return [...projected.values()];
   }
@@ -230,8 +231,9 @@ export class StoryWorldState {
         if (entity.authority === 'registered' && entity.characterId)
           for (const [id, other] of this.entities)
             if (other.authority === 'story' && other.characterId === entity.characterId && other.map === entity.map && !other.removed) this.entities.delete(id);
+        const previous = this.entities.get(entity.id);
         this.entities.set(entity.id, {
-          ...this.entities.get(entity.id), ...entity, authority: entity.authority, removed: false,
+          ...previous, ...entity, authority: entity.authority ?? previous?.authority, removed: false,
           mapVisit: command.scope === 'visit' ? this.mapVisit + (entity.map !== this.location?.map ? 1 : 0) : undefined
         });
         if (entity.visible !== false && entity.characterId) {

@@ -2,6 +2,7 @@ import type { TravelDestination } from './content.ts';
 import type { StoryCommand } from './story-graph.ts';
 import type { StoryNodeCommit } from './story-runtime.ts';
 import type { StoryWorldState, StoryEntityState } from './story-world.ts';
+import { actorWorldPlacement } from './scene-snapshot.ts';
 
 export interface StoryCommitOptions {
   /** 演出接管正式世界时的真实主角坐标；优先于可能滞后的 `world.currentLocation`。 */
@@ -24,7 +25,7 @@ export function storyCommitCommands(commit: StoryNodeCommit, world: StoryWorldSt
     const place = command.command;
     const map = place.entity.map;
     if (map !== stage.map) return [command];
-    const actor = stage.scene.actors.find(actor => actor.worldEntityId === place.entity.id);
+    const actor = stage.scene.actors.find(actor => actorWorldPlacement(actor)?.entityId === place.entity.id);
     const dirty = changes.some(entity => entity.id === place.entity.id && entity.map === map);
     const laterPlacement = commands.slice(index + 1).some(candidate => candidate.type === 'world' && candidate.command.kind === 'place'
       && candidate.command.entity.id === place.entity.id && candidate.command.entity.map === map);

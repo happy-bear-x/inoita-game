@@ -10,6 +10,7 @@ import { prepareSceneVisit } from '../src/domain/scene-visit.ts';
 import type { Session } from '../src/domain/session.ts';
 import { parseSprings } from '../src/domain/springs.ts';
 import { resolveStoryScene } from '../src/domain/story-scene.ts';
+import { actorWorldPlacement } from '../src/domain/scene-snapshot.ts';
 import type { StoryStage } from '../src/domain/story-performance.ts';
 
 const contentJson = (name: string) =>
@@ -32,7 +33,7 @@ function resolveAcceptStage(session: Session, stage: StoryStage) {
     session, campaign: headlessContent.campaign, world: headlessContent.world,
     battleCatalog: headlessContent.battle, drops: testDrops, springs: testSprings,
   }, map, {
-    id: 'player', actor: headlessContent.campaign.start.actor,
+    id: 'player', ref: { source: 'party', memberId: 'player' }, actor: headlessContent.campaign.start.actor,
     x: stage.x, y: stage.y, facing: 'south', visible: true,
   }, () => 0.5);
   return resolveStoryScene(stage, scene);
@@ -271,7 +272,7 @@ test('quest-10 accept scene shows Lehman with the real stage pipeline', () => {
 
     const stage = acceptStages('event-47')[0]!;
     const resolved = resolveAcceptStage(h.session, stage);
-    const lehman = resolved.scene.actors.find(actor => actor.worldEntityId === 'quest-npc-located-npc-59');
+    const lehman = resolved.scene.actors.find(actor => actorWorldPlacement(actor)?.entityId === 'quest-npc-located-npc-59');
     assert.ok(lehman);
     assert.equal(lehman.visible, true);
     assert.deepEqual([lehman.x, lehman.y], [200, 408]);
@@ -301,7 +302,7 @@ test('quest-153 replay follows the accept stage map instead of the destination',
       value.cast.some(member => member.worldEntityId === 'quest-npc-located-npc-246'))!;
     assert.equal(stage.map, 'leap-gate-district-1da2f793');
     const resolved = resolveAcceptStage(h.session, stage);
-    const lehman = resolved.scene.actors.find(actor => actor.worldEntityId === 'quest-npc-located-npc-246');
+    const lehman = resolved.scene.actors.find(actor => actorWorldPlacement(actor)?.entityId === 'quest-npc-located-npc-246');
     assert.ok(lehman);
     assert.equal(lehman.visible, true);
   } finally {

@@ -220,10 +220,10 @@ test('剧情临时角色只活到本次访问，登记过的圣女跨访问保�
 test('party followers follow the player visibility unless the script controls them',()=>{
   const declaration:StoryStage={type:'stage',map:'camp',x:10,y:20,facing:'south',playerVisible:false,cast:[]};
   const source={map:'camp',actors:[
-    {id:'player',actor:'hero',memberId:'player',x:10,y:20,facing:'south' as const,visible:true},
-    {id:'member:ally',actor:'ally',memberId:'ally',followsPlayer:true,x:12,y:22,facing:'south' as const,visible:true},
-    {id:'member:dead',actor:'ally',memberId:'dead',followsPlayer:true,x:14,y:24,facing:'south' as const,visible:false},
-    {id:'entity:npc',actor:'npc',x:30,y:40,facing:'south' as const,visible:true}
+    {id:'player',ref:{source:'party' as const,memberId:'player'},actor:'hero',x:10,y:20,facing:'south' as const,visible:true},
+    {id:'member:ally',ref:{source:'party' as const,memberId:'ally'},actor:'ally',followsPlayer:true,x:12,y:22,facing:'south' as const,visible:true},
+    {id:'member:dead',ref:{source:'party' as const,memberId:'dead'},actor:'ally',followsPlayer:true,x:14,y:24,facing:'south' as const,visible:false},
+    {id:'entity:npc',ref:{source:'world' as const,map:'camp',entityId:'npc'},authority:'static' as const,actor:'npc',x:30,y:40,facing:'south' as const,visible:true}
   ]};
   const actor=(snapshot:ReturnType<typeof resolveStoryScene>,id:string)=>snapshot.scene.actors.find(value=>value.id===id)!;
   const hidden=resolveStoryScene(declaration,source);
@@ -249,11 +249,11 @@ test('an explicitly staged companion keeps its own visibility while the player i
     {id:'olaf',actor:'ally',memberId:'ally',x:12,y:22,facing:'south',visible:true}
   ]};
   const source={map:'camp',actors:[
-    {id:'player',actor:'hero',memberId:'player',x:10,y:20,facing:'south' as const,visible:true},
-    {id:'member:ally',actor:'ally',memberId:'ally',followsPlayer:true,x:12,y:22,facing:'south' as const,visible:true}
+    {id:'player',ref:{source:'party' as const,memberId:'player'},actor:'hero',x:10,y:20,facing:'south' as const,visible:true},
+    {id:'member:ally',ref:{source:'party' as const,memberId:'ally'},actor:'ally',followsPlayer:true,x:12,y:22,facing:'south' as const,visible:true}
   ]};
   const hidden=resolveStoryScene(declaration,source);
-  const ally=hidden.scene.actors.find(value=>value.memberId==='ally')!;
+  const ally=hidden.scene.actors.find(value=>value.ref.source==='party'&&value.ref.memberId==='ally')!;
   assert.equal(ally.visible,true,'脚本点名了佣兵，他按声明留在场上');
   assert.equal(ally.followsPlayer,false);
   assert.equal(hidden.scene.actors.find(value=>value.id==='player')!.visible,false);
@@ -264,12 +264,12 @@ test('an explicitly shown companion is not hidden again when the player returns'
     {id:'olaf',actor:'ally',memberId:'ally',x:12,y:22,facing:'south',visible:false}
   ]};
   const source={map:'camp',actors:[
-    {id:'player',actor:'hero',memberId:'player',x:10,y:20,facing:'south' as const,visible:true},
-    {id:'member:ally',actor:'ally',memberId:'ally',followsPlayer:true,x:12,y:22,facing:'south' as const,visible:true}
+    {id:'player',ref:{source:'party' as const,memberId:'player'},actor:'hero',x:10,y:20,facing:'south' as const,visible:true},
+    {id:'member:ally',ref:{source:'party' as const,memberId:'ally'},actor:'ally',followsPlayer:true,x:12,y:22,facing:'south' as const,visible:true}
   ]};
   const hidden=resolveStoryScene(declaration,source);
   const olafShown=applyStorySceneAction(hidden,{type:'show',target:'olaf'});
-  assert.equal(olafShown.scene.actors.find(value=>value.memberId==='ally')!.visible,true);
+  assert.equal(olafShown.scene.actors.find(value=>value.ref.source==='party'&&value.ref.memberId==='ally')!.visible,true);
   const playerShown=applyStorySceneAction(olafShown,{type:'show',target:'player'});
-  assert.equal(playerShown.scene.actors.find(value=>value.memberId==='ally')!.visible,true,'剧情显式 show 过的佣兵不再跟随主角显隐');
+  assert.equal(playerShown.scene.actors.find(value=>value.ref.source==='party'&&value.ref.memberId==='ally')!.visible,true,'剧情显式 show 过的佣兵不再跟随主角显隐');
 });

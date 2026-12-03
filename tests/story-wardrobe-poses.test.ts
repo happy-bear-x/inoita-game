@@ -448,11 +448,11 @@ test('equipped hero and in-party companions keep worn hats across live poses, he
     captureStoryScene: () => ({
       map: 'home',
       actors: [
-        { id: 'player', actor: 'kiyan', memberId: 'player', x: 32, y: 32, facing: 'south' as const, visible: true },
+        { id: 'player', ref: { source: 'party', memberId: 'player' } as const, actor: 'kiyan', x: 32, y: 32, facing: 'south' as const, visible: true },
         {
           id: 'member:story-mercenary-olaf',
+          ref: { source: 'party', memberId: 'story-mercenary-olaf' } as const,
           actor: 'mercenary-olaf',
-          memberId: 'story-mercenary-olaf',
           x: 64,
           y: 32,
           facing: 'south' as const,

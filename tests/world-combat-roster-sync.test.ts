@@ -102,7 +102,7 @@ test('roster refresh only syncs the arena projection and keeps the new roster id
     characterStats: statsCatalog,
   });
   await world.combat.start();
-  assert.equal(world.combat.captureStoryActors().find(actor => actor.enemyKey === 'slot')?.enemyId, 'enemy-jar-1');
+  assert.equal(world.combat.captureStoryActors().find(actor => actor.ref.source === 'combat' && actor.ref.enemyKey === 'slot')?.enemyId, 'enemy-jar-1');
 
   const removed: string[] = [];
   const spawned: string[] = [];
@@ -123,7 +123,7 @@ test('roster refresh only syncs the arena projection and keeps the new roster id
 
   assert.deepEqual(removed, ['slot'], '旧场景实例要被销毁');
   assert.deepEqual(spawned, ['enemy-snake-1'], '新身份要重新建场景实例');
-  assert.equal(world.combat.captureStoryActors().find(actor => actor.enemyKey === 'slot')?.enemyId, 'enemy-snake-1');
+  assert.equal(world.combat.captureStoryActors().find(actor => actor.ref.source === 'combat' && actor.ref.enemyKey === 'slot')?.enemyId, 'enemy-snake-1');
   assert.equal(
     roster.enemies.find(enemy => enemy.key === 'slot')?.enemyId,
     'enemy-snake-1',

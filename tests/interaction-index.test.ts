@@ -140,12 +140,12 @@ test('moving a character through scene restore rebuilds the index', () => {
   host.updateInteractionTarget();
   assert.equal(host.near, npc);
   host.restoreScenePositions({
-    map: 'map', actors: [{ id: 'npc', actor: 'npc', worldEntityId: 'npc', x: 500, y: 0, facing: 'south', visible: true }],
+    map: 'map', actors: [{ id: 'npc', ref: { source: 'world', map: 'map', entityId: 'npc' }, authority: 'static', actor: 'npc', x: 500, y: 0, facing: 'south', visible: true }],
   });
   host.updateInteractionTarget();
   assert.equal(host.near, null, '角色移走后索引跟随新位置');
   host.restoreScenePositions({
-    map: 'map', actors: [{ id: 'npc', actor: 'npc', worldEntityId: 'npc', x: 10, y: 0, facing: 'south', visible: true }],
+    map: 'map', actors: [{ id: 'npc', ref: { source: 'world', map: 'map', entityId: 'npc' }, authority: 'static', actor: 'npc', x: 10, y: 0, facing: 'south', visible: true }],
   });
   host.updateInteractionTarget();
   assert.equal(host.near, npc, '角色移回来后重新选中');

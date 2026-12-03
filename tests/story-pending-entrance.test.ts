@@ -19,7 +19,7 @@ function firstStage(script:string,map:string){
 
 function source(stage:StoryStage,actors:SceneActorState[]):SceneSnapshot{
   return {map:stage.map,actors:[
-    {id:'player',actor:'hero',x:stage.x,y:stage.y,facing:stage.facing,visible:true},
+    {id:'player',ref:{source:'party',memberId:'player'},actor:'hero',x:stage.x,y:stage.y,facing:stage.facing,visible:true},
     ...actors,
   ]};
 }
@@ -27,8 +27,8 @@ function source(stage:StoryStage,actors:SceneActorState[]):SceneSnapshot{
 function worldCopy(stage:StoryStage,alias:string,x:number,y:number):SceneActorState{
   const member=stage.cast.find(candidate=>candidate.id===alias);
   if(!member)throw new Error(`舞台没有演员：${alias}`);
-  return {id:`entity:${alias}`,actor:member.actor,characterId:member.characterId,enemyId:member.enemyId,
-    worldEntityId:`${alias}-world`,x,y,facing:'south',visible:true};
+  return {id:`entity:${alias}`,ref:{source:'world',map:stage.map,entityId:`${alias}-world`},authority:'static',
+    actor:member.actor,characterId:member.characterId,enemyId:member.enemyId,x,y,facing:'south',visible:true};
 }
 
 function assertHiddenUntilAppearance(script:string,map:string,alias:string,worldX:number,worldY:number):void{

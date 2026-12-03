@@ -635,7 +635,7 @@ test('AI 位移技能、追近途中切人、操控佣兵复活倒地主角、�
       { type: 'stage', map: map.id, x: 280, y: 216, facing: 'west', playerVisible: true, retainPlayerPosition: true, cast: [] },
       {
         map: map.id,
-        actors: [{ id: 'player', actor: heroActor.id, memberId: 'player', x: 280, y: 216, facing: 'west', visible: true, alpha: 0 }],
+        actors: [{ id: 'player', ref: { source: 'party', memberId: 'player' }, actor: heroActor.id, x: 280, y: 216, facing: 'west', visible: true, alpha: 0 }],
       },
     );
     assert.equal(fadedStage.scene.actors[0]!.alpha, undefined, '阵亡渐隐 alpha=0 的主角进剧情舞台恢复不透明');
@@ -644,7 +644,7 @@ test('AI 位移技能、追近途中切人、操控佣兵复活倒地主角、�
         ...fadedStage,
         scene: {
           ...fadedStage.scene,
-          actors: [{ id: 'player', actor: heroActor.id, memberId: 'player', x: 280, y: 216, facing: 'west', visible: false, alpha: 0 }],
+          actors: [{ id: 'player', ref: { source: 'party', memberId: 'player' }, actor: heroActor.id, x: 280, y: 216, facing: 'west', visible: false, alpha: 0 }],
         },
       },
       { type: 'show', target: 'player' },

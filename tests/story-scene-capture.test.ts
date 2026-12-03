@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import type { BattleCatalog } from '../src/domain/battle.ts';
 import type {ActorDefinition, AnimationClip, WorldMap} from '../src/domain/content.ts';
-import {validateSceneSnapshot, type SceneSnapshot} from '../src/domain/scene-snapshot.ts';
+import {actorWorldPlacement, validateSceneSnapshot, type SceneSnapshot} from '../src/domain/scene-snapshot.ts';
+import {parseCampaign} from '../src/application/content-validation.ts';
 import type {StoryStageSnapshot} from '../src/domain/story-performance.ts';
 import {prepareSceneVisit,generateMapEntities} from '../src/domain/scene-visit.ts';
 import {placementMayBeInactive} from '../src/domain/map-placement.ts';
@@ -196,10 +197,10 @@ test('live capture includes the physical scene with equipped party, props, enemy
     if(world.combat.diagnostics().enemies?.some(entry=>entry.id==='dead:1'&&entry.pendingDefeat))break;
   }
   world.combat.adoptStoryPositions([
-    {id:`member:${first.id}`,actor:companionActor.id,memberId:first.id,x:60,y:70,facing:'east',visible:true},
-    {id:'enemy:wolf-1',actor:'enemy-snake-1',enemyKey:'wolf-1',x:160,y:80,facing:'west',visible:true},
-    {id:'enemy:wolf-2',actor:'enemy-snake-1',enemyKey:'wolf-2',x:208,y:80,facing:'west',visible:true},
-    {id:`enemy:${summonKey}`,actor:'enemy-hell-s-pawn-1',enemyKey:summonKey,x:240,y:80,facing:'west',visible:true},
+    {id:`member:${first.id}`,ref:{source:'party',memberId:first.id},actor:companionActor.id,x:60,y:70,facing:'east',visible:true},
+    {id:'enemy:wolf-1',ref:{source:'combat',map:map.id,enemyKey:'wolf-1'},actor:'enemy-snake-1',x:160,y:80,facing:'west',visible:true},
+    {id:'enemy:wolf-2',ref:{source:'combat',map:map.id,enemyKey:'wolf-2'},actor:'enemy-snake-1',x:208,y:80,facing:'west',visible:true},
+    {id:`enemy:${summonKey}`,ref:{source:'combat',map:map.id,enemyKey:summonKey},actor:'enemy-hell-s-pawn-1',x:240,y:80,facing:'west',visible:true},
   ]);
 
   const player=visual('player',appearance('hero','equipped-sword'),12,18);
@@ -282,14 +283,14 @@ test('a pulled legendary sword is hidden from the live story scene snapshot',()=
 });
 
 test('scene snapshot rejects ambiguous identities and invalid reconstruction data',()=>{
-  const valid:SceneSnapshot={map:'camp',actors:[{id:'player',actor:'hero',x:1,y:2,facing:'south',visible:true,appearance:appearance('hero')}]};
+  const valid:SceneSnapshot={map:'camp',actors:[{id:'player',ref:{source:'party',memberId:'player'},actor:'hero',x:1,y:2,facing:'south',visible:true,appearance:appearance('hero')}]};
   validateSceneSnapshot(valid);
   for(const change of [
     (snapshot:SceneSnapshot)=>snapshot.actors.push({...snapshot.actors[0]!}),
     (snapshot:SceneSnapshot)=>{snapshot.actors[0]!.x=NaN;},
     (snapshot:SceneSnapshot)=>{snapshot.actors[0]!.alpha=2;},
     (snapshot:SceneSnapshot)=>{snapshot.actors[0]!.animationProgress=2;},
-    (snapshot:SceneSnapshot)=>{snapshot.actors[0]!.worldEntityId='';},
+    (snapshot:SceneSnapshot)=>{snapshot.actors[0]!.ref={source:'world',map:'camp',entityId:''};},
     (snapshot:SceneSnapshot)=>{snapshot.actors[0]!.followsPlayer='yes' as unknown as boolean;},
     (snapshot:SceneSnapshot)=>{snapshot.actors[0]!.followVisibility=1 as unknown as boolean;},
     (snapshot:SceneSnapshot)=>{snapshot.actors[0]!.appearance!.clips['idle-south']!.layers[0]!.key='';},
@@ -300,37 +301,37 @@ test('scene snapshot rejects ambiguous identities and invalid reconstruction dat
 
 test('scene snapshot rejects two visible actors for one world instance',()=>{
   const duplicate:SceneSnapshot={map:'camp',actors:[
-    {id:'first',actor:'guard',worldEntityId:'gate',x:1,y:2,facing:'south',visible:true},
-    {id:'second',actor:'guard',worldEntityId:'gate',x:3,y:4,facing:'south',visible:true},
+    {id:'first',ref:{source:'world',map:'camp',entityId:'gate'},authority:'static',actor:'guard',x:1,y:2,facing:'south',visible:true},
+    {id:'second',ref:{source:'world',map:'camp',entityId:'gate'},authority:'static',actor:'guard',x:3,y:4,facing:'south',visible:true},
   ]};
-  assert.throws(()=>validateSceneSnapshot(duplicate),/演员实例重复.*world:gate/);
+  assert.throws(()=>validateSceneSnapshot(duplicate),/ref 重复.*world\|camp\|gate/);
 });
 
 test('snapshot appearance validation accepts every published actor definition',()=>{
   const world=JSON.parse(readFileSync(new URL('../public/content/world.json',import.meta.url),'utf8'));
   const actors=Object.values(world.actors) as ActorDefinition[];
-  validateSceneSnapshot({map:'catalog',actors:actors.map(actor=>({id:actor.id,actor:actor.id,x:0,y:0,
-    facing:'south',visible:true,appearance:actor}))});
+  validateSceneSnapshot({map:'catalog',actors:actors.map(actor=>({id:actor.id,ref:{source:'world' as const,map:'catalog',entityId:actor.id},
+    authority:'static' as const,actor:actor.id,x:0,y:0,facing:'south',visible:true,appearance:actor}))});
 });
 
 test('foreign map preparation isolates session state and formal adoption preserves random map contents',()=>{
   const read=(name:string)=>JSON.parse(readFileSync(new URL(`../public/content/${name}.json`,import.meta.url),'utf8'));
-  const campaign=read('campaign'),world=read('world'),battleCatalog=read('battle');
+  const campaign=parseCampaign(read('campaign')),world=read('world'),battleCatalog=read('battle');
   const session=new Session(campaign),map=read('maps/shadow-training-dungeon1-5e8c19b4');
   const springs=parseSprings(read('springs'));
   const drops=parseDrops(read('drops'),read('items'),battleCatalog.enemies.map((enemy:{id:string})=>enemy.id));
-  session.storyWorld.apply({kind:'place',scope:'visit',entity:{...map.entities[0],id:'future-visit-npc',map:map.id}});
+  session.storyWorld.apply({kind:'place',scope:'visit',entity:{...map.entities[0],id:'future-visit-npc',map:map.id,authority:'static'}});
   const before=session.captureState();
-  const player={id:'player',actor:campaign.start.actor,x:map.width/2,y:map.height/2,facing:'east' as const,visible:true,
+  const player={id:'player',ref:{source:'party' as const,memberId:'player'},actor:campaign.start.actor,x:map.width/2,y:map.height/2,facing:'east' as const,visible:true,
     appearance:world.actors[campaign.start.actor]};
   const snapshot=prepareSceneVisit({session,campaign,world,battleCatalog,drops,springs},map,player,()=>0);
   validateSceneSnapshot(snapshot);
   assert.deepEqual(session.captureState(),before,'rendering a foreign stage must leave formal session untouched');
   assert.deepEqual(snapshot.visit!.generatedEntities,generateMapEntities(map,campaign,springs,1,()=>0,
     entity=>!placementMayBeInactive(entity)));
-  assert(snapshot.actors.some(actor=>actor.enemyKey),'prepared scene materializes enemy instances');
-  assert(snapshot.actors.some(actor=>actor.worldEntityId==='future-visit-npc'),'next-visit registrations appear in the prepared destination');
-  assert(snapshot.actors.some(actor=>actor.worldEntityId&&snapshot.visit!.generatedEntities.some(entity=>entity.id===actor.worldEntityId&&entity.spring)),
+  assert(snapshot.actors.some(actor=>actor.ref.source==='combat'),'prepared scene materializes enemy instances');
+  assert(snapshot.actors.some(actor=>actorWorldPlacement(actor)?.entityId==='future-visit-npc'),'next-visit registrations appear in the prepared destination');
+  assert(snapshot.actors.some(actor=>{const placement=actorWorldPlacement(actor);return !!placement&&snapshot.visit!.generatedEntities.some(entity=>entity.id===placement.entityId&&entity.spring);}),
     'prepared scene materializes the actual rolled spring');
   const formal=new WorldEnemyRoster(session,map,[],undefined,()=>.99);
   formal.adoptPreparedState(snapshot.visit!);
@@ -341,11 +342,11 @@ test('foreign map preparation isolates session state and formal adoption preserv
 
 test('a flipped directional placement starts facing east in a prepared scene',()=>{
   const read=(name:string)=>JSON.parse(readFileSync(new URL(`../public/content/${name}.json`,import.meta.url),'utf8'));
-  const campaign=read('campaign'),world=read('world'),battleCatalog=read('battle');
+  const campaign=parseCampaign(read('campaign')),world=read('world'),battleCatalog=read('battle');
   const session=new Session(campaign),map=read('maps/silent-cave-depths');
   const springs=parseSprings(read('springs'));
   const drops=parseDrops(read('drops'),read('items'),battleCatalog.enemies.map((enemy:{id:string})=>enemy.id));
-  const player={id:'player',actor:campaign.start.actor,x:map.width/2,y:map.height/2,facing:'south' as const,visible:true,
+  const player={id:'player',ref:{source:'party' as const,memberId:'player'},actor:campaign.start.actor,x:map.width/2,y:map.height/2,facing:'south' as const,visible:true,
     appearance:world.actors[campaign.start.actor]};
   const snapshot=prepareSceneVisit({session,campaign,world,battleCatalog,drops,springs},map,player,()=>0);
   const earl=snapshot.actors.find(actor=>actor.actor==='earl-grafton');
@@ -356,17 +357,17 @@ test('a flipped directional placement starts facing east in a prepared scene',()
 
 test('prepared party members are marked as followers of the player',()=>{
   const read=(name:string)=>JSON.parse(readFileSync(new URL(`../public/content/${name}.json`,import.meta.url),'utf8'));
-  const campaign=read('campaign'),world=read('world'),battleCatalog=read('battle'),items=read('items');
+  const campaign=parseCampaign(read('campaign')),world=read('world'),battleCatalog=read('battle'),items=read('items');
   const stats=read('character-stats') as CharacterStatsCatalog,companionCatalog=read('companions') as CompanionCatalog;
   const session=new Session(campaign,undefined,undefined,items,new BattleCharacter('assassin',stats,items),undefined,stats,companionCatalog);
   session.party!.joinStory('mercenary-azad');
   const map=read('maps/shadow-training-dungeon1-5e8c19b4');
   const springs=parseSprings(read('springs'));
   const drops=parseDrops(read('drops'),items,battleCatalog.enemies.map((enemy:{id:string})=>enemy.id));
-  const player={id:'player',actor:campaign.start.actor,x:map.width/2,y:map.height/2,facing:'east' as const,visible:true,
+  const player={id:'player',ref:{source:'party' as const,memberId:'player'},actor:campaign.start.actor,x:map.width/2,y:map.height/2,facing:'east' as const,visible:true,
     appearance:world.actors[campaign.start.actor]};
   const snapshot=prepareSceneVisit({session,campaign,world,battleCatalog,drops,springs},map,player,()=>0);
-  const member=snapshot.actors.find(actor=>actor.memberId&&actor.memberId!=='player');
+  const member=snapshot.actors.find(actor=>actor.ref.source==='party'&&actor.ref.memberId!=='player');
   assert.ok(member,'队伍成员进入预备场景');
   assert.equal(member!.followsPlayer,true,'预备场景里的队员同样跟随主角');
 });
@@ -404,8 +405,8 @@ test('rollback restores physical prop positions and drained appearance while ret
     sceneOverrides:{async projectStoryWorld(){},setClip(){},syncControlledCharacter(){}},
   });
   await host.restoreStoryWorld({location:{map:'camp',x:10,y:20,facing:'south'},world:{},generatedEntities:[],scene:{map:'camp',actors:[
-    {id:'player',actor:'hero',memberId:'player',x:10,y:20,facing:'south',visible:true,appearance:appearance('hero','expired-outfit')},
-    {id:'entity:spring',actor:'spring-full',worldEntityId:'spring',x:42,y:56,facing:'west',visible:true,appearance:appearance('spring-empty')}
+    {id:'player',ref:{source:'party',memberId:'player'},actor:'hero',x:10,y:20,facing:'south',visible:true,appearance:appearance('hero','expired-outfit')},
+    {id:'entity:spring',ref:{source:'world',map:'camp',entityId:'spring'},authority:'static',actor:'spring-full',x:42,y:56,facing:'west',visible:true,appearance:appearance('spring-empty')}
   ]}},new AbortController().signal);
   assert.equal(restoredCombat,true);
   assert.deepEqual(spring.physics,{x:42,y:56});
@@ -446,16 +447,16 @@ test('combat position handoff only updates living instances still present in the
     return origPlaceAll(values as never,...(rest as []));
   });
   world.combat.adoptStoryPositions([
-    {id:`member:${ally.id}`,actor:dkActor.id,memberId:ally.id,x:20,y:30,facing:'east',visible:true},
-    {id:`member:${dead.id}`,actor:dkActor.id,memberId:dead.id,x:40,y:50,facing:'east',visible:true},
-    {id:'enemy:monster',actor:'enemy-snake-1',enemyKey:'monster',x:60,y:70,facing:'west',visible:false,removed:true},
-    {id:'enemy:missing',actor:'enemy-snake-1',enemyKey:'missing',x:80,y:90,facing:'west',visible:true}
+    {id:`member:${ally.id}`,ref:{source:'party',memberId:ally.id},actor:dkActor.id,x:20,y:30,facing:'east',visible:true},
+    {id:`member:${dead.id}`,ref:{source:'party',memberId:dead.id},actor:dkActor.id,x:40,y:50,facing:'east',visible:true},
+    {id:'enemy:monster',ref:{source:'combat',map:'capture',enemyKey:'monster'},actor:'enemy-snake-1',x:60,y:70,facing:'west',visible:false,removed:true},
+    {id:'enemy:missing',ref:{source:'combat',map:'capture',enemyKey:'missing'},actor:'enemy-snake-1',x:80,y:90,facing:'west',visible:true}
   ]);
   assert.equal(placements.length,1);
   assert.deepEqual((placements[0] as {position:unknown;enabled:boolean}).position,{x:20,y:30});
   assert.equal((placements[0] as {enabled:boolean}).enabled,true);
-  assert.equal(world.combat.captureStoryActors().find(actor=>actor.memberId===ally.id)?.facing,'east');
-  assert.equal(world.combat.captureStoryActors().find(actor=>actor.memberId===dead.id)?.facing,'south');
+  assert.equal(world.combat.captureStoryActors().find(actor=>actor.ref.source==='party'&&actor.ref.memberId===ally.id)?.facing,'east');
+  assert.equal(world.combat.captureStoryActors().find(actor=>actor.ref.source==='party'&&actor.ref.memberId===dead.id)?.facing,'south');
   world.combat.destroy();
 });
 
@@ -475,7 +476,7 @@ test('a live visit snapshot keeps the actual enemy foot position alongside its o
   const roster=new WorldEnemyRoster(session,map,[],undefined,()=>0);
   const world=await createTestWorldCombat({phaserScene:completePhaserScene(),map,hero,session,roster,battleCatalog,items,characterStats:statsCatalog});
   await world.combat.start();
-  world.combat.adoptStoryPositions([{id:'enemy:wolf-1',actor:'enemy-jar-1',enemyKey:'wolf-1',x:96,y:112,facing:'south',visible:true}]);
+  world.combat.adoptStoryPositions([{id:'enemy:wolf-1',ref:{source:'combat',map:'visit-map',enemyKey:'wolf-1'},actor:'enemy-jar-1',x:96,y:112,facing:'south',visible:true}]);
   const generated=world.roster.capturePreparedState();
   const captured=world.combat.captureStoryVisit();
   const capturedEnemy=captured.roster.enemies[0]!;
@@ -494,7 +495,7 @@ test('story presenter prepares a foreign map through the real visit builder', as
   const player={actor:worldIndex.actors[campaign.start.actor],
     entity:{id:'player',actor:campaign.start.actor,x:10,y:20},container:{x:10,y:20,visible:true},layers:[],clipName:null};
   const formal={map:{id:startMap},player,facing:'south',characters:[],cameras:{main:{scrollX:5,scrollY:6}},worldReady:()=>true,
-    captureStoryScene(){return {map:startMap,actors:[{id:'player',actor:campaign.start.actor,x:10,y:20,facing:'south',visible:true}]};},
+    captureStoryScene(){return {map:startMap,actors:[{id:'player',ref:{source:'party',memberId:'player'},actor:campaign.start.actor,x:10,y:20,facing:'south',visible:true}]};},
     prefetchMap(){}};
   const characters=new Map<string,unknown>();
   let shown:StoryStageSnapshot|undefined;

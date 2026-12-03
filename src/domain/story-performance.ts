@@ -1,6 +1,6 @@
 import type { ChoiceAction, DialogueAction, Facing, PlacementAuthority, StoryPose, TravelDestination } from './content.ts';
 import type { StoryEntityState, StoryWorldCommand } from './story-world.ts';
-import { validateSceneSnapshot, type SceneSnapshot } from './scene-snapshot.ts';
+import { actorWorldPlacement, validateSceneSnapshot, type SceneSnapshot } from './scene-snapshot.ts';
 
 export interface StoryCurtain { opacity: number; color: number }
 
@@ -207,15 +207,16 @@ export function validateStoryStageSnapshot(value: unknown): asserts value is Sto
     throw new Error('剧情检查点主角状态与场景不一致');
   for (const member of stage.cast) {
     const actor = actors.get(bindings.get(member.id)!)!;
+    const actorMemberId = actor.ref.source === 'party' ? actor.ref.memberId : undefined;
     const partyInstance = member.memberId !== undefined && member.memberId !== 'player'
-      && actor.memberId === member.memberId && actor.id === `member:${member.memberId}`;
+      && actorMemberId === member.memberId && actor.id === `member:${member.memberId}`;
     const characterIdConflicts = member.characterId !== undefined
       && (actor.characterId === undefined ? !partyInstance : actor.characterId !== member.characterId);
     if (member.actor !== actor.actor || member.x !== actor.x || member.y !== actor.y || member.facing !== actor.facing
       || member.visible !== actor.visible || !!member.unpositioned !== !!actor.unpositioned
       || characterIdConflicts
-      || member.worldEntityId !== undefined && actor.worldEntityId !== member.worldEntityId
-      || member.memberId !== undefined && actor.memberId !== member.memberId
+      || member.worldEntityId !== undefined && actorWorldPlacement(actor)?.entityId !== member.worldEntityId
+      || member.memberId !== undefined && actorMemberId !== member.memberId
       || member.enemyId !== undefined && actor.enemyId !== member.enemyId)
       throw new Error('剧情检查点演员身份不一致：' + member.id);
   }

@@ -1,17 +1,23 @@
 import type {ActorDefinition, ClipName, EntityPlacement, Facing, PlacementAuthority} from './content.ts';
 import type {EnemyRoster} from './enemy-roster.ts';
+import {actorRefKey, type ActorRef} from './actor-ref.ts';
 import {assertUniqueActorInstances} from './actor-census.ts';
+
+/** 演员所代表的世界摆放；非 world 来源的队伍/演出实例用它写回正式世界。 */
+export interface SceneActorPlacement { map: string; entityId: string }
 
 /** 一次地图访问里实际存在的对象；演员名只是脚本对这些对象的引用。 */
 export interface SceneActorState {
+  /** 舞台本地句柄：绑定表和渲染索引用，不承担跨快照身份。 */
   id: string;
+  /** 唯一来源身份；跨快照比较只看它。 */
+  ref: ActorRef;
+  /** 非 world 身份的写回目标；world 身份直接看 ref。 */
+  placement?: SceneActorPlacement;
   actor: string;
   characterId?: string;
-  worldEntityId?: string;
   /** 世界实体由谁放下；用于区分位置登记、任务 NPC 和演出实例。 */
   authority?: PlacementAuthority;
-  memberId?: string;
-  enemyKey?: string;
   enemyId?: string;
   summonedBy?: string;
   x: number;
@@ -38,6 +44,13 @@ export interface SceneActorState {
   alpha?: number;
 }
 
+/** 这个演员代表的世界摆放：world 来源看 ref，其他来源看 placement。 */
+export function actorWorldPlacement(actor: Pick<SceneActorState, 'ref' | 'placement'>): SceneActorPlacement | undefined {
+  return actor.ref.source === 'world'
+    ? { map: actor.ref.map, entityId: actor.ref.entityId }
+    : actor.placement;
+}
+
 export interface PreparedSceneVisit {
   generatedEntities: EntityPlacement[];
   roster: ReturnType<EnemyRoster['captureState']>;
@@ -51,13 +64,35 @@ const record = (value: unknown): value is Record<string, unknown> =>
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
+function validateActorRef(value: unknown, fail: (field: string) => never): void {
+  if (!record(value)) fail('ref 必须是对象');
+  const ref = value as Record<string, unknown>;
+  switch (ref.source) {
+    case 'world':
+      if (!nonempty(ref.map) || !nonempty(ref.entityId)) fail('ref 缺少地图或实体');
+      return;
+    case 'party':
+      if (!nonempty(ref.memberId)) fail('ref 缺少队伍成员');
+      return;
+    case 'combat':
+      if (!nonempty(ref.map) || !nonempty(ref.enemyKey)
+        || (ref.encounterId !== undefined && !nonempty(ref.encounterId))) fail('ref 缺少战斗实例');
+      return;
+    case 'story':
+      if (!nonempty(ref.runId) || !nonempty(ref.instanceId)) fail('ref 缺少演出实例');
+      return;
+    default:
+      fail('ref.source 无效');
+  }
+}
+
 /** 存档只接收可以重新构建人物和纹理的完整场景数据。 */
 export function validateSceneSnapshot(value: unknown): asserts value is SceneSnapshot {
   const fail = (detail?: string): never => {throw new Error(detail ? `剧情场景快照格式无效：${detail}` : '剧情场景快照格式无效');};
   if (!record(value) || !nonempty(value.map) || !Array.isArray(value.actors)) fail('缺少地图或对象列表');
   const snapshot = value as Record<string, unknown>;
   if (snapshot.visit !== undefined) validatePreparedSceneVisit(snapshot.visit);
-  const ids = new Set<string>();
+  const ids = new Set<string>(), refs = new Set<string>();
   for (const [index, entry] of (snapshot.actors as unknown[]).entries()) {
     const at = (field: string): never => fail(`actors[${index}].${field}`);
     if (!record(entry)) at('不是对象');
@@ -69,8 +104,18 @@ export function validateSceneSnapshot(value: unknown): asserts value is SceneSna
     if (!['north','south','east','west'].includes(actor.facing as string)) at('facing 无效');
     if (typeof actor.visible !== 'boolean') at('visible 必须是布尔值');
     ids.add(actor.id as string);
-    for (const key of ['characterId','worldEntityId','memberId','enemyKey','enemyId','summonedBy'])
+    validateActorRef(actor.ref, at);
+    const refKey = actorRefKey(actor.ref as ActorRef);
+    if (refs.has(refKey)) at(`ref 重复：${refKey}`);
+    refs.add(refKey);
+    for (const key of ['characterId','enemyId','summonedBy'])
       if (actor[key] !== undefined && !nonempty(actor[key])) at(`${key} 必须是非空字符串`);
+    if (actor.placement !== undefined) {
+      const placement = actor.placement;
+      if (!record(placement) || !nonempty(placement.map) || !nonempty(placement.entityId)) at('placement 无效');
+    }
+    const representsWorld = (actor.ref as Record<string, unknown>).source === 'world' || actor.placement !== undefined;
+    if (representsWorld && actor.authority === undefined) at(`世界演员缺少 authority：${String(actor.id)}`);
     if (actor.authority !== undefined && !['registered','npc','story','static'].includes(actor.authority as string)) at('authority 无效');
     for (const key of ['townPose','storyPoseHold','flip','unpositioned','removed','animationPlaying','stageHidden','followsPlayer','followVisibility'])
       if (actor[key] !== undefined && typeof actor[key] !== 'boolean') at(`${key} 必须是布尔值`);
