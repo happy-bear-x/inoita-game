@@ -886,7 +886,7 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
       travelToMapEntrance(mid);
       let roster = new WorldEnemyRoster(session, map, mapPlacements, questEnemies);
       const matchesReachableEnemy = (e: WorldEnemyRoster['enemies'][number]) =>
-        e.enemyId === enemyId && isEnemySpawnReachable(mid, enemyDef.actor.id, e);
+        e.enemyId === enemyId && isEnemySpawnReachable(mid, enemyDef.actor.id, e.spawn);
       let placed = roster.enemies.find(matchesReachableEnemy);
       if (!placed) {
         const hasRespawnable = roster.spawns.some(sp => sp.enemyId === enemyId && sp.respawn !== false);
@@ -920,7 +920,7 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
       if (placed) {
         const src = roster.source(placed.key);
         assert.ok(src, `在场敌人 ${placed.key} 缺少名册来源`);
-        return { found: { mapId: mid, key: placed.key, x: placed.x, y: placed.y, spawn: src, roster }, candidateMaps };
+        return { found: { mapId: mid, key: placed.key, x: placed.spawn.x, y: placed.spawn.y, spawn: src, roster }, candidateMaps };
       }
     }
 
@@ -963,7 +963,7 @@ export function createQuestE2EHarness(content: QuestHarnessContent, options: Que
             await settle();
             const unlocked = await tryUnlockMapObstacles(
               m,
-              { kind: 'region', region: { x: blockedEnemy.x - 16, y: blockedEnemy.y - 16, width: 32, height: 32 } },
+              { kind: 'region', region: { x: blockedEnemy.spawn.x - 16, y: blockedEnemy.spawn.y - 16, width: 32, height: 32 } },
               visitedQuests,
             );
             if (unlocked) {

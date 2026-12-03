@@ -160,7 +160,7 @@ export class WorldCombatEnemyManager implements WorldCombatEnemyOwner {
     const actor = definition.actor;
     const box = actor.collision!;
     const position =
-      host.movement.navigation.nearestBody({ collision: box }, placed) ?? host.movement.navigation.nearest({ collision: box }, placed);
+      host.movement.navigation.nearestBody({ collision: box }, placed.spawn) ?? host.movement.navigation.nearest({ collision: box }, placed.spawn);
     const home = this.enemyHome(placed, position, { collision: box });
     const visual = createCharacter(host.scene.phaserScene, actor, { id: placed.key, actor: actor.id, ...position });
     const friendly = !!placed.summonedBy && !!host.memberOf(placed.summonedBy);
@@ -185,7 +185,6 @@ export class WorldCombatEnemyManager implements WorldCombatEnemyOwner {
       summonTauntChance: placed.summonTauntChance,
       summonedBySkill: placed.summonedBySkill,
     };
-    if (position.x !== placed.x || position.y !== placed.y) host.roster.moveEnemy(placed.key, position.x, position.y);
     const skills = enemySkills(definition);
     if (definition.basicAttack || skills.length) {
       const attack = definition.basicAttack ? resolveBasicAttack(host.app.battleCatalog, { actor, basicAttack: definition.basicAttack }) : null;

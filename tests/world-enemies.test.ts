@@ -153,7 +153,7 @@ test('same-length direct instance replacement cannot bypass the roster identity 
 test('removing a summon owner also removes its summons from the roster',()=>{
   const session=new Session(campaign),map=content('maps/shadow-forest-west.json') as WorldMap;
   const roster=new WorldEnemyRoster(session,map,[]),owner=roster.enemies[0]!;
-  roster.restoreEnemy({key:'summon',enemyId:owner.enemyId,x:owner.x+8,y:owner.y,summonedBy:owner.key});
+  roster.restoreEnemy({key:'summon',enemyId:owner.enemyId,spawn:{x:owner.spawn.x+8,y:owner.spawn.y},summonedBy:owner.key});
   assert.equal(roster.enemies.some(enemy=>enemy.key==='summon'),true);
   session.applyStoryCommands([{type:'world',command:{kind:'enemy-availability',map:map.id,enemyId:owner.enemyId,available:false}}]);
   const changes=roster.refresh();
@@ -254,8 +254,8 @@ test('map resources survive scene rebuilds while summoned instances stay local t
   roster.setEnemyMana(spawn.key,0,definition);
   const saved=roster.enemySnapshot(spawn.key,definition)!;
   const summon=roster.placeEnemy(definition.id,32,40);summon.summonedBy=spawn.key;
-  roster.moveEnemy(summon.key,40,48);roster.setEnemyHealth(summon.key,1,definition);
-  assert.deepEqual([summon.x,summon.y],[40,48]);
+  roster.setEnemyHealth(summon.key,1,definition);
+  assert.deepEqual([summon.spawn.x,summon.spawn.y],[32,40]);
   assert.equal(roster.enemySnapshot(spawn.key,definition)!.health,saved.health);
   const restored=new WorldEnemyRoster(session,map,[]);
   assert.deepEqual(restored.enemySnapshot(spawn.key,definition),saved);

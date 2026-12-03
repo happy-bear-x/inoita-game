@@ -4,6 +4,7 @@ title: 本地存档、检查点与云存档服务
 updated: 2026-12-03
 sources:
   - src/domain/save-game.ts
+  - src/domain/enemy-roster.ts
   - src/domain/scene-snapshot.ts
   - src/domain/session-checkpoint.ts
   - src/domain/cloud-save.ts
@@ -17,6 +18,7 @@ sources:
   - src/application/session-auto-save.ts
   - src/application/cloud-save.ts
   - src/application/cloud-save-sync.ts
+  - src/scenes/world-combat-snapshot.ts
   - src/ui/save-page.ts
   - tools/cloud-save-store.ts
   - tools/cloud-save-service.ts
@@ -48,6 +50,7 @@ related:
   - **云存档迁移**：迁移脚本先备份 `saves/`，再为每个演员补 `ref`/`placement`、补缺失的 `authority`、重算 `bytes`，并用新读档校验器逐场景验收；格式号保持 1，可重复执行。
   - 首次发行初始槽位全空，本地与云端统一读写格式 1；比 1 更早的记录按空槽（EMPTY）显示，更新或结构损坏的格式在绘制 `EMPTY` 底图的同时**叠画槽位标题与具体不可读原因**（如版本号过新或 JSON 损坏，不可仅显示无字空槽图；内部详细领域校验句仅写入 `load-validation-failed` 诊断，给玩家统一提示“游戏存档出错”）。
   - **正式版升格式不写迁移**：已有正式存档后，一旦存档结构、内容恢复引用或校验口径发生变更，直接将 `SAVE_FORMAT` 加一；旧格式不再读取，不维护迁移链或旧档兼容分支（上线后同格式内的已知坏状态修补按 [补丁管理](patches.md) 的存档修补标准管理）。
+  - **敌人名册坐标语义**：`world.world.roster.enemies[].x/y` 与 `world.scene.visit.roster.enemies[].x/y` 是捕获瞬间的场上坐标，恢复时作为敌人落位点；运行期名册只持有 `spawn` 落位点。该语义不改变格式 1 的 JSON 形状。
 - **有效存档前提与体积裁剪**：
   - 仅在队伍至少有一人存活时允许写存档与检查点；读档遇到全灭存档、已删除任务/事件引用或散装剧情专属装备时直接拒绝。
   - **持久快照剥离可重建外观**：仅运行中的剧情舞台快照保留演员 `appearance` 引用（`StoryRuntimeSnapshot` v2）；写盘存档（`captureSaveWorld`）与内存检查点（`captureCheckpoint`）统一采用 `capturePersistentState()` + `captureStoryWorld(false)`（`StoryRuntimeSnapshot` v3），剥离主角、伙伴、怪物和地图实体的可重建外观，读档或回检查点重建场景时由衣柜与 `world.actors` 重新解析。

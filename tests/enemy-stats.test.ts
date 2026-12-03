@@ -55,11 +55,10 @@ test('experience uses original attack/health, alive party count and clamped main
   assert.equal(calculateEnemy(tiny,{partySize:3}).experience,0);
 });
 
-test('enemy movement and party scaling preserve resources, snapshots and unrelated instances',()=>{
+test('party scaling preserves resources, snapshots and unrelated instances',()=>{
   const enemy=example(),config=new EnemyRoster(),a=config.placeEnemy(enemy.id,1,2),b=config.placeEnemy(enemy.id,4,5);
   config.setEnemyHealth(a.key,50,enemy);const original=config.enemySnapshot(a.key,enemy)!;
   assert.equal(config.enemyStatus(b.key,enemy)!.health,101);
-  config.moveEnemy(a.key,100,200);
   assert.equal(config.enemySnapshot(a.key,enemy)!.level,20);assert.equal(config.enemyStatus(a.key,enemy)!.health,50);
   assert.equal(original.maxHealth,101);assert.equal(original.health,50);assert.ok(Object.isFrozen(original));
   config.setEnemyHealth(a.key,0,enemy);config.setPartySize(3,[enemy]);
@@ -71,12 +70,13 @@ test('enemy movement and party scaling preserve resources, snapshots and unrelat
 test('roster key index follows place, restore, removal and whole-state restore',()=>{
   const enemy=example(),roster=new EnemyRoster(),placed=roster.placeEnemy(enemy.id,1,2);
   assert.equal(roster.enemy(placed.key),placed,'生成后按 key 直接取到同一实例');
-  roster.moveEnemy(placed.key,5,6);assert.deepEqual([placed.x,placed.y],[5,6]);
   roster.setEnemyHealth(placed.key,7,enemy);
   assert.equal(roster.enemySnapshot(placed.key,enemy)!.health,7);
-  const state=roster.captureState();roster.restoreState(state);
+  const state=roster.captureState(()=>({x:5,y:6}));
+  assert.deepEqual(roster.enemy(placed.key)!.spawn,{x:1,y:2},'捕获实时位置不改写落位点');
+  roster.restoreState(state);
   const restored=roster.enemy(placed.key)!;
-  assert.ok(restored);assert.notEqual(restored,placed);assert.deepEqual([restored.x,restored.y],[5,6]);
+  assert.ok(restored);assert.notEqual(restored,placed);assert.deepEqual(restored.spawn,{x:5,y:6});
   assert.equal(roster.enemySnapshot(placed.key,enemy)!.health,7,'整份恢复后索引仍按 key 取到快照');
   const manaEnemy={...enemy,attributes:{...enemy.attributes,maxMana:20}};
   roster.setEnemyMana(placed.key,3,manaEnemy);
@@ -84,7 +84,7 @@ test('roster key index follows place, restore, removal and whole-state restore',
   roster.removeEnemy(placed.key);
   assert.equal(roster.enemy(placed.key),undefined);
   assert.equal(roster.enemySnapshot(placed.key,enemy),undefined);
-  roster.restoreEnemy({key:'stable',enemyId:enemy.id,x:9,y:9,health:4});
+  roster.restoreEnemy({key:'stable',enemyId:enemy.id,spawn:{x:9,y:9},health:4});
   assert.equal(roster.enemy('stable')?.health,4);
   assert.equal(roster.enemySnapshot('stable',{...enemy,id:'other'}),undefined,'身份不一致时不返回快照');
 });

@@ -1,7 +1,7 @@
 ---
 type: subsystem
 title: 战斗内核、敌人生命周期与队伍 AI
-updated: 2026-12-02
+updated: 2026-12-03
 sources:
   - public/content/battle.json
   - public/content/companions.json
@@ -83,6 +83,7 @@ related:
 
 ## 2. 敌人名册、唯一死亡单与刷新规则
 
+- **名册坐标所有权（`battle.ts`、`enemy-roster.ts`、`world-combat-snapshot.ts`）**：`PlacedEnemy.spawn` 只表示本次实例的落位点，生成或恢复时决定，AI 移动不回写；快照捕获经 `captureState(positionOf)` 在边界读取视觉实时位置并序列化为 `x/y`，恢复时再成为落位点。静态生成点仍由 `WorldEnemyRoster.source()` 提供 AI 归宿。
 - **在场唯一真源（`WorldEnemyRoster.isPresent`）**：综合地图静态生成点（直接遵循原版 `enemy-availability` 剧情开关与可见状态，不按主角等级分档）、进行中任务恢复、剧情动态摆放、死亡期限和残血捕捉记录；选敌、普攻、技能与结算统一查 `isPresent`。队伍人数变化时按实际生命上限保持敌人血量比例。
 - **死亡单唯一结算入口（禁止每帧巡检 0 血）**：
   - 命中将活怪打到 0 血时立即退出选敌与碰撞并开出死亡单，`defeatPresentation: "vanish"` 的常规怪物在 660ms（11 逻辑帧）消散动画结束后由 `Session.settleEnemyDefeat` 原子提交一次（`defeatPresentation: "none"` 的可破坏物等延迟 0 帧当帧结算），严格保持「先推进击杀任务计数 → 再按任务运行池读取任务掉落需求 → 提交死亡记录、保底、地面奖励、宝箱衍生怪与经验」的顺序。

@@ -507,7 +507,7 @@ export function playthrough(saved?:SessionState){
     assert.ok(placed,`当前地图受伤敌人 ${enemyId}（现在在 ${map.id}，本图 ${roster.enemies.length} 只：${[...new Set(roster.enemies.map(enemy=>enemy.enemyId))].slice(0,8).join(',')}）`);
     const snapshot=roster.enemySnapshot(placed.key,definition,session.hero!.level)!;
     const after=Math.floor(snapshot.maxHealth*remainingRatio);
-    const handled=director.healthChanged(enemyId,snapshot.health,after,snapshot.maxHealth,{id:placed.key,map:map.id,x:placed.x,y:placed.y});
+    const handled=director.healthChanged(enemyId,snapshot.health,after,snapshot.maxHealth,{id:placed.key,map:map.id,x:placed.spawn.x,y:placed.spawn.y});
     roster.setEnemyHealth(placed.key,handled?Math.max(1,after):after,definition);await idle();return handled;
   };
   return {session,director,region,travel,approach,talk,defeat,damage,wait,pickup,idle,landPlayer,entities,lines,popups,actions,frame:afterMovement,updateWorld,

@@ -1,6 +1,19 @@
 import { boundedHealth, type TargetStatus } from './status-hud.ts';
 import { calculateEnemy, enemyPartySize, type EnemySnapshot } from './enemy-stats.ts';
 import type { PlacedEnemy, EnemyDefinition } from './battle.ts';
+import type { Point } from './navigation.ts';
+
+/** 存档里的名册条目：位置是保存瞬间的场上坐标，恢复时成为新的落位点。 */
+export interface SavedPlacedEnemy extends Omit<PlacedEnemy, 'spawn'> {
+  x: number;
+  y: number;
+}
+
+export interface EnemyRosterState {
+  enemies: SavedPlacedEnemy[];
+  sequence: number;
+  partySize: number;
+}
 
 type CalculatedEnemyStats = ReturnType<typeof calculateEnemy>;
 
@@ -45,11 +58,21 @@ export class EnemyRoster {
   private currentPartySize = 1;
   private enemyListeners = new Set<() => void>();
   get partySize(): number { return this.currentPartySize; }
-  captureState(): { enemies: PlacedEnemy[]; sequence: number; partySize: number } {
-    return { enemies: structuredClone(this.enemies), sequence: this.enemySeq, partySize: this.currentPartySize };
+  /** 捕获名册；位置解析器返回实时坐标，缺省时用落位点。 */
+  captureState(positionOf: (key: string) => Point | undefined = () => undefined): EnemyRosterState {
+    return {
+      enemies: this.enemies.map(enemy => {
+        const { spawn, ...rest } = structuredClone(enemy);
+        const position = positionOf(enemy.key) ?? spawn;
+        return { ...rest, x: position.x, y: position.y };
+      }),
+      sequence: this.enemySeq,
+      partySize: this.currentPartySize,
+    };
   }
-  restoreState(state: { enemies: PlacedEnemy[]; sequence: number; partySize: number }): void {
-    this.enemies = structuredClone(state.enemies); this.enemySeq = state.sequence; this.currentPartySize = state.partySize;
+  restoreState(state: EnemyRosterState): void {
+    this.enemies = structuredClone(state.enemies).map(({ x, y, ...rest }) => ({ ...rest, spawn: { x, y } }));
+    this.enemySeq = state.sequence; this.currentPartySize = state.partySize;
     this.rebuildIndex(); this.clearCaches();
     this.zeroHealth.clear();
     for (const enemy of this.enemies) if (enemy.health === 0) this.zeroHealth.add(enemy.key);
@@ -72,7 +95,7 @@ export class EnemyRoster {
   }
   enemy(key: string): PlacedEnemy | undefined { return this.byKey.get(key); }
   placeEnemy(enemyId: string, x: number, y: number): PlacedEnemy {
-    const placed: PlacedEnemy = { key: `enemy-${++this.enemySeq}`, enemyId, x, y };
+    const placed: PlacedEnemy = { key: `enemy-${++this.enemySeq}`, enemyId, spawn: { x, y } };
     this.forgetCaches(placed.key);
     this.enemies.push(placed); this.byKey.set(placed.key, placed); this.notifyEnemies(); return placed;
   }
@@ -89,10 +112,6 @@ export class EnemyRoster {
     if (!this.byKey.has(key)) return;
     this.byKey.delete(key); this.forgetCaches(key);
     this.enemies = this.enemies.filter(enemy => enemy.key !== key); this.notifyEnemies();
-  }
-  moveEnemy(key: string, x: number, y: number): void {
-    const placed = this.byKey.get(key);
-    if (placed) { placed.x = x; placed.y = y; }
   }
   private stableStats(key: string, definition: EnemyDefinition, placed: PlacedEnemy, playerLevel: number, sceneLevel: number): EnemyStatsEntry {
     const cached = this.statsCache.get(key);

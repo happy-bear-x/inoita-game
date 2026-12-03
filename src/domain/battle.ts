@@ -16,6 +16,7 @@ import {
   type SkillReaction,
 } from './battle-buff-types.ts';
 import type { CombatFeedbackDefinition, HitEffectStyle } from './combat-feedback.ts';
+import type { Point } from './navigation.ts';
 
 export { ACCEPTED_LEARNED_BUFF_SKILLS, LEARNED_REACTION_SKILLS, memberSkillGrowth };
 export type {
@@ -365,7 +366,10 @@ export function enemySkills(enemy: Pick<EnemyDefinition, 'skills'>): EnemyPlayab
 export const LOGIC_FRAME_MS = 60;
 
 export interface PlacedEnemy {
-  key: string; enemyId: string; x: number; y: number; health?: number; mana?: number; level?: number; elite?: boolean;
+  key: string; enemyId: string;
+  /** 本次实例的落位点：创建或恢复时决定，AI 移动不会回写。 */
+  spawn: Point;
+  health?: number; mana?: number; level?: number; elite?: boolean;
   overrideMaxHealth?: number;
   summonedBy?: string;
   summonedStats?: { maxHealth: number; physicalAttack?: number; magicAttack?: number; physicalResistanceBonus: number; magicResistance: number };

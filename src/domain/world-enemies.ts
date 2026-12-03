@@ -1,6 +1,7 @@
 import type { PlacedEnemy, EnemyDefinition } from './battle.ts';
 import { EnemyRoster } from './enemy-roster.ts';
 import type { CampaignEnemyPlacement, EnemySpawn, QuestItemSpawn, QuestStatus, WorldMap } from './content.ts';
+import type { Point } from './navigation.ts';
 import { encounterSpawnId, type StoryEncounter } from './story-world.ts';
 import { BREAKABLE_ENEMY_IDS } from './drops.ts';
 import { emitDomainDiagnostic } from './domain-diagnostics.ts';
@@ -124,8 +125,8 @@ export class WorldEnemyRoster extends EnemyRoster {
     for (const spawn of this.spawns) this.sources.set(spawn.id, spawn);
     this.refresh();
   }
-  capturePreparedState(): { roster: ReturnType<EnemyRoster['captureState']>; breakableRolls: [string, string][] } {
-    return { roster: this.captureState(), breakableRolls: [...this.breakableRolls] };
+  capturePreparedState(positionOf?: (key: string) => Point | undefined): { roster: ReturnType<EnemyRoster['captureState']>; breakableRolls: [string, string][] } {
+    return { roster: this.captureState(positionOf), breakableRolls: [...this.breakableRolls] };
   }
   adoptPreparedState(state: { roster: ReturnType<EnemyRoster['captureState']>; breakableRolls: [string, string][] }): void {
     this.breakableRolls.clear(); for (const [id, enemy] of state.breakableRolls) this.breakableRolls.set(id, enemy);
@@ -268,7 +269,7 @@ export class WorldEnemyRoster extends EnemyRoster {
       }
       if (present.has(spawn.id)) continue;
       const vitals = this.session.enemyVitals(spawn.id);
-      const placed: PlacedEnemy = { key: spawn.id, enemyId: spawn.enemyId, x: spawn.x, y: spawn.y, health: vitals.health, mana: vitals.mana };
+      const placed: PlacedEnemy = { key: spawn.id, enemyId: spawn.enemyId, spawn: { x: spawn.x, y: spawn.y }, health: vitals.health, mana: vitals.mana };
       this.restoreEnemy(placed); present.add(spawn.id); added.push(placed);
     }
     for (const id of this.sources.keys()) if (!current.has(id)) this.sources.delete(id);

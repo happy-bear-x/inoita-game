@@ -41,7 +41,7 @@ async function capture(session:Session,story:StoryDirector,enemies:WorldEnemyRos
   enemies.refresh();const placed=enemies.enemies.find(enemy=>enemy.enemyId===enemyId);assert.ok(placed,'实际地图仍有可捕捉的鼠');
   const before=enemies.enemySnapshot(placed.key,definition,session.hero!.level)!;
   assert.equal(story.healthChanged(enemyId,before.health,Math.floor(before.maxHealth*.2),before.maxHealth,
-    {id:placed.key,map:map.id,x:placed.x,y:placed.y}),true);
+    {id:placed.key,map:map.id,x:placed.spawn.x,y:placed.spawn.y}),true);
   await setImmediate();
   enemies.refresh();const target=targets(session).find(target=>target.id==='quest-target:'+placed.key);assert.ok(target);
   return {target,source:enemies.source(placed.key)!};

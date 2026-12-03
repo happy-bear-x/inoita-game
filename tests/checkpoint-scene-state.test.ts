@@ -55,7 +55,7 @@ test('enemy roster rollback preserves summoned resources and the next instance i
   const saved=roster.captureState();roster.removeEnemy(first.key);roster.placeEnemy(definition.id,1,2);
   roster.restoreState(saved);assert.equal(roster.partySize,3);
   assert.equal(roster.enemySnapshot(first.key,definition)!.health,7);
-  assert.equal(roster.enemies[0].summonedBy,'player');assert.equal(roster.enemies[0].x,100);
+  assert.equal(roster.enemies[0].summonedBy,'player');assert.equal(roster.enemies[0].spawn.x,100);
   assert.equal(roster.placeEnemy(definition.id,16,24).key,'enemy-2');
   saved.enemies[0].health=999;assert.equal(roster.enemySnapshot(first.key,definition)!.health,7);
 });

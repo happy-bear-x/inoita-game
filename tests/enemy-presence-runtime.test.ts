@@ -56,10 +56,10 @@ function combat(session:Session,roster:WorldEnemyRoster,enemyId=turtleId,next=ma
     evasionBase:100,evasionBonus:0,criticalRate:0,criticalResistance:0,criticalDamage:1000,
     criticalDamageResistance:0,weaponBlock:0,shieldBlock:0,physicalResistance:0,magicResistance:0};
   const combatants=():Combatant[]=>[
-    {id:'player',team:'party',position:{x:placed.x,y:placed.y},bounds:definition.actor.collision!,states:conditions.activeStates('player'),facing:'east'},
+    {id:'player',team:'party',position:{x:placed.spawn.x,y:placed.spawn.y},bounds:definition.actor.collision!,states:conditions.activeStates('player'),facing:'east'},
     ...arena
       .filter(entry=>roster.isPresent(entry.key,entry.definition.id)&&!pendingDefeats.has(entry.key)&&!hitResolution.isAwaitingDefeat(entry.key)&&!roster.hasZeroHealth(entry.key))
-      .map(entry=>({id:entry.key,team:'hostile' as const,position:{x:placed.x,y:placed.y},bounds:entry.definition.actor.collision!,states:conditions.activeStates(entry.key),facing:'south' as const})),
+      .map(entry=>({id:entry.key,team:'hostile' as const,position:{x:placed.spawn.x,y:placed.spawn.y},bounds:entry.definition.actor.collision!,states:conditions.activeStates(entry.key),facing:'south' as const})),
   ];
   const removeEnemy=(id:string)=>{
     roster.removeEnemy(id);
@@ -91,7 +91,7 @@ function combat(session:Session,roster:WorldEnemyRoster,enemyId=turtleId,next=ma
       removeEnemy,
       onEnemyDamaged:(targetEnemy,before,proposed)=>{
         const interrupted=director.healthChanged?.(targetEnemy.definition.id,before.health,proposed,before.maxHealth,{
-          id:targetEnemy.key,map:next.id,x:placed.x,y:placed.y,
+          id:targetEnemy.key,map:next.id,x:placed.spawn.x,y:placed.spawn.y,
         })??false;
         return {interrupted:!!interrupted,captured:!!interrupted&&!!session.enemyVitals(targetEnemy.key).capture};
       },
@@ -100,7 +100,7 @@ function combat(session:Session,roster:WorldEnemyRoster,enemyId=turtleId,next=ma
         pendingDefeats.add(targetEnemy.key,()=>{
           result=session.settleEnemyDefeat({
             key:targetEnemy.key,spawn:roster.source(targetEnemy.key),enemy:targetEnemy.definition,
-            map:next.id,x:placed.x,y:placed.y,enemyLevel:before.level,elite:before.elite,
+            map:next.id,x:placed.spawn.x,y:placed.spawn.y,enemyLevel:before.level,elite:before.elite,
             earnsExperience:casterId==='player',pressureMode:false,drops,stats,
             random:Math.random,landing:(lx,ly)=>({x:lx,y:ly}),
           });

@@ -138,12 +138,12 @@ test('story health snapshots are immutable and notify their own session',()=>{
   session.setHealth(-2);assert.equal(session.player!.health,0);assert.throws(()=>session.setHealth(NaN));assert.ok(updates>=3);off();
 });
 
-test('553 native enemy definitions initialize independent health and retain it across position changes',()=>{
+test('553 native enemy definitions initialize independent health',()=>{
   assert.equal(battle.enemies.length,553);assert.ok(battle.enemies.every(e=>Number.isInteger(e.maxHealth)&&e.maxHealth>0));
   assert.deepEqual(battle.enemies.slice(0,3).map(e=>e.level),[null,null,null]);
   const config=new EnemyRoster(),definition=battle.enemies[3],first=config.placeEnemy(definition.id,10,10),second=config.placeEnemy(definition.id,20,20);
   assert.equal(config.enemyStatus(first.key,definition)!.health,definition.maxHealth);
-  config.setEnemyHealth(first.key,definition.maxHealth/2,definition);config.moveEnemy(first.key,30,40);
+  config.setEnemyHealth(first.key,definition.maxHealth/2,definition);
   assert.equal(config.enemyStatus(first.key,definition)!.health,Math.trunc(definition.maxHealth/2));
   assert.equal(config.enemyStatus(second.key,definition)!.health,definition.maxHealth);
   config.setEnemyHealth(first.key,0,definition);assert.equal(config.enemyStatus(first.key,definition)!.health,0);

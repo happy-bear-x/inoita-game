@@ -5,6 +5,7 @@ import { EnemyController } from '../domain/enemy-ai.ts';
 import { FriendlySummonController } from '../domain/friendly-summon-ai.ts';
 import type { PreparedSceneVisit, SceneActorState } from '../domain/scene-snapshot.ts';
 import { applyStoryEnemyRemovals } from '../domain/world-enemies.ts';
+import type { Point } from '../domain/navigation.ts';
 import { characterAnimationState, setCharacterClip, type CharacterVisual } from '../rendering/characters.ts';
 import { enemyCombatAssets } from '../rendering/combat-assets.ts';
 import { effectAssets } from '../rendering/effects.ts';
@@ -23,6 +24,12 @@ export class WorldCombatSnapshotCoordinator {
   }
 
   get restoring(): boolean { return this.restoringValue; }
+
+  /** 快照边界读取敌人视觉的实时位置；视觉尚未建立时返回 undefined，由名册落位点兜底。 */
+  private livePosition(key: string): Point | undefined {
+    const visual = this.host.visualOf(key);
+    return visual ? this.host.movement.position(visual) : undefined;
+  }
 
   adoptStoryPositions(actors: readonly SceneActorState[]): void {
     const host = this.host;
@@ -45,12 +52,7 @@ export class WorldCombatSnapshotCoordinator {
   }
 
   captureStoryVisit(): Pick<PreparedSceneVisit, 'roster' | 'breakableRolls'> {
-    const state = this.host.roster.capturePreparedState();
-    for (const enemy of state.roster.enemies) {
-      const visual = this.host.visualOf(enemy.key);
-      if (visual) Object.assign(enemy, this.host.movement.position(visual));
-    }
-    return state;
+    return this.host.roster.capturePreparedState(key => this.livePosition(key));
   }
 
   captureStoryActors(includeActorAppearance = true, mapId = this.host.app.session.storyWorld.currentLocation?.map ?? 'scene'): SceneActorState[] {
@@ -109,13 +111,8 @@ export class WorldCombatSnapshotCoordinator {
 
   captureState(): WorldCombatState {
     const host = this.host;
-    const roster = host.roster.captureState();
-    for (const enemy of roster.enemies) {
-      const visual = host.visualOf(enemy.key);
-      if (visual) Object.assign(enemy, host.movement.position(visual));
-    }
     return {
-      roster,
+      roster: host.roster.captureState(key => this.livePosition(key)),
       conditions: host.conditions.captureState(),
       threat: host.threat.captureState(),
       party: host.activeParty.flatMap(id => {

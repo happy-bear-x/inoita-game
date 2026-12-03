@@ -17,8 +17,7 @@ type WorldEnemyAIState =
 type PlacedEnemyState = ReturnType<WorldEnemyRoster['captureState']>['enemies'][number];
 
 export interface WorldCombatState {
-  /** 持有者 `WorldEnemyRoster`。注意其中的位置是**生成时刻的站位**，实时真值在物理体上；
-   *  `captureState` 会先用 `movement.position` 覆盖一次，别把它当成敌人的当前位置读。 */
+  /** 持有者 `WorldEnemyRoster`；条目的 `x/y` 是捕获时的场上坐标，恢复时作为落位点使用。 */
   roster: ReturnType<WorldEnemyRoster['captureState']>;
   conditions: CombatConditionsState;
   threat: CombatThreatSystemState;

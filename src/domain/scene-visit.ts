@@ -89,11 +89,12 @@ export function prepareSceneVisit(inputs: SceneVisitInputs, map: WorldMap, playe
   }
   const roster = new WorldEnemyRoster(session, map, (campaign.enemyPlacements ?? []).filter(enemy => enemy.map === map.id),
     new QuestEnemyWatch(session, drops.questItems), random);
+  const enemyPositions = new Map<string, { x: number; y: number }>();
   for (const placed of roster.enemies) {
     const definition = battleCatalog.enemies.find(enemy => enemy.id === placed.enemyId);
     if (!definition?.actor.collision) throw new Error(`剧情地图敌人外观缺失：${placed.enemyId}`);
-    const position = navigation.nearestBody(definition.actor, placed) ?? navigation.nearest(definition.actor, placed);
-    roster.moveEnemy(placed.key, position.x, position.y);
+    const position = navigation.nearestBody(definition.actor, placed.spawn) ?? navigation.nearest(definition.actor, placed.spawn);
+    enemyPositions.set(placed.key, position);
     const actor: SceneActorState = {
       id: `enemy:${placed.key}`, ref: { source: 'combat', map: map.id, enemyKey: placed.key },
       actor: definition.actor.id, enemyId: placed.enemyId, ...position, facing: 'south', visible: (roster.enemySnapshot(placed.key, definition, level)?.health ?? 0) > 0,
@@ -101,5 +102,5 @@ export function prepareSceneVisit(inputs: SceneVisitInputs, map: WorldMap, playe
     };
     actors.push(actor); register(actor, 'hostile');
   }
-  return { map: map.id, actors, visit: { generatedEntities, ...roster.capturePreparedState() } };
+  return { map: map.id, actors, visit: { generatedEntities, ...roster.capturePreparedState(key => enemyPositions.get(key)) } };
 }
