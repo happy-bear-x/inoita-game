@@ -295,6 +295,26 @@ test('an unpositioned hidden template does not steal one of several matching map
   assert.notEqual(template.id,'entity:second');
 });
 
+test('an unpositioned hidden enemy template binds a placeholder instead of a live map enemy',()=>{
+  const snapshot=resolveStoryScene(stage([
+    member('turtle-template',{actor:'turtle',enemyId:'enemy-turtle-1',unpositioned:true,visible:false,x:2048,y:2048}),
+  ]),source([
+    actor('enemy:turtle-a',{actor:'turtle',enemyId:'enemy-turtle-1',enemyKey:'turtle-a',x:100,y:120}),
+    actor('enemy:turtle-b',{actor:'turtle',enemyId:'enemy-turtle-1',enemyKey:'turtle-b',x:300,y:200}),
+  ]));
+  const template=boundSceneActor(snapshot,'turtle-template')!;
+  assert.equal(template.unpositioned,true);
+  assert.equal(template.visible,false);
+  assert.notEqual(template.id,'enemy:turtle-a');
+  assert.notEqual(template.id,'enemy:turtle-b');
+  const hidden=hideUnboundStageActors(snapshot);
+  for(const id of ['enemy:turtle-a','enemy:turtle-b']){
+    const enemy=hidden.scene.actors.find(candidate=>candidate.id===id)!;
+    assert.equal(enemy.visible,false,`${id} 不能被舞台显示`);
+    assert.equal(enemy.stageHidden,true,`${id} 应被标记为舞台临时隐藏`);
+  }
+});
+
 test('a registered location wins over the older static copy of the same character',()=>{
   const snapshot=resolveStoryScene(stage([
     member('boulder',{actor:'boulder',characterId:'npc-100',x:520,y:88}),

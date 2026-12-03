@@ -15,6 +15,9 @@ const UNPOSITIONED_COORDINATE = 2048;
  */
 export function findSceneActor(scene: SceneSnapshot, member: StoryCastMember): SceneActorState | undefined {
   if (member.worldEntityId) return scene.actors.find(actor => !actor.removed && actorWorldPlacement(actor)?.entityId === member.worldEntityId);
+  // 敌人编号是刷新类型，不是唯一实例。未落位且不可见的敌人只是等待脚本
+  // 出场的别名占位，不能抢地图上现有的同类刷新（否则会把世界里的怪拉进舞台）。
+  if (member.enemyId && member.unpositioned && !member.visible) return undefined;
   let matches = scene.actors.filter(actor => !actor.removed && (member.memberId
     ? actor.ref.source === 'party' && actor.ref.memberId === member.memberId
     : member.characterId ? actor.characterId === member.characterId
