@@ -8,7 +8,7 @@ import type { StoryNode } from '../src/domain/story-graph.ts';
 import type { StoryPresentationPort, StoryStage } from '../src/domain/story-performance.ts';
 import type { StoryPlayerState } from '../src/domain/story-interface.ts';
 import { Session } from '../src/domain/session.ts';
-import { StoryDirector, type StoryUI, type StoryWorldPort } from '../src/domain/story-director.ts';
+import { StoryDirector, acceptsTakeover, type StoryUI, type StoryWorldPort } from '../src/domain/story-director.ts';
 
 const base:Campaign=JSON.parse(readFileSync(new URL('../public/content/campaign.json',import.meta.url),'utf8'));
 const worldBase=JSON.parse(readFileSync(new URL('../public/content/world.json',import.meta.url),'utf8'));
@@ -26,6 +26,13 @@ function harness(nodes:StoryNode[],presentation?:StoryPresentationPort,world?:St
   const director=new StoryDirector(campaign,session,ui,value=>locks.push(value),presentation,world);
   return {campaign,session,ui,director,locks};
 }
+
+test('stale takeover notifications do not move the lock state backwards',()=>{
+  assert.equal(acceptsTakeover(true,1,0),true);
+  assert.equal(acceptsTakeover(true,1,2),false);
+  assert.equal(acceptsTakeover(false,1,2),false);
+  assert.equal(acceptsTakeover(false,2,2),true);
+});
 
 test('director preserves a settled quest and resumes the popup after its presentation fails',async()=>{
   const award=node('award',[{type:'quest',command:{type:'complete',quest:'grafton-mission'}}],{type:'next',target:{script:'demo',node:'popup'}});

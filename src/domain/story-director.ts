@@ -14,6 +14,11 @@ import { StoryRuntime, type StoryNodeCommit, type StoryOccurrence, type StoryPla
 
 export type { StorySkipPhase, StoryUI } from './story-presentation-driver.ts';
 
+/** 只接受不倒退的接管通知：旧的 false 或更旧的 true 直接丢弃。 */
+export function acceptsTakeover(busy: boolean, takeover: number, current: number): boolean {
+  return busy ? takeover >= current : takeover === current;
+}
+
 export interface StoryWorldPort {
   normalize?(signal: AbortSignal): void | Promise<void>;
   prepare?(commands: readonly StoryCommand[], signal: AbortSignal, stage?: StoryStage, script?: string, cursor?: StoryPreparationCursor): void | Promise<void>;
@@ -50,6 +55,8 @@ export class StoryDirector {
   private automaticEventFilter?: (event: StoryEvent) => boolean;
   private context?: StoryPlaybackContext;
   private locked = false;
+  private runtimeBusy = false;
+  private takeover = 0;
   private cleanup: Promise<void> = Promise.resolve();
   private recovery?: PlaybackBaseline;
   private restoring = false;
@@ -159,12 +166,15 @@ export class StoryDirector {
       },
       isEncounterSpawnDefeated: (encounterId, spawnId) => this.session.isEncounterSpawnDefeated(encounterId, spawnId),
       eventAllowed: event => this.allowsAutomaticEvent(event),
-      onBusy: busy => {
+      onBusy: (busy, takeover) => {
+        if (!acceptsTakeover(busy, takeover, this.takeover)) return;
+        this.takeover = takeover;
+        this.runtimeBusy = busy;
         if (busy) {
           if (!this.manualBusy) this.driver.resetPlayback();
           this.setLocked(true);
         } else if (!this.manualBusy) {
-          this.release();
+          this.release(takeover);
         }
       },
     });
@@ -218,7 +228,7 @@ export class StoryDirector {
     });
   }
 
-  get busy(): boolean { return this.manualBusy || this.runtime.busy || this.locked; }
+  get busy(): boolean { return this.manualBusy || this.runtimeBusy || this.locked; }
   get canSkip(): boolean { return this.busy && !this.driver.awaitingModal && !(this.context?.signal ?? this.manual.signal).aborted; }
   skip(): void { if (this.canSkip) this.driver.requestSkip(); }
 
@@ -228,12 +238,13 @@ export class StoryDirector {
     this.onLock(value);
   }
 
-  private release(): void {
+  private release(expectedTakeover?: number): void {
     this.cleanup = this.cleanup.catch(() => {}).then(async () => {
       try {
         await this.driver.teardown();
       } finally {
-        if (!this.runtime.busy && !this.manualBusy) {
+        if (!this.manualBusy && !this.runtimeBusy
+          && (expectedTakeover === undefined || expectedTakeover === this.takeover)) {
           this.context = undefined;
           this.driver.clearInteractiveState();
           this.setLocked(false);
@@ -261,7 +272,7 @@ export class StoryDirector {
     this.manual.abort();
     this.runtime.cancel();
     this.driver.clearInteractiveState();
-    if (!this.runtime.busy && !this.manualBusy) this.release();
+    if (!this.runtimeBusy && !this.manualBusy) this.release();
   }
 
   dispose(): void {

@@ -30,19 +30,27 @@ test('players share immutable story definitions while progress and restoration s
 });
 function harness(data: StoryGraph) {
   let balance = 0, captured = 0, rolledBack = 0, checkpoint: StoryRuntimeSnapshot | undefined;
-  const played: string[] = [], commits: StoryNodeCommit[] = [], locks: boolean[] = [];
+  const played: string[] = [], commits: StoryNodeCommit[] = [], locks: boolean[] = [], takeovers: [boolean, number][] = [];
   const port: StoryRuntimePort = {
     async prepare() {}, capture() { captured++; return balance; },
     async present(action) { played.push(action.id); return {}; }, async finish() {},
     apply(commit) { for (const command of commit.commands) if (command.type === 'item-give') balance += command.quantity; },
     commit(commit) { checkpoint = structuredClone(commit.checkpoint); commits.push(commit); },
     rollback(snapshot) { rolledBack++; balance = snapshot as number; }, evaluate(condition) { return condition.type === 'always' && condition.value; },
-    onBusy(value) { locks.push(value); }
+    onBusy(value, takeover) { locks.push(value); takeovers.push([value, takeover]); }
   };
   const runtime = new StoryRuntime(data, port);
-  return { runtime, port, played, commits, locks, balance: () => balance, earn: (value: number) => { balance += value; },
+  return { runtime, port, played, commits, locks, takeovers, balance: () => balance, earn: (value: number) => { balance += value; },
     captured: () => captured, rolledBack: () => rolledBack, checkpoint: () => checkpoint };
 }
+test('busy notifications carry a monotonic takeover id', async () => {
+  const h = harness(graph([node('one')]));
+  assert.equal(await h.runtime.start('main'), true);
+  assert.deepEqual(h.takeovers, [[true, 1], [false, 1]]);
+  assert.equal(await h.runtime.start('main'), true);
+  assert.deepEqual(h.takeovers, [[true, 1], [false, 1], [true, 2], [false, 2]]);
+});
+
 test('收尾动作节点接空结束节点时，动作和事件完成在同一次提交里', async () => {
   const data = graph([
     node('action', { type: 'next', target: { script: 'main', node: 'done' } }, 6),

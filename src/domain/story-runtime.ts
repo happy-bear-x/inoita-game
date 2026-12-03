@@ -86,7 +86,7 @@ export interface StoryRuntimePort {
   isEncounterSpawnDefeated?(encounterId: string, spawnId: string): boolean;
   /** 调试焦点：返回 false 的自动事件不参与这次发生；显式 `start` 不经过此判断。 */
   eventAllowed?(event: StoryEvent): boolean;
-  onBusy?(busy: boolean): void;
+  onBusy?(busy: boolean, takeover: number): void;
 }
 interface PendingWork { work: (signal: AbortSignal, epoch: number) => Promise<boolean>; resolve: (value: boolean) => void; reject: (error: unknown) => void }
 const emptySnapshot = (): StoryRuntimeSnapshot => ({ version: 2, sequence: 0, runs: [], completedEvents: [], handledOccurrences: [], encounterResults: [], pendingOccurrences: [], occurrenceSequences: [] });
@@ -219,6 +219,7 @@ export class StoryRuntime {
   private draining = false;
   /** 这次 drain 是否真的接管了游戏；队列非空不等于需要播放，只有确认要执行节点时才为真。 */
   private tookOverGame = false;
+  private takeover = 0;
   private active?: { baseline: unknown; context: StoryPlaybackContext };
   private pending?: { work: PendingWork; epoch: number };
   private static nodeKey(ref: StoryNodeRef): string { return JSON.stringify([ref.script, ref.node]); }
@@ -232,16 +233,12 @@ export class StoryRuntime {
   private enterPlayback(): void {
     if (this.tookOverGame) return;
     this.tookOverGame = true;
-    this.port.onBusy?.(true);
+    this.port.onBusy?.(true, ++this.takeover);
   }
-  /**
-   * 退出「接管游戏」状态。**必须先翻标志再回调**：端口回调（`StoryDirector.release`）
-   * 会读 `runtime.busy` 决定要不要真的解锁，顺序反了锁就永远放不掉。
-   */
   private leavePlayback(): void {
     if (!this.tookOverGame) return;
     this.tookOverGame = false;
-    this.port.onBusy?.(false);
+    this.port.onBusy?.(false, this.takeover);
   }
   eventStatus(id: string): 'completed' | 'running' | 'waiting' | 'idle' {
     const run = [...this.state.runs].reverse().find(run => run.eventId === id && ['running', 'waiting'].includes(run.status));
