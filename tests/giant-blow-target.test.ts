@@ -62,7 +62,7 @@ function fixture(skillAction:SkillAction=action){
     play:(action,onFrame)=>{playback=action;frame=onFrame;return ()=>{};},
     frame:(action,index,_contact,ready)=>{
       for(const entry of action.skill!.action.events)
-        if(entry.kind==='units'&&entry.frame===index)ready({event:entry,selectedTargetId:action.target?.id});
+        if(entry.kind==='units'&&entry.frame===index)ready({batchId:Symbol('batch'),event:entry,selectedTargetId:action.target?.id});
     },
     unit:hit=>{hits.push(hit);onHit(hit);return 'success';},
   };

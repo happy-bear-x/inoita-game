@@ -233,7 +233,7 @@ test('a real multi-hit controller continues its action and publishes cleared coo
     frame: (play, index, _contact, ready) => {
       currentFrame = index;
       for (const event of play.skill!.action.events) {
-        if (event.kind === 'units' && event.frame === index) ready({ event });
+        if (event.kind === 'units' && event.frame === index) ready({ batchId: Symbol('batch'), event });
       }
     },
     unit: () => {

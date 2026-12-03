@@ -1,4 +1,4 @@
-import type { ActionPlayback, Combatant, SkillUnitsReady } from './combat.ts';
+import type { ActionPlayback, Combatant, SkillUnitsArrival, SkillUnitsReady } from './combat.ts';
 import { resolveCueTargets } from './combat.ts';
 import { type ActionDispatchDefinition, type AttackPlacement, type BattleCatalog, type SkillEvent, type SkillFeedbackEvent, type SkillVisualEffect } from './battle.ts';
 import { basicAttackEvents, basicAttackStrikesAtFrame, type BasicAttackHand } from './basic-attack.ts';
@@ -106,9 +106,13 @@ export class CombatActionDispatcher {
           const transitionKind = skill.action.transition?.kind;
           const work = () => {
             const executeAt = (selectedTargetId?: string) => {
-              const arrival = { event, selectedTargetId, impactCenter: undefined as Point | undefined, launchOrigin, transitionKind }; let executed = false;
+              let executed = false;
               return (center?: Point) => {
-                if (executed) return; executed = true; arrival.impactCenter = center;
+                if (executed) return;
+                executed = true;
+                const arrival: SkillUnitsArrival = {
+                  batchId: Symbol('skill-units'), event, selectedTargetId, impactCenter: center, launchOrigin, transitionKind
+                };
                 const results = ready(arrival);
                 if (center && !results.length) for (const effect of skill.action.transition?.missEffects ?? [])
                   p.effect(effect.effect, 'default', center, effect.placement, caster.id);

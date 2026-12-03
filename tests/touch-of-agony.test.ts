@@ -25,7 +25,7 @@ function setup(level: number) {
     play: (_playback, onFrame, onComplete) => { frame = onFrame; finish=onComplete; return () => {}; },
     frame: (playback,index,_contact,ready) => {
       for(const event of skillPlaybackEvents(playback.skill!.action,index,playback.skill!.level,playback.repeatState))
-        if(event.kind==='units')ready({event,selectedTargetId:playback.target?.id});
+        if(event.kind==='units')ready({batchId:Symbol('batch'),event,selectedTargetId:playback.target?.id});
     },
     unit: hit => { if (hit.cueIndex === 2) hits.push(hit.cueIndex); return 'success'; },
   };

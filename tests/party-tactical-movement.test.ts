@@ -39,7 +39,7 @@ function battleWithWolf(role:'priest'|'ranger',canStand:(p:Point)=>boolean=()=>t
     moveToward:()=>assert.fail('expected a traversable party path'),relocate:()=>assert.fail('unexpected teleport'),
     play:(action,onFrame,onFinish)=>{casts.push(action);finish=()=>{onFrame(8);onFinish();};return ()=>{};},
     frame:(action,index,_contact,ready)=>{for(const event of action.skill?.action.events??[]){
-      if(event.kind==='units'&&event.frame===index)ready({event,selectedTargetId:action.target?.id});
+      if(event.kind==='units'&&event.frame===index)ready({batchId:Symbol('batch'),event,selectedTargetId:action.target?.id});
     }},
     unit:hit=>{if(hit.skill.action.combatUnits?.[hit.cueIndex].effect==='heal'){healed.push(hit.targetId);health=100;}return 'success';},
     clearEffects(){}

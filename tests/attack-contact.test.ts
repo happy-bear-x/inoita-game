@@ -23,7 +23,7 @@ function setup(ranged=false){
       actions.push(structuredClone(action));arrival=onContact;
       if(!action.skill&&index===basic.strikeFrame&&!basic.projectile&&!basic.transition&&action.target)onContact(action.target.id);
       if(action.skill&&!action.skill.action.transition)for(const event of skillPlaybackEvents(action.skill.action,index,action.skill.level))
-        if(event.kind==='units')ready({event,selectedTargetId:action.target?.id});
+        if(event.kind==='units')ready({batchId:Symbol('batch'),event,selectedTargetId:action.target?.id});
     },unit:()=> 'success',contact:event=>contacts.push(event),clearEffects:()=>{}};
   const combat=new CombatController(caster.id,basic,port);
   return {combat,port,basic,actors,contacts,actions,frame:(index:number)=>frame(index),finish:()=>finish(),arrival:(id:string)=>arrival(id)};

@@ -30,14 +30,14 @@ export {
   type SkillUnitStart,
 } from './combatant.ts';
 export { areaShapeMaxReachPx, resolveCueTargets } from './combat-targeting.ts';
-/** One direct event or one emitted transition owns this arrival object. */
 export interface SkillUnitsArrival {
-  event: Extract<SkillEvent, { kind: 'units' }>;
-  impactCenter?: Point;
-  launchOrigin?: Point;
-  transitionKind?: 'trace' | 'position' | 'stationary';
-  selectedTargetId?: string;
-  facing?: Facing;
+  readonly batchId: symbol;
+  readonly event: Extract<SkillEvent, { kind: 'units' }>;
+  readonly impactCenter?: Point;
+  readonly launchOrigin?: Point;
+  readonly transitionKind?: 'trace' | 'position' | 'stationary';
+  readonly selectedTargetId?: string;
+  readonly facing?: Facing;
 }
 export type SkillUnitsReady = (arrival: SkillUnitsArrival) => readonly ResolvedSkillUnit[];
 export interface CombatSnapshot {
@@ -391,7 +391,7 @@ export class CombatController {
           areaContacted = true;
           this.port.areaContact?.({ casterId: this.casterId, basicAttack: action.basicAttack, facing: action.facing });
         };
-        const arrivals = new WeakMap<SkillUnitsArrival, readonly ResolvedSkillUnit[]>();
+        const settled = new Map<symbol, readonly ResolvedSkillUnit[]>();
         const settleRepeat = () => {
           if (!skill || !action.repeatState || generation !== this.generation) return;
           const current = this.active?.targetId ? this.port.actor(this.active.targetId) : undefined;
@@ -399,9 +399,9 @@ export class CombatController {
         };
         const unitsReady: SkillUnitsReady = arrival => {
           if (!skill) return [];
-          const previous = arrivals.get(arrival); if (previous) return previous;
+          const previous = settled.get(arrival.batchId); if (previous) return previous;
           let results: ResolvedSkillUnit[] = [];
-          arrivals.set(arrival, results);
+          settled.set(arrival.batchId, results);
           results = executeSkillUnits({
             casterId: this.casterId, skill, cues: arrival.event.cues,
             origin: arrival.impactCenter, launchOrigin: arrival.launchOrigin, transitionKind: arrival.transitionKind,
@@ -416,7 +416,7 @@ export class CombatController {
                 this.port.contact?.({ casterId: source.id, targetId: recipient.id, skillId: skill.id });
             },
           });
-          arrivals.set(arrival, results);
+          settled.set(arrival.batchId, results);
           settleRepeat();
           return results;
         };

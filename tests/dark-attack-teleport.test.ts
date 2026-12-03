@@ -77,7 +77,7 @@ test('第八帧先瞬移转向再结算；找位失败保留挥击与动作余�
         for(const event of skillPlaybackEvents(playback.skill!.action,index,playback.skill!.level)) {
           if(event.kind==='units') {
             order.push('dispatch');
-            ready({event,selectedTargetId:playback.target?.id});
+            ready({batchId:Symbol('batch'),event,selectedTargetId:playback.target?.id});
           }
           if(event.kind==='swing')order.push('swing');
         }

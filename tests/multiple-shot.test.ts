@@ -41,7 +41,7 @@ function setup(casterId='player') {
       for (const event of skillPlaybackEvents(current.skill!.action, index, current.skill!.level)) if (event.kind === 'units') {
         const id = current.target?.id;
         if(!id)continue;
-        const arrival={event,selectedTargetId:id};
+        const arrival={batchId:Symbol('batch'),event,selectedTargetId:id};
         shots.push({ frame: index, target: id, facing:current.facing }); arrivals.push(() => {ready(arrival);});
       }
     },

@@ -24,7 +24,7 @@ function fixture(cues:SkillEffectCue[]){
   const skill:NonNullable<ActionPlayback['skill']>={id:'tested-skill',action,level:1};
   const primary={strength:10,dexterity:0,vitality:0,intelligence:5,mentality:0};
   const prepared:SkillUnitStart[]=[],hits:SkillUnitHit[]=[],damage:number[]=[];
-  let source=100,frame:((index:number)=>void)=()=>{},dispatch:SkillUnitsReady=()=>[];
+  let source=100,batch=Symbol('batch'),frame:((index:number)=>void)=()=>{},dispatch:SkillUnitsReady=()=>[];
   let onHit:(hit:SkillUnitHit)=>void=()=>{};
   let onTargets:()=>void=()=>{};
   const port:CombatPort={cooldowns:new CombatCooldownStore(()=>0).forActor(caster.id),
@@ -46,7 +46,8 @@ function fixture(cues:SkillEffectCue[]){
   const controller=new CombatController(caster.id,null,port);
   return {actors,caster,first,second,skill,primary,prepared,hits,damage,
     start(){assert.equal(controller.request(skill),'started');frame(1);},
-    arrival:():SkillUnitsArrival=>({event,selectedTargetId:first.id}),
+    arrival:():SkillUnitsArrival=>({batchId:batch,event,selectedTargetId:first.id}),
+    nextBatch:()=>{batch=Symbol('batch');},
     dispatch:(arrival:SkillUnitsArrival)=>dispatch(arrival),
     onHit:(fn:typeof onHit)=>{onHit=fn;},onTargets:(fn:typeof onTargets)=>{onTargets=fn;},
     source:(value:number)=>{source=value;},
@@ -66,9 +67,9 @@ test('a Direct captures rank, prepares per unit, and reads source damage per tar
   assert.deepEqual(run.prepared.map(start=>start.skill.level),[1,1]);
   assert.equal(run.hits[0].preparedDamage,run.hits[1].preparedDamage);
   assert.notEqual(run.hits[1].preparedDamage,run.hits[2].preparedDamage);
-  run.dispatch(arrival);
-  assert.equal(run.prepared.length,2,'the same arrival executes once');
-  run.onTargets(()=>{});run.onHit(()=>{});run.dispatch(run.arrival());
+  run.dispatch({...arrival});
+  assert.equal(run.prepared.length,2,'the same batch executes once');
+  run.onTargets(()=>{});run.onHit(()=>{});run.nextBatch();run.dispatch(run.arrival());
   assert.deepEqual(run.prepared.map(start=>start.skill.level),[1,1,2,2]);
   assert.deepEqual(run.damage.slice(4),[512,512,512,512]);
 });
@@ -87,13 +88,13 @@ test('all searches in a Direct keep its caster origin while checking current can
   ]);
 });
 
-test('arrival center and selected target are copied before the first unit has side effects',()=>{
+test('a batch keeps the arrival values it started with',()=>{
   const run=fixture([cue('area'),cue('area'),cue('current')]);run.start();
   run.first.position.x=416;run.second.position.x=424;
   const arrival={...run.arrival(),impactCenter:{x:400,y:0}};
   run.onHit(hit=>{
     if(hit.cueIndex===0&&hit.targetId==='first'){
-      arrival.impactCenter.x=800;arrival.selectedTargetId='second';
+      run.dispatch({...arrival,impactCenter:{x:800,y:0},selectedTargetId:'second'});
       run.caster.position.x=1200;
     }
   });

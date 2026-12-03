@@ -47,7 +47,7 @@ test('空场也能起手，伤害只在第3帧按落点八方向格距结算一�
     actor:id=>actors.get(id),candidates:()=>[...actors.values()],facing:()=> 'east',
     moveToward:()=>{},stop:()=>{},canStand:()=>true,relocate:()=>{},clearEffects:()=>{},
     play:(_action,onFrame)=>{frame=onFrame;return ()=>{};},
-    frame:(_action,index,_contact,ready)=>{if(index===event.frame)arrive=()=>{ready({event,impactCenter:caster.position,selectedTargetId:caster.id});};},
+    frame:(_action,index,_contact,ready)=>{if(index===event.frame)arrive=()=>{ready({batchId:Symbol('batch'),event,impactCenter:caster.position,selectedTargetId:caster.id});};},
     unit:hit=>{hits.push(hit);return 'success';}};
   const combat=new CombatController(caster.id,null,port);
   assert.equal(combat.request({id:'summon-hellfire',action,level:1},undefined),'started','空场没有目标也要进入动作');

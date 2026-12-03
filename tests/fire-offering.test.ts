@@ -90,7 +90,7 @@ test('到达后按固定落点选最多16人，失败目标不受烧伤且始终
     actor:id=>actors.get(id),candidates:()=>[...actors.values()],facing:()=> 'east',
     moveToward:()=>{},stop:()=>{},canStand:()=>true,relocate:()=>{},clearEffects:()=>{},
     play:(_action,onFrame)=>{frame=onFrame;return ()=>{};},
-    frame:(_action,index,_contact,ready)=>{if(index===event.frame)arrive=()=>{ready({event,impactCenter:{x:16,y:0},selectedTargetId:selected.id});};},
+    frame:(_action,index,_contact,ready)=>{if(index===event.frame)arrive=()=>{ready({batchId:Symbol('batch'),event,impactCenter:{x:16,y:0},selectedTargetId:selected.id});};},
     unit:hit=>{hits.push(hit);return hit.cueIndex===1&&hit.targetId==='enemy-0'?'failure':'success';}};
   const combat=new CombatController(caster.id,null,port);
   assert.equal(combat.request({id:'fire-offering',action,level:1},selected.id),'started');

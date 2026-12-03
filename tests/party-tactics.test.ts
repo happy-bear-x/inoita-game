@@ -164,7 +164,7 @@ test('close shield bash rates the enemies actually hit after returning from its 
       play:(_action,frame)=>{advance=frame;return ()=>{};},
       frame:(action,index,_contact,ready)=>{
         for(const event of action.skill!.action.events)
-          if(event.kind==='units'&&event.frame===index)ready({event,selectedTargetId:h.enemy.id});
+          if(event.kind==='units'&&event.frame===index)ready({batchId:Symbol('batch'),event,selectedTargetId:h.enemy.id});
       },
       unit:hit=>{if(hit.cueIndex===0)hits.push(hit.targetId);return 'success';}
     });
