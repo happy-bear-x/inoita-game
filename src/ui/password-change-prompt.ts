@@ -101,7 +101,7 @@ export class PasswordChangePrompt {
       window.visualViewport?.removeEventListener('scroll', this.place);
     }
     for (const input of [this.currentInput, this.newInput, this.confirmInput]) {
-      if (input) { try { input.blur(); } catch { /* 页面正在销毁 */ } }
+      input?.blur();
     }
     this.releaseSkin?.();this.releaseSkin=undefined;
     this.root?.remove();

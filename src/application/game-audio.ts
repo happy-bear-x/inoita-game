@@ -75,10 +75,17 @@ const EFFECT_MASTER_VOLUME = 0.75;
 const UINT32_RANGE = 2 ** 32;
 const FAILED_SOUND_RETRY_MS = 5000;
 
-/** 兼容旧存档：布尔值 true/false 分别迁到满音量和静音。 */
-function volumeOf(value: unknown): number {
+/** 旧偏好可能是布尔值：true 表示满音量，false 表示静音；读取时统一归一化成 0–1 的数字。 */
+function storedVolume(value: unknown): number {
+  if (value === true) return 1;
+  if (value === false) return 0;
   if (typeof value === 'number' && Number.isFinite(value)) return Math.min(1, Math.max(0, value));
-  return value === false ? 0 : 1;
+  return 1;
+}
+
+/** 把运行时音量夹到 0–1。 */
+function volumeOf(value: number): number {
+  return Math.min(1, Math.max(0, value));
 }
 
 function preferences(): AudioPreferences {
@@ -87,7 +94,7 @@ function preferences(): AudioPreferences {
     STORAGE_KEY,
     saved => {
       const value = saved && typeof saved === 'object' ? (saved as Record<string, unknown>) : {};
-      return { music: volumeOf(value.music), effects: volumeOf(value.effects) };
+      return { music: storedVolume(value.music), effects: storedVolume(value.effects) };
     },
     { music: 1, effects: 1 },
   );

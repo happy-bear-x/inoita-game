@@ -113,11 +113,7 @@ export class CloudCredentialsInput {
       if (filtered !== account.value) {
         const cursor = account.selectionStart ?? filtered.length;
         account.value = filtered;
-        try {
-          account.setSelectionRange(Math.min(cursor, filtered.length), Math.min(cursor, filtered.length));
-        } catch {
-          // 某些浏览器在非文本输入状态下不允许设置选区，保持过滤后的值即可。
-        }
+        account.setSelectionRange(Math.min(cursor, filtered.length), Math.min(cursor, filtered.length));
       }
       this.options.onAccount(filtered);
     });
