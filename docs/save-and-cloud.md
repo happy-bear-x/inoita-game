@@ -1,9 +1,10 @@
 ---
 type: subsystem
 title: 本地存档、检查点与云存档服务
-updated: 2026-12-02
+updated: 2026-12-03
 sources:
   - src/domain/save-game.ts
+  - src/domain/scene-snapshot.ts
   - src/domain/session-checkpoint.ts
   - src/domain/cloud-save.ts
   - src/session-lifecycle.ts
@@ -41,6 +42,7 @@ related:
 ## 1. 格式 1 契约与不兼容旧档政策
 
 - **外层结构（`src/domain/save-game.ts`）**：存档记录为 `{ format, summary, session, world }`，当前 `SAVE_FORMAT = 1`：
+  - **场景演员身份形状**：`world.scene` 与 `session.runtime.runs[].stage.scene/scenes[]` 的演员直接存 `ref`（可选 `placement`）。旧形状（`worldEntityId`/`memberId`/`enemyKey`）没有 `ref`，读档校验直接判为不可读，不做运行时兼容。
   - 首次发行初始槽位全空，本地与云端统一读写格式 1；比 1 更早的记录按空槽（EMPTY）显示，更新或结构损坏的格式在绘制 `EMPTY` 底图的同时**叠画槽位标题与具体不可读原因**（如版本号过新或 JSON 损坏，不可仅显示无字空槽图；内部详细领域校验句仅写入 `load-validation-failed` 诊断，给玩家统一提示“游戏存档出错”）。
   - **正式版升格式不写迁移**：已有正式存档后，一旦存档结构、内容恢复引用或校验口径发生变更，直接将 `SAVE_FORMAT` 加一；旧格式不再读取，不维护迁移链或旧档兼容分支（上线后同格式内的已知坏状态修补按 [补丁管理](patches.md) 的存档修补标准管理）。
 - **有效存档前提与体积裁剪**：

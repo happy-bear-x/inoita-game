@@ -146,3 +146,11 @@
 - `tests/quest-e2e-campaign.test.ts` 拆为 `quest-e2e-quests.test.ts`（487 任务逐一独立闭环）与 `quest-e2e-continuous.test.ts`（一镜到底连续通关）。
 - `tools/test.ts --all` 默认排除两条 487 E2E；新增 `npm run test:e2e:quests` 与 `npm run test:e2e:continuous`，`npm run audit:story:full` 串行调用两者。
 - 同步更新 `tests/AGENTS.md`、根 `AGENTS.md`（`CLAUDE.md` 软链）与 [story-and-quests.md](story-and-quests.md) 的源锚点和命令。
+
+---
+
+## [2026-12-03] refactor | 场景演员身份统一为 ActorRef，authority 只在内容编译期解析
+
+- **身份单源（`src/domain/actor-ref.ts`、`scene-snapshot.ts`、`scene-plan.ts`、`scene-delta.ts`、`actor-census.ts`）**：场景演员直接保存 `ref`，非 `world` 身份的写回目标另存 `placement`；计划/差量直接读 `ref`，重复检测按 `world`/`placement` 或 `ref` 计算占用键，删除运行时 `actorRefFromState` 适配器。
+- **authority 编译期固化（`src/application/world-campaign-validation.ts`、`placement-authority.ts`、`domain/story-{world,commit,scene}.ts`、`scene-visit.ts`）**：`parseCampaign()` 为 `world`、`world-object`（含 `parallel` 嵌套）与舞台 cast 一次性写入 authority；运行时只读字段，不再按 ID 前缀兜底。
+- **存档形状**：`SAVE_FORMAT` 仍为 1；旧形状场景演员缺少 `ref`，读档校验判为不可读，不做兼容。同步更新 [story-and-quests.md](story-and-quests.md) 与 [save-and-cloud.md](save-and-cloud.md)。

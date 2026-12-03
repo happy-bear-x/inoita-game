@@ -1,7 +1,7 @@
 ---
 type: subsystem
 title: 剧情编排、任务状态机与电影舞台
-updated: 2026-12-02
+updated: 2026-12-03
 sources:
   - public/content/campaign.json
   - src/domain/campaign.ts
@@ -13,6 +13,9 @@ sources:
   - src/domain/story-npc-interactions.ts
   - src/domain/story-world.ts
   - src/domain/actor-ref.ts
+  - src/domain/actor-census.ts
+  - src/domain/scene-snapshot.ts
+  - src/domain/scene-delta.ts
   - src/domain/scene-plan.ts
   - src/domain/interaction.ts
   - src/domain/chests.ts
@@ -101,19 +104,21 @@ StoryDirector.project → WorldScene.projectStoryWorld()（委托 world-story-pr
 
 ## 3. 演员身份（`ActorRef`）、来源（`authority`）与舞台隔离
 
-`characterId` 只是“人物外观/角色编号”，不是唯一实例键（同图可有两个同编号士兵）。唯一演员引用由 `src/domain/actor-ref.ts` 按作用域编码：
-- 地图实体：`world` + `map` + `entityId`（由舞台/快照的 `worldEntityId` 映射而来）
+`characterId` 只是“人物外观/角色编号”，不是唯一实例键（同图可有两个同编号士兵）。场景快照的每个演员直接携带 `ref`，由 `src/domain/actor-ref.ts` 按作用域编码：
+- 地图实体：`world` + `map` + `entityId`
 - 队伍成员：`party` + `memberId`（主角为 `player`，剧情伙伴为 `story-<伙伴ID>`）
 - 战斗敌人：`combat` + `map` + `encounterId?`（静态怪省略）+ `enemyKey`
 - 剧情临时演员：`story` + `runId` + `instanceId`
 
-每个地图实体与舞台演员携带 `authority`（旧内容仅在加载边界按 ID 解码一次，运行期严禁拼前缀判断）：
+非 `world` 身份的演员需要把位置写回正式世界时，额外携带 `placement`（`map` + `entityId`）；身份与写回目标是两个字段，不再用 `worldEntityId` 兼任。`planScene()` / `diffSceneActors()` 直接读 `actor.ref`，不再逐层适配。
+
+每个地图实体与舞台演员携带 `authority`（内容编译期在 `parseCampaign()` 按显式字段或旧 ID 约定解析一次；运行期只读字段，不再拼前缀判断）：
 - `registered`：剧情位置登记（角色在本图的正式副本）
 - `npc`：普通任务 NPC
 - `story`：仅属于本次演出的临时演员（不写回正式世界；需永久改变正式实例时在 `stage.cast[]` 同时填 `worldEntityId`）
 - `static`：地图原生静态物件
 
-`planScene()` / `assertScenePlan()`（`scene-plan.ts`，导出 `PlannedActor`）从场景快照派生只读演员计划，配合 `actor-census.ts` 在舞台、检查点与读档边界强制拒绝重复可见实例。
+`planScene()` / `assertScenePlan()`（`scene-plan.ts`，导出 `PlannedActor`）从场景快照派生只读演员计划；`actor-census.ts` 的 `actorInstanceKey()` 把 `world` 身份或 `placement` 按世界实体算重复，其他身份按 `ref` 算，在舞台、检查点与读档边界强制拒绝重复可见实例。
 - **舞台点名机制**：舞台只绘制主角与本幕 `cast` 显式点名的演员；正式世界的召唤物一律不进舞台，未被点名的佣兵和剧情伙伴留在正式世界。同时声明 `memberId` 与 `characterId` 时由队伍成员接管，收尾移除同图旧 NPC 副本；节点执行 `party-leave` 则保留为地图 NPC。
 - **临时隐藏（`stageHidden`）**：`cast` 声明 `visible: false` 且本幕稍后有 `appear` / `show` 的角色，开场先在舞台快照中临时隐藏地图现成实例，出场时清除标记，绝不写回正式世界。
 - **收放武器（`town-pose`）**：只覆盖主角站立/行走姿态并局部刷新主角外观（`refreshActorAppearance`），同图未设 `resetActors` 的分镜保留，真实换图或舞台声明 `resetActors: true` 时恢复地图默认。
