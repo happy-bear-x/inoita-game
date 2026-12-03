@@ -22,7 +22,9 @@ export function baseMapEntities(
   active: (entity: EntityPlacement) => boolean = () => true
 ): EntityPlacement[] {
   const activeAuthored = authoredPlacements(map, campaign).filter(active);
-  return map.entities.filter(entity => !activeAuthored.some(authored => replacesMapEntity(authored, entity)));
+  return map.entities
+    .filter(entity => !activeAuthored.some(authored => replacesMapEntity(authored, entity)))
+    .map(entity => ({ ...entity, authority: 'static' as const }));
 }
 
 export function mapPlacementCandidates(map: WorldMap, campaign: Campaign): EntityPlacement[] {

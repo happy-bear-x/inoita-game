@@ -1,4 +1,4 @@
-import type { ChoiceAction, DialogueAction, Facing, StoryPose, TravelDestination } from './content.ts';
+import type { ChoiceAction, DialogueAction, Facing, PlacementAuthority, StoryPose, TravelDestination } from './content.ts';
 import type { StoryEntityState, StoryWorldCommand } from './story-world.ts';
 import { validateSceneSnapshot, type SceneSnapshot } from './scene-snapshot.ts';
 
@@ -8,6 +8,8 @@ export interface StoryCastMember {
   id: string;
   actor: string;
   worldEntityId?: string;
+  /** 引用世界实体时的摆放归属；由内容编译期写入，运行时只读。 */
+  authority?: PlacementAuthority;
   characterId?: string;
   enemyId?: string;
   memberId?: string;

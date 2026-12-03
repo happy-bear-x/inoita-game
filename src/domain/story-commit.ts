@@ -2,7 +2,6 @@ import type { TravelDestination } from './content.ts';
 import type { StoryCommand } from './story-graph.ts';
 import type { StoryNodeCommit } from './story-runtime.ts';
 import type { StoryWorldState, StoryEntityState } from './story-world.ts';
-import { placementAuthority } from './actor-authority.ts';
 
 export interface StoryCommitOptions {
   /** 演出接管正式世界时的真实主角坐标；优先于可能滞后的 `world.currentLocation`。 */
@@ -59,7 +58,7 @@ export function storyCommitCommands(commit: StoryNodeCommit, world: StoryWorldSt
       type: 'world', command: {
         kind: 'place', ...(!persistent ? { scope: 'visit' as const } : {}), entity: {
           ...entity,
-          authority: entity.authority ?? placementAuthority(entity), map: entity.map, actor: entity.actor, x: entity.x, y: entity.y
+          authority: entity.authority, map: entity.map, actor: entity.actor, x: entity.x, y: entity.y
         }
       }
     });

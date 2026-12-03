@@ -469,7 +469,7 @@ export class WorldInteractionCoordinator {
       if (!point) throw new Error('附近没有可以召唤商人的空位');
       let serial = 1;
       while (session.storyWorld.entity(`lamp-merchant-${serial}`)) serial++;
-      const entity: EntityPlacement & { map: string } = { id: `lamp-merchant-${serial}`, actor: actor.id, map: map.id, ...point };
+      const entity: EntityPlacement & { map: string } = { id: `lamp-merchant-${serial}`, actor: actor.id, map: map.id, authority: 'story', ...point };
       character = host.createActor(entity);
       movement.place(character, point);
       registerLampMerchant(session, entry, entity);

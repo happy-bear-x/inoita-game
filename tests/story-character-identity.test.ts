@@ -3,12 +3,13 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import type {Campaign} from '../src/domain/campaign.ts';
 import {Session} from '../src/domain/session.ts';
+import {parseCampaign} from '../src/application/content-validation.ts';
 import {StoryDirector,type StoryUI} from '../src/domain/story-director.ts';
 import type {StoryStage} from '../src/domain/story-performance.ts';
 import {resolveStoryScene} from '../src/domain/story-scene.ts';
 import {stageSnapshot} from './helpers/story-stage.ts';
 
-const campaign=JSON.parse(readFileSync(new URL('../public/content/campaign.json',import.meta.url),'utf8')) as Campaign;
+const campaign=parseCampaign(JSON.parse(readFileSync(new URL('../public/content/campaign.json',import.meta.url),'utf8')));
 
 test('four native goblins keep all four registered locations after saving, moving and removing one',()=>{
   const session=new Session(campaign);
@@ -26,10 +27,10 @@ test('four native goblins keep all four registered locations after saving, movin
 
 test('moving and hiding one character leaves a different character with the same appearance in place',()=>{
   const session=new Session(campaign),base=[
-    {id:'north',characterId:'north-guard',actor:'guard',x:24,y:24},
-    {id:'south',characterId:'south-guard',actor:'guard',x:24,y:72},
+    {id:'north',characterId:'north-guard',actor:'guard',authority:'static' as const,x:24,y:24},
+    {id:'south',characterId:'south-guard',actor:'guard',authority:'static' as const,x:24,y:72},
   ];
-  session.storyWorld.apply({kind:'place',entity:{id:'quest-npc-located-north',characterId:'north-guard',actor:'guard',map:'village',x:72,y:24}});
+  session.storyWorld.apply({kind:'place',entity:{id:'quest-npc-located-north',characterId:'north-guard',actor:'guard',authority:'registered',map:'village',x:72,y:24}});
   assert.deepEqual(session.storyWorld.projectEntities('village',base).map(entity=>[entity.characterId,entity.x,entity.y]),
     [['south-guard',24,72],['north-guard',72,24]]);
   session.storyWorld.apply({kind:'actor-visibility',map:'village',actor:'guard',characterId:'north-guard',visible:false});

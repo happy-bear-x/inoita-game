@@ -1,23 +1,23 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import type { Campaign } from '../src/domain/campaign.ts';
 import type { WorldMap } from '../src/domain/content.ts';
 import { StoryWorldState } from '../src/domain/story-world.ts';
 import { generateMapEntities } from '../src/domain/scene-visit.ts';
 import type { SpringCatalog } from '../src/domain/springs.ts';
 import { resolveStoryScene } from '../src/domain/story-scene.ts';
 import type { SceneSnapshot } from '../src/domain/scene-snapshot.ts';
+import { parseCampaign } from '../src/application/content-validation.ts';
 
 const read = <T>(name: string): T => JSON.parse(readFileSync(new URL(`../public/content/${name}.json`, import.meta.url), 'utf8')) as T;
-const campaign = read<Campaign>('campaign');
+const campaign = parseCampaign(read('campaign'));
 const map = read<WorldMap>('maps/training-dungeon-one');
 
 test('script bindings retain the complete projected scene including gates chests and springs', () => {
   const world = new StoryWorldState();
   world.apply({ kind: 'remove-character', map: map.id, characterId: 'npc-376', all: true });
   world.apply({ kind: 'place', scope: 'visit', entity: {
-    id: 'quest-npc-located-npc-62', map: map.id, actor: 'berkel-soldier-48d3f50d', characterId: 'npc-62', x: 328, y: 440
+    id: 'quest-npc-located-npc-62', map: map.id, actor: 'berkel-soldier-48d3f50d', characterId: 'npc-62', authority: 'registered', x: 328, y: 440
   } });
   const visit=world.visit+1;
   const base=generateMapEntities(map,campaign,read<SpringCatalog>('springs'),1,()=>0);
@@ -46,7 +46,7 @@ test('Lehman events 47→48→49 retain each map portal through consecutive stag
     const entities=world.projectEntities(id,generateMapEntities(map,campaign,springs,1,()=>0),campaign.placements,world.visit+1);
     return {map:id,actors:[{id:'player',actor:campaign.start.actor,x:360,y:408,facing:'south' as const,visible:true},
       ...entities.map(entity=>({id:'entity:'+entity.id,worldEntityId:entity.id,actor:entity.actor,characterId:entity.characterId,
-        x:entity.x,y:entity.y,flip:entity.flip,facing:'south' as const,visible:world.visible(entity.id,world.visit+1)}))]};
+        authority:entity.authority,x:entity.x,y:entity.y,flip:entity.flip,facing:'south' as const,visible:world.visible(entity.id,world.visit+1)}))]};
   };
   let snapshot=resolveStoryScene({type:'stage',map:map.id,x:360,y:408,facing:'south',playerVisible:true,cast:[]},fresh(map.id));
   const checked=new Set<string>();

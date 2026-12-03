@@ -335,7 +335,7 @@ test('cinematic travel retains formal world and only explicit bindings become wo
   await run.presenter.finish(true, signal);
   assert.equal(run.world.map!.id, 'home'); assert.equal(run.world.player!.container.x, 10);
   assert.equal(run.released(), 0, 'final frame remains while runtime commits and projects');
-  assert.deepEqual(run.presenter.getWorldChanges(), [{ id: 'persistent-guard', map: 'hall', actor: 'guard', x: 60, y: 70, facing: 'west', visible: true }]);
+  assert.deepEqual(run.presenter.getWorldChanges(), [{ id: 'persistent-guard', map: 'hall', actor: 'guard', authority: 'story', x: 60, y: 70, facing: 'west', visible: true }]);
   const saved = run.presenter.captureStage()!; saved.cast[0].x = 999;
   assert.equal(run.presenter.captureStage()!.cast[0].x, 60);
   await run.presenter.release(); assert.equal(run.released(), 1);
@@ -820,7 +820,7 @@ test('skipping keeps logical positions without rebuilding the stage and flush pa
   assert.equal(run.rendered(),painted,'纯走位不碰画面');
   const walked=run.presenter.captureStage()!.cast.find(member=>member.id==='guard')!;
   assert.deepEqual([walked.x,walked.y],[100,120],'逻辑走位写进快照');
-  assert.deepEqual(run.presenter.getWorldChanges(),[{id:'persistent-guard',map:'remote',actor:'guard',
+  assert.deepEqual(run.presenter.getWorldChanges(),[{id:'persistent-guard',map:'remote',actor:'guard',authority:'story',
     x:100,y:120,facing:'south',visible:true}],'正式世界仍能拿到跳过期间的逻辑走位');
   await run.presenter.flushStage(signal);
   assert.equal(run.rendered(),painted+1,'选择或任务弹窗前补画一次');

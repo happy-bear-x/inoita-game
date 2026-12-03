@@ -60,7 +60,7 @@ test('reuse preserves canonical instance and real outfit while explicit create k
     actor('entity:original',{actor:'soldier',characterId:'soldier-character',worldEntityId:'original',appearance})
   ]));
   snapshot=applyStorySceneAction(snapshot,{type:'world-object',target:'soldier',mode:'reuse',command:{kind:'place',entity:{
-    id:'registered',actor:'soldier',characterId:'soldier-character',map:'camp',x:30,y:40}}});
+    id:'registered',actor:'soldier',characterId:'soldier-character',authority:'story',map:'camp',x:30,y:40}}});
   assert.equal(boundSceneActor(snapshot,'soldier')?.id,'entity:original');
   assert.equal(boundSceneActor(snapshot,'soldier')?.worldEntityId,'registered');
   assert.deepEqual(boundSceneActor(snapshot,'soldier')?.appearance,appearance);
@@ -289,8 +289,8 @@ test('a registered location wins over the older static copy of the same characte
   const snapshot=resolveStoryScene(stage([
     member('boulder',{actor:'boulder',characterId:'npc-100',x:520,y:88}),
   ]),source([
-    actor('entity:boulder2-static',{actor:'boulder',characterId:'npc-100',worldEntityId:'boulder2-static',x:504,y:72}),
-    actor('entity:quest-npc-located-npc-100',{actor:'boulder',characterId:'npc-100',worldEntityId:'quest-npc-located-npc-100',x:520,y:88}),
+    actor('entity:boulder2-static',{actor:'boulder',characterId:'npc-100',worldEntityId:'boulder2-static',authority:'static',x:504,y:72}),
+    actor('entity:quest-npc-located-npc-100',{actor:'boulder',characterId:'npc-100',worldEntityId:'quest-npc-located-npc-100',authority:'registered',x:520,y:88}),
   ]));
   const registered=snapshot.scene.actors.find(candidate=>candidate.worldEntityId==='quest-npc-located-npc-100')!;
   const stale=snapshot.scene.actors.find(candidate=>candidate.worldEntityId==='boulder2-static')!;
@@ -341,7 +341,7 @@ test('show clears a pending entrance; world-object placement stays a pure object
   const afterShow=boundSceneActor(shown,'boss')!;
   assert.deepEqual([afterShow.visible,afterShow.stageHidden],[true,undefined]);
   const placed=applyStorySceneAction(hidden,{type:'world-object',target:'boss',mode:'reuse',command:{kind:'place',entity:{
-    id:'boss-registered',map:'camp',actor:'boss',characterId:'boss-character',x:60,y:70}}});
+    id:'boss-registered',map:'camp',actor:'boss',characterId:'boss-character',authority:'registered',x:60,y:70}}});
   const afterPlace=boundSceneActor(placed,'boss')!;
   assert.equal(afterPlace.visible,true);
   assert.equal(afterPlace.stageHidden,true,'world-object 只放置物件，不算角色出场');

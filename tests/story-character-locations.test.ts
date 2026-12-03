@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { stageSnapshot } from './helpers/story-stage.ts';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import type {Campaign} from '../src/domain/campaign.ts';
 import {Session} from '../src/domain/session.ts';
 import {StoryRuntime} from '../src/domain/story-runtime.ts';
-const campaign=JSON.parse(readFileSync(new URL('../public/content/campaign.json',import.meta.url),'utf8')) as Campaign;
+import {parseCampaign} from '../src/application/content-validation.ts';
+const campaign=parseCampaign(JSON.parse(readFileSync(new URL('../public/content/campaign.json',import.meta.url),'utf8')));
 
 test('the native uniform event registers Gunther at the native location and later unregistering removes him',async()=>{
   const session=new Session(campaign),quest=campaign.quests.find(quest=>quest.id==='quest-18')!;
@@ -35,8 +35,8 @@ test('the native uniform event registers Gunther at the native location and late
 
 test('a registered location moves an existing map actor without creating a second colliding instance',()=>{
   const session=new Session(campaign);
-  const base={id:'native-elder',actor:'elder',x:24,y:24};
-  session.storyWorld.apply({kind:'place',entity:{id:'quest-npc-located-elder',actor:'elder',map:'village',x:72,y:40}});
+  const base={id:'native-elder',actor:'elder',authority:'static' as const,x:24,y:24};
+  session.storyWorld.apply({kind:'place',entity:{id:'quest-npc-located-elder',actor:'elder',authority:'registered',map:'village',x:72,y:40}});
   const projected=session.storyWorld.projectEntities('village',[base]);
   assert.deepEqual(projected.map(entity=>[entity.id,entity.x,entity.y]),[['quest-npc-located-elder',72,40]]);
   assert.deepEqual(session.storyWorld.projectEntities('another-village',[base]),[base]);

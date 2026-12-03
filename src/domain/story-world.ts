@@ -1,6 +1,5 @@
 import { BATTLE_BUFF_KEYS, type BattleBuffKey } from './battle-semantics.ts';
 import type { EntityPlacement, Facing, MapExit, PlacementAuthority, TravelDestination } from './content.ts';
-import { placementAuthority } from './actor-authority.ts';
 
 export interface StoryEntityState {
   id: string;
@@ -187,10 +186,10 @@ export class StoryWorldState {
   enemyAvailable(map: string, enemyId: string): boolean { return !this.flags.has(JSON.stringify(['absent-enemy', map, enemyId])); }
   projectEntities(map: string, base: readonly EntityPlacement[], definitions: readonly EntityPlacement[] = base, visit = this.mapVisit): EntityPlacement[] {
     const projected = new Map<string, EntityPlacement>();
-    const located = new Set([...this.entities.values()].filter(entity => placementAuthority(entity) === 'registered' && entity.map === map && !entity.removed
+    const located = new Set([...this.entities.values()].filter(entity => entity.authority === 'registered' && entity.map === map && !entity.removed
       && (entity.mapVisit === undefined || entity.mapVisit === visit)).map(entity => entity.characterId ?? entity.actor));
     for (const entity of base) {
-      if (placementAuthority(entity) !== 'registered' && located.has(entity.characterId ?? entity.actor)) continue;
+      if (entity.authority !== 'registered' && located.has(entity.characterId ?? entity.actor)) continue;
       const stored = this.entities.get(entity.id);
       const override = stored?.mapVisit !== undefined && stored.mapVisit !== visit ? undefined : stored;
       if (override?.removed || (override?.map && override.map !== map) || !this.actorVisible(map, override?.actor ?? entity.actor, override?.characterId ?? entity.characterId, visit)) continue;
@@ -198,7 +197,7 @@ export class StoryWorldState {
     }
     for (const entity of this.entities.values()) {
       if (entity.removed || entity.map !== map || entity.mapVisit !== undefined && entity.mapVisit !== visit
-        || placementAuthority(entity) !== 'registered' && located.has(entity.characterId ?? entity.actor)
+        || entity.authority !== 'registered' && located.has(entity.characterId ?? entity.actor)
         || !entity.actor || !this.actorVisible(map, entity.actor, entity.characterId, visit) || entity.x === undefined || entity.y === undefined || projected.has(entity.id)) continue;
       projected.set(entity.id, { ...definitions.find(definition => definition.id === entity.id), ...entity, actor: entity.actor, x: entity.x, y: entity.y });
     }
@@ -228,11 +227,11 @@ export class StoryWorldState {
       case 'place': {
         const entity = command.entity;
         if (!entity.id || !entity.map || !entity.actor || !Number.isFinite(entity.x) || !Number.isFinite(entity.y)) throw new Error('剧情角色位置无效');
-        if (placementAuthority(entity) === 'registered' && entity.characterId)
+        if (entity.authority === 'registered' && entity.characterId)
           for (const [id, other] of this.entities)
-            if (placementAuthority(other) === 'story' && other.characterId === entity.characterId && other.map === entity.map && !other.removed) this.entities.delete(id);
+            if (other.authority === 'story' && other.characterId === entity.characterId && other.map === entity.map && !other.removed) this.entities.delete(id);
         this.entities.set(entity.id, {
-          ...this.entities.get(entity.id), ...entity, authority: placementAuthority(entity), removed: false,
+          ...this.entities.get(entity.id), ...entity, authority: entity.authority, removed: false,
           mapVisit: command.scope === 'visit' ? this.mapVisit + (entity.map !== this.location?.map ? 1 : 0) : undefined
         });
         if (entity.visible !== false && entity.characterId) {
@@ -242,7 +241,7 @@ export class StoryWorldState {
         return;
       }
       case 'remove-character': {
-        const registered = [...this.entities.values()].some(entity => placementAuthority(entity) === 'registered'
+        const registered = [...this.entities.values()].some(entity => entity.authority === 'registered'
           && entity.characterId === command.characterId && entity.map === command.map && !entity.removed);
         for (const entity of this.entities.values()) if (entity.characterId === command.characterId && entity.map === command.map && !entity.removed) {
           entity.removed = true; if (!command.all && !registered) break;

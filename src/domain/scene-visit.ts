@@ -4,7 +4,6 @@ import { rollPlacement } from './chests.ts';
 import type { EntityPlacement, WorldIndex, WorldMap } from './content.ts';
 import type { DropCatalog } from './drops.ts';
 import { authoredPlacements, baseMapEntities, placementMayBeInactive, resolveMapActors } from './map-placement.ts';
-import { placementAuthority } from './actor-authority.ts';
 import { NavigationWorld, mirroredCollision } from './navigation-world.ts';
 import { choosePartyLanding } from './party-placement.ts';
 import { QuestEnemyWatch } from './quest-enemies.ts';
@@ -27,10 +26,10 @@ interface SceneVisitInputs {
 export function generateMapEntities(map: WorldMap, campaign: Campaign, springs: SpringCatalog, level: number, random: () => number,
   active: (entity: EntityPlacement) => boolean = () => true): EntityPlacement[] {
   const authored = authoredPlacements(map, campaign);
+  if (authored.some(entity => entity.authority === undefined)) throw new Error(`剧情摆放缺少 authority：${map.id}`);
   const placed = baseMapEntities(map, campaign, active)
-    .map(entity => rollPlacement(entity, random)).filter(entity => entity !== undefined)
-    .map(entity => ({ ...entity, authority: 'static' as const }));
-  return [...placed, ...authored.map(entity => ({ ...entity, authority: placementAuthority(entity) }))].map(entity => entity.spring
+    .map(entity => rollPlacement(entity, random)).filter(entity => entity !== undefined);
+  return [...placed, ...authored].map(entity => entity.spring
     ? { ...entity, actor: rollSpring(springs, level, random).id } : { ...entity });
 }
 
@@ -57,7 +56,7 @@ export function prepareSceneVisit(inputs: SceneVisitInputs, map: WorldMap, playe
       && !(original.chest && session.chests.isOpened(map.id, entity.id, session.storyWorld.isPlaced(entity.id)));
     return {
       id: `entity:${entity.id}`, actor: entity.actor, worldEntityId: entity.id, characterId: entity.characterId,
-      authority: placementAuthority(entity),
+      authority: entity.authority,
       x: entity.x, y: entity.y,
       facing: session.storyWorld.entity(entity.id)?.facing ?? (entity.flip && appearance.clips['idle-east'] ? 'east' : 'south'),
       visible, flip: entity.flip,

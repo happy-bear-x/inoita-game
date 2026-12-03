@@ -2,7 +2,6 @@ import type { SceneActorState, SceneSnapshot } from './scene-snapshot.ts';
 import type { PerformanceAction, StoryCastMember, StoryStage, StoryStageSnapshot } from './story-performance.ts';
 import { faceTarget } from './basic-attack.ts';
 import { assertUniqueActorInstances } from './actor-census.ts';
-import { placementAuthority } from './actor-authority.ts';
 
 /** 原版用 2048/2048 表示演员还没放进地图；读取时它等价于 `unpositioned`。 */
 const UNPOSITIONED_COORDINATE = 2048;
@@ -24,7 +23,7 @@ export function findSceneActor(scene: SceneSnapshot, member: StoryCastMember): S
   const positioned = matches.filter(actor => !actor.unpositioned);
   const candidates = positioned.length ? positioned : matches;
   if (candidates.length <= 1) return candidates[0];
-  const registered = candidates.filter(actor => placementAuthority(actor) === 'registered');
+  const registered = candidates.filter(actor => actor.authority === 'registered');
   if (registered.length === 1) return registered[0];
   const hasDeclarationPosition = !member.unpositioned && Number.isFinite(member.x) && Number.isFinite(member.y)
     && !(member.x === UNPOSITIONED_COORDINATE && member.y === UNPOSITIONED_COORDINATE);
@@ -96,7 +95,7 @@ function newId(scene: SceneSnapshot, alias: string): string {
 function actorFrom(member: StoryCastMember, id: string): SceneActorState {
   return {
     id, actor: member.actor, characterId: member.characterId, worldEntityId: member.worldEntityId,
-    authority: member.worldEntityId ? undefined : 'story',
+    authority: member.authority ?? 'story',
     memberId: member.memberId, enemyId: member.enemyId, x: member.x, y: member.y, facing: member.facing,
     visible: member.visible, unpositioned: member.unpositioned
   };
@@ -186,7 +185,7 @@ export function resolveStoryScene(declaration: StoryStage, source: SceneSnapshot
   for (const member of declaration.cast) {
     const boundId = bindings.find(([alias]) => alias === member.id)?.[1];
     const actor = boundId ? scene.actors.find(candidate => candidate.id === boundId) : undefined;
-    const registered = !!actor && placementAuthority(actor) === 'registered';
+    const registered = !!actor && actor.authority === 'registered';
     if (!actor || (!registered && (!actor.id.startsWith('member:') || actor.memberId === 'player'))) continue;
     for (const other of scene.actors) {
       if (other === actor || boundIds.has(other.id) || !other.worldEntityId || other.removed) continue;
@@ -239,7 +238,7 @@ export function applyStorySceneAction(previous: StoryStageSnapshot, action: Perf
         ?? (action.mode !== 'create' && member ? findSceneActor(state.scene, member) : undefined);
       if (!actor) {
         actor = {
-          id: `entity:${entity.id}`, actor: entity.actor!, worldEntityId: entity.id,
+          id: `entity:${entity.id}`, actor: entity.actor!, worldEntityId: entity.id, authority: entity.authority,
           characterId: entity.characterId, x: entity.x!, y: entity.y!, facing: entity.facing ?? 'south', visible: true
         };
         if (state.scene.actors.some(other => other.id === actor!.id)) actor.id = newId(state.scene, entity.id);
@@ -247,7 +246,8 @@ export function applyStorySceneAction(previous: StoryStageSnapshot, action: Perf
       }
       const appearanceChanged = actor.actor !== entity.actor;
       Object.assign(actor, {
-        actor: entity.actor!, worldEntityId: entity.id, characterId: entity.characterId, x: entity.x!, y: entity.y!,
+        actor: entity.actor!, worldEntityId: entity.id, authority: entity.authority ?? actor.authority,
+        characterId: entity.characterId, x: entity.x!, y: entity.y!,
         facing: entity.facing ?? actor.facing, visible: entity.visible !== false, unpositioned: false, removed: false
       });
       delete actor.alpha;

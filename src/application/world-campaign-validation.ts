@@ -1,18 +1,18 @@
-import { placementAuthority } from '../domain/actor-authority.ts';
 import type { BattleCatalog } from '../domain/battle.ts';
 import { BATTLE_BUFF_KEYS } from '../domain/battle-semantics.ts';
 import type { Campaign } from '../domain/campaign.ts';
 import { PRIMARY_STATS, type CharacterStatsCatalog } from '../domain/character-stats.ts';
 import type { CompanionGenerationRules } from '../domain/companion-progression.ts';
-import { STORY_POSE_NAMES, type DialogueAction, type MapWeatherPlacement, type WorldIndex, type WorldMap } from '../domain/content.ts';
+import { STORY_POSE_NAMES, type DialogueAction, type MapWeatherPlacement, type PlacementAuthority, type WorldIndex, type WorldMap } from '../domain/content.ts';
 import { blockedNormalAcquisitionIds, EQUIPMENT_SLOTS, reservedAcquisitionIds, type ItemCatalog } from '../domain/items.ts';
 import { PARTY_SKILL_USES, type CompanionCatalog, type CompanionDefinition } from '../domain/party.ts';
 import type { QuestFact } from '../domain/quest-book.ts';
 import { storyConditionReferences, type StoryCondition } from '../domain/story-condition.ts';
-import { STORY_TRIGGER_SOURCES, validateStoryGraph, type StoryCommand, type StoryNodeRef } from '../domain/story-graph.ts';
+import { STORY_TRIGGER_SOURCES, validateStoryGraph, type StoryCommand, type StoryNode, type StoryNodeRef } from '../domain/story-graph.ts';
 import { performanceTargets, type PerformanceAction, type StoryCastMember } from '../domain/story-performance.ts';
 import type { StoryEncounter } from '../domain/story-world.ts';
 import { WEATHER_KINDS, WEATHER_MAX_COUNT } from '../domain/weather.ts';
+import { resolvePlacementAuthority } from './placement-authority.ts';
 import {
   actor,
   array,
@@ -267,6 +267,7 @@ const member = shape<StoryCastMember>({
   id: text,
   actor: text,
   characterId: optional(text),
+  authority: optional(oneOf('registered', 'npc', 'story', 'static')),
   enemyId: optional(text),
   memberId: optional(text),
   binding: optional(oneOf('world')),
@@ -594,6 +595,48 @@ function validateQuestDependencies(result: Campaign, questIds: Set<string>): voi
   for (const id of questIds) visit(id);
 }
 
+type PresentationAction = StoryNode['presentation'][number];
+
+function normalizePlacementAuthority(
+  entity: { id: string; authority?: PlacementAuthority },
+  known: Map<string, PlacementAuthority>,
+): void {
+  const authority = entity.authority ?? resolvePlacementAuthority(entity);
+  entity.authority = authority;
+  known.set(entity.id, authority);
+}
+
+function collectPlaceAuthorities(
+  actions: readonly PresentationAction[],
+  known: Map<string, PlacementAuthority>,
+): void {
+  for (const action of actions) {
+    if (action.type === 'world-object') {
+      if (action.command.kind === 'place') normalizePlacementAuthority(action.command.entity, known);
+    } else if (action.type === 'parallel') {
+      collectPlaceAuthorities(action.actions, known);
+    }
+  }
+}
+
+function normalizeCastAuthority(member: StoryCastMember, known: Map<string, PlacementAuthority>): void {
+  if (member.worldEntityId === undefined) return;
+  member.authority ??= known.get(member.worldEntityId) ?? resolvePlacementAuthority({ id: member.worldEntityId });
+}
+
+function collectCastAuthorities(
+  actions: readonly PresentationAction[],
+  known: Map<string, PlacementAuthority>,
+): void {
+  for (const action of actions) {
+    if (action.type === 'stage') {
+      for (const member of action.cast) normalizeCastAuthority(member, known);
+    } else if (action.type === 'parallel') {
+      collectCastAuthorities(action.actions, known);
+    }
+  }
+}
+
 export function parseCampaign(value: unknown): Campaign {
   campaignSchema(value, 'campaign');
   const result = structuredClone(value) as Campaign;
@@ -621,11 +664,18 @@ export function parseCampaign(value: unknown): Campaign {
   validateCampaignReferences(result, questIds, eventIds);
   validateQuestDependencies(result, questIds);
   for (const enemy of result.enemyPlacements ?? []) requireValue(questIds.has(enemy.activeQuest), enemy.id, '任务敌人引用了不存在的任务');
-  for (const item of [...result.placements, ...result.mapEntryPlacements ?? []]) item.authority ??= placementAuthority(item);
-  for (const script of Object.values(result.scripts)) {
-    for (const node of script.nodes) {
-      for (const command of node.commands) if (command.type === 'world' && command.command.kind === 'place') command.command.entity.authority ??= placementAuthority(command.command.entity);
+  const authorities = new Map<string, PlacementAuthority>();
+  for (const item of [...result.placements, ...result.mapEntryPlacements ?? []]) normalizePlacementAuthority(item, authorities);
+  const nodes = Object.values(result.scripts).flatMap(script => script.nodes);
+  for (const node of nodes) {
+    for (const command of node.commands) {
+      if (command.type === 'world' && command.command.kind === 'place') normalizePlacementAuthority(command.command.entity, authorities);
     }
+    collectPlaceAuthorities(node.presentation, authorities);
+  }
+  for (const node of nodes) {
+    collectCastAuthorities(node.presentation, authorities);
+    for (const member of node.stage?.cast ?? []) normalizeCastAuthority(member, authorities);
   }
   return result;
 }
