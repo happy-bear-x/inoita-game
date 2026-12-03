@@ -299,6 +299,12 @@ test('scene snapshot rejects ambiguous identities and invalid reconstruction dat
   }
 });
 
+test('scene snapshot rejects the legacy actor shape without ref',()=>{
+  assert.throws(()=>validateSceneSnapshot({map:'camp',actors:[
+    {id:'player',actor:'hero',x:1,y:2,facing:'south',visible:true},
+  ]}),/ref/);
+});
+
 test('scene snapshot rejects two visible actors for one world instance',()=>{
   const duplicate:SceneSnapshot={map:'camp',actors:[
     {id:'first',ref:{source:'world',map:'camp',entityId:'gate'},authority:'static',actor:'guard',x:1,y:2,facing:'south',visible:true},
