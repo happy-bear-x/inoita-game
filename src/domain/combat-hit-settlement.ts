@@ -625,7 +625,7 @@ export function applyActorBuffEffect(
   const initialized: BattleStateKey[] = [];
   const accepted = host.port.conditions.applyBuff(targetId, key, priority, applied, sourceId, state => {
     const decision = resolveStateApplication({ ...host.stateApplicationRequest(sourceId, targetId, state), kind: 'buff' }, () => host.random());
-    if (!decision.allowed) return false;
+    if (!decision.allowed) return decision.reason === 'immune' ? 'clear' : false;
     const profile = applied.stateDurationProfiles?.[state];
     if (!profile) throw new Error(`Missing state lifetime for ${key}/${state}`);
     initialized.push(state);

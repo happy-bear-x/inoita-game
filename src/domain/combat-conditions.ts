@@ -30,7 +30,7 @@ function isHarmfulPeriodicEffect(item: BuffEffect['periodic'][number]): boolean 
 export interface ConditionAppearance { states: readonly BattleStateKey[]; colors: Readonly<BuffEffect['appearanceColors']>; loops: boolean }
 export interface BuffLoopFrame { buff: BattleBuffKey; effect: string; frameAge: number }
 export interface PeriodicTick { sourceId: string; targetId: string; buffId: BattleBuffKey; stackCount: number; effect: BuffEffect['periodic'][number] }
-type InitializeBuffState = (state: BattleStateKey) => { lastActiveFrame: number } | false;
+type InitializeBuffState = (state: BattleStateKey) => { lastActiveFrame: number } | false | 'clear';
 interface FighterEquipment { offhandShield?: boolean }
 export type ResourceCapacityKey = 'maxHealth' | 'maxMana';
 export interface ResourceCapacities { maxHealth: number; maxMana: number }
@@ -222,7 +222,9 @@ export class CombatConditions {
     for (const state of effect.states) {
       if (initializeState) {
         const timing = initializeState(state);
-        if (timing) this.applyStateFrames(actorId, state, timing.lastActiveFrame, sourceId);
+        if (timing === 'clear') {
+          // 新 Buff 的免疫拒绝状态时，不要恢复上一份 Buff 留下的旧状态。
+        } else if (timing) this.applyStateFrames(actorId, state, timing.lastActiveFrame, sourceId);
         else {
           const preserved = preservedStates.get(state);
           if (preserved) this.storeState(actorId, preserved);
