@@ -463,9 +463,10 @@ export class WorldStoryProjectionSync {
     signal.throwIfAborted();
     const controlChanged = previousControl !== undefined && previousControl !== (host.combat?.controlledId ?? 'player');
     const allyBlocked = !restoredLocation && !!host.combat?.hasAllyInBlockedStoryRegion?.();
+    const stageEnded = !!stage && stage.scene.map === host.map!.id;
     const shouldResetControlled = !!(playerLocation || (!restoredLocation && (controlChanged || allyBlocked)));
-    if (!restoredLocation && (playerLocation || controlChanged || allyBlocked)) {
-      host.combat?.regroupPartyAroundHero(!!(playerLocation || controlChanged));
+    if (!restoredLocation && (playerLocation || controlChanged || allyBlocked || stageEnded)) {
+      host.combat?.regroupPartyAroundHero(!!(playerLocation || controlChanged) || stageEnded);
     }
     if (stage?.scene.map === host.map!.id) host.combat?.adoptStoryPositions(stage.scene.actors);
     host.syncControlledCharacter(shouldResetControlled);

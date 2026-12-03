@@ -118,6 +118,19 @@ test('a committed travel regroups the party once around the new hero position',a
   assert.equal(f.regroups(),1,'同一落点不重复收拢');
 });
 
+test('a same-map stage hand-back regroups the party even without a travel change',async()=>{
+  const f=fixture();f.location({map:'home',x:10,y:20,facing:'south'});
+  await f.scene.projectStoryWorld(undefined,new AbortController().signal);
+  assert.equal(f.regroups(),1);
+  await f.scene.projectStoryWorld(
+    stageSnapshot({type:'stage',map:'home',x:10,y:20,facing:'south',playerVisible:true,cast:[]}),
+    new AbortController().signal,
+  );
+  assert.equal(f.regroups(),2,'同图演出结束即使主角没位移也要收拢');
+  await f.scene.projectStoryWorld(undefined,new AbortController().signal);
+  assert.equal(f.regroups(),2,'没有新舞台时不重复收拢');
+});
+
 test('rollback and cross-map projection leave regrouping to the authoritative restore or the new scene',async()=>{
   const f=fixture();
   await f.scene.projectStoryWorld(undefined,new AbortController().signal,{map:'home',x:80,y:90,facing:'south'});
