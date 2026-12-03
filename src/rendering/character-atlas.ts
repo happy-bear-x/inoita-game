@@ -20,7 +20,6 @@ export interface CharacterAtlasFrameRef {
 
 const pageAssets = new Map<number, PendingAsset>();
 
-/** 角色图集页的纹理键前缀，用来和特效图集页区分。 */
 const CHARACTER_ATLAS_KEY_PREFIX = 'characters-atlas:';
 export function isCharacterAtlasKey(key: string): boolean {
   return key.startsWith(CHARACTER_ATLAS_KEY_PREFIX);

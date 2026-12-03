@@ -14,11 +14,9 @@ const FORTUNATE_BOX_MAX_ROLL = 49;
 const UNIQUE_BONUS_WEIGHT = 1_000;
 /** 物品等级上限与原版角色等级上限一致。 */
 const MAX_ITEM_LEVEL = 105;
-/** 装备掉落先按 100 份权重抽类别：武器 20%、防具 50%、特殊 30%。 */
 const EQUIPMENT_CLASS_ROLL_SIZE = 100;
 const WEAPON_CLASS_THRESHOLD = 20;
 const ARMOR_CLASS_THRESHOLD = 70;
-/** 装备候选只取等级上限以下 15 级；最近 5 级权重提高 3 倍。 */
 const ITEM_LEVEL_WINDOW = 15;
 const RECENT_ITEM_LEVEL_WINDOW = 5;
 const RECENT_ITEM_LEVEL_WEIGHT = 3;
@@ -463,17 +461,12 @@ function uniqueLegendaryReward(catalog: DropCatalog, stats: CharacterStatsCatalo
   return { item, grade: rolled, sockets: false, unique: true };
 }
 
-/**
- * 传说武器先按权重抽档位，再抽档内品级。前三档各自对应一段品级区间，
- * 最后一档没有品级权重，抽中它表示本次不产出传说武器。
- */
 const LEGENDARY_GRADE_TIERS = [
   { weight: 95, gradeBase: 0, gradeWeights: [383, 233, 134, 250] },
   { weight: 570, gradeBase: 4, gradeWeights: [300, 500, 200] },
   { weight: 285, gradeBase: 7, gradeWeights: [300, 500, 200] },
   { weight: 50, gradeBase: 0, gradeWeights: [] },
 ] as const;
-/** 第 0 档的第 4 个品级固定是唯一武器。 */
 const UNIQUE_LEGENDARY_GRADE = 3;
 
 function baseLegendaryReward(catalog: DropCatalog, stats: CharacterStatsCatalog, mapLevel: number, random: () => number): LegendaryReward | undefined {

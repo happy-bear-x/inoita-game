@@ -22,7 +22,6 @@ const QUALITY_STYLES: readonly QualityStyle[] = [
   { chaosTier: 'chaos', color: '#0000ff', frame: 'inventory-slot-chaos' },
   { chaosTier: 'epic-chaos', color: '#ff6c00', frame: 'inventory-slot-epic-chaos' }
 ];
-/** 品级/混沌边框生成器复用同一套帧名与颜色，避免生成器再手抄一份。 */
 export function qualityFrameSpecs(): readonly { frame: string; color: string }[] {
   return QUALITY_STYLES.map(style => ({ frame: style.frame, color: style.color }));
 }

@@ -6,10 +6,8 @@ const HIT_FLASH_BRIGHTNESS = 1.5;
 const GAMMA_OFFSET_WEIGHT = 128;
 const GAMMA_MAIN_WEIGHT = 0.5;
 
-/** 4×5 颜色矩阵：前三个通道各占一行，每行最后一列是该通道的平移量。 */
 const MATRIX_COLUMNS = 5;
 const MATRIX_TRANSLATION_COLUMN = 4;
-/** R、G、B 三个通道的主对角列；第四个通道（透明度）不参与受击提亮。 */
 const RGB_SCALE_COLUMNS = [0, 1, 2] as const;
 
 /** 原版按 screen 运算叠加 RGB；每个逻辑帧循环到下一项。 */

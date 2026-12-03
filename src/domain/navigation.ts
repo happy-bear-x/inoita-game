@@ -131,7 +131,6 @@ export function segmentBlockedByBox(
   return tMax - tMin > TILE_EDGE_EPSILON;
 }
 
-/** 静态世界实体是否充当攻击视线屏障；由内容在 `lineOfAttackBarrier` 里显式声明。 */
 export function actorBlocksLineOfAttack(actor: { lineOfAttackBarrier?: boolean }): boolean {
   return actor.lineOfAttackBarrier === true;
 }

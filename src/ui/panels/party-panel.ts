@@ -30,7 +30,6 @@ const ROSTER_ROWS = 3;
 const ROSTER_SLOTS_PER_PAGE = ROSTER_COLUMNS * ROSTER_ROWS;
 /** 每名佣兵最多两个佣兵团技能，技能页固定留两行。 */
 const GROUP_SKILL_SLOTS = 2;
-/** 名册角标：主角固定显示「主角」，其他剧情角色按是否上阵显示。 */
 function storyRoleLabel(id: string, active: readonly string[]): string {
   return id === 'player' ? '主角' : active.includes(id) ? '上阵' : '候补';
 }
@@ -68,7 +67,6 @@ export class PartyPanel {
   private readonly removeScroll: (scroll: ScrollArea) => void;
   private surface?: UiSurface;
   private selectionMarks = new Map<string, UiNode>();
-  /** 剧情角色 id → 名册角标文字；更新出战状态时直接改文字，不从键名反解 id。 */
   private readonly storyRoleSpecs = new Map<string, MenuTextSpec>();
   private deployedMarkers = new Map<string, UiNode>();
   private rosterCells = new Map<number, { id?: string; button: UiNode; portrait: UiImage }>();

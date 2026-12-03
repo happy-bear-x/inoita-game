@@ -762,7 +762,6 @@ export function facingVector(facing: Facing): { x: number; y: number } {
   }
 }
 
-/** 特效附着在角色身上的默认锚点与默认目标距离；模型与绘制层共用，避免两处各写一份。 */
 export const DEFAULT_EFFECT_ANCHOR = { x: 0, y: -4 } as const;
 export const DEFAULT_EFFECT_TARGET_DISTANCE_PX = 28;
 

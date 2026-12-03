@@ -21,7 +21,6 @@ const RGBA_PIXEL_BYTES = 4;
 const MAX_CHANNEL_VALUE = 255;
 /** 品质色按 R/G/B 三个通道给出。 */
 type Rgb = readonly [red: number, green: number, blue: number];
-/** 品质色与帧名直接复用运行时取色表：稀有度 1–4，再加大混沌两档。 */
 const colorFromHex = (hex: string): Rgb => [
   Number.parseInt(hex.slice(1, 3), 16),
   Number.parseInt(hex.slice(3, 5), 16),

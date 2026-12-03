@@ -68,7 +68,6 @@ export function selectFeedbackAssets(event: CombatHitFeedback, definition: Comba
 /** 数字图集第 0–9 帧是数字，紧接着的那一帧是 MISS 标记。 */
 export const DIGIT_FRAME_COUNT = 10;
 const MISS_DIGIT_FRAME = DIGIT_FRAME_COUNT;
-/** 每位数字向右推进 8 像素；偶数位下移 2 像素；整串再向左平移半个步长，对齐原版数字美术中心。 */
 const DIGIT_ADVANCE_PX = 8;
 const DIGIT_ALTERNATE_Y_PX = 2;
 const DIGIT_STAGGER_MS = 60;

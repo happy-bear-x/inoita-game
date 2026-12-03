@@ -14,7 +14,6 @@ import { chaosThreshold, doubleThreshold, enhancementOdds, ENHANCEMENT_ROLL_MAX 
 
 export { DEFAULT_EQUIPMENT_GRADE, PRIMARY_STATS, primaryAttributesFrom };
 export type { EnhancementRule, EquipmentGradeSeed, ItemNumbers, Modifier, ModifierRange, PrimaryAttributes, PrimaryStat };
-/** 原版比率按千分之一存：1000 表示 100.0%，显示百分比时除以 10。 */
 export const THOUSANDTHS_PER_PERCENT = 10;
 interface EquipmentGradeVariant {
   attack: number; defense: number; name: string; rarity: number; optionCount: number; socketLimit: number;

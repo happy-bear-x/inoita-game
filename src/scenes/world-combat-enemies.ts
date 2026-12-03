@@ -53,7 +53,6 @@ import {
   type WorldCombatHost,
 } from './world-combat-types.ts';
 
-/** 召回候选沿完整圆周等分取方向。 */
 const SUMMON_RECALL_ANGLE_STEP = (Math.PI * 2) / SUMMON_RECALL_DIRECTIONS;
 
 /** 敌人与召唤物运行时拥有者：独占场上敌人名单、召唤生命周期、流场缓存与压测刷怪租约。 */

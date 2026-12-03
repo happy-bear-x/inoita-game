@@ -38,7 +38,6 @@ import {
 import { scaledBuffEffect, withLifetimeFrames } from './summon-stats.ts';
 
 const HEALING_ENERGY_MAX_HEALTH_DIVISOR = 50;
-/** 火焰附伤以命中点为圆心，波及 3 格内的敌人。 */
 const ATTACK_PROC_FIRE_SPLASH_RANGE_UNITS = 3;
 
 function groupModifiersFor(host: CombatSettlementHost): Partial<Record<string, number>> {

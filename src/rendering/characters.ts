@@ -99,13 +99,11 @@ export function playCharacterLayerSequence(scene: Phaser.Scene, character: Chara
 
 const FACING_SUFFIX = /-(north|south|east|west)$/;
 
-/** 从动作名末尾取出朝向；没有朝向后缀时返回 null。 */
 export function facingFromClip(clip: string | undefined): Facing | null {
   if (!clip) return null;
   return (FACING_SUFFIX.exec(clip)?.[1] as Facing | undefined) ?? null;
 }
 
-/** 把动作名末尾的朝向替换成目标朝向；调用方需保证动作名带朝向后缀。 */
 export function clipWithFacing<T extends string>(clip: T, facing: Facing): T {
   return clip.replace(FACING_SUFFIX, `-${facing}`) as T;
 }

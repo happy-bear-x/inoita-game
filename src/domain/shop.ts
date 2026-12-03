@@ -194,7 +194,6 @@ export class Storefront {
     if (!candidates.length) return;
     return this.createOffer(candidates[this.roll(0, candidates.length - 1)], true, grade, concealed);
   }
-  /** 唯一商店货固定使用品级表里「唯一」稀有度那一档的名字。 */
   private uniqueGrade(): number {
     return this.catalog.grades.findIndex(grade => grade.rarity === RARITY_UNIQUE);
   }

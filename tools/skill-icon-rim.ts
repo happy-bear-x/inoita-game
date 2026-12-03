@@ -4,7 +4,6 @@ import { PNG } from 'pngjs';
 export const SKILL_ICON_SIZE = 75;
 export const SKILL_ICON_CENTER = 37;
 export const SKILL_RIM_INNER_RADIUS = 34.82;
-/** 75×75 圆框图标透明外边界；圆外出现非透明像素说明素材越界。 */
 const SKILL_OUTER_SOLID_RADIUS = 38.3;
 const SKILL_INNER_SHADOW_START = 33.8;
 

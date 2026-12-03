@@ -467,7 +467,6 @@ test('WorldCombat scene integration on piolren rocky mountain prevents cross-cli
 });
 
 test('world barrier classification, four-wall terrain symmetry, sub-epsilon ray crossing, and flow-field cliff seeding', () => {
-  // 1) 攻击视线屏障由内容显式标记：门/栅栏/路障/巨石/宝箱为 true，人物 NPC/泉水/开关不标记
   const world = JSON.parse(readFileSync(new URL('../public/content/world.json', import.meta.url), 'utf8')) as {
     actors: Record<string, { lineOfAttackBarrier?: boolean }>;
   };
