@@ -58,10 +58,19 @@ const expectedFrames:Record<string,number>={
   "swirling-storm": 90,
   "blood-thirst": 450,
   "storm-of-frenzy": 450,
-  "enrage": 450
+  "enrage": 450,
+  "dragon-pierce": 75,
+  "dragon-slam": 135,
+  "dragon-step": 240,
+  "flurry-thrust": 90,
+  "focus-edge": 250,
+  "gale-stance": 300,
+  "sovereign-pierce": 200,
+  "spin-storm": 120,
+  "whirl-sweep": 100
 };
 
-test('all 54 public actions retain the native duration at each of their eight ranks',()=>{
+test('all 63 public actions retain the native duration at each of their eight ranks',()=>{
   const active=Object.values(catalog.skills).filter(skill=>skill.action);
   assert.deepEqual(active.map(skill=>skill.id).sort(),Object.keys(expectedFrames).sort());
   for(const skill of active){

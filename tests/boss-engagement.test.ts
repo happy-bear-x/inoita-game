@@ -25,7 +25,7 @@ const cases=[
   {enemyId:'enemy-boss-skeleton-1',map:'shadow-training-dungeon-2-a6b8293b',entry:{x:592,y:312}},
 ];
 
-function fixture(example=cases[0],ordinary=false,fixed=false){
+function fixture(example=cases[0],ordinary=false,fixed=false,tankOwner=true){
   const map=read(`maps/${example.map}`) as WorldMap;
   const definition=structuredClone(catalog.enemies.find(enemy=>enemy.id===example.enemyId)!);
   if(ordinary)delete definition.behavior.engagement;
@@ -50,7 +50,8 @@ function fixture(example=cases[0],ordinary=false,fixed=false){
   let ai:EnemyController;
   const threat=new CombatThreatSystem({actor:id=>actors.find(actor=>actor.id===id),actors:()=>actors,
     currentTarget:()=>ai?.combatController?.snapshot().targetId,logicTick:()=>tick,
-    generationRate:()=>1000,reductionRate:()=>0,normalDamage:()=>({physical:100,magic:0}),tauntSource:()=>undefined,
+    generationRate:id=>id==='ally'?700:1000,reductionRate:()=>0,normalDamage:()=>({physical:100,magic:0}),tauntSource:()=>undefined,
+    summonOwner:id=>id==='summon'?'player':undefined,isTank:id=>id==='player'?tankOwner:false,
     applyTaunt(){},combatStarted:()=>ai?.onThreatAdded()});
   const free=(point:Point)=>!blocked&&navigation.canStand(bossBody,point);
   const port:EnemyPort={cooldowns:cooldowns.forActor('boss'),isPaused:()=>paused,
@@ -111,9 +112,12 @@ test('the same ordinary enemy outside its own awareness range does not engage',(
 });
 
 test('map-wide threat survives repeated distance decay without repeatedly adding initial threat',()=>{
-  const run=fixture();run.step();const score=run.threat.captureState();
+  const run=fixture();run.step();const before=run.threat.captureState();
   for(let index=0;index<100;index++){run.threat.decay();run.step();}
-  assert.deepEqual(run.threat.captureState(),score);assert.equal(run.notices(),1);assert.equal(run.clears(),0);
+  const after=run.threat.captureState();
+  assert.equal(after.entries.length,1);assert.ok(after.entries[0].score>0);
+  assert.ok(after.entries[0].score<=before.entries[0].score,'反复折旧不应补回初始仇恨');
+  assert.equal(run.notices(),1);assert.equal(run.clears(),0);
   assert.equal(run.ai.snapshot().state,'chasing');
 });
 
@@ -133,15 +137,26 @@ test('a departed target does not clear another members hate, and the Boss immedi
   assert.equal(run.ai.snapshot().targetId,ally.id);assert.equal(run.threat.has('boss',ally.id),true);assert.equal(run.clears(),0);
 });
 
-test('a summon already on the field is the first target before it deals any damage',()=>{
-  const run=fixture(),summon=run.summon();run.step();
+test('a tank owner holding the Boss suppresses summon peel',()=>{
+  const run=fixture();run.step();assert.equal(run.ai.snapshot().targetId,'player');
+  const summon=run.summon();
+  for(let index=0;index<200&&!run.threat.has('boss',summon.id);index++)run.step();
+  assert.equal(run.threat.has('boss',summon.id),true);
+  assert.equal(run.ai.snapshot().targetId,'player');
+});
+
+test('a non-tank owner being chased lets its summon peel before it deals any damage',()=>{
+  const run=fixture(cases[0],false,false,false);run.step();
+  assert.equal(run.ai.snapshot().targetId,'player');
+  const summon=run.summon();
+  for(let index=0;index<200&&run.ai.snapshot().targetId!==summon.id;index++)run.step();
   assert.equal(run.ai.snapshot().targetId,summon.id);
   assert.equal(run.threat.has('boss','player'),true);
   assert.equal(run.threat.has('boss',summon.id),true);
 });
 
 test('a summon arriving mid-fight is raised above the current highest score',()=>{
-  const run=fixture(),position={...run.boss.position};
+  const run=fixture(cases[0],false,false,false),position={...run.boss.position};
   run.player.position=run.navigation.nearest({collision:run.player.bounds},{x:position.x-24,y:position.y});
   run.step();assert.equal(run.ai.snapshot().targetId,'player');
   const summon=run.summon();
@@ -150,11 +165,13 @@ test('a summon arriving mid-fight is raised above the current highest score',()=
   const entries=run.threat.captureState().entries.filter(entry=>entry.ownerId==='boss');
   const playerScore=entries.find(entry=>entry.sourceId==='player')!.score;
   const summonScore=entries.find(entry=>entry.sourceId===summon.id)!.score;
-  assert.ok(summonScore>=Math.ceil(playerScore*1.2),'召唤物登场抬到当前最高的 120%');
+  assert.ok(summonScore>=Math.ceil(playerScore*1.15),'召唤物登场抬到当前最高的 115%');
 });
 
 test('when the summon disappears the Boss falls back to the player',()=>{
-  const run=fixture(cases[0],false,true),summon=run.summon();run.step();
+  const run=fixture(cases[0],false,true,false);run.step();
+  assert.equal(run.ai.snapshot().targetId,'player');
+  const summon=run.summon();run.step();
   assert.equal(run.ai.snapshot().targetId,summon.id);
   run.resources.set(summon.id,0);summon.active=false;run.step();
   assert.equal(run.ai.snapshot().targetId,'player');

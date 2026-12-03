@@ -120,7 +120,7 @@ test('同类演出的队伍成员副本按收尾规则统一移除', () => {
     }
   }
   assert.deepEqual([...kept], ['event-113'], '只有离队节点保留地图副本');
-  assert.equal(removed.size, 23);
+  assert.equal(removed.size, 21);
 });
 
 test('implicit stage bindings do not revive an entity the script removed', () => {

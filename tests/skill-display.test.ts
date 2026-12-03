@@ -40,7 +40,7 @@ test('compiled skill display reproduces every detail value, zero value and color
       }
     }
   }
-  assert.equal(rows, 4688);
+  assert.equal(rows, 5456);
 });
 
 test('compiled display and source details produce identical descriptions and level previews', () => {

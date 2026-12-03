@@ -13,12 +13,17 @@ const read=(name:string)=>JSON.parse(readFileSync(new URL(`../public/content/${n
 const battle=read('battle') as BattleCatalog,wardrobe=read('wardrobe') as WardrobeCatalog;
 const world=read('world') as WorldIndex,companions=read('companions') as CompanionCatalog;
 const chances=[170,230,270,290,310,330,350,370];
+const areaTarget={target:'area',targetRangePx:32,targetRangeMetric:'octagonal-grid'};
 const variants={
-  'frenzy-blade':{frames:8,strike:4,swing:3,effect:'sword-swing'},
-  'frenzy-two-handed':{frames:12,strike:4,swing:4,effect:'heavy-swing'},
-  'frenzy-dagger':{frames:5,strike:2,swing:2,effect:'dagger-swing'},
-  'frenzy-staff':{frames:8,strike:7,swing:null,effect:null},
+  'frenzy-blade':{frames:8,strike:4,swing:3,effect:'sword-swing',swingOrder:'after-strike',targeting:areaTarget},
+  'frenzy-two-handed':{frames:12,strike:4,swing:4,effect:'heavy-swing',swingOrder:'after-strike',targeting:areaTarget},
+  'frenzy-dagger':{frames:5,strike:2,swing:2,effect:'dagger-swing',swingOrder:'after-strike',targeting:areaTarget},
+  'frenzy-staff':{frames:8,strike:7,swing:null,effect:null,swingOrder:'after-strike',targeting:areaTarget},
+  'frenzy-spear':{frames:12,strike:4,swing:3,effect:'spear-basic-flick',swingOrder:undefined,
+    targeting:{target:'area',targetRangePx:56,targetRangeMetric:'octagonal-grid',
+      areaShape:{kind:'sector',radiusPx:56,angleDeg:180,backSlackPx:8},maxTargets:4}},
 };
+const companionVariants=['frenzy-blade','frenzy-two-handed','frenzy-dagger','frenzy-staff'] as const;
 const facings=['north','south','east','west'] as const;
 
 test('Insanity Thrills exports only its eight learned frenzy chance values',()=>{
@@ -31,13 +36,13 @@ test('Insanity Thrills exports only its eight learned frenzy chance values',()=>
 });
 
 test('frenzy profiles preserve four fixed animations, source damage, area dispatch and post-strike swing order',()=>{
-  const profiles=wardrobe.frenzyAttacks!;assert.equal(Object.keys(profiles).length,27);
+  const profiles=wardrobe.frenzyAttacks!;assert.equal(Object.keys(profiles).length,28);
   for(const [stance,attack]of Object.entries(profiles)){
     const prefix=attack.clips.south.slice(0,-6) as keyof typeof variants,expected=variants[prefix];assert.ok(expected);
     assert.equal(attack.timing,'fixed-animation');assert.equal(attack.cycleFrames,expected.frames);
     assert.equal(attack.strikeFrame,expected.strike);assert.equal(attack.swingFrame,expected.swing);
-    assert.equal(attack.swingOrder,'after-strike');assert.deepEqual(attack.swings,expected.effect?[expected.effect]:[]);
-    assert.deepEqual(attack.targeting,{target:'area',targetRangePx:32,targetRangeMetric:'octagonal-grid'});
+    assert.equal(attack.swingOrder,expected.swingOrder);assert.deepEqual(attack.swings,expected.effect?[expected.effect]:[]);
+    assert.deepEqual(attack.targeting,expected.targeting);
     assert.deepEqual(attack.dispatch,{breaksStealth:true});assert.equal(attack.manaGemDrop,'weapon');assert.equal(attack.projectile,null);
     assert.deepEqual(attack.damage,{effect:'physical',source:'physicalAttack',
       attributeWeights:{strength:0,dexterity:0,vitality:0,intelligence:0,mentality:0},
@@ -67,7 +72,8 @@ test('frenzy uses the real staff condition and explicit no-animation waits for s
 test('every actual warrior companion has all four frenzy poses with valid source-sized PNG atlases',()=>{
   const actors=new Set(Object.values(companions.definitions).filter(member=>member.classId==='warrior').map(member=>member.actor));
   assert.ok(actors.size>0);
-  for(const id of actors)for(const [prefix,expected]of Object.entries(variants))for(const facing of facings){
+  for(const id of actors)for(const prefix of companionVariants)for(const facing of facings){
+    const expected=variants[prefix];
     const clip=world.actors[id].clips[`${prefix}-${facing}` as ClipName];assert.ok(clip,`${id}:${prefix}:${facing}`);
     assert.equal(clip.frames,expected.frames);assert.ok(clip.layers.length);
     for(const layer of clip.layers){

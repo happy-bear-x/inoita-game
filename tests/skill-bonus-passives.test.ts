@@ -60,6 +60,7 @@ function conditionMatches(condition: PassiveUnit['condition'], weaponKind: strin
   if (condition === 'weapon-short-or-long-sword') {
     return weaponKind === 'dagger' || weaponKind === 'shortsword' || weaponKind === 'longsword';
   }
+  if (condition === 'weapon-spear') return weaponKind === 'spear';
   return condition === 'weapon-mace' && weaponKind === 'mace';
 }
 
@@ -140,19 +141,19 @@ function levelTo(hero: BattleCharacter, targetLevel: number): void {
 }
 
 
-test('content exposes 37 passive-unit skills and every growth profile keeps eight ranks', () => {
+test('content exposes 43 passive-unit skills and every growth profile keeps eight ranks', () => {
   const classSkillIds = battle.classes.flatMap(character => startsWithPassiveUnits(character.id));
-  assert.equal(classSkillIds.length, 37);
-  assert.equal(new Set(classSkillIds).size, 37);
+  assert.equal(classSkillIds.length, 43);
+  assert.equal(new Set(classSkillIds).size, 43);
   const nonEmpty = classSkillIds.filter(id => battle.skills[id]!.passiveUnits!.length > 0);
-  assert.equal(nonEmpty.length, 20);
+  assert.equal(nonEmpty.length, 26);
   const empty = classSkillIds.filter(id => battle.skills[id]!.passiveUnits!.length === 0);
   assert.equal(empty.length, 17);
   const unitCount = classSkillIds.reduce((sum, id) => sum + battle.skills[id]!.passiveUnits!.length, 0);
-  assert.equal(unitCount, 27);
+  assert.equal(unitCount, 39);
   const conditions = new Set(classSkillIds.flatMap(id => battle.skills[id]!.passiveUnits!.map(unit => unit.condition)));
   assert.deepEqual([...conditions].sort(),
-    ['always', 'stealthed', 'weapon-mace', 'weapon-short-or-long-sword', 'weapon-two-handed']);
+    ['always', 'stealthed', 'weapon-mace', 'weapon-short-or-long-sword', 'weapon-spear', 'weapon-two-handed']);
   for (const growth of GROWTH_PROFILES) {
     for (const id of classSkillIds) {
       const skill = skillForGrowth(battle.skills[id]!, growth);

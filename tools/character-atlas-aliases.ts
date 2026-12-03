@@ -1,3 +1,5 @@
+// 由 npm run atlas:characters 生成，勿手改。
+// 源路径 → 规范路径；仅用于内容构建前的素材覆盖判断，不进入运行时包。
 export const CHARACTER_ATLAS_ALIASES: Readonly<Record<string, string>> = {
   "assets/characters/adventurer-simon-a81b6e1f/idle-south-normal.png": "assets/characters/adventurer-simon-a81b6e1f/idle-south-normal.png",
   "assets/characters/altar-of-covenant-e803f6da/idle-south-normal.png": "assets/characters/altar-of-covenant-e803f6da/idle-south-normal.png",

@@ -95,10 +95,11 @@ test('socket guards reject corrupt or locked equipment without changing state',(
   assert.throws(()=>bag.swapGem(weapon.id,0,source.id),/数据不完整/);
   assert.deepEqual(bag.get(weapon.id),before);
   assert.ok(bag.get(source.id));
-  const lockedId=Object.keys(items.items).find(id=>items.items[id].equipment?.locked&&catalog.equipment[id])!;bag.add(lockedId);
-  const locked=bag.entries.find(entry=>entry.item===lockedId)!;
-  setState(hero,locked.id,entry=>{entry.numbers!.sockets=1;entry.numbers!.gemModifiers=[{...gem.numbers!.modifiers[0]!}];entry.gems=[gem.item];});
-  assert.throws(()=>bag.unsocket(locked.id,0),/锁定/);
-  assert.throws(()=>bag.swapGem(locked.id,0,source.id),/锁定/);
+  const lockedId=Object.keys(items.items).find(id=>items.items[id].equipment?.locked&&catalog.equipment[id])!;
+  const lockedRule=items.items[lockedId].equipment!;
+  const locked=bag.addEquipped(lockedId,lockedRule.slot,'test-companion',lockedRule.classes[0]!,105);
+  setState(hero,locked,entry=>{entry.numbers!.sockets=1;entry.numbers!.gemModifiers=[{...gem.numbers!.modifiers[0]!}];entry.gems=[gem.item];});
+  assert.throws(()=>bag.unsocket(locked,0),/锁定/);
+  assert.throws(()=>bag.swapGem(locked,0,source.id),/锁定/);
   assert.ok(bag.get(source.id));
 });

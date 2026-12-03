@@ -43,7 +43,7 @@ test('learning condition and point balance have independent native colors',()=>{
   assert.equal(parts[1].color,'#ffffff');assert.equal(parts[2].color,'#ff0000');
 });
 
-test('all ninety skills retain both role profiles, effective row identities and every rank preview',()=>{
+test('all 105 skills retain both role profiles, effective row identities and every rank preview',()=>{
   let checked=0;
   for(const original of Object.values(catalog.skills))for(const growth of ['hero','companion'] as const){
     const skill=skillForGrowth(original,growth);
@@ -66,7 +66,7 @@ test('all ninety skills retain both role profiles, effective row identities and 
       checked++;
     }
   }
-  assert.equal(checked,1620);
+  assert.equal(checked,1890);
 });
 
 test('effect identity keeps equal or empty labels from merging separate comparison values',()=>{

@@ -10,11 +10,12 @@ const action=(id:string)=>catalog.skills[id].action!;
 
 test('public actions carry per-dispatch stealth rules including stealth and direct-launch exceptions',()=>{
   const active=Object.values(catalog.skills).filter(skill=>skill.action);
-  assert.equal(active.length,54);
-  assert.equal(active.filter(skill=>units(skill.action!).some(event=>event.dispatch?.breaksStealth)).length,52);
+  const stealthPreserving=new Set(['whist','dragon-step','focus-edge','gale-stance']);
+  assert.equal(active.length,63);
+  assert.equal(active.filter(skill=>units(skill.action!).some(event=>event.dispatch?.breaksStealth)).length,58);
   for(const skill of active)for(const event of units(skill.action!)){
     if(skill.id==='multiple-shot')assert.equal(event.dispatch,undefined);
-    else assert.equal(event.dispatch?.breaksStealth,skill.id!=='whist');
+    else assert.equal(event.dispatch?.breaksStealth,!stealthPreserving.has(skill.id));
   }
   assert.deepEqual(units(action('whist'))[0].dispatch,{breaksStealth:false,
     casterEffects:[{effect:'smoke-puff',recipient:'caster',placement:'attached'}],sound:'A_Skill_05'});

@@ -1,3 +1,4 @@
+// 由 npm run atlas:characters 生成，勿手改。
 export interface CharacterAtlasPage { key: string; file: string; data: string; frame: string; width: number; height: number }
 export const CHARACTER_ATLAS_PAGES: readonly CharacterAtlasPage[] = ([
   ["6e4c6d6683-000",906,846],
@@ -148,6 +149,7 @@ const eachRow = (groups: readonly string[], visit: (file: string, fields: string
     }
   }
 };
+// 每行：目录|名字,帧名前缀,逐帧页号（页号*连续帧数，段间用点）
 const BY_FILE_ROWS: readonly string[] = [
   "assets/characters/adventurer-simon-a81b6e1f|idle-south-normal,061e2db1b3,127*14",
   "assets/characters/altar-of-covenant-e803f6da|idle-south-normal,5b0ff1b5ea,128",
@@ -634,4 +636,4 @@ const BY_FILE_ROWS: readonly string[] = [
 const byFile: Record<string, CharacterAtlasEntry> = {};
 eachRow(BY_FILE_ROWS, (file, [prefix, pages]) => { byFile[file] = { pages: runs(pages!), prefix: prefix! }; });
 export const CHARACTER_ATLAS_BY_FILE: Readonly<Record<string, CharacterAtlasEntry>> = byFile;
-export const CHARACTER_ATLAS_SOURCE_DIGEST = "0d3a3a244fb15f4d5f8741528edfb06e90d48a3d96810b616f378e8120d71302";
+export const CHARACTER_ATLAS_SOURCE_DIGEST = "cf6ad268dfcef5409a312ea73f9b5fab15379e72db728dc6c427c23367cd599c";

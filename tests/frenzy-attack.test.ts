@@ -122,7 +122,7 @@ test('selection happens once after normal approach and area dispatch survives th
   run.actors.delete(enemy.id);run.controller.targetRemoved(enemy.id);
   assert.equal(run.controller.snapshot().state,'attacking');assert.equal(run.controller.snapshot().targetId,undefined);
   run.advance(4);run.advance(4);run.areaCallbacks[0]();
-  assert.deepEqual(run.areas,[{casterId:caster.id,basicAttack:run.selected.attack}]);
+  assert.deepEqual(run.areas,[{casterId:caster.id,basicAttack:run.selected.attack,facing:'east'}]);
   assert.equal(run.selections(),1);assert.deepEqual(run.controller.snapshot().cooldowns,{});
   run.sprite().emit('animationcomplete');assert.equal(run.controller.snapshot().state,'idle');
 });

@@ -24,7 +24,7 @@ function sceneFixture(){
   const calls:string[]=[];
   const combat={targetId:'enemy' as string|undefined,attackState:'idle' as 'idle'|'approaching'|'attacking',
     castingSkill:false,
-    attack:()=>calls.push('attack'),update(){},playerCannotMove:()=>false,movementSpeedForPlayer:()=>4,
+    attack:()=>{calls.push('attack');if(combat.targetId)combat.attackState='attacking';},update(){},playerCannotMove:()=>false,movementSpeedForPlayer:()=>4,
     cancelAttack:()=>calls.push('cancelAttack'),clearTarget:()=>calls.push('clearTarget'),cancelAmbushOnDirection(){},controlledId:'player',
     switchControl:()=>true,switchMember:()=>true};
   const worldHud={axis:{x:0,y:0},updateFps(){},updateStatus(){}};
@@ -45,6 +45,7 @@ test('the scene keeps a started attack going while the stick is at rest',()=>{
   assert.equal(attacks(),0,'没按过攻击键，站定也不会自己出手');
   scene.startBasicAttack();
   assert.equal(attacks(),1);
+  combat.attackState='idle';
   scene.update(0,16);
   assert.equal(attacks(),2,'动作空闲就自动接下一击');
   assert.ok(calls.includes('drive'),'站定时照常驱动移动');
@@ -60,10 +61,12 @@ test('an offensive skill completion starts a basic attack and searches once when
   assert.equal(calls.filter(call=>call==='attack').length,0,'其他队员的技能不替当前角色启动普攻');
   scene.offensiveSkillCompleted('player');scene.update(0,16);
   assert.equal(calls.filter(call=>call==='attack').length,1,'第一次普攻允许按普攻规则搜索目标');
+  combat.attackState='idle';
   scene.update(0,16);
   assert.equal(calls.filter(call=>call==='attack').length,1,'找不到目标不重复尝试');
   assert.equal(scene.autoAttack.active,false);
-  combat.targetId='enemy';scene.offensiveSkillCompleted('player');scene.update(0,16);scene.update(0,16);
+  combat.targetId='enemy';scene.offensiveSkillCompleted('player');scene.update(0,16);
+  combat.attackState='idle';scene.update(0,16);
   assert.equal(calls.filter(call=>call==='attack').length,3,'找到目标后继续普通连打');
 });
 
@@ -72,6 +75,7 @@ test('the scene drops the repeat when the stick moves or the target is gone',()=
   const attacks=()=>calls.filter(call=>call==='attack').length;
   scene.startBasicAttack();
   combat.targetId=undefined;
+  combat.attackState='idle';
   scene.update(0,16);
   assert.equal(attacks(),1,'目标没了不再出手');
   assert.equal(scene.autoAttack.active,false);
@@ -81,6 +85,7 @@ test('the scene drops the repeat when the stick moves or the target is gone',()=
 
   const moving=sceneFixture();
   moving.scene.startBasicAttack();
+  moving.combat.attackState='idle';
   moving.state.worldHud.axis={x:1,y:0};
   moving.scene.update(0,16);
   assert.ok(moving.calls.includes('cancelAttack'),'普攻仍会被摇杆取消');
@@ -102,6 +107,7 @@ test('the scene ignores the stick while an active skill is being released',()=>{
   assert.equal(scene.autoAttack.active,true,'技能期间保留连打状态');
 
   combat.castingSkill=false;
+  combat.attackState='idle';
   scene.update(0,16);
   assert.ok(calls.includes('cancelAttack'),'技能结束后摇杆恢复取消普攻');
   assert.ok(calls.includes('clearTarget'));
@@ -131,14 +137,16 @@ test('the attack key interacts with a nearby object before attacking',()=>{
   const calls:string[]=[];
   const nearby={actor:{},entity:{}} as unknown as NonNullable<InstanceType<typeof WorldScene>['near']>;
   let interactResult=true;
+  const combat={targetId:'enemy' as string|undefined,attackState:'idle' as 'idle'|'approaching'|'attacking',
+    attack:()=>{calls.push('attack');if(combat.targetId)combat.attackState='attacking';},
+    update(){},playerCannotMove:()=>false,movementSpeedForPlayer:()=>4,
+    cancelAttack(){},clearTarget(){},cancelAmbushOnDirection(){},controlledId:'player'};
   const scene=buildTestWorldScene(WorldScene,{
     player:{container:{x:0,y:0}},
     near:nearby,
     worldHud:{axis:{x:0,y:0},updateFps(){},updateStatus(){}},
     movement:{drive(){},stop(){}},
-    combat:{targetId:'enemy' as string|undefined,attackState:'idle' as 'idle'|'approaching'|'attacking',
-      attack:()=>calls.push('attack'),update(){},playerCannotMove:()=>false,movementSpeedForPlayer:()=>4,
-      cancelAttack(){},clearTarget(){},cancelAmbushOnDirection(){},controlledId:'player'},
+    combat,
     app:{ui:{ready:true} as never,locked:false,suspended:false,director:{busy:false} as never,session:{combatTick:0,refresh(){}} as never},
     sceneOverrides:{updateInteractionTarget(){},interact(){calls.push('interact');return interactResult;}},
   });

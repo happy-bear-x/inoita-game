@@ -134,9 +134,10 @@ test('the party tactics port reads a wounded summon from its combat snapshot',as
     enemySpawns:[{id:'foe',enemyId:'enemy-wolf-1',x:220,y:64}],
   };
   const phaserScene=fullPhaserScene();
+  const worldActors=JSON.parse(readFileSync(new URL('../public/content/world.json',import.meta.url),'utf8')).actors as Record<string,ActorDefinition>;
   const world=await createTestWorldCombat({
     hero,session,map,phaserScene,battleCatalog:catalog,
-    appOverrides:{world:{actors:{[priest.definition.actor]:priestActor,[priestActor.id]:priestActor}} as never},
+    appOverrides:{world:{actors:{...worldActors,[priest.definition.actor]:priestActor,[priestActor.id]:priestActor}} as never},
   });
   await world.combat.start();
   world.combat.attack('hell-s-pawn');
@@ -145,6 +146,10 @@ test('the party tactics port reads a wounded summon from its combat snapshot',as
   assert.ok(summon);
   const summonDef=catalog.enemies.find(enemy=>enemy.id===summon.enemyId)!;
   world.roster.setEnemyHealth(summon.key,9,summonDef);
+  const visualOf=Reflect.get(world.combat,'visualOf') as (id:string)=>{container:{x:number;y:number}}|undefined;
+  const summonVisual=visualOf.call(world.combat,summon.key)!;
+  const movement=world.scene.movement as unknown as {remove(visual:unknown):void;register(visual:unknown):void};
+  movement.remove(summonVisual);summonVisual.container.x=60;summonVisual.container.y=104;movement.register(summonVisual);
   world.combat.focusTarget('foe');
   for(let step=0;step<15;step++)world.combat.update(60,true);
   const after=world.roster.enemySnapshot(summon.key,summonDef,hero.level)!;

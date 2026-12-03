@@ -1,3 +1,4 @@
+// 由 npm run atlas:effects 生成，勿手改。
 export interface EffectAtlasPage { key: string; file: string; data: string; frame: string; width: number; height: number }
 export const EFFECT_ATLAS_PAGES: readonly EffectAtlasPage[] = ([
   ["01c608c231b6-0",1872,1884],
@@ -45,6 +46,7 @@ const eachRow = (groups: readonly string[], visit: (file: string, fields: string
     }
   }
 };
+// 每行：目录|名字,帧名前缀,逐帧页号（页号*连续帧数，段间用点）；第 n 帧名为「前缀-n」
 const BY_FILE_ROWS: readonly string[] = [
   "assets/battle-effects/agony-whip|default-add-part0,85382d7f407d,24*8",
   "assets/battle-effects/aimed-shot|default-add-part0,13f20f9c3c48,24*10|default-add-part1,a73ce9c9ed7f,24*10",
@@ -250,4 +252,4 @@ eachRow(BY_FILE_ROWS, (file, [base, pages]) => {
   byFile[file] = runs(pages!).map((page, index) => ({ page, frame: `${base}-${index}` }));
 });
 export const EFFECT_ATLAS_BY_FILE: Readonly<Record<string, readonly EffectAtlasFrame[]>> = byFile;
-export const EFFECT_ATLAS_SOURCE_DIGEST = "ab6a2f7769cdafa63120a8c47e3c241ff5682aed4f3046983d0245e74064666b";
+export const EFFECT_ATLAS_SOURCE_DIGEST = "4fb5b4050c6406ec7bcd65fc467fee26104c01c44f6f6cd99e0489b2eb8a868e";

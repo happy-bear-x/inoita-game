@@ -104,9 +104,15 @@ test('state entry stops the current actor and stealth immediately clears hostile
   await world.combat.start();
 
   const events: string[] = [];
-  const partyControllers = Reflect.get(world.combat, 'partyControllers') as Map<string, { cancel(clearTarget?: boolean): void; targetRemoved(id: string): void }>;
-  const heroAi = Reflect.get(world.combat, 'heroAi') as { disable(): void };
-  const arena = Reflect.get(world.combat, 'arena') as { key: string; controller?: { targetRemoved(id: string): void } }[];
+  const party = Reflect.get(world.combat, 'partyCoordinator') as {
+    partyControllers: Map<string, { cancel(clearTarget?: boolean): void; targetRemoved(id: string): void }>;
+    heroAi?: { disable(): void };
+  };
+  const partyControllers = party.partyControllers;
+  const heroAi = party.heroAi!;
+  const arena = (Reflect.get(world.combat, 'enemyManager') as {
+    arena: { key: string; controller?: { targetRemoved(id: string): void } }[];
+  }).arena;
   const conditions = Reflect.get(world.combat, 'conditions') as CombatConditions;
   const settlement = Reflect.get(world.combat, 'settlement') as { applyActorBuff: (...args: unknown[]) => boolean };
 
