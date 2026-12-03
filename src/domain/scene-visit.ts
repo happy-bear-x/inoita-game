@@ -56,7 +56,7 @@ export function prepareSceneVisit(inputs: SceneVisitInputs, map: WorldMap, playe
       && !(original.chest && session.chests.isOpened(map.id, entity.id, session.storyWorld.isPlaced(entity.id)));
     return {
       id: `entity:${entity.id}`, ref: { source: 'world', map: map.id, entityId: entity.id },
-      actor: entity.actor, characterId: entity.characterId, authority: entity.authority,
+      actor: entity.actor, characterId: entity.characterId, authority: entity.authority ?? 'story',
       x: entity.x, y: entity.y,
       facing: session.storyWorld.entity(entity.id)?.facing ?? (entity.flip && appearance.clips['idle-east'] ? 'east' : 'south'),
       visible, flip: entity.flip,
