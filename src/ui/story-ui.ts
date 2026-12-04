@@ -82,6 +82,8 @@ export class StoryUI {
   private request = new AbortController();
   private pendingStoryJump?: QuestStartPlan;
   private sessionSignature = '';
+  /** 商店装备表异步加载的请求序号：任何菜单打开或新请求都会让旧加载作废。 */
+  private shopRequest = 0;
   private prewarming = false;
   private resizeViewport = '';
   private readonly placeModal = (width: number, height: number): void => this.overlays.beginModal(width, height);
@@ -236,6 +238,7 @@ export class StoryUI {
   }
 
   bind(session: Session, world: WorldIndex, content: StoryInterface): void {
+    this.shopRequest++;
     this.pages.statusPage?.discardAllocation();
     this.loadReturnToDefeat = false;
     this.pendingStoryJump = undefined;
@@ -280,6 +283,7 @@ export class StoryUI {
     const { pages, overlays } = this;
     if (!this.session || !this.app.ui.ready || this.app.ui.mode !== 'game' || this.app.ui.suspended || (!this.open && this.app.ui.locked)) return;
     if (this.page !== page && pages.statusPage?.requestAllocationExit(() => this.show(page))) return;
+    this.shopRequest++;
     if (page === 'quests' && (!this.open || this.page !== page)) pages.questPanel?.reset();
     const reopening = !this.open;
     if (!this.open) { this.open = true; this.app.ui.lock(true, 'story-menu'); }
@@ -340,20 +344,45 @@ export class StoryUI {
     if (!this.session || !this.app.shops.shops[shopId] || this.app.ui.mode !== 'game') return;
     if (this.pages.statusPage?.requestAllocationExit(() => { void this.openShop(shopId, mapId); })) return;
     if (Object.keys(this.app.shops.equipment).length) { this.showShop(shopId, mapId); return; }
+    const request = ++this.shopRequest;
+    const session = this.session;
+    const world = this.world;
+    const map = this.shopMap(session, mapId);
     this.app.ui.showInstant('正在准备商店…');
     return this.ensureShopEquipment().then(() => {
-      if (!this.session || this.app.ui.mode !== 'game') return;
+      if (!this.shopRequestStillCurrent(request, session, world, map)) return;
       this.showShop(shopId, mapId);
     }).catch(error => {
-      if (this.session && this.app.ui.mode === 'game') this.app.ui.showInstant('商店准备失败');
+      if (request !== this.shopRequest || this.session !== session) return;
+      this.app.ui.showInstant('商店准备失败');
       globalThis.storyDiagnostics?.record('shop-equipment-load-error', { error });
     });
+  }
+
+  /** 商店异步加载完成时，只有会话、地图和界面都没有被接管才允许打开。 */
+  private shopRequestStillCurrent(request: number, session: Session, world: WorldIndex | undefined, map: string): boolean {
+    return request === this.shopRequest
+      && this.session === session
+      && this.world === world
+      && this.shopMap(session, map) === map
+      && this.app.ui.mode === 'game'
+      && this.app.ui.ready
+      && !this.app.ui.suspended
+      && !this.app.ui.locked
+      && !this.open;
+  }
+
+  private shopMap(session: Session, fallback: string): string {
+    return session.storyWorld.currentLocation?.map ?? fallback;
   }
 
   private showShop(shopId: string, mapId: string): void {
     this.close();
     this.pages.shopPanel = buildShopPanel(this.hostBridge, shopId, mapId);
     this.show('shop');
+    if (this.open && this.page === 'shop') return;
+    this.pages.shopPanel.destroy();
+    this.pages.shopPanel = undefined;
   }
 
   private async ensureShopEquipment(): Promise<void> {

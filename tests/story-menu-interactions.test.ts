@@ -191,7 +191,7 @@ interface MenuInternals {
   savePage?: { isSaving: boolean; isBusy: boolean; flushPendingSave(): void };
   confirmOperation(): void;
 }
-function fixture(classId = 'dark-knight') {
+function fixture(classId = 'dark-knight', options: { lazyShopEquipment?: () => Promise<ShopCatalog['equipment']> } = {}) {
   Object.assign(menuFrame,{left:0,top:0,width:1024,height:640});
   const hero = new BattleCharacter(classId, stats, items), session = new Session(campaign, undefined, undefined, items, hero, battle, stats, companions);
   const controls = new GameUI(); controls.mode = 'game'; controls.ready = true;
@@ -209,11 +209,13 @@ function fixture(classId = 'dark-knight') {
     },
   });
   const notifyExternalSaveChange = () => { for (const fn of [...storageListeners]) fn(); };
-  const app: StoryUIContext = { inputRouter, content:{shopEquipment:async()=>({})}, controlLayout:new ControlLayoutPreferences(null), keyBindings:new KeyBindingPreferences(null), ui: controls, battleCatalog: battle, storyClasses: read<StoryClassCatalog>('story-classes'), menuPanels: panels,
+  const shopCatalog = read<ShopCatalog>('shops');
+  const app: StoryUIContext = { inputRouter, content:{shopEquipment:options.lazyShopEquipment ?? (async()=>({}))}, controlLayout:new ControlLayoutPreferences(null), keyBindings:new KeyBindingPreferences(null), ui: controls, battleCatalog: battle, storyClasses: read<StoryClassCatalog>('story-classes'), menuPanels: panels,
     saves, captureSaveWorld: () => ({ ok: true, map: { id: campaign.start.map, name: '测试地图' },
       world: { location: { map: campaign.start.map, x: 16, y: 24, facing: 'south' as const }, generatedEntities: [],
         scene:{map:campaign.start.map,actors:[{id:'player',ref:{source:'party',memberId:'player'},actor:campaign.start.actor,x:16,y:24,facing:'south',visible:true}]} } }),
-    crafting:parseCrafting(read('crafting')),controlSkin: read<ControlSkin>('control-skin'), shops: read<ShopCatalog>('shops'), characterStats: stats,
+    crafting:parseCrafting(read('crafting')),controlSkin: read<ControlSkin>('control-skin'),
+    shops: options.lazyShopEquipment ? { ...shopCatalog, equipment: {} } : shopCatalog, characterStats: stats,
     changeEquipment: async (entry, slot, signal, owner = 'player') => {
       signal?.throwIfAborted(); const member = owner === 'player' ? hero : session.party!.get(owner)!;
       if (entry) session.bag.equip(entry, slot as EquipmentSlot, owner, member.classId, member.level); else session.bag.unequip(slot, owner);
@@ -4080,4 +4082,71 @@ test('关闭菜单时放行手动存档期间暂挂的自动剧情',t=>{
   f.menu.show('bag');
   f.menu.close();
   assert.equal(resumed,1,'菜单关闭后才补演暂挂的剧情');
+});
+
+function deferredEquipment() {
+  let resolve!: (equipment: ShopCatalog['equipment']) => void;
+  const promise = new Promise<ShopCatalog['equipment']>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+test('first-interaction shop opens once the lazy equipment table finishes loading', async t => {
+  const load = deferredEquipment(), f = fixture('dark-knight', { lazyShopEquipment: () => load.promise });
+  t.after(f.cleanup);
+  const opened = f.menu.openShop(f.app.shops.lampShop, '');
+  assert.ok(opened instanceof Promise, '装备表未就绪时首次交互走异步加载');
+  load.resolve(read<ShopCatalog>('shops').equipment);
+  await opened;
+  assert.equal(f.menu.menuOpen, true);
+  assert.equal(f.internals.page, 'shop');
+  assert.ok(f.internals.shopPanel, '加载完成后正常打开商店');
+});
+
+test('a shop load that finishes after another menu opened leaves that menu untouched', async t => {
+  const load = deferredEquipment(), f = fixture('dark-knight', { lazyShopEquipment: () => load.promise });
+  t.after(f.cleanup);
+  const opened = f.menu.openShop(f.app.shops.lampShop, '');
+  f.menu.show('bag');
+  assert.equal(f.internals.page, 'bag');
+  load.resolve(read<ShopCatalog>('shops').equipment);
+  await opened;
+  assert.equal(f.menu.menuOpen, true, '玩家打开的背包菜单仍在');
+  assert.equal(f.internals.page, 'bag', '商店不顶掉当前菜单');
+  assert.equal(f.internals.shopPanel, undefined, '取消的商店不留下面板对象');
+});
+
+test('a shop load from an old session is discarded after another save is bound', async t => {
+  const load = deferredEquipment(), f = fixture('dark-knight', { lazyShopEquipment: () => load.promise });
+  t.after(f.cleanup);
+  const opened = f.menu.openShop(f.app.shops.lampShop, '');
+  const otherHero = new BattleCharacter('dark-knight', stats, items);
+  f.menu.bind(new Session(campaign, undefined, undefined, items, otherHero, battle, stats, companions), world, content);
+  load.resolve(read<ShopCatalog>('shops').equipment);
+  await opened;
+  assert.equal(f.menu.menuOpen, false, '旧会话的商店不会在新档上弹窗');
+  assert.equal(f.internals.shopPanel, undefined);
+});
+
+test('a shop load is discarded after the player travels to another map', async t => {
+  const load = deferredEquipment(), f = fixture('dark-knight', { lazyShopEquipment: () => load.promise });
+  t.after(f.cleanup);
+  f.session.storyWorld.apply({ kind: 'travel', destination: { map: 'shadow-camp', x: 16, y: 24, facing: 'south' } });
+  const opened = f.menu.openShop(f.app.shops.lampShop, 'shadow-camp');
+  f.session.storyWorld.apply({ kind: 'travel', destination: { map: 'castle-base-map2-c241059c', x: 16, y: 24, facing: 'south' } });
+  load.resolve(read<ShopCatalog>('shops').equipment);
+  await opened;
+  assert.equal(f.menu.menuOpen, false, '跨图后不弹旧地图的商店');
+  assert.equal(f.internals.shopPanel, undefined);
+});
+
+test('a shop load that finishes under a story lock does not build or leak the shop panel', async t => {
+  const load = deferredEquipment(), f = fixture('dark-knight', { lazyShopEquipment: () => load.promise });
+  t.after(f.cleanup);
+  const opened = f.menu.openShop(f.app.shops.lampShop, '');
+  f.controls.lock(true, 'game');
+  load.resolve(read<ShopCatalog>('shops').equipment);
+  await opened;
+  assert.equal(f.menu.menuOpen, false);
+  assert.equal(f.internals.shopPanel, undefined, '过场锁定期间预建的面板被丢弃');
+  f.controls.lock(false, 'game');
 });
