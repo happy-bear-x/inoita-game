@@ -37,6 +37,25 @@ test('six classes expose earned and spent level points through the live session'
   }
 });
 
+test('a fallen hero keeps zero health and mana after a quest reward levels them up', () => {
+  const { hero, session } = start();
+  hero.setHealth(0);
+  hero.setMana(0);
+  session.applyStoryCommands([{ type: 'quest', command: { type: 'accept', quest: 'quest-315' } }]);
+  session.applyStoryCommands([{ type: 'quest', command: { type: 'script-complete', quest: 'quest-315' } }]);
+  assert.ok(hero.player.level > 1, '任务经验照常发放并升级');
+  assert.equal(hero.player.health, 0, '阵亡期间升级不回血');
+  assert.equal(hero.player.mana, 0, '阵亡期间升级不回蓝');
+  assert.equal(session.party!.alive('player'), false, '主角仍处于阵亡状态');
+
+  const { hero: alive } = start();
+  alive.setHealth(1);
+  alive.setMana(0);
+  alive.addExperience(alive.player.nextLevelExperience);
+  assert.equal(alive.player.health, alive.player.maxHealth, '存活角色升级照常回满');
+  assert.equal(alive.player.mana, alive.player.maxMana);
+});
+
 test('allocation previews include equipment, undo only pending points, and cancel without changing the hero', () => {
   const { hero } = start();
   hero.addExperience(hero.player.nextLevelExperience);

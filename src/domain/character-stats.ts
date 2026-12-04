@@ -370,7 +370,8 @@ export class BattleCharacter {
           maxMana: Math.max(0, scale(this.combatResourceLimits.maxMana, prevPanel.maxMana, nextPanel.maxMana)),
         };
       }
-      this.refill();
+      // 阵亡角色照常升级，但不能靠升级免费回满血蓝并原地复活。
+      if (this.health > 0) this.refill();
     }
     this.changed(); return next.gained;
   }
