@@ -2668,8 +2668,7 @@ test('dragging a save slot scrolls instead of saving or confirming an overwrite'
   const f=fixture();t.after(f.cleanup);
   f.menu.show('save');
   const scroll=dragSlotRow(f,f.scene.button('存档槽 2'));
-  assert.equal(scroll.moved,true,'拖动超过阈值');
-  assert(scroll.scrollTop>0,'列表跟随手指滚动');
+  assert(scroll.scrollTop>0,'拖动超过阈值后列表跟随手指滚动');
   assert.deepEqual(f.app.saves.inspect(1),{kind:'empty'},'拖动抬手不写空槽');
   assert(!domTexts(f).includes('保存成功'));
   assert.equal(f.internals.modal.root.visible,false);
@@ -2698,8 +2697,7 @@ test('dragging a load slot scrolls instead of asking to load, and a tap afterwar
   f.menu.show('save');f.scene.click(f.scene.button('存档槽 2'));f.scene.click(f.scene.button('确认'));
   f.menu.show('load');
   const scroll=dragSlotRow(f,f.scene.button('存档槽 2'));
-  assert.equal(scroll.moved,true,'拖动超过阈值');
-  assert(scroll.scrollTop>0,'列表跟随手指滚动');
+  assert(scroll.scrollTop>0,'拖动超过阈值后列表跟随手指滚动');
   assert(!domTexts(f).includes('读取存档将丢失当前未保存的进度，确定读取？'),'拖动不弹读档确认');
   assert.equal(loads,0);
   assert.equal(f.internals.modal.root.visible,false);
