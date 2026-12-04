@@ -405,3 +405,39 @@ test('mercenary skill books affect only the selected member and survive level re
   const saved=party.captureState();party.restoreState(saved);
   assert.equal(party.get(member.id)!.skills.skillLevels()[skill],8);
 });
+
+test('rejoining a story companion keeps a retired weapon that another owner is wearing',()=>{
+  const hero=new BattleCharacter('dark-knight',stats,items),party=new PartyRoster(hero,stats,items,catalog,()=>{});
+  const member=party.joinStory('mercenary-portia'),retiredId=party.bag.equipmentFor(member.id)['main-hand']!;
+  assert.ok(retiredId);
+  assert.equal(party.leaveStory('mercenary-portia'),true);
+  party.bag.equip(retiredId,'main-hand','companion-elsewhere','warlock',1);
+  const rejoined=party.joinStory('mercenary-portia');
+  assert.equal(party.bag.equipmentFor('companion-elsewhere')['main-hand'],retiredId,'旧武器仍穿在别人身上');
+  assert.notEqual(party.bag.equipmentFor(rejoined.id)['main-hand'],retiredId,'波蒂亚不抢别人身上的旧武器');
+  assert.equal(party.bag.equipmentItems(party.bag.equipmentFor(rejoined.id))['main-hand'],'basic-staff','波蒂亚拿本职业初始装备');
+  assert.ok(party.activeIds.includes(rejoined.id),'重逢入队成功');
+});
+
+test('rejoining a story companion never destroys an over-level locked weapon left in the bag',()=>{
+  const hero=new BattleCharacter('dark-knight',stats,items),party=new PartyRoster(hero,stats,items,catalog,()=>{});
+  const member=party.joinStory('mercenary-portia');
+  party.bag.add('crystal-orb');
+  const orb=party.bag.entries.find(entry=>entry.item==='crystal-orb')!;
+  party.bag.applyChaos(orb.id,{tier:'chaos',valuePercent:100,levelOffset:-3},party.bag.revision);
+  party.bag.equip(orb.id,'main-hand',member.id,'warlock',member.level);
+  assert.equal(party.bag.equipmentFor(member.id)['main-hand'],orb.id);
+  assert.equal(party.leaveStory('mercenary-portia'),true);
+  const purifier=Object.entries(items.items).find(([,item])=>item.use?.kind==='purify')![0];
+  party.bag.add(purifier);
+  party.bag.use(party.bag.entries.find(entry=>entry.item===purifier)!.id,orb.id);
+  party.bag.setLocked(orb.id,true);
+  const before=party.bag.get(orb.id)!;
+  assert.match(party.bag.equipProblem(orb.id,'main-hand',member.id,'warlock',member.level)??'',/需要等级/,'旧武器已超等级');
+  const rejoined=party.joinStory('mercenary-portia'),after=party.bag.get(orb.id);
+  assert.ok(after,'上锁旧武器仍保留');
+  assert.equal(after!.locked,true);
+  assert.equal(after!.enhancement,before.enhancement);
+  assert.ok(after!.numbers,'装备数值未被清空');
+  assert.equal(party.bag.equipmentItems(party.bag.equipmentFor(rejoined.id))['main-hand'],'basic-staff');
+});

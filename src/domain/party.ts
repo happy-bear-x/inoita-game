@@ -386,7 +386,7 @@ export class PartyRoster {
         const slotName = slot as EquipmentSlot;
         try { this.bag.equip(instanceId, slotName, id, definition.classId, generated.level); }
         catch {
-          if (gear[slotName]) this.bag.take(instanceId, 1);
+          // 旧装备可能已穿在别人身上或等级不足留在背包，保留原处，伙伴改用本职业初始装备。
         }
       }
       for (const [slot, item] of Object.entries(gear)) {
@@ -396,7 +396,7 @@ export class PartyRoster {
         this.bag.addEquipped(item!, slotName, id, definition.classId, generated.level);
       }
     }
-    catch (error) { this.bag.removeOwner(id, false); throw error; }
+    catch (error) { this.bag.removeOwner(id, true); throw error; }
     member.recover(); this.owned.set(id, member);
     if (source === 'mercenary') this.rosterSlots[this.rosterSlots.indexOf(null)] = id;
     else { const slot = this.slots.findIndex(value => !value); if (slot >= 0) this.slots[slot] = id; }
