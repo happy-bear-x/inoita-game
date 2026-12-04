@@ -10,7 +10,7 @@
 
 ## 红线与不变量
 
-- **可擦除语法与生成物纪律**：`.ts` 脚本由 Node 直接剥离类型运行，只写可擦除语法并通过 `npm run typecheck:tools` 与 `npm run lint:code` 校验；`dist/`、`src/generated/`、`tools/character-atlas-aliases.ts` 均由脚本产出，禁止手改；`patch-phaser.ts` 必须保持幂等锚点检查。
+- **可擦除语法与生成物纪律**：`.ts` 脚本由 Node 直接剥离类型运行；可擦除语法与代码风格由 `tools/lint-code.ts` 强制，工具类型由 `npm run typecheck:tools` 校验。`dist/`、`src/generated/`、`tools/character-atlas-aliases.ts` 都由脚本产出，不要手改；`patch-phaser.ts` 必须保持幂等锚点检查。
 - **源图隔离与无损编码**：图集打包与去重只读 `asset-source/`，编码统一走 `atlas-image.ts` 无损 WebP（角色与特效多页图集经 `AtlasImageQueue` 限并发，其余三类直调 `encodeAtlasImage`）。
 - **保留集裁剪**：`build.ts` 按 `asset-keep.ts` 并集将未引用资源移入 `asset-archive/`，缺失被引用文件必须直接令构建失败。
 - **服务降级与重启边界**：云存档初始化失败只能让 `/__cloud` 降级返回 `503`，不得拖垮静态服务（4014 / 4004）；改 `serve-built.ts`、`cloud-save-*.ts`、`diagnostic-collector.mjs` 或 `build-version.ts` 后须重启常驻服务；`.cloud-save*` 与 `.diagnostics/` 严禁进 Git。

@@ -11,11 +11,11 @@
 
 ## 红线与不变量
 
-- **禁运行时 Phaser 与模块级无环**：顶层及 `dom/`、`panels/`、`hud/` 严禁引入运行时 `phaser`（共享图集键统一取自 `application/ui-common-assets.ts`；`dom/` 仅引顶层纯视口/字样/几何模块，不反向依赖页面控制器、`panels/` 或 `hud/`）；页面只调领域层接口，不在游戏界面塞解释性说明书文案。
+- **禁运行时 Phaser 与模块级无环**：顶层及 `dom/`、`panels/`、`hud/` 不得引入运行时 `phaser`（共享图集键统一取自 `application/ui-common-assets.ts`；`dom/` 只引顶层纯视口/字样/几何模块）；跨层方向由 `tests/domain-dag-and-session-collaborators.test.ts` 强制。页面只调领域层接口，不在游戏界面塞解释性说明书文案。
 - **CSS 坐标系与显式签名更新**：统一使用 `#game-frame` CSS 像素（1×–3× 采样下布局不变，安全区只做 UI 避让）；新增菜单页必须同步注册 `STORY_MENU_PAGES` 与 `story-ui-signature.ts`，局部更新保留滚动区与顶部页签，异步操作校验请求代次丢弃迟到回调。
 - **定宽居中文字必填 `align: 'center'`**：同时带 `width` 与 `anchorX: 0.5` 的居中文字必须显式传 `align: 'center'`，防止贴左偏离按钮中心。
 - **弹层遮挡与滚动护栏**：弹层内容区一律不透明（alpha 1），打开弹层时仍须输出底层文字并用 `dim` + `occlude` 裁切相交段；滚动区统一经 `StoryUI.scroll` 登记并传 `clip`；全屏遮挡走 `DomUi.setOccluded`（跳过剧情补画用 `setSkipBackdrop` 不挡弹窗）。
-- **提示通道铁律**：严禁新增深色方框 `toast` 或任务目标 `feedbackText`；非阻塞屏幕轻提示一律走 `GameUI.showInstant`，任务接交窗走 `questPopup`，菜单底栏走 `StoryUI.notice`，菜单阻塞确认走 `drawNativeMessage`。
+- **提示通道**：非阻塞屏幕轻提示走 `GameUI.showInstant`，任务接交窗走 `questPopup`，菜单底栏走 `StoryUI.notice`，菜单阻塞确认走 `drawNativeMessage`；`toast` 与 `feedbackText` 由 `tools/lint-code.ts` 拦截。
 
 ## 关联 Wiki 与验证
 

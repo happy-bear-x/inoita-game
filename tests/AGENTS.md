@@ -17,8 +17,8 @@
 
 ## 红线与不变量
 
-- **平铺入口与可擦除语法**：`tools/test.ts` 只接受 `tests/*.test.ts` 文件参数（不带参数打印用法退出）；Node 直接剥离类型运行 `.ts`，严禁使用 `enum`、`namespace` 与构造函数参数属性。
-- **行为契约与替身同步**：断言面向外部可观察行为与状态边界，不绑死私有实现；生产共享接口新增/修改方法时同步补齐测试替身；严禁通过 `.prototype` 反射篡改生产类私有方法。
+- **平铺入口与可擦除语法**：`tools/test.ts` 只接受 `tests/*.test.ts` 文件参数（不带参数打印用法退出）。Node 直接剥离类型运行 `.ts`；平铺与可擦除语法由 `tools/lint-code.ts` 强制。
+- **行为契约与替身同步**：断言面向外部可观察行为与状态边界，不绑死私有实现；生产共享接口新增/修改方法时同步补齐测试替身；不得通过 `.prototype` 反射篡改生产类私有方法。
 - **验收纪律**：全量 `npm run test:all` 仅在用户明确要求时执行；自动化测试严禁自行启动浏览器或 headless Chrome。
 - **487 E2E 单独运行**：`quest-e2e-quests.test.ts` 与 `quest-e2e-continuous.test.ts` 不进入 `npm run test:all`；分别用 `npm run test:e2e:quests` / `npm run test:e2e:continuous` 运行，`npm run audit:story:full` 会串行跑两者。
 

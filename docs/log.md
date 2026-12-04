@@ -178,3 +178,12 @@
 - **共享状态上报模块（`src/application/status-report.ts`、`src/debug/gm-actions.ts`、`src/gm-session-bridge.ts`、`src/app.ts`、`src/application/ports.ts`）**：抽离状态摘要构建、11,000 字符预算裁剪与诊断端点上报逻辑，支持 `player-state`（不含 `gm` 字段）与 `gm-state`（含 GM 操作记录）。会话桥接始终挂载 `app.reportStatus`，退出或清理会话时清空。
 - **界面调整（`src/ui/system-page.ts`、`src/ui/panels/gm-panel.ts`）**：主菜单「系统」页新增「上报当前状态」（带单飞锁、防跨会话迟到提示，经 `GameUI.showInstant` 反馈）；GM 调试状态页移除重复的「上报当前状态」与「脱困」按钮，将「立刻完成当前任务」「穿墙」「2倍速度」上移至 `y = 180`（控制台仍保留 `gm.report()` / `gm.rescue()`）。
 - 同步更新 [debugging-and-diagnostics.md](debugging-and-diagnostics.md)、[ui-and-rendering.md](ui-and-rendering.md) 与 `src/application/AGENTS.md`。
+
+---
+
+## [2026-12-04] update | 把重复的文档规则收进 lint-code 并压缩根护栏
+
+- `tools/lint-code.ts` 新增 `no-blocking-toast`、`no-feedback-text`、`no-hardcoded-service-url`、`no-direct-scene-load`、`no-nested-test-file`；`tests/*.test.ts` 现在也检查非可擦除语法。`tests/code-lint.test.ts` 补齐对应断言。
+- 根 `AGENTS.md` 从 16.6 KB 压到 8.0 KB：删除与 `package.json` 重复的命令总表、与目录结构重复的文件说明，以及已由 `tests/domain-dag-and-session-collaborators.test.ts` 和 `tools/lint-code.ts` 强制的规则复述。
+- 各目录 `AGENTS.md` 把已被测试或门禁强制的红线改成一行指针，只保留机器无法表达的时序、所有权与业务契约。
+- 一次性排查报告移出 `docs/`，避免破坏 Wiki frontmatter 与索引约束。

@@ -12,8 +12,7 @@
 
 ## 红线与不变量
 
-- **严格单向无环（0 SCC）**：`domain/` 零 Phaser 且不引任何上层；`debug/` 不引 Phaser/UI（仅取 `application/endpoints.ts`）；`scenes/` 只编排生命周期不写业务规则。
-- **可控例外清单（严禁扩大）**：`application/` 仅 `game-audio.ts` 与 `game-timing.ts` 可引 Phaser；`rendering/` 仅 `pickup-messages.ts` 可引 `ui/item-name-color.ts` 与 `ui/dom/dom-ui.ts`；`ui/` 仅 `ui/phaser/` 保留 3 个画布适配模块。
+- **分层方向与例外**：单向无环、`domain/` 零 Phaser、各层可控例外清单都由 `tests/domain-dag-and-session-collaborators.test.ts` 强制；新增跨层依赖先改测试并说明理由，不要扩大例外。
 - **读档先准备后替换**：在独立候选会话校验并预读地图，待旧场景 `shutdown` 后再安装，中途失败保留原局。
 - **会话代次隔离**：退出或异步收尾按捕获的旧会话调用 `StoryApp.releaseSession(expected)`，严禁误清已启动的新局。
 - **移动端软键盘保护**：输入框聚焦走 `fitViewport({keepSize: true})` 不缩画布，并拦截窗口 `onblur`、关闭 `sound.pauseOnBlur` 防软键盘误停声音。

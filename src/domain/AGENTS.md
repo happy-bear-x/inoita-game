@@ -13,12 +13,11 @@
 
 ## 红线与不变量
 
-- **绝对纯净**：严禁引入 `phaser`、DOM/浏览器全局对象（如 `globalThis` / `console`，诊断一律走 `domain-diagnostics.ts`）或任何上层目录（`application`、`scenes`、`rendering`、`ui`、`debug`）。
-- **零循环依赖（0 SCC）**：目录内（含动态 `import('...')`）禁止环路；被 `session.ts`、`battle.ts`、`bag.ts`、`character-stats.ts`、`party-ai.ts`、`scene-snapshot.ts` 依赖的模块严禁反向引用它们，须提炼 `*Port` 或下沉叶子契约。
+- **纯净与无环**：`domain/` 不得引入 `phaser`、浏览器全局或任何上层目录，目录内不得有循环依赖；这条由 `tests/domain-dag-and-session-collaborators.test.ts` 强制。诊断统一走 `domain-diagnostics.ts`。
 - **事务分级**：仅合并 UI 通知走 `Session.batchNotifications`（失败不回滚）；多步原子修改走 `Session.atomic(op, touched)` 显式声明子系统（释放交付人时含 `storyWorld`）；两阶段剧情提交走 `captureStoryCommandBaseline` + `batchNotifications`，禁止深拷贝整份 `Session`。
 - **敌人名册坐标所有权**：`PlacedEnemy.spawn` 只表示落位点，AI 移动不回写；快照捕获在边界用 `positionOf` 读取实时坐标，存档 `x/y` 恢复时再成为落位点。
 - **单调修订号缓存契约**：新增写入入口必须同步递增只读修订号；严格区分 `QuestBook.version`（UI/交互复用）与 `QuestBook.stateVersion`（存档/检查点复用），以及 `enemyRevision` 与 `enemySpawnRevision`。
-- **不可变与确定性**：`StoryRuntime` 快照只替换引用不原地改写（开发/测试态冻结）；时钟与随机源经参数注入；领域层只返回结果数据，不发任何界面提示（已彻底移除 `QuestGoal.feedbackText` 与 `toast`）。
+- **不可变与确定性**：`StoryRuntime` 快照只替换引用不原地改写（开发/测试态冻结）；时钟与随机源经参数注入；领域层只返回结果数据，不发任何界面提示。
 - **核心业务铁律**：金额按铜币整数存储并经 `money.ts` 展示；`SAVE_FORMAT = 1（开发期）` 不兼容旧档、全灭禁存档、散装格严禁混入 `storyEquipment`；演员身份认 `ActorRef` 与 `authority`，不把 `characterId` 当唯一实例键。
 
 ## 关联 Wiki 与验证

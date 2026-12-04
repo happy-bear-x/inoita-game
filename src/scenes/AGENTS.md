@@ -15,7 +15,7 @@ Phaser 场景生命周期编排层：管理场景启停、转发输入并组装 
 - **世界就绪与离图冲刷**：跨场景抓快照先验 `WorldScene.worldReady()`；敌人阵亡以死亡单为唯一结算入口（禁每帧扫 0 血）；正常离图先调 `prepareToLeaveWorld()` 冲刷已确认击杀，回滚/替换会话前调 `discardPendingDefeats()` 与 `discardWorldWork()`。
 - **动态技能资源就绪**：地图内学新技能必须等 `CombatSkillAssetManager.scheduleRefresh()` 完整资源就绪后才允许起手。
 - **区域边界与交互守卫**：`source: 'near'` 近身事件仅由按键/点击 `interact()` 主动触发；`activeStoryRegions` 严禁非受控队友与召唤物踏入；同图投影或恢复落位后必须调 `syncControlledCharacter` 对齐扫掠起点与出口参考点。
-- **提示通道与压测隔离**：场景内所有非阻塞轻提示一律走 `GameUI.showInstant`（严禁 `toast`）；`app.pressureMode` 挑战压测期间严禁写入任何存档或检查点。
+- **提示通道与压测隔离**：场景内非阻塞轻提示走 `GameUI.showInstant`；`app.pressureMode` 挑战压测期间不写入任何存档或检查点。
 
 ## 关联 Wiki 与验证
 
