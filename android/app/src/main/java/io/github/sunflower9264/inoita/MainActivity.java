@@ -63,6 +63,8 @@ public class MainActivity extends Activity
     private UpdateManager updateManager;
     private long lastBackPressed;
     private boolean pageReady;
+    /** onPause 到 onResume 之间浏览器是冻结的，启动看门狗不能在这段时间走表。 */
+    private boolean paused;
     /** 页面请求的游戏帧率（30/60）；Surface 始终按它向系统投票，不跟随屏幕瞬时低刷新率。 */
     private int requestedFrameRate;
     /** 最近一次读到的屏幕实际刷新率；只用于通知页面换算限帧和日志，不回设 Surface。 */
@@ -530,6 +532,7 @@ public class MainActivity extends Activity
 
     private void startBootWatchdog() {
         mainHandler.removeCallbacks(bootWatchdog);
+        if (paused) return;
         mainHandler.postDelayed(bootWatchdog, BOOT_TIMEOUT_MS);
     }
 
@@ -585,6 +588,8 @@ public class MainActivity extends Activity
 
     @Override
     protected void onPause() {
+        paused = true;
+        stopBootWatchdog();
         if (browser != null && !browser.isClosed()) {
             // 先让页面跑完 pagehide（暂停场景、音频并落一次自动存档），再冻结浏览器。
             if (pageReady) evaluateOnPage("window.dispatchEvent(new Event('pagehide'));");
@@ -597,6 +602,7 @@ public class MainActivity extends Activity
     @Override
     protected void onResume() {
         super.onResume();
+        paused = false;
         mainHandler.removeCallbacks(pauseBrowserTask);
         if (browser != null && !browser.isClosed()) {
             browser.onResume();
@@ -607,7 +613,10 @@ public class MainActivity extends Activity
             applySurfaceFrameRate(requestedFrameRate);
         }
         hideSystemBars();
-        if (updateManager != null) updateManager.checkForUpdateOnForeground();
+        if (updateManager != null) {
+            if (updateManager.isBooting()) startBootWatchdog();
+            updateManager.checkForUpdateOnForeground();
+        }
     }
 
     @Override
