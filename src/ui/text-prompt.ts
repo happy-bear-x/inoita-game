@@ -70,10 +70,16 @@ export class TextPrompt {
     root.append(form);
     document.body.append(root);
     this.root = root; this.form = form; this.input = input;
-    input.addEventListener('input', () => {
+    const normalize = (): void => {
       const filtered = sanitizeSaveName(input.value);
       if (filtered !== input.value) input.value = filtered;
+    };
+    input.addEventListener('input', event => {
+      // 拼字过程中输入法会临时插入空格或分词撇号，回写会打断组合；等拼字结束再规范化。
+      if ((event as InputEvent).isComposing) return;
+      normalize();
     });
+    input.addEventListener('compositionend', normalize);
     form.addEventListener('submit', event => { event.preventDefault(); this.confirm(); });
     cancel.addEventListener('click', () => this.cancel());
     if (typeof document !== 'undefined') document.addEventListener('keydown', this.escape, true);

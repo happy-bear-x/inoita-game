@@ -108,7 +108,7 @@ export class CloudCredentialsInput {
     account.style.fontFamily = FONT;
     password.style.fontFamily = FONT;
 
-    account.addEventListener('input', () => {
+    const normalizeAccount = (): void => {
       const filtered = sanitizeCloudAccountInput(account.value);
       if (filtered !== account.value) {
         const cursor = account.selectionStart ?? filtered.length;
@@ -116,7 +116,13 @@ export class CloudCredentialsInput {
         account.setSelectionRange(Math.min(cursor, filtered.length), Math.min(cursor, filtered.length));
       }
       this.options.onAccount(filtered);
+    };
+    account.addEventListener('input', event => {
+      // 拼字过程中输入法会临时插入空格或分词撇号，回写会打断组合；等拼字结束再规范化。
+      if ((event as InputEvent).isComposing) return;
+      normalizeAccount();
     });
+    account.addEventListener('compositionend', normalizeAccount);
     password.addEventListener('input', () => this.options.onPassword(password.value));
     account.addEventListener('keydown', event => {
       if (event.key !== 'Enter') return;

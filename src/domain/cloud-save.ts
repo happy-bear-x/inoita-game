@@ -28,8 +28,9 @@ export function normalizeCloudAccount(value: string): string {
 }
 
 export function sanitizeCloudAccountInput(value: string): string {
-  const kept = [...normalizeCloudAccount(value)].filter(character => ACCOUNT_CHARACTER.test(character)).join('');
-  return kept.slice(0, CLOUD_ACCOUNT_MAX_LENGTH);
+  const kept = [...normalizeCloudAccount(value)].filter(character => ACCOUNT_CHARACTER.test(character));
+  // 按码点截断：扩展汉字占两个 UTF-16 码元，用字符串 slice 会把代理对劈成非法字符。
+  return kept.slice(0, CLOUD_ACCOUNT_MAX_LENGTH).join('');
 }
 
 export function validateCloudAccount(value: string): string | undefined {

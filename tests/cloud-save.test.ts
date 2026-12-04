@@ -28,6 +28,16 @@ test('account rules allow Chinese, letters, digits and underscore but not spaces
   assert.equal(cloudAccountIdentity('  Player_1  '),'player_1');
 });
 
+test('account sanitize truncates by code point without splitting surrogate pairs',()=>{
+  const exact=sanitizeCloudAccountInput('a'.repeat(CLOUD_ACCOUNT_MAX_LENGTH-1)+'𠮷');
+  assert.equal([...exact].length,CLOUD_ACCOUNT_MAX_LENGTH,'扩展汉字算一个字符');
+  assert.ok(exact.endsWith('𠮷'));
+  assert.doesNotThrow(()=>encodeURIComponent(exact),'第 24 位扩展汉字不能被截成半代理');
+  const overflow=sanitizeCloudAccountInput('a'.repeat(CLOUD_ACCOUNT_MAX_LENGTH)+'𠮷');
+  assert.equal(overflow,'a'.repeat(CLOUD_ACCOUNT_MAX_LENGTH));
+  assert.doesNotThrow(()=>encodeURIComponent(overflow));
+});
+
 test('password rules keep case and reject lengths outside 6–64',()=>{
   assert.equal(validateCloudPassword('abc123'),undefined);
   assert.equal(validateCloudPassword('AbC 123'),undefined);
