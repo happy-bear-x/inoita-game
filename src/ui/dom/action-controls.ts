@@ -9,6 +9,9 @@ import { DomButton, DomComponent, DomImage } from './components.ts';
 import { DomCooldown } from './cooldown.ts';
 
 const SLOT_HIT_RADIUS = 40;
+const SHIELD_PADDING = 8;
+const SHIELDED_CONTROLS: readonly ControlId[] = ['attack', 'swap',
+  ...Array.from({ length: SHORTCUT_SLOT_COUNT }, (_, index) => `slot-${index}` as ControlId)];
 export const QUANTITY_BADGE = {
   centerX: 32, centerY: 23, width: 38, height: 40, fontSize: 18, maxTextSize: 30
 } as const;
@@ -31,7 +34,8 @@ export class DomActionControls extends DomComponent {
   private readonly slots: Control[] = [];
   private readonly attack: Control;
   private readonly swap: Control;
-  private readonly shield: DomComponent;
+  private readonly shieldLayer: DomComponent;
+  private readonly shields: readonly DomComponent[];
   private page: readonly ShortcutSlot[] = [];
   private cooldowns: Readonly<Record<string, Cooldown>> = {};
   private readonly skin: ControlSkin;
@@ -41,9 +45,14 @@ export class DomActionControls extends DomComponent {
   constructor(parent: HTMLElement, skin: ControlSkin, handlers: ActionControlsHandlers, failed: (error: unknown) => void, assets = domAssets) {
     super(parent); this.skin = skin; this.handlers = handlers; this.failed = failed; this.assets = assets;
     Object.assign(this.element.style, { inset: '0', width: '100%', height: '100%' });
-    this.shield = new DomComponent(this);
-    Object.assign(this.shield.element.style, { pointerEvents: 'auto', touchAction: 'none' });
-    this.shield.element.setAttribute('aria-hidden', 'true');
+    this.shieldLayer = new DomComponent(this);
+    Object.assign(this.shieldLayer.element.style, { inset: '0' });
+    this.shields = SHIELDED_CONTROLS.map(() => {
+      const shield = new DomComponent(this.shieldLayer);
+      Object.assign(shield.element.style, { pointerEvents: 'auto', touchAction: 'none' });
+      shield.element.setAttribute('aria-hidden', 'true');
+      return shield;
+    });
     this.attack = this.control(CONTROL_SIZES.attack.width, [skin.button], skin['button-pressed'], () => handlers.attack(), CONTROL_SIZES.attack.height);
     for (let index = 0; index < SHORTCUT_SLOT_COUNT; index++) {
       this.slots.push(this.control(CONTROL_SIZES.slot.width, [skin['slot-shadow'], skin['slot-ring']], skin['slot-pressed'], () => this.activate(index)));
@@ -125,17 +134,11 @@ export class DomActionControls extends DomComponent {
   }
   layout(viewport: ControlViewport, overrides?: ControlLayoutOverrides): void {
     const points = resolveControlLayout(viewport, overrides);
-    const shielded: ControlId[] = ['attack', 'swap',
-      ...Array.from({ length: SHORTCUT_SLOT_COUNT }, (_, index) => `slot-${index}` as ControlId)];
-    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-    for (const id of shielded) {
+    SHIELDED_CONTROLS.forEach((id, index) => {
       const point = points[id];
-      left = Math.min(left, point.x - point.width / 2); top = Math.min(top, point.y - point.height / 2);
-      right = Math.max(right, point.x + point.width / 2); bottom = Math.max(bottom, point.y + point.height / 2);
-    }
-    const padding = 8;
-    this.shield.rect({ x: left - padding, y: top - padding,
-      width: right - left + padding * 2, height: bottom - top + padding * 2 });
+      this.shields[index]!.rect({ x: point.x - point.width / 2 - SHIELD_PADDING, y: point.y - point.height / 2 - SHIELD_PADDING,
+        width: point.width + SHIELD_PADDING * 2, height: point.height + SHIELD_PADDING * 2 });
+    });
     const place = (control: Control, id: ControlId) => {
       const point = points[id], factor = point.scale * point.userScale;
       control.button.element.style.left = `${point.x}px`; control.button.element.style.top = `${point.y}px`;

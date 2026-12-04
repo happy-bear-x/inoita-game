@@ -10,6 +10,7 @@ import { DomStatusHud } from '../src/ui/dom/status-hud.ts';
 import type { StatusHudSkin } from '../src/domain/status-hud.ts';
 import type { StoryPlayerState } from '../src/domain/story-interface.ts';
 import type { PartyActiveSnapshot } from '../src/domain/party.ts';
+import { resolveControlLayout } from '../src/ui/control-layout.ts';
 import { DomMinimap } from '../src/ui/dom/minimap.ts';
 import type { WorldMap } from '../src/domain/content.ts';
 import { MINIMAP_ASSETS } from '../src/domain/story-interface.ts';
@@ -211,20 +212,29 @@ test('wheel cooldown stays aligned with the current shortcut icon when its size 
   } finally { h.restore(); }
 });
 
-test('the wheel shield covers the gaps between action buttons', () => {
+test('each action control shields only its own hit area instead of one screen-spanning rectangle', () => {
   const h = harness();
   try {
     const assets = new DomAssets({ image: async () => ({ width: 94, height: 94 }), atlas: async () => ({ frames: {} }) });
     const skin = Object.fromEntries(CONTROL_PARTS.map(part => [part, `${part}.png`])) as ControlSkin;
     const wheel = new DomActionControls(h.parent, skin, { attack: () => {}, skill: () => {}, item: () => {}, swap: () => {} }, () => {}, assets);
-    wheel.layout({ width: 1200, height: 700, insets: { left: 12, right: 8, top: 0, bottom: 6 } });
-    const root = wheel.element as unknown as Element, shield = root.children[0], attack = root.children[1];
-    assert.equal(shield.style.pointerEvents, 'auto', '空白处由挡板接收，不再落到地图');
-    assert.equal(shield.getAttribute('aria-hidden'), 'true');
-    assert.ok(Number.parseFloat(shield.style.width) > Number.parseFloat(attack.style.width));
-    assert.ok(Number.parseFloat(shield.style.height) > Number.parseFloat(attack.style.height));
-    assert.ok(Number.parseFloat(shield.style.left) < Number.parseFloat(attack.style.left),
-      '挡板从最左的快捷位包到攻击键，按钮之间的空隙也在里面');
+    const viewport = { width: 1200, height: 700, insets: { left: 12, right: 8, top: 0, bottom: 6 } };
+    wheel.layout(viewport);
+    const root = wheel.element as unknown as Element, shields = root.children[0].children;
+    assert.equal(shields.length, 8, '攻击键、切换键和六个快捷槽各有一块自己的挡板');
+    assert.ok(shields.every(shield => shield.style.pointerEvents === 'auto' && shield.getAttribute('aria-hidden') === 'true'));
+    const contains = (shield: Element, x: number, y: number) => {
+      const left = Number.parseFloat(shield.style.left), top = Number.parseFloat(shield.style.top);
+      return x >= left && x <= left + Number.parseFloat(shield.style.width)
+        && y >= top && y <= top + Number.parseFloat(shield.style.height);
+    };
+    const points = resolveControlLayout(viewport), attack = points.attack, slot5 = points['slot-5'];
+    assert.ok(shields.some(shield => contains(shield, (attack.x + slot5.x) / 2, (attack.y + slot5.y) / 2)),
+      '攻击键和快捷轮盘之间的缝隙仍由挡板接收');
+    wheel.layout(viewport, { 'slot-0': { x: .14, y: .48 } });
+    const move = points.move;
+    assert.ok(shields.every(shield => !contains(shield, move.x, move.y)), '快捷槽拖到左侧后，摇杆和中间地图不再被整块挡板覆盖');
+    assert.ok(shields.every(shield => Number.parseFloat(shield.style.width) < 220), '每块挡板只覆盖自己的控件，不横跨屏幕');
     wheel.destroy();
   } finally { h.restore(); }
 });
