@@ -369,6 +369,7 @@
     "enchant-chaos-durability": "混沌强化卷轴只有在耐久度为0的状态下才可以使用。",
     "socket-incompatible": "该道具不适合。",
     "socket-full": "宝石孔不足。",
+    "purify-equipped-level": "请先卸下装备。",
     "craft-incompatible": "武器、防具类道具才可以进行合成。",
     "craft-needs-chaos": "深渊混沌道具只适用于混沌道具。",
     "craft-epic": "深渊混沌道具无法进行混沌合成。",

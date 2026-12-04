@@ -389,6 +389,8 @@ export class ForgePanel {
     const definition = this.bag.catalog.items[selected.item];
     this.addText('forge-purify-name', definition.name, 40, 190, 18, TEXT_COLORS.primary, 0, 0, { width: 400, wrap: 'word' });
     this.addText('forge-purify-explain', '净化后清除混沌属性，保留强化、耐久和宝石。', 40, 214, 18, TEXT_COLORS.secondary, 0, 0, { width: 400, wrap: 'word' });
+    const problem = this.bag.applicationProblem(selected.id, target.id);
+    if (problem) this.addText('forge-purify-problem', this.panels.itemMessages[problem] ?? problem, 40, 238, 18, TEXT_COLORS.danger, 0, 0, { width: 400, wrap: 'word' });
     v.button('', 139, 342, 205, 55, () => this.usePurify(selected.id), { fontSize: 20, parent: left.content, guard: left.guard }).setData('label', '确定净化');
     this.buttonText('forge-purify-confirm', '确定净化', 139, 342, 205, 55, 20);
     return 397;

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BattleCharacter, type CharacterStatsCatalog } from '../src/domain/character-stats.ts';
 import { adjacentLivingMember, PartyRoster, type CompanionCatalog } from '../src/domain/party.ts';
-import type { ItemCatalog } from '../src/domain/items.ts';
+import type { ItemCatalog, ItemInstance } from '../src/domain/items.ts';
 import type { Campaign } from '../src/domain/campaign.ts';
 import type { WorldMap } from '../src/domain/content.ts';
 import { Session } from '../src/domain/session.ts';
@@ -475,4 +475,49 @@ test('unsocketing a vitality gem trims a reserve companion current health to the
   assert.ok(member.player.maxHealth<boosted,'拆掉体力宝石后上限下降');
   assert.ok(member.player.health<=member.player.maxHealth,'拆宝石后当前血不超过上限');
   assert.equal(member.player.health,member.player.maxHealth,'满血状态裁到新上限');
+});
+
+function purifiedChaosSword(party:PartyRoster):ItemInstance{
+  party.bag.add('longsword');
+  const sword=party.bag.entries.find(entry=>entry.item==='longsword')!;
+  party.bag.applyChaos(sword.id,{tier:'chaos',valuePercent:100,levelOffset:-2},party.bag.revision);
+  return sword;
+}
+function purifyStone(party:PartyRoster):ItemInstance{
+  const item=Object.entries(items.items).find(([,definition])=>definition.use?.kind==='purify')![0];
+  party.bag.add(item);
+  return party.bag.entries.find(entry=>entry.item===item)!;
+}
+
+test('purifying an equipped chaos item is refused when it would exceed the wearer level',()=>{
+  const {party}=setup(),sword=purifiedChaosSword(party);
+  party.bag.equip(sword.id,'main-hand');
+  const stone=purifyStone(party);
+  assert.equal(party.bag.applicationProblem(stone.id,sword.id),'purify-equipped-level');
+  assert.throws(()=>party.bag.use(stone.id,sword.id),/请先卸下装备/);
+  assert.equal(party.bag.count(stone.item),1,'净化石不扣');
+  assert.ok(party.bag.get(sword.id)!.numbers!.chaos,'混沌属性保留');
+});
+
+test('purifying an equipped locked chaos item is refused for a reserve companion',()=>{
+  const {party}=setup(),member=recruit(party),sword=purifiedChaosSword(party);
+  party.bag.setLocked(sword.id,true);
+  party.bag.equip(sword.id,'main-hand',member.id,member.classId,member.level);
+  const stone=purifyStone(party);
+  assert.equal(party.bag.applicationProblem(stone.id,sword.id),'purify-equipped-level');
+  assert.throws(()=>party.bag.use(stone.id,sword.id),/请先卸下装备/);
+  assert.equal(party.bag.count(stone.item),1);
+  assert.ok(party.bag.get(sword.id)!.numbers!.chaos);
+});
+
+test('purifying an equipped chaos item succeeds when the wearer level meets the purified requirement',()=>{
+  const {hero,party}=setup();
+  hero.addExperience(29055);
+  assert.equal(hero.level,3);
+  const sword=purifiedChaosSword(party),stone=purifyStone(party);
+  party.bag.equip(sword.id,'main-hand');
+  assert.equal(party.bag.applicationProblem(stone.id,sword.id),undefined);
+  party.bag.use(stone.id,sword.id);
+  assert.equal(party.bag.count(stone.item),0);
+  assert.equal(party.bag.get(sword.id)!.numbers!.chaos,undefined,'混沌属性已净化');
 });

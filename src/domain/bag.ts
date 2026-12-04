@@ -125,6 +125,7 @@ export class Bag {
   private rules?: BagRules;
   private skillUnlocks?: SkillUnlockRules;
   private equipmentChanged?: (owner: string) => void;
+  private equipmentOwnerLevel?: (owner: string) => number | undefined;
   private countsCache?: { revision: number; value: Map<string, number> };
   private countsRebuilds = 0;
 
@@ -240,6 +241,8 @@ export class Bag {
   }
   /** 装备上的宝石或数值变化后通知穿戴者重新裁剪当前血蓝。 */
   setEquipmentChangedHook(hook: (owner: string) => void): void { this.equipmentChanged = hook; }
+  /** 注入穿戴者等级查询，用于拦截已装备物品净化后的越级穿戴。 */
+  setEquipmentOwnerLevel(resolver: (owner: string) => number | undefined): void { this.equipmentOwnerLevel = resolver; }
   addEquipped(item: string, slot: EquipmentSlot, owner: string, classId: string, level?: number): string {
     if (!this.catalog.items[item]?.equipment) throw new Error('初始装备不存在');
     const entry = this.create(item), step = this.equipStep(entry, slot, owner, classId, level, true);
@@ -498,7 +501,19 @@ export class Bag {
     if (use.kind === 'socket') {
       if (target.gems.length >= (target.numbers?.sockets ?? definition.equipment!.socketCapacity)) return 'socket-full';
     }
+    if (use.kind === 'purify') {
+      const problem = this.purifyEquippedLevelProblem(target);
+      if (problem) return problem;
+    }
     return this.rules?.targetProblem(source, target);
+  }
+  /** 净化会抹掉混沌降级词条，已穿的装备恢复原始等级后可能超过穿戴者等级。 */
+  private purifyEquippedLevelProblem(target: ItemInstance): ItemNotice | undefined {
+    const owner = this.equipmentOwnerOf(target.id);
+    if (!owner) return undefined;
+    const level = this.equipmentOwnerLevel?.(owner);
+    if (level === undefined) return undefined;
+    return equipmentLevel(this.catalog.items[target.item], { numbers: undefined }) > level ? 'purify-equipped-level' : undefined;
   }
   applicationOdds(sourceId: string, targetId: string): EnhancementOdds | undefined {
     const source = this.instances.get(sourceId), target = this.instances.get(targetId);

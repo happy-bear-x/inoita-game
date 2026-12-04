@@ -287,6 +287,7 @@ export class PartyRoster {
       if (!actor) return;
       actor.setHealth(actor.player.health); actor.setMana(actor.player.mana);
     });
+    this.bag.setEquipmentOwnerLevel(owner => owner === 'player' ? this.hero.level : this.owned.get(owner)?.level);
   }
 
   hasSharedSkill(skill: string): boolean { return this.sharedUnlockedSkills.has(skill); }
