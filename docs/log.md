@@ -187,3 +187,11 @@
 - 根 `AGENTS.md` 从 16.6 KB 压到 8.0 KB：删除与 `package.json` 重复的命令总表、与目录结构重复的文件说明，以及已由 `tests/domain-dag-and-session-collaborators.test.ts` 和 `tools/lint-code.ts` 强制的规则复述。
 - 各目录 `AGENTS.md` 把已被测试或门禁强制的红线改成一行指针，只保留机器无法表达的时序、所有权与业务契约。
 - 一次性排查报告移出 `docs/`，避免破坏 Wiki frontmatter 与索引约束。
+
+---
+
+## [2026-12-04] fix | 补 Phaser 4.2.1 Container 移除子对象时解绑销毁监听（P-004）
+
+- **运行时补丁（`tools/patch-phaser.ts`）**：新增 P-004 幂等块，把 `Container.removeHandler` 中错误的 `off(Events.DESTROY, this.remove, this)` 改为解绑 `addHandler` 实际注册的 `onChildDestroyed`，修复对象池命中特效每回收一次就泄漏一个敌人容器监听的问题。
+- **回归测试（`tests/phaser-container.test.ts`）**：从 dist 截取 `removeHandler`，用 `eventemitter3` 复现 `once('destroy', onChildDestroyed, parent)` 注册后调用移除，断言 `listenerCount` 归零；并断言重复执行补丁脚本后 bundle 不变。
+- 同步更新 [patches.md](patches.md) 的 P-004 台账与 [ui-and-rendering.md](ui-and-rendering.md) 的对象池说明。

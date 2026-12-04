@@ -4,7 +4,7 @@
 
 ## 职责分组与核心入口
 
-- **构建、校验与巡检**：`build.ts`、`content-build.ts`、`content-manifest.ts`（生产哨兵）、`validate-content.ts`、`build-version.ts`、`deploy.ts`、`patch-phaser.ts`（Phaser P-001 补丁）、`lint-wiki.ts`（Wiki 与 `AGENTS.md` 巡检）、`lint-code.ts`（AST 代码门禁）、`test.ts`、`audit-story-actors.ts`。
+- **构建、校验与巡检**：`build.ts`、`content-build.ts`、`content-manifest.ts`（生产哨兵）、`validate-content.ts`、`build-version.ts`、`deploy.ts`、`patch-phaser.ts`（Phaser P-001/P-003/P-004 补丁）、`lint-wiki.ts`（Wiki 与 `AGENTS.md` 巡检）、`lint-code.ts`（AST 代码门禁）、`test.ts`、`audit-story-actors.ts`。
 - **图集与素材裁剪**：`build-*-atlas.ts`（五类无损 WebP 图集）、`atlas-{pack,codegen,image}.ts`、`asset-source.ts`、`asset-keep.ts`、`prune-assets.ts`、`asset-report.ts`、`build-spear-class.ts`、`character-atlas-aliases.ts`。
 - **服务端与 Android 分发**：`serve-built.ts`、`cloud-save-{store,service}.ts`、`diagnostic-collector.mjs`、`diagnostics-report.ts`、`update-{key,manifest}.ts`、`verify-update.ts`、`build-apk.ts`、`verify-apk.ts`；子目录 `warrior-viewer/` 为动作工作台。
 

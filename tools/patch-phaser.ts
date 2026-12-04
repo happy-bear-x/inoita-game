@@ -210,5 +210,21 @@ if (!source.includes('P-003：图片上传 WebGL 前先走浏览器后台异步�
         File.createObjectURL(this.data, this.xhrLoader.response, 'image/png');`);
 }
 
-fs.writeFileSync(target, source);
-console.log('Phaser 4.2.1 动态缓冲、绘图缓冲失败清理与图片后台异步解码补丁已就绪');
+if (!source.includes('P-004：')) {
+  replaceOnce('容器移除子对象监听',
+    `    removeHandler: function (gameObject)
+    {
+        gameObject.off(Events.DESTROY, this.remove, this);`,
+    `    removeHandler: function (gameObject)
+    {
+        // P-004：addHandler 注册的是 onChildDestroyed，移除时也必须解绑同一个回调。
+        // 原实现解绑的是 Container 自己的 remove 方法，与注册的函数不匹配，
+        // 命中特效等对象池回收的敌人容器会一直持有监听器而无法释放。
+        gameObject.off(Events.DESTROY, this.onChildDestroyed, this);`);
+}
+
+// 并行测试会同时执行本脚本，先写进程独占的临时文件再原子替换，避免读到写了一半的包。
+const temporary = `${target}.${process.pid}.tmp`;
+fs.writeFileSync(temporary, source);
+fs.renameSync(temporary, target);
+console.log('Phaser 4.2.1 动态缓冲、绘图缓冲失败清理、图片后台异步解码与容器监听解绑补丁已就绪');
