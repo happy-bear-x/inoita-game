@@ -9,6 +9,7 @@ import type { DropCatalog } from '../src/domain/drops.ts';
 import type { ItemCatalog } from '../src/domain/items.ts';
 import { Session } from '../src/domain/session.ts';
 import type { ShopCatalog } from '../src/domain/shop.ts';
+import { parseSprings, type SpringCatalog } from '../src/domain/springs.ts';
 import { buildTestWorldScene, loadWorldSceneClass } from './support/world-scene-fixture.ts';
 
 class Display extends EventEmitter {
@@ -73,9 +74,10 @@ function merchandiseDealer(map:WorldMap):EntityPlacement {
   return map.entities.find(entity=>entity.actor==='merchandise-dealer-4156e064')!;
 }
 
-function pressAttack(mapId:string,current=new Session(campaign,undefined,undefined,items,new BattleCharacter('dark-knight',stats,items)),select=(map:WorldMap)=>machine(map),facing:Facing='north') {
+function pressAttack(mapId:string,current=new Session(campaign,undefined,undefined,items,new BattleCharacter('dark-knight',stats,items)),select=(map:WorldMap)=>machine(map),facing:Facing='north',options:{springCatalog?:SpringCatalog}={}) {
   const map=mapOf(mapId),entity=select(map),calls:string[]=[],animations=new Set<string>();
   current.chests.enterMap(map.id);
+  current.springs.enterMap(map.id);
   const combat={controlledVisual:undefined as {container:Display}|undefined,controlledMember:{level:100},
     facing,cannotAct:false,playerCannotAct:()=>false,hasHostileTarget:()=>false,
     attack:()=>calls.push('attack'),syncChestEnemies(){}};
@@ -88,8 +90,8 @@ function pressAttack(mapId:string,current=new Session(campaign,undefined,undefin
       director:{interact:(_entity:EntityPlacement,actor:ActorDefinition)=>{calls.push(`interact:${actor.id}`);return Promise.resolve(true);},
         visitInnkeeper:(actor:ActorDefinition,quote:{cost:number},rest:()=>void)=>{calls.push(`visitInnkeeper:${actor.id}:${quote.cost}`);rest();return Promise.resolve(true);}},
       openCrafting:(actorId:string)=>calls.push(`openCrafting:${actorId}`)},
-    map,dropCatalog:drops,player:{container:new Display()},characters:[] as Character[],combat,
-    movement:{register(){},setEnabled(){}},
+    map,dropCatalog:drops,springCatalog:options.springCatalog,player:{container:new Display()},characters:[] as Character[],combat,
+    movement:{register(){},setEnabled(){},refreshShape(){}},
     sceneOverrides:{
       active:true,
       add:{container:(x:number,y:number)=>new Display(x,y),sprite:()=>new Display(),text:()=>new Display()},
@@ -169,6 +171,34 @@ test('a target behind the player still interacts and the character turns toward 
   assert.equal(entity.actor,'merchandise-dealer-4156e064');
   assert.deepEqual(calls,[`openShop:${entity.actor}`],'背对目标也打开商店');
   assert.equal(combat.facing,'north','交互前转向目标');
+});
+
+const springSkillPointCatalog=parseSprings({
+  version:1,empty:'well-7abb1f76',
+  springs:[{id:'clear-springs-f6f095b4',name:'测试泉水',unlockLevel:1}],
+  effects:[{spring:'clear-springs-f6f095b4',kind:'skill-point',weight:1,text:'战斗技巧提高了。',points:1}],
+});
+const springMap='goblin-s-lair-2-49c1710f';
+const springEntity=(map:WorldMap)=>map.entities.find(entity=>entity.spring)!;
+
+test('a skill-point spring grants the skill point and drains while the hero is alive',()=>{
+  const current=session(),before=current.hero!.skillPoints;
+  const {calls,entity}=pressAttack(springMap,current,springEntity,'north',{springCatalog:springSkillPointCatalog});
+  assert.equal(current.hero!.skillPoints,before+1);
+  assert.ok(calls.includes('instant:战斗技巧提高了。'));
+  assert.ok(calls.includes('heal'),'发放技能点时照常播放泉水音效');
+  assert.equal(current.springs.isEmpty(springMap,entity.id),true,'发放技能点后泉水耗尽');
+});
+
+test('a skill-point spring stays full and grants nothing while the hero is down',()=>{
+  const current=session();current.hero!.setHealth(0);
+  const before=current.hero!.skillPoints;
+  const {calls,entity}=pressAttack(springMap,current,springEntity,'north',{springCatalog:springSkillPointCatalog});
+  assert.equal(current.hero!.skillPoints,before,'主角阵亡不发放技能点');
+  assert.ok(calls.includes('instant:主角已经阵亡，无法获得泉水的技能点。'));
+  assert.ok(!calls.includes('instant:战斗技巧提高了。'));
+  assert.ok(!calls.includes('heal'),'没有实际效果时不播放泉水音效');
+  assert.equal(current.springs.isEmpty(springMap,entity.id),false,'泉水不被消耗');
 });
 
 test('a successful ancient sword pull grants a weapon and plays the sword sound',()=>{

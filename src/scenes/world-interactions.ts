@@ -359,7 +359,10 @@ export class WorldInteractionCoordinator {
     } else if (effect.kind === 'heal' || effect.kind === 'heal-mana') {
       applySpringRecovery(effect, this.springPartyMembers());
     } else if (effect.kind === 'skill-point') {
-      grantSpringSkillPoint(this.springPartyMembers());
+      if (!grantSpringSkillPoint(this.springPartyMembers()).length) {
+        host.app.ui.showInstant('主角已经阵亡，无法获得泉水的技能点。');
+        return;
+      }
     }
     if (effect.kind === 'spawn' && effect.enemy) {
       host.app.session.chests.spawnEnemy(map.id, spring.entity.id, effect.enemy, spring.container);
