@@ -5,6 +5,7 @@ import { setImmediate } from 'node:timers/promises';
 import { readFileSync } from 'node:fs';
 import type Phaser from 'phaser';
 import { GameAudio, resetAudioContext, resumeAudioContext, type AudioCatalog } from '../src/application/game-audio.ts';
+import { AudioCatalogRecovery } from '../src/application/audio-catalog-recovery.ts';
 
 const catalog = JSON.parse(readFileSync(new URL('../public/content/audio.json', import.meta.url), 'utf8')) as AudioCatalog;
 
@@ -601,4 +602,34 @@ test('断网下载失败的曲目在网络恢复后可从同曲目地图或音�
   byVolume.audio.setVolume('music', 0.5);
   await byVolume.drain();
   assert.ok(byVolume.playing().includes(key), '非零区间调音量要重新拉取失败过的曲目');
+});
+
+test('音频目录首次加载失败不抛错，网络恢复后重试并安装 GameAudio', () => {
+  let cached: AudioCatalog | undefined;
+  let requests = 0;
+  let scheduled: (() => void) | undefined;
+  const installed: AudioCatalog[] = [];
+  const recovery = new AudioCatalogRecovery({
+    cached: () => cached,
+    request: () => { requests += 1; },
+    schedule: (_delayMs, run) => { scheduled = run; return () => { scheduled = undefined; }; },
+  }, value => installed.push(value), value => value.version === catalog.version);
+
+  recovery.start();
+  assert.equal(requests, 1);
+  assert.deepEqual(installed, [], '首次加载失败后保持静音而不是抛错卡死');
+
+  cached = { ...catalog, version: (catalog.version + 1) as AudioCatalog['version'] };
+  recovery.loadSettled();
+  assert.deepEqual(installed, [], '版本不符的目录不能安装');
+  assert.ok(scheduled, '加载失败后必须安排重试');
+
+  scheduled!();
+  assert.equal(requests, 2, '重试会再次请求音频目录');
+
+  cached = catalog;
+  recovery.loadSettled();
+  assert.deepEqual(installed, [catalog], '目录恢复后安装 GameAudio');
+  recovery.loadSettled();
+  assert.deepEqual(installed, [catalog], '安装后不再重复安装');
 });
