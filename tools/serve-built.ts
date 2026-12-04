@@ -89,6 +89,8 @@ export function parseRange(header: string | undefined, size: number): RangeResul
   if (match[1] === '') {
     const length = Number(match[2]);
     if (!Number.isSafeInteger(length) || length <= 0) return 'invalid';
+    // 空文件没有可满足的尾部范围；不加这个判断会生成 end:-1 并在 createReadStream 里抛出。
+    if (size <= 0) return 'invalid';
     return { start: Math.max(0, size - length), end: size - 1 };
   }
   const start = Number(match[1]);
@@ -220,6 +222,15 @@ export function createGameServer(options: GameServerOptions): Server {
     res.end(message);
   }
 
+  /** 元数据检查之后文件仍可能被发布替换顶掉；能确认文件不存在就 404，其余算服务端错误。 */
+  function sendReadFailure(res: ServerResponse, error: unknown): void {
+    const code = typeof error === 'object' && error !== null && 'code' in error
+      ? (error as { code?: string }).code
+      : undefined;
+    if (code === 'ENOENT' || code === 'ENOTDIR') sendError(res, 404, 'Not Found');
+    else sendError(res, 500, 'Internal Server Error');
+  }
+
   async function fileInfo(file: string): Promise<FileInfo | undefined> {
     try {
       const info = await stat(file, { bigint: true });
@@ -326,8 +337,14 @@ export function createGameServer(options: GameServerOptions): Server {
     }
 
     if (compressible(type) && info.size >= COMPRESSION_MIN_BYTES && acceptsGzip(req.headers['accept-encoding'])) {
-      const body = await readFile(real);
-      const buffer = await gzipped(`${real}:${info.ino}:${info.size}:${info.mtimeNs}`, body);
+      let buffer: Buffer;
+      try {
+        const body = await readFile(real);
+        buffer = await gzipped(`${real}:${info.ino}:${info.size}:${info.mtimeNs}`, body);
+      } catch (error) {
+        sendReadFailure(res, error);
+        return;
+      }
       headers['Content-Encoding'] = 'gzip';
       headers['Content-Length'] = buffer.length;
       res.writeHead(200, headers);
@@ -367,7 +384,14 @@ export function createGameServer(options: GameServerOptions): Server {
       }).catch(() => sendError(res, 500, 'Internal Server Error'));
       return;
     }
-    cloud(req, res, () => { diagnostic(req, res, () => { void serveStatic(req, res); }); });
+    cloud(req, res, () => {
+      diagnostic(req, res, () => {
+        serveStatic(req, res).catch(error => {
+          console.error('静态文件服务异常', error);
+          sendError(res, 500, 'Internal Server Error');
+        });
+      });
+    });
   });
   server.on('clientError', (_error, socket) => { socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'); });
   return server;

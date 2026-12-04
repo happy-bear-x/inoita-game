@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -62,12 +62,19 @@ async function fixture() {
   }
   await writeFile(path.join(dist, 'update', 'other.json'), '{}');
   let clock = 1_000_000;
-  const server = createGameServer({ projectRoot: root, distDir: dist, now: () => clock });
+  let clockBroken = false;
+  const server = createGameServer({
+    projectRoot: root,
+    distDir: dist,
+    now: () => { if (clockBroken) throw new Error('clock failure'); return clock; },
+  });
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   const port = (server.address() as { port: number }).port;
   return {
     root, dist, meta, port, server, updateBuildId, updateManifest, updateManifestSha,
     advance(ms: number) { clock += ms; },
+    breakClock() { clockBroken = true; },
+    healClock() { clockBroken = false; },
     async close() {
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));
@@ -172,6 +179,59 @@ test('gzip, HEAD and Range keep bytes and headers correct', async () => {
   } finally { await f.close(); }
 });
 
+test('empty files reject suffix ranges without streaming end:-1', async () => {
+  const f = await fixture();
+  try {
+    await writeFile(path.join(f.dist, 'bundles', 'empty.js'), '');
+    const suffix = await request(f.port, '/bundles/empty.js', { headers: { range: 'bytes=-10' } });
+    assert.equal(suffix.status, 416);
+    assert.equal(suffix.headers['content-range'], 'bytes */0');
+    assert.equal(suffix.body.length, 0);
+    const plain = await request(f.port, '/bundles/empty.js');
+    assert.equal(plain.status, 200);
+    assert.equal(plain.body.length, 0);
+  } finally { await f.close(); }
+});
+
+test('a file unreadable after the metadata check returns 500 and keeps serving', async () => {
+  const f = await fixture();
+  const locked = path.join(f.dist, 'content', 'locked.json');
+  try {
+    await writeFile(locked, JSON.stringify({ padding: 'y'.repeat(4096) }));
+    await chmod(locked, 0o000);
+    const failed = await request(f.port, '/content/locked.json', { headers: { 'accept-encoding': 'gzip' } });
+    assert.equal(failed.status, 500);
+    assert.equal(failed.headers['cache-control'], 'no-store');
+    const healthy = await request(f.port, '/index.html');
+    assert.equal(healthy.status, 200, '异步读取失败不能打崩进程');
+  } finally {
+    await chmod(locked, 0o644).catch(() => {});
+    await f.close();
+  }
+});
+
+test('unexpected async errors answer 500 without an unhandled rejection', async () => {
+  const f = await fixture();
+  let unhandled = 0;
+  const onUnhandled = () => { unhandled += 1; };
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    await request(f.port, '/');
+    f.advance(1000);
+    f.breakClock();
+    const failed = await request(f.port, '/content/x.json', { headers: { 'accept-encoding': 'gzip' } });
+    assert.equal(failed.status, 500);
+    f.healClock();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(unhandled, 0);
+    const healthy = await request(f.port, '/index.html');
+    assert.equal(healthy.status, 200, '外层 catch 必须让服务继续响应');
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+    await f.close();
+  }
+});
+
 test('rejects traversal, dotfiles and unsupported methods', async () => {
   const f = await fixture();
   try {
@@ -227,4 +287,5 @@ test('parseRange handles single, suffix and multi ranges', () => {
   assert.equal(parseRange('bytes=100-', 100), 'invalid');
   assert.equal(parseRange('bytes=0-1,3-4', 100), 'multiple');
   assert.equal(parseRange(undefined, 100), undefined);
+  assert.equal(parseRange('bytes=-10', 0), 'invalid');
 });
