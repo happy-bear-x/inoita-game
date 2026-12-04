@@ -441,6 +441,9 @@ async function mountWorldRuntime(
   }
   signal.throwIfAborted();
   if (options.checkpoint) await host.combat.restoreState(options.checkpoint, signal);
+  // 跨图剧情（如 event-87 连播 event-89）在旧图写下的移除命令，要等新图挂载敌人后才消费；
+  // 漏掉这一步会让本图该清除的敌人全部存活，命令还会滞留进存档。
+  host.combat.applyStoryRemovals();
   host.syncControlledCharacter(true);
   if (options.triggerContacts) host.restoreTriggerContacts(options.triggerContacts);
   host.worldHud!.mountMinimap(map, host.app.storyInterface);

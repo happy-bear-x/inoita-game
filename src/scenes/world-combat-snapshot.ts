@@ -250,6 +250,21 @@ export class WorldCombatSnapshotCoordinator {
     host.defeats.reconcileZeroHealthEnemies('restored');
   }
 
+  /** 应用剧情写下的敌人移除命令；只消费属于本图的记录，旧图命令留给旧图。 */
+  applyStoryRemovals(): void {
+    const host = this.host;
+    applyStoryEnemyRemovals(
+      host.app.session,
+      host.scene.map!.id,
+      host.enemies.arena.map(enemy => ({ key: enemy.key, enemyId: enemy.definition.id })),
+      key => {
+        host.conditions.remove(key);
+        host.removeEnemy(key);
+      },
+    );
+    host.syncChestEnemies();
+  }
+
   async projectStoryEnemies(signal: AbortSignal, options?: { restoring?: boolean }): Promise<void> {
     const host = this.host;
     signal.throwIfAborted();
@@ -282,16 +297,7 @@ export class WorldCombatSnapshotCoordinator {
       signal.throwIfAborted();
       return;
     }
-    applyStoryEnemyRemovals(
-      host.app.session,
-      host.scene.map!.id,
-      host.enemies.arena.map(enemy => ({ key: enemy.key, enemyId: enemy.definition.id })),
-      key => {
-        host.conditions.remove(key);
-        host.removeEnemy(key);
-      },
-    );
-    host.syncChestEnemies();
+    this.applyStoryRemovals();
     await host.syncAllies();
     signal.throwIfAborted();
     for (const value of buffs) {

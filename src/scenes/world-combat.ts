@@ -303,6 +303,7 @@ export class WorldCombat {
   projectStoryEnemies(signal: AbortSignal, options?: { restoring?: boolean }): Promise<void> {
     return this.snapshotCoordinator.projectStoryEnemies(signal, options);
   }
+  applyStoryRemovals(): void { this.snapshotCoordinator.applyStoryRemovals(); }
   normalizeForStory(signal: AbortSignal): Promise<void> { return this.snapshotCoordinator.normalizeForStory(signal); }
   get completedStoryEncounters() { return this.roster.completedEncounters(); }
 
