@@ -155,6 +155,7 @@ export interface WorldCombatEnemyOwner {
       summonedStats?: SummonStats,
       summonTauntChance?: number,
       summonedBySkill?: string,
+      followerAnchor?: Point,
     ): CharacterVisual | undefined;
   };
   spawnEnemy(placed: PlacedEnemy): void;

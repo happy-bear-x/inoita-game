@@ -400,12 +400,13 @@ export class WorldCombatEnemyManager implements WorldCombatEnemyOwner {
         summonedStats?: SummonStats,
         summonTauntChance?: number,
         summonedBySkill?: string,
+        followerAnchor?: Point,
       ): CharacterVisual | undefined => {
         if (host.closed || host.defeats.defeated || !host.movement) return;
         const definition = host.app.battleCatalog.enemies.find(enemy => enemy.id === enemyId);
         if (!definition?.actor.collision) return;
         if (!host.movement.navigation.canPlaceBody({ collision: definition.actor.collision }, spot)) return;
-        if (host.memberOf(casterId) && host.party.isBlockedByStoryRegion(spot, host.party.forbiddenRegionsForFollower())) return;
+        if (host.memberOf(casterId) && host.party.isBlockedByStoryRegion(spot, host.party.forbiddenRegionsForFollower(followerAnchor))) return;
         const placed = host.roster.placeEnemy(enemyId, spot.x, spot.y);
         placed.summonedBy = casterId;
         placed.summonedStats = summonedStats;
@@ -425,7 +426,6 @@ export class WorldCombatEnemyManager implements WorldCombatEnemyOwner {
     const host = this.host;
     if (!host.movement) return true;
     const factory = this.summonFactory();
-    factory.begin(request.casterId);
     const casterVisual = host.visualOf(request.casterId);
     if (!casterVisual) return false;
     const navigation = host.movement.navigation;
@@ -447,12 +447,17 @@ export class WorldCombatEnemyManager implements WorldCombatEnemyOwner {
       request.derivedStats,
       request.tauntChanceThreshold,
       request.skillId,
+      request.casterPosition,
     );
-    if (visual) {
-      const summon = this.arena.find(enemy => enemy.visual === visual)!;
-      host.presenterFor(request.casterId)?.showEffects(summon.key, request.appearanceEffects ?? []);
-      summon.summonRemainingMs = request.lifetimeMs;
+    const summon = visual ? this.arena.find(enemy => enemy.visual === visual) : undefined;
+    if (!summon) return false;
+    // 创建成功后才让旧召唤退场；创建失败时保留原来的召唤物。
+    for (const key of this.summons.beginSummon(request.casterId)) {
+      if (key !== summon.key) this.removeEnemy(key);
     }
+    this.summons.register(request.casterId, summon.key);
+    host.presenterFor(request.casterId)?.showEffects(summon.key, request.appearanceEffects ?? []);
+    summon.summonRemainingMs = request.lifetimeMs;
     return true;
   }
 
