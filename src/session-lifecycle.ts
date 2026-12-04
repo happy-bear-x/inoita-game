@@ -86,7 +86,8 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
       scene.scene.start(SCENE_KEYS.menu, { page: returnPage });
     } else {
       releaseSessionAssets();
-      if (typeof app.game?.scene?.start === 'function' && !app.game.scene.isActive(SCENE_KEYS.menu)) {
+      // 职业选择场景从未启动时菜单场景仍是活跃态，但标题页已被 setMode 清空，必须重启才能重新调用 menuLoaded。
+      if (typeof app.game?.scene?.start === 'function' && (!app.game.scene.isActive(SCENE_KEYS.menu) || app.mode === 'class-select')) {
         app.game.scene.start(SCENE_KEYS.menu, { page: returnPage });
       }
     }
@@ -137,6 +138,7 @@ export function createSessionLifecycle(app: StoryApp, hooks: SessionLifecycleHoo
       globalThis.storyDiagnostics?.record('content-load-error', { stage: 'story-classes', error });
       ui.error(error instanceof Error ? error.message : String(error), () => {
         app.mode = 'menu';
+        ui.loaded(); // 错误弹窗清掉了 ui.ready，重试前先恢复，否则 enterGame 首行守卫会吞掉这次重试。
         void enterGame(slot);
       });
     }

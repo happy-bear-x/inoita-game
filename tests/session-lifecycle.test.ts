@@ -384,6 +384,89 @@ test('enterGame and pausePressure transition scenes and respect suspension', asy
   assert.deepEqual(worldActions, ['pause', 'resume']);
 });
 
+test('enterGame retry after a content failure reloads content and starts class selection', async () => {
+  const { GameUI } = await import('../src/ui/game-ui.ts');
+  const ui = new GameUI();
+  ui.mode = 'menu';
+  ui.ready = true;
+  let contentCalls = 0;
+  const started: string[] = [];
+  const menuScene = { scene: { start(key: string) { started.push(key); } } };
+  const app = {
+    mode: 'menu',
+    suspended: false,
+    saveSlot: undefined,
+    content: {
+      storyClasses: async () => {
+        contentCalls++;
+        if (contentCalls === 1) throw new Error('职业表加载失败');
+        return { defaultClass: 'hero', classes: [] };
+      },
+    },
+    ui,
+    game: {
+      scene: {
+        isActive: (key: string) => key === 'menu',
+        getScene: () => menuScene,
+      },
+    },
+  } as unknown as StoryApp;
+
+  const lifecycle = createSessionLifecycle(app, stubHooks());
+  await lifecycle.enterGame(2);
+  assert.equal(contentCalls, 1);
+  assert.equal(ui.failed, true);
+  const retry = ui.loadingState?.retry;
+  assert.ok(retry, '加载失败必须提供重新加载按钮');
+
+  retry();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(contentCalls, 2, '重试必须真的再次发起内容请求');
+  assert.equal(app.mode, 'class-select');
+  assert.equal(ui.failed, false);
+  assert.deepEqual(started, ['story-class-select']);
+});
+
+test('returnToMenu restarts the menu scene when class selection never started', () => {
+  const started: Array<{ key: string; data: unknown }> = [];
+  const app = {
+    mode: 'class-select',
+    suspended: false,
+    session: undefined,
+    ui: {
+      ready: false,
+      failed: true,
+      canReturn: true,
+      lock() {},
+      setMode() {},
+      resetInput() {},
+    },
+    gm: { dispose() {} },
+    clearMapPrefetch() {},
+    clearStoryPrefetch() {},
+    releaseSession() {},
+    game: {
+      scene: {
+        getScene: () => undefined,
+        isActive: (key: string) => key === 'menu',
+        start(key: string, data: unknown) { started.push({ key, data }); },
+      },
+    },
+  } as unknown as StoryApp;
+  const classSelectScene = {
+    sys: { isActive: () => false, isPaused: () => false },
+    events: { once() {} },
+    scene: { start() {} },
+  };
+  const lifecycle = createSessionLifecycle(app, stubHooks({
+    currentScene: () => classSelectScene as never,
+  }));
+
+  lifecycle.exit();
+  assert.deepEqual(started, [{ key: 'menu', data: { page: 'slots' } }]);
+  assert.equal(app.mode, 'menu');
+});
+
 test('enterGame does not race an in-flight title slot load while saves.refresh() is pending', async () => {
   let resolveRefresh!: (changed: boolean) => void;
   let enterStarted = false;
