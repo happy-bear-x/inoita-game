@@ -4029,6 +4029,25 @@ test('using recovery items merges synchronous session notifications into one pag
   assert.equal(f.session.bag.get(entry.id)?.quantity,quantity-1);
 });
 
+test('bag recovery items are used by the controlled member and report an unavailable result', t => {
+  const f = fixture(); t.after(f.cleanup);
+  const member = f.recruit('warlock');
+  f.session.party!.switchControl(member.id);
+  f.hero.setHealth(0);
+  const itemId = Object.keys(items.items).find(id => items.items[id].use?.kind === 'recover-health')!;
+  const entry = f.add(itemId, 2), quantity = entry.quantity;
+  const usedWith: (string | undefined)[] = [];
+  f.app.useRecoveryItem = (_entry, memberId) => {
+    usedWith.push(memberId);
+    return { used: false, reason: 'unavailable' };
+  };
+  f.menu.debugDescribe(entry.id);
+  f.scene.click(f.scene.button(USE_LABELS[items.items[itemId].use!.kind]));
+  assert.deepEqual(usedWith, [member.id], '背包喝药的执行者是当前操控角色');
+  assert.ok(f.internals.notice?.includes('无法使用'), '不可用时给出可见提示');
+  assert.equal(f.session.bag.get(entry.id)?.quantity, quantity, '未成功时不消耗药水');
+});
+
 test('releasing a session disposes pending allocation without prompting',t=>{
  const f=fixture();t.after(f.cleanup);f.hero.addExperience(f.hero.player.nextLevelExperience);
  f.menu.show('status');f.scene.click(f.scene.button('查看属性加点'));f.scene.click(f.scene.button('增加力量'));

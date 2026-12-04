@@ -12,6 +12,7 @@ import type { CompanionMember } from '../domain/party.ts';
 
 import { inventoryView, INVENTORY_LABELS, INVENTORY_SIDE_FILTERS, type InventoryView } from '../domain/inventory.ts';
 import { EQUIPMENT_SLOTS, SKILL_POINT_ITEM, USE_LABELS, unimplementedItemUse, type EquipmentSlot, type ItemInstance, type ItemResult } from '../domain/items.ts';
+import type { RecoveryResult } from '../domain/recovery-items.ts';
 
 import { GOLD, UiSurface, type ScrollArea } from './widgets.ts';
 import { MenuTextLayer, type MenuTextOcclude, type MenuTextSpec, type MenuTextWriter } from './dom/menu-text.ts';
@@ -35,6 +36,15 @@ import { splitMoney } from '../domain/money.ts';
 import type { CharacterPreviewPort } from './character-preview-port.ts';
 
 const NON_MENU_USE_KINDS = new Set(['enchant', 'socket', 'purify']);
+type RecoveryFailureReason = Extract<RecoveryResult, { used: false }>['reason'];
+function recoveryNotice(reason: RecoveryFailureReason | undefined): string {
+  switch (reason) {
+    case 'cooldown': return '药水还在冷却中';
+    case 'blocked': return '当前状态无法使用恢复道具';
+    case 'full-health': return '生命与法力都已满';
+    default: return '当前操控角色无法使用该物品';
+  }
+}
 interface Operation { entry: string; kind: 'use' | 'discard'; member?: string; quantity: number; confirmed?: boolean; error?: string }
 interface BagMenuAction { label: string; run: () => void; disabled?: boolean }
 type BagSlotView =
@@ -453,7 +463,14 @@ export class BagPage {
     if (kind === 'use' && use?.kind === 'merchant') {
       this.operation = { entry, kind, quantity: 1 }; this.confirmOperation(); return;
     }
-    if (kind === 'use' && (use?.kind === 'recover-health' || use?.kind === 'regenerate')) { this.action(() => { this.app.useRecoveryItem?.(entry, this.host.selectedMemberId); }); return; }
+    if (kind === 'use' && (use?.kind === 'recover-health' || use?.kind === 'regenerate')) {
+      const userId = this.session!.party?.controlledId ?? 'player';
+      this.action(() => {
+        const result = this.app.useRecoveryItem?.(entry, userId);
+        if (result) this.host.notice = result.used ? '' : recoveryNotice(result.reason);
+      });
+      return;
+    }
     if (kind === 'use' && use && NON_MENU_USE_KINDS.has(use.kind)) return;
     this.operation = { entry, kind, quantity: 1 }; this.host.view.deleteScroll('operation');
     this.host.view.modal?.clear();
