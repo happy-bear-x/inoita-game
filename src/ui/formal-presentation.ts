@@ -3,6 +3,11 @@ import type { GameUI } from './game-ui.ts';
 type PresentationState = Pick<GameUI, 'mode' | 'ready' | 'suspended' | 'worldRebuildCover' | 'skipBackdrop' | 'loadingState' | 'defeatState' | 'defeated' | 'choices' | 'quest' | 'dialogueLine'>;
 export type FormalPanel = 'portrait' | 'loading' | 'defeat' | 'choice' | 'dialogue' | 'none';
 
+/** 游戏内和标题页/选职业页的加载、报错遮罩都要接收键盘，错误遮罩才能用键盘重试。 */
+export function formalUiModalScopeActive(ui: Pick<GameUI, 'mode' | 'failed'>): boolean {
+  return ui.mode === 'game' || ui.failed;
+}
+
 export function formalPresentation(ui: PresentationState, portrait: boolean, directorCanSkip: boolean) {
   const cover = ui.worldRebuildCover;
   const panel: FormalPanel = portrait ? 'portrait' : ui.loadingState ? 'loading' : ui.defeatState ? 'defeat' :

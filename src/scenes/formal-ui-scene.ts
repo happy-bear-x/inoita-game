@@ -7,6 +7,7 @@ import { LiveCharacterPreview } from '../ui/phaser/live-character-preview.ts';
 import type { GameUI, GameUiView } from '../ui/game-ui.ts';
 import type { DialoguePage } from '../ui/dialogue-text.ts';
 import { FormalUiView } from '../ui/formal-ui-view.ts';
+import { formalUiModalScopeActive } from '../ui/formal-presentation.ts';
 import { SceneUiAssets } from '../ui/ui-asset-host.ts';
 
 /** 正式界面场景只连接引擎生命周期、全局输入与显示组件。 */
@@ -28,7 +29,7 @@ export class FormalUiScene extends Phaser.Scene implements GameUiView {
     this.scale.on('resize', resize);
     window.addEventListener('keydown', this.bridgeKey);
     const unregister = this.app.inputRouter.register('modal', event => view.key(event), {
-      active: () => this.app.ui.mode === 'game',
+      active: () => formalUiModalScopeActive(this.app.ui),
       exclusive: () => view.modalExclusive(),
     });
     this.game.canvas.addEventListener('pointercancel', cancel);

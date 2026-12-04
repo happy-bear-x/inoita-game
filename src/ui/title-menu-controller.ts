@@ -248,12 +248,15 @@ export class TitleMenuController {
 
   private routeKey = (event: KeyboardEvent): boolean => {
     if (this.app.ui.suspended) return false;
+    // 加载或报错遮罩期间吞掉标题页按键：读档中的 Esc 不能中断读档，也不能穿透到底层翻页。
+    if (this.app.ui.ready === false) return true;
     const target = event.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return true;
     if (this.slotRename.active || this.cloudController.passwordActive || this.cloudController.credentialsFocused) return true;
     if (event.key === 'Escape' && this.changelog.openFlag) { event.preventDefault(); this.changelog.close(); return true; }
     if (event.key === 'Escape' && this.confirmAction !== undefined) { event.preventDefault(); this.confirmAction.cancel(); return true; }
     if (event.key === 'Escape' && this.page !== 'home') { event.preventDefault(); this.back(); return true; }
+    if (this.confirmAction !== undefined || this.changelog.openFlag) return this.modal?.key(event) ?? false;
     return this.surface?.key(event) ?? false;
   };
 

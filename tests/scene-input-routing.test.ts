@@ -12,6 +12,7 @@ import { installMenuDom, menuFrame, MenuElement } from './support/menu-dom.ts';
 import { domAssets } from '../src/ui/dom/assets.ts';
 import { characterAtlasPageKeys } from '../src/rendering/character-atlas.ts';
 import { CHARACTER_ATLAS_BY_FILE } from '../src/generated/character-atlas.ts';
+import { formalUiModalScopeActive } from '../src/ui/formal-presentation.ts';
 
 const hook = registerHooks({ resolve(specifier, context, next) {
   return specifier === 'phaser' ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(`
@@ -307,6 +308,12 @@ test('正式界面场景只把原始按键桥接给 router', () => {
   f.app.inputRouter.register('modal', event => { seen.push(event.key); return true; });
   f.scene.bridgeKey(press('Escape'));
   assert.deepEqual(seen, ['Escape']);
+});
+
+test('正式界面的弹层作用域在标题页和选职业页的错误遮罩上也保持激活', () => {
+  assert.equal(formalUiModalScopeActive({ mode: 'menu', failed: false } as never), false, '普通标题页让位给标题菜单');
+  assert.equal(formalUiModalScopeActive({ mode: 'menu', failed: true } as never), true, '标题页/选职业页报错后可用键盘重试');
+  assert.equal(formalUiModalScopeActive({ mode: 'game', failed: false } as never), true, '游戏内保持原有键盘路由');
 });
 
 test('标题页的 Escape 先关确认框，再返回上一页', async () => {

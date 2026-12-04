@@ -127,9 +127,11 @@ async function fixture(gmMode?:MenuContext['gmMode'],cloud?:CloudSavePort,option
   };
   const click=(label:string)=>clickIn(view,label);
   const key=(value:string)=>view.key({key:value,preventDefault:()=>{}} as KeyboardEvent);
+  const route=(value:string)=>(controller as unknown as {routeKey(event:KeyboardEvent):boolean})
+    .routeKey({key:value,preventDefault:()=>{}} as KeyboardEvent);
   const domTexts=()=>domLabels.filter(label=>label.visible&&!label.removed).map(label=>label.text);
   const setCredentials=(account:string,password:string)=>{credCallbacks?.onAccount(account);credCallbacks?.onPassword(password);};
-  return {controller,app,entries,events,signals,view,modal,popupMask,click,clickModal:(label:string)=>clickIn(modal,label),key,saves,domLabels,domTexts,setCredentials};
+  return {controller,app,entries,events,signals,view,modal,popupMask,click,clickModal:(label:string)=>clickIn(modal,label),key,route,saves,domLabels,domTexts,setCredentials};
 }
 const saved=(savedAt?:number)=>JSON.stringify({format:SAVE_FORMAT,summary:{...(savedAt===undefined?{}:{savedAt}),classId:'dark-knight',className:'黑暗骑士',level:1,mapId:'map',mapName:'营地',portrait:'portrait.png'},session:{},world:{location:{map:'map',x:0,y:0,facing:'south'},generatedEntities:[]}});
 
@@ -299,6 +301,49 @@ test('title slots delete a manual save only after the native confirmation',async
   assert.equal(f.entries.has('inotia4.story.v1.slot0'),false);
   assert(!f.view.buttons.some(button=>button.getData('label')==='存档槽 1 删除'),'空槽不再给出删除');
   assert.deepEqual(directAudio,[],'标题页删除落盘回调不重复播放按钮点击音');
+});
+
+test('title confirmation takes Tab and Enter before the page underneath',async()=>{
+  const f=await fixture();f.entries.set('inotia4.story.v1.slot0',saved());
+  f.click('开始游戏');f.click('存档槽 1 删除');
+  assert.ok(f.domTexts().includes('删除后无法恢复，确定删除这个存档？'));
+  assert.equal(f.route('Tab'),true,'Tab 聚焦确认框按钮');
+  assert.equal(f.view.focusIndex,-1,'底层存档页不抢焦点');
+  assert.equal(f.modal.focusIndex,0);
+  assert.equal(f.route('Enter'),true);
+  assert.equal(f.entries.has('inotia4.story.v1.slot0'),false,'回车确认删除');
+});
+
+test('title changelog can be closed with keyboard focus',async()=>{
+  const f=await fixture();
+  f.app.loadChangelog=async()=>({version:2,releases:[{gameVersion:'v1.0.6',entries:['最新内容']}]});
+  f.click('更新日志');await settle();
+  let label='';
+  for(let step=0;step<=f.modal.buttons.length;step+=1){
+    f.route('Tab');
+    const focused=f.modal.buttons[f.modal.focusIndex];
+    label=String(focused?.getData('label')??'');
+    if(label==='关闭更新日志')break;
+  }
+  assert.equal(label,'关闭更新日志','Tab 能聚焦更新日志的关闭按钮');
+  assert.equal(f.view.focusIndex,-1,'底层主菜单不抢焦点');
+  assert.equal(f.route('Enter'),true);
+  assert.equal(f.popupMask.visible,false,'回车关闭更新日志');
+  assert.ok(!f.domTexts().some(text=>text.includes('最新内容')));
+});
+
+test('title ignores Escape while a save is loading',async()=>{
+  const f=await fixture();f.entries.set('inotia4.story.v1.slot0',saved());
+  f.click('开始游戏');f.click('存档槽 1');
+  assert.equal(f.signals.at(-1)?.aborted,false);
+  const ui=f.app.ui as unknown as {ready:boolean};
+  ui.ready=false;
+  assert.equal(f.route('Escape'),true,'读档中 Esc 被吞掉');
+  assert.equal((f.controller as unknown as {page:string}).page,'slots','读档中 Esc 不返回主菜单');
+  assert.equal(f.signals.at(-1)?.aborted,false,'读档信号没有被中断');
+  ui.ready=true;
+  assert.equal(f.route('Escape'),true);
+  assert.equal((f.controller as unknown as {page:string}).page,'home','读档结束后 Esc 恢复正常返回');
 });
 
 test('title save deletion moves other rows without rebuilding them',async()=>{
