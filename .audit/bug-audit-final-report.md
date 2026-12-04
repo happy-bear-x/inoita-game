@@ -1,9 +1,9 @@
 # 艾诺迪亚4重制版 漏洞审计修复 第 3~6 波收官报告
 
-- 集成分支：`audit/bugfix-stack-2026-12-04`
-- 本轮起点：`ea233fa4`；当前 HEAD：`97f625be`
-- 本轮提交：37 个，线性堆叠，无 merge 提交
-- 边界：未合并 `main`、未推送、未部署、未上传、未启动浏览器或 Playwright
+- 最终分支：`main`（已推送 `origin/main`）
+- 本轮起点：`ea233fa4`；最终 HEAD：`0df4ff4f`
+- 本轮提交：39 个（含格式回退与审计记录提交），线性历史
+- 边界：按用户最终指令已合并到 `main` 并推送；未部署、未上传、未启动浏览器或 Playwright
 - 原始问题清单：`.audit/bug-audit-report.md`（59 条：P0 2 / P1 34 / P2 23）
 - 决策台账：`.audit/bug-audit-2026-12-04.tsv`（追加式，未改动前两波历史行）
 
@@ -20,7 +20,7 @@
 | 其中第 5 波 | 6 |
 | 第 6 波 | 全量门禁、构建、APK 闭环与终审 |
 
-**结论：32 条全部完成并单独提交；全量单测 4121 项中 4117 通过，4 条失败均为基线既有问题；生产构建通过；APK 结果见第 5 节。**
+**结论：32 条全部完成并单独提交；全量单测 4121 项中 4117 通过，4 条失败均为基线既有问题；生产构建通过；APK 已按最终代码重建并通过 `verify:apk`；`main` 已推送。**
 
 ## 2. 第 3 波（16 条）
 
@@ -71,9 +71,9 @@
 | P1-28 并发外观准备取消/pin 串台 | ef962bd3 | 按调用方隔离，等待者计数保护 pin |
 | P2-13 “全部”按钮盖住“+”右缘 | bd5f5aa8 | 数量行三按钮互不重叠 |
 | P2-19 延迟释放贴图不扣字节账 | f361025c | 真正移除时结账，clear 归零 |
-| P2-10 删除两条未实现卷轴 | d83de6b4 | 删定义/保留表/掉落，`SAVE_FORMAT` 升 2，新增离线清洗脚本 |
+| P2-10 删除两条未实现卷轴 | d83de6b4 | 删定义/保留表/掉落；按用户要求保持 `SAVE_FORMAT=1`，不升版本 |
 
-P2-10 后续收口：`a512e2f2` 未来格式不降级、`97f625be` 只处理上一版格式；测试契约同步 `851ef91c`、`2a2c1edf`、`fcef7e49`。
+P2-10 后续：`a512e2f2`、`97f625be` 是升格式方向的中间提交；用户随后明确要求存档保持 format 1，`da6f151f` 把 `SAVE_FORMAT` 改回 1，并删除只为升格式服务的离线清洗脚本。测试契约同步 `851ef91c`、`2a2c1edf`、`fcef7e49`。
 
 第 5 波门禁：`typecheck`、`typecheck:tools`、`lint:code` 495 文件 0 违规、`lint:wiki`、`validate:content` 全过；相关测试 471 项中 469 通过，仅 2 条基线失败；`audit:assets --dist public` 保留 1579 / 归档 0（默认命令当时指向陈旧 `dist/`，构建后已复跑通过）。
 
@@ -104,40 +104,39 @@ P2-10 后续收口：`a512e2f2` 未来格式不降级、`97f625be` 只处理上�
 - 首次 `npm run apk -- --skip-web` 在 `:app:packageRelease` 因
   `android/keystore.properties` 的密码与 `~/.config/inoita/android-release.jks` 不匹配而失败。
 - 按用户指引，从 `/home/sunflower/workspace/gameworkspace/inoita-game/android/keystore.properties`
-  恢复了正确密码（`keytool -list` exit 0），重新打包成功。
-- 产物：`apk-out/Inotia-4-2.0.0.apk`，276.3 MB，
-  sha256 `06aa1c7da9a5505c94314d86a7e755dc38d4f7395f766110b64253755d321308`，versionCode 20。
+  恢复了正确密码（`keytool -list` exit 0）。
+- 存档格式改回 1 后，重新构建 `dist/` 并重建 APK。最终产物：
+  `apk-out/Inotia-4-2.0.0.apk`，276.3 MB，
+  sha256 `037fcb7d68eb35463aa82c6c8eabda9d32a16c89cd813e88ef1be7dfc0e3deee`，versionCode 20，
+  源码 `0df4ff4f`。
 - `npm run verify:apk`：全部检查通过（应用名/版本/minSdk/targetSdk/启动 Activity/权限/横屏/
   软键盘/诊断网络安全策略/Cefrium/内置内容服务/arm64/更新指针与清单签名/
   2361 个清单文件哈希/2367 个游戏文件与 dist 逐字节一致/入口 index.html）。
-- 构建脚本提示“源码 97f625be，工作区有未提交改动”，实际只有未跟踪的 `.audit/` 与
-  `.claude/worktrees/`；签名属性文件在 `.gitignore` 内，未进 Git。
+- 签名属性文件在 `.gitignore` 内，未进 Git。
 
 ## 6. 文档同步
 
-P2-10 改动了存档格式与物品目录，已同步：
+P2-10 删除了两条卷轴，最终保持 `SAVE_FORMAT=1`，已同步：
 
-- `AGENTS.md`、`src/domain/AGENTS.md`：`SAVE_FORMAT = 2`
+- `AGENTS.md`、`src/domain/AGENTS.md`：`SAVE_FORMAT = 1`（兼容现有云存档）
 - `docs/index.md`、`docs/items-and-economy.md`、`docs/save-and-cloud.md`、`docs/log.md`
 - `public/assets/ui/menu-icons.*` 与 `src/generated/icon-atlas.ts` 已重建（452 帧）
 
 其余条目为单点修复且未改契约，按项目规则只写提交说明。
 
-## 7. 云存档与旧档处理结果
+## 7. 云存档处理结果
 
-- **已按用户明确指令直接修改云存档文件。** 2026-12-04 对 `.cloud-save/saves/*` 的 11 个 format 1 云档执行了离线清洗：
-  - 备份：`.cloud-save/saves.backup-20261204T135902Z`（11 个文件，全部保持 format 1）
-  - 预览：扫描 11、待清洗 11、异常 0、废卷轴引用 0、升级 11
-  - 执行：`node tools/cloud-save-cleanup.ts --dir .cloud-save --apply`，清洗 11、异常 0
-- **复核结果：** 11 个文件全部为信封 `version=1`、`format=2`、`game.format=2`，`bytes` 与 `game` 实际字节数一致，废卷轴引用 0。
-- **服务端读取路径已验证：** 用 `createCloudSaveStore({dataDir:'.cloud-save'})` 直接读取，`listSaves` 返回 11 条且 `format=2`，`downloadSave(account, 0)` 成功返回 `game.format=2` 的存档（classId lancer）。云存档服务按请求读磁盘，无需重启。
-- 本地 IndexedDB 旧档仍无法清洗，按设计显示为空；这是 `SAVE_FORMAT=2` 的预期行为，本次不写兼容分支。
-- 脚本只处理 format 1（升级到 2）与 format 2（仅清理）；format 0、未来格式、非安全整数原样跳过。
+- 云存档文件最终保持 **format 1**。处理过程中曾按“直接改云档”的指令升到 2，用户随后明确要求版本保持 1，于是从备份恢复为 format 1，并把客户端代码改回 1。
+- 备份：`.cloud-save/saves.backup-20261204T135902Z`（11 个文件，全部 format 1）。
+- 当前 `.cloud-save/saves/*`：11 个文件，全部信封 `version=1`、`format=1`、`game.format=1`，废卷轴引用 0。
+- 服务端读取路径已验证：`createCloudSaveStore({dataDir:'.cloud-save'})` 的 `listSaves` 返回 11 条且 `format=1`，`downloadSave(account, 0)` 返回 `game.format=1` 的存档。云存档服务按请求读磁盘，无需重启。
+- 客户端：`src/domain/save-game.ts` 的 `SAVE_FORMAT=1`，`saveFormatStatus(1)` 返回 `ok`；网页 `dist/` 与 APK 均按该代码重建。进游戏下载云存档可用，版本保持 1。
+- 本地 IndexedDB 旧档无需迁移，仍是 format 1；用云存档覆盖本地即可保留进度。
 
 ## 8. Attention（reviewed by fable）
 
-1. **存档格式切换是本次唯一的破坏性契约变化。** 本地旧档无法清洗，只能清档；11 个 format 1 云档已在用户明确指令下清洗并升级为 2（备份 `.cloud-save/saves.backup-20261204T135902Z`），服务端读取路径已验证。
-2. **清洗脚本的次级引用范围。** 脚本清理背包、格位、固定列表、装备槽、快捷栏；未清 `session.groundLoot` 等地上掉落引用。当前 11 个云档不含废卷轴，今天执行只相当于升版本。
+1. **存档格式最终保持 1，不再是破坏性变更。** 云档与本地旧档都按 format 1 读取；11 个云档已恢复为 format 1，客户端与 APK 均已按 1 重建。
+2. **离线清洗脚本已删除。** 它只是为升到 format 2 服务的；格式保持 1 后没有正确语义，因此随 `da6f151f` 一并移除。
 3. **第 1~2 波台账哈希是重放前的分支提交，不在集成历史上。** 异构终审用 `git patch-id` 逐个比对，18 个补丁与集成提交一一对应，功能证据成立；按台账哈希无法直接 bisect。
 4. **P1-2 的 `changingMap` 复位边界。** “等待期间地图已被别处改变”的提前返回分支没有复位 `changingMap`；当前所有换图路径都会重启场景并由 `init()` 复位，低概率；若将来出现不重启场景的换图路径，需补复位。
 5. **P1-4 的模态独占范围。** `modalExclusive()` 在菜单打开时一律不再独占；已覆盖“剧情选项叠菜单”，但“加载/报错遮罩叠菜单”未覆盖，按键可能同时落到菜单层。实际触发面小。
@@ -145,7 +144,7 @@ P2-10 改动了存档格式与物品目录，已同步：
 
 ## 9. 分支与后续
 
-- 当前分支 `audit/bugfix-stack-2026-12-04`，HEAD `97f625be`；`main` 是其祖先，未合并。
-- 所有单元分支（`audit/w3-*`、`audit/w4-*`、`audit/w5-5a`）均为当前 HEAD 祖先。
-- 工作树干净（仅 `.audit/` 与 `.claude/worktrees/` 未跟踪）。
-- 待用户验收：界面/真机触感、APK 安装与热更新、云档清洗决策。
+- 最终分支 `main`，HEAD `0df4ff4f`，已推送 `origin/main`，本地与远程一致。
+- 已删除 16 个 `audit/*` 临时分支和 15 个旧工作树，只保留 `main` 一个工作树；远程没有多余分支。
+- 工作树干净。
+- 待用户验收：界面/真机触感、APK 安装与热更新。
