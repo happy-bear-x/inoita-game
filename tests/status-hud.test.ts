@@ -115,7 +115,7 @@ test('target special mark is centred under the health bar on the native panel',(
   assert.throws(()=>parseStatusHud(off),/特殊标记超出面板/);
 });
 
-test('six class health writes notify, clamp, refill on leveling and preserve class isolation',()=>{
+test('six class health writes notify, clamp, refill living characters on leveling and preserve class isolation',()=>{
   const stats=parseCharacterStats(read('character-stats')),items=parseItemCatalog(read('items'));
   for(const entry of battle.classes){
     const hero=new BattleCharacter(entry.id,stats,items),other=new BattleCharacter(entry.id,stats,items);let updates=0;
@@ -123,7 +123,13 @@ test('six class health writes notify, clamp, refill on leveling and preserve cla
     const snapshot=hero.player,max=snapshot.maxHealth;hero.setHealth(max/2);assert.equal(hero.player.health,Math.trunc(max/2));
     assert.equal(snapshot.health,max);assert.equal(other.player.health,max);
     hero.setHealth(-1);assert.equal(hero.player.health,0);assert.throws(()=>hero.setHealth(NaN));
-    hero.addExperience(hero.player.nextLevelExperience);assert.equal(hero.player.health,hero.player.maxHealth);
+    const deadLevel=hero.player.level;
+    assert.ok(hero.addExperience(hero.player.nextLevelExperience)>=1);
+    assert.equal(hero.player.level,deadLevel+1);
+    assert.equal(hero.player.health,0,'阵亡角色升级仍保持 0 血，不能免费复活');
+    hero.setHealth(hero.player.maxHealth/2);
+    assert.ok(hero.addExperience(hero.player.nextLevelExperience)>=1);
+    assert.equal(hero.player.health,hero.player.maxHealth,'存活角色升级照常回满');
     hero.allocate('vitality',1);hero.setHealth(hero.player.maxHealth+100);assert.equal(hero.player.health,hero.player.maxHealth);
     hero.resetAttributes();assert.ok(hero.player.health<=hero.player.maxHealth);assert.ok(updates>=5);
     unsubscribe();const count=updates;hero.setHealth(0);assert.equal(updates,count);
