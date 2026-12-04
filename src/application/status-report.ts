@@ -26,6 +26,7 @@ export interface SendStatusReportOptions {
 }
 
 export const STATUS_DIGEST_ENTRY_BUDGET = 11000;
+export const STATUS_REPORT_TIMEOUT_MS = 8000;
 const DIAGNOSTIC_PAYLOAD_VERSION = 1;
 
 const memberOf = (session: Session, id: string) => (id === 'player' ? session.hero : session.party?.get(id));
@@ -151,18 +152,26 @@ function isUnconfiguredOfflineShellEndpoint(endpoint: string): boolean {
     && endpoint === DIAGNOSTICS_REPORT_PATH;
 }
 
-async function defaultStatusReportSend(payload: unknown): Promise<boolean> {
+export async function defaultStatusReportSend(payload: unknown, timeoutMs = STATUS_REPORT_TIMEOUT_MS): Promise<boolean> {
   if (typeof fetch !== 'function') return false;
   const endpoint = diagnosticsReportUrl();
   if (isUnconfiguredOfflineShellEndpoint(endpoint)) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal: controller.signal,
     });
     return response.ok;
-  } catch { return false; }
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('上报超时');
+    throw new Error(`网络错误：${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function sendStatusReport(options: SendStatusReportOptions): Promise<StatusReportResult> {

@@ -3083,29 +3083,31 @@ test('system page status report is available to all players, deduplicates clicks
   f.scene.click(f.scene.button('上报当前状态'));
   f.scene.click(f.scene.button('上报当前状态'));
   assert.equal(calls,1);
-  assert.equal(notices.mock.callCount(),1);
+  assert.equal(notices.mock.callCount(),2);
+  assert.equal(notices.mock.calls[1]!.arguments[0],'正在上报…');
   resolveFirst({ok:true});
   await new Promise<void>(resolve=>setImmediate(resolve));
-  assert.equal(notices.mock.callCount(),2);
-  assert.equal(notices.mock.calls[1]!.arguments[0],'已上报当前状态');
+  assert.equal(notices.mock.callCount(),3);
+  assert.equal(notices.mock.calls[2]!.arguments[0],'上报成功');
 
   f.scene.click(f.scene.button('上报当前状态'));
+  assert.equal(notices.mock.calls[3]!.arguments[0],'正在上报…');
   await new Promise<void>(resolve=>setImmediate(resolve));
   assert.equal(calls,2);
-  assert.equal(notices.mock.callCount(),3);
-  assert.equal(notices.mock.calls[2]!.arguments[0],'已上报当前状态');
+  assert.equal(notices.mock.callCount(),5);
+  assert.equal(notices.mock.calls[4]!.arguments[0],'上报成功');
 
   f.app.reportStatus=async()=>({ok:false,reason:'上报端点不可用'});
   f.scene.click(f.scene.button('上报当前状态'));
   await new Promise<void>(resolve=>setImmediate(resolve));
-  assert.equal(notices.mock.callCount(),4);
-  assert.equal(notices.mock.calls[3]!.arguments[0],'上报失败：上报端点不可用');
+  assert.equal(notices.mock.callCount(),7);
+  assert.equal(notices.mock.calls[6]!.arguments[0],'上报失败：上报端点不可用');
 
   f.app.reportStatus=async()=>{throw new Error('网络中断');};
   f.scene.click(f.scene.button('上报当前状态'));
   await new Promise<void>(resolve=>setImmediate(resolve));
-  assert.equal(notices.mock.callCount(),5);
-  assert.equal(notices.mock.calls[4]!.arguments[0],'上报失败：网络中断');
+  assert.equal(notices.mock.callCount(),9);
+  assert.equal(notices.mock.calls[8]!.arguments[0],'上报失败：网络中断');
 
   let resolveStale!: (value:{ok:boolean})=>void;
   f.app.reportStatus=()=>new Promise(resolve=>{resolveStale=resolve;});
@@ -3115,11 +3117,11 @@ test('system page status report is available to all players, deduplicates clicks
   f.scene.click(f.scene.button('上报当前状态'));
   await new Promise<void>(resolve=>setImmediate(resolve));
   assert.equal(nextSessionCalls,1);
-  assert.equal(notices.mock.callCount(),6);
-  assert.equal(notices.mock.calls[5]!.arguments[0],'已上报当前状态');
+  assert.equal(notices.mock.callCount(),12);
+  assert.equal(notices.mock.calls[11]!.arguments[0],'上报成功');
   resolveStale({ok:true});
   await new Promise<void>(resolve=>setImmediate(resolve));
-  assert.equal(notices.mock.callCount(),6);
+  assert.equal(notices.mock.callCount(),12);
 
   const gm=createGmActions({session:f.session,campaign});
   Object.defineProperty(f.app,'gm',{value:gm,configurable:true});

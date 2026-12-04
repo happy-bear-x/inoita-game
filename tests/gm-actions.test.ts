@@ -12,7 +12,9 @@ import { StoryDirector, type StoryUI } from '../src/domain/story-director.ts';
 import { createGmActions, type GmCombatPort } from '../src/debug/gm-actions.ts';
 import {
   STATUS_DIGEST_ENTRY_BUDGET,
+  STATUS_REPORT_TIMEOUT_MS,
   buildStatusDigest,
+  defaultStatusReportSend,
   fitStatusDigest,
   sendStatusReport,
 } from '../src/application/status-report.ts';
@@ -140,6 +142,35 @@ test('player-state status digest omits gm and trims safely when oversized withou
   assert.equal('gm' in secondPayload.entries[0]!.digest, false);
   assert.ok(JSON.stringify(secondPayload.entries[0]!.digest).length <= STATUS_DIGEST_ENTRY_BUDGET);
   director.dispose();
+});
+
+test('a hung status report request aborts with an explicit timeout reason', async () => {
+  assert.equal(STATUS_REPORT_TIMEOUT_MS, 8000);
+  const original = globalThis.fetch;
+  globalThis.fetch = ((_input: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+  })) as typeof fetch;
+  try {
+    await assert.rejects(defaultStatusReportSend({}, 20), /上报超时/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('a network failure keeps its cause and reaches sendStatusReport as a reason', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (() => Promise.reject(new TypeError('Failed to fetch'))) as typeof fetch;
+  try {
+    await assert.rejects(defaultStatusReportSend({}, 100), /网络错误：Failed to fetch/);
+  } finally {
+    globalThis.fetch = original;
+  }
+  const result = await sendStatusReport({
+    kind: 'player-state',
+    digest: {},
+    send: async () => { throw new Error('上报超时'); },
+  });
+  assert.deepEqual(result, { ok: false, reason: '上报超时' });
 });
 
 test('rescue forwards to the scene action, keeps both positions and is logged', () => {

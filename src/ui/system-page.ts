@@ -44,10 +44,11 @@ export class SystemPage {
     }
     if (this.reportingFor === report) return;
     this.reportingFor = report;
+    this.app.ui.showInstant('正在上报…');
     try {
       const result = await report();
       if (this.app.reportStatus !== report) return;
-      this.app.ui.showInstant(result.ok ? '已上报当前状态' : `上报失败：${result.reason ?? '未知原因'}`);
+      this.app.ui.showInstant(result.ok ? '上报成功' : `上报失败：${result.reason ?? '未知原因'}`);
     } catch (error) {
       if (this.app.reportStatus !== report) return;
       const reason = error instanceof Error ? error.message : String(error);
