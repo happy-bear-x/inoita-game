@@ -1,8 +1,8 @@
 import type { Session, SessionState } from './session.ts';
 
 export const MANUAL_SAVE_SLOT_COUNT = 10;
-/** 删除未实现的潜力/经验卷轴后递增；旧格式不再读取，由候选读档校验直接拒绝。 */
-export const SAVE_FORMAT = 2;
+/** 开发版保持 1：兼容现有 format 1 云存档；删除两条未实现卷轴不影响存档结构，不升格式。 */
+export const SAVE_FORMAT = 1;
 export function isReadableSaveFormat(format: unknown): format is number {
   return format === SAVE_FORMAT;
 }

@@ -41,7 +41,7 @@
 - [items-and-economy.md](items-and-economy.md) — 背包合并键与锁定、等级掉落窗与全队黄紫保底、原版付费保留道具（`reservedDrops`）与 6 项免费化、剧情专属装备（`storyEquipment`）与离队退役表、世界设施与 10× 经济倍率。
 - [ui-and-rendering.md](ui-and-rendering.md) — DOM/Phaser 双层界面职责、`#game-frame` CSS 坐标与安全区、`InputRouter` 5 级键盘路由、显式签名重绘、8 类提示通道铁律、`OutfitPool` 动态外观合成/WebGL 自愈与 `loadSceneAssets` 贴图回收。
 - [audio-and-assets.md](audio-and-assets.md) — `AudioScene` 生命周期与 iOS 音频恢复、`asset-source/` 与五类无损 WebP 图集紧凑编码、运行时保留集裁剪、`content-build` 编译拆包与生产哨兵、标题后台预载与进图素材边界。
-- [save-and-cloud.md](save-and-cloud.md) — `SAVE_FORMAT = 2（开发期）` 不兼容旧档契约、`IndexedDbSaveStorage` 内存镜像与落盘、检查点 vs 自动存档合并去抖、候选读档准备，以及 `/__cloud` scrypt 鉴权与 30/90 天单会话云同步。
+- [save-and-cloud.md](save-and-cloud.md) — `SAVE_FORMAT = 1（开发期）` 不兼容旧档契约、`IndexedDbSaveStorage` 内存镜像与落盘、检查点 vs 自动存档合并去抖、候选读档准备，以及 `/__cloud` scrypt 鉴权与 30/90 天单会话云同步。
 
 ### 平台运维与调试（`operations`）
 - [deployment-and-endpoints.md](deployment-and-endpoints.md) — 443→4014 / 4004 / 4003 端口拓扑、`endpoints.json` 与 `__inoitaEndpoints` 同源/宿主注入契约、`serve-built.ts` 版本化缓存与 `npm run deploy` 核验。
