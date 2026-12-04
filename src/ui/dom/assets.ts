@@ -68,6 +68,12 @@ export class DomAssets {
       }));
       entry = { users: 0, controller, ready, sources: new Map() };
       this.entries.set(key, entry);
+      // 超时会中止整张图公用的 controller。常驻租约可能还占着引用计数，让条目留在缓存里；
+      // 这里一旦中止或首次下载失败就把条目摘掉，后续请求才会新建 controller 重试。
+      const current = entry;
+      const forget = () => { if (this.entries.get(key) === current) this.entries.delete(key); };
+      current.controller.signal.addEventListener('abort', forget, { once: true });
+      void current.ready.catch(forget);
     }
     entry.users++;
     const current = entry;

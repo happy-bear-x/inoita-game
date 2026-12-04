@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DomAssets, type DomImageLoader } from '../src/ui/dom/assets.ts';
 import { UI_ATLAS_FRAMES } from '../src/generated/ui-atlas.ts';
+import { UI_ICON_ATLAS_FILE } from '../src/generated/icon-atlas.ts';
 
 test('a stalled image or atlas times out, releases its shared entry and can retry', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -149,4 +150,32 @@ test('an atlas frame pointing at a missing page fails instead of loading the raw
   } finally {
     entry.page = page;
   }
+});
+
+test('a JSON timeout does not poison the shared atlas image still held by a resident lease', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let atlasRequests = 0;
+  let hangAtlas = true;
+  const assets = new DomAssets({
+    image: async () => ({ width: 100, height: 100 }),
+    atlas: async () => {
+      atlasRequests += 1;
+      if (hangAtlas) return new Promise(() => {});
+      return { frames: { 'assets/skills/ambush.png': { frame: { x: 4, y: 8, w: 16, h: 16 } } } };
+    }
+  });
+  const resident = await assets.acquire(UI_ICON_ATLAS_FILE, new AbortController().signal);
+  const pending = assets.acquire('assets/skills/ambush.png', new AbortController().signal);
+  const rejected = assert.rejects(pending, /界面资源加载超时/);
+  for (let i = 0; i < 50 && atlasRequests === 0; i++) await Promise.resolve();
+  assert.equal(atlasRequests, 1, '图标帧要等图集描述');
+  t.mock.timers.tick(15_000);
+  await rejected;
+  hangAtlas = false;
+  const lease = await assets.acquire('assets/skills/ambush.png', new AbortController().signal);
+  assert.deepEqual(lease.source.frame, { x: 4, y: 8, width: 16, height: 16 });
+  assert.equal(atlasRequests, 2, '常驻租约仍在时，健康网络重试要重新请求图集描述');
+  lease.release();
+  resident.release();
+  assert.equal(assets.size, 0);
 });
