@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { chmod, mkdtemp, mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { createGameServer, parseRange } from '../tools/serve-built.ts';
+import { createCompressionCache, createGameServer, parseRange } from '../tools/serve-built.ts';
 import { sha256Hex } from '../tools/update-manifest.ts';
 
 interface Response { status: number; headers: http.IncomingHttpHeaders; body: Buffer }
@@ -278,6 +279,20 @@ test('receives diagnostics reports into the project log', async () => {
     const bad = await request(f.port, '/__diagnostics/report', { method: 'POST', body: '{}' });
     assert.equal(bad.status, 400);
   } finally { await f.close(); }
+});
+
+test('concurrent gzip of one key compresses once and keeps the cache intact', async () => {
+  const limit = 2 * 1024 * 1024;
+  const cache = createCompressionCache(limit);
+  const hot = randomBytes(1_000_000);
+  const results = await Promise.all(Array.from({ length: 30 }, () => cache.gzipped('hot', hot)));
+  assert.equal(results[0], results[1], '并发未命中应共用同一个压缩结果');
+  assert.equal(cache.size, 1);
+  assert.ok(cache.bytes <= limit, `缓存占用 ${cache.bytes} 不应超过 ${limit}`);
+
+  await cache.gzipped('other', randomBytes(1024));
+  assert.equal(cache.size, 2, '虚账不能把已缓存条目淘汰光');
+  assert.equal(await cache.gzipped('hot', hot), results[0]);
 });
 
 test('parseRange handles single, suffix and multi ranges', () => {

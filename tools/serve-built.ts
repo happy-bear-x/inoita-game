@@ -137,6 +137,58 @@ function notModifiedSince(header: string | undefined, mtimeMs: number): boolean 
 
 interface CompressionEntry { buffer: Buffer }
 
+export interface CompressionCache {
+  gzipped(key: string, body: Buffer): Promise<Buffer>;
+  readonly bytes: number;
+  readonly size: number;
+}
+
+/**
+ * 进程内 gzip 缓存。同一 key 的并发未命中只压一次；写入覆盖时先扣掉旧值再累加新值，
+ * 让字节账始终等于 Map 里实际持有的数据，淘汰循环不会被虚账误触发。
+ */
+export function createCompressionCache(limit = COMPRESSION_LIMIT): CompressionCache {
+  const entries = new Map<string, CompressionEntry>();
+  const inflight = new Map<string, Promise<Buffer>>();
+  let bytes = 0;
+
+  function evict(): void {
+    while (bytes > limit && entries.size > 1) {
+      const oldest = entries.keys().next().value;
+      if (oldest === undefined) break;
+      const entry = entries.get(oldest);
+      entries.delete(oldest);
+      if (entry) bytes -= entry.buffer.length;
+    }
+  }
+
+  function store(key: string, buffer: Buffer): void {
+    const previous = entries.get(key);
+    if (previous) bytes -= previous.buffer.length;
+    entries.set(key, { buffer });
+    bytes += buffer.length;
+    evict();
+  }
+
+  async function gzipped(key: string, body: Buffer): Promise<Buffer> {
+    const cached = entries.get(key);
+    if (cached) return cached.buffer;
+    const pending = inflight.get(key);
+    if (pending) return pending;
+    const task = gzipAsync(body)
+      .then(buffer => { store(key, buffer); return buffer; })
+      .finally(() => { inflight.delete(key); });
+    inflight.set(key, task);
+    return task;
+  }
+
+  return {
+    gzipped,
+    get bytes() { return bytes; },
+    get size() { return entries.size; },
+  };
+}
+
 interface GameServerOptions {
   projectRoot: string;
   distDir?: string;
@@ -176,8 +228,7 @@ export function createGameServer(options: GameServerOptions): Server {
       res.end(JSON.stringify({ error: 'cloud-unavailable', message: '云存档暂不可用，本机存档不受影响。' }));
     };
   }
-  const compressed = new Map<string, CompressionEntry>();
-  let compressedBytes = 0;
+  const compression = createCompressionCache();
   let metaCache: { at: number; meta: BuildMeta | undefined } | undefined;
 
   async function readMeta(): Promise<BuildMeta | undefined> {
@@ -191,22 +242,6 @@ export function createGameServer(options: GameServerOptions): Server {
     } catch { meta = undefined; }
     metaCache = { at, meta };
     return meta;
-  }
-
-  async function gzipped(key: string, body: Buffer): Promise<Buffer> {
-    const cached = compressed.get(key);
-    if (cached) return cached.buffer;
-    const buffer = await gzipAsync(body);
-    compressed.set(key, { buffer });
-    compressedBytes += buffer.length;
-    while (compressedBytes > COMPRESSION_LIMIT && compressed.size > 1) {
-      const oldest = compressed.keys().next().value;
-      if (oldest === undefined) break;
-      const entry = compressed.get(oldest);
-      compressed.delete(oldest);
-      if (entry) compressedBytes -= entry.buffer.length;
-    }
-    return buffer;
   }
 
   function sendError(res: ServerResponse, status: number, message: string, retryAfter?: number): void {
@@ -340,7 +375,7 @@ export function createGameServer(options: GameServerOptions): Server {
       let buffer: Buffer;
       try {
         const body = await readFile(real);
-        buffer = await gzipped(`${real}:${info.ino}:${info.size}:${info.mtimeNs}`, body);
+        buffer = await compression.gzipped(`${real}:${info.ino}:${info.size}:${info.mtimeNs}`, body);
       } catch (error) {
         sendReadFailure(res, error);
         return;
