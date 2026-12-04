@@ -109,7 +109,7 @@ function fixture(t:test.TestContext){
     activeParty:()=>['player'],
     combatants:()=>actors.filter(value=>!pendingDefeats.has(value.id)&&!removed.has(value.id)),
     combatant:id=>actors.find(value=>value.id===id&&!pendingDefeats.has(id)&&!removed.has(id)),
-    currentTargetOf:()=>selected,
+    currentTargetOf:id=>members.has(id)?selected:undefined,
     withThreat:false,
     settlementOverrides:{
       isPendingDefeat:id=>pendingDefeats.has(id),
@@ -258,6 +258,15 @@ test('host center follows its current target, falls back to self when far, and k
   assert.deepEqual(run.harness.settlement.attackSplashCenter(source,run.actors,4),run.actors[2].position);
   run.actors[2].position={x:100,y:0};
   assert.deepEqual(run.harness.settlement.attackSplashCenter(source,run.actors,4),source.position);
+});
+
+test('enemy armor splash follows the enemy current target instead of retargeting from facing',t=>{
+  const run=fixture(t);
+  const boss=run.actors[2];
+  const focus=actor('focus',8,0,'party'),front=actor('front',24,0,'party');
+  run.enemies.get('nearby')!.targetId='focus';
+  assert.deepEqual(run.harness.settlement.attackSplashCenter(boss,[focus,front],4),focus.position);
+  assert.deepEqual(run.harness.log.reactionTargets,[]);
 });
 
 test('real catalog preserves all armor ranks, four native units and the final active frame',t=>{

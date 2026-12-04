@@ -468,11 +468,12 @@ export function resolveAttackSplashCenter(
   rangeUnits: number,
 ): Point {
   const lineOfAttack = host.port.hasLineOfAttack ? (from: Point, to: Point) => host.port.hasLineOfAttack!(from, to) : undefined;
+  const currentTargetId = host.currentTargetOf(source.id);
   const selection = selectAttackSplashCenter(source, targets, rangeUnits, {
-    currentTargetId: host.port.currentTargetOf(source.id),
+    currentTargetId,
     hasLineOfAttack: lineOfAttack,
   });
-  if (selection.targetId && selection.targetId !== host.port.currentTargetOf(source.id)) {
+  if (selection.targetId && selection.targetId !== currentTargetId) {
     host.port.setReactionTarget(source.id, selection.targetId);
   }
   return selection.center;
