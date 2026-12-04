@@ -54,14 +54,18 @@ test('warming poses shares pending and completed loads with outfit preparation',
 
 function setup(_t:test.TestContext,extraPoses=false,skillPose=false){
   const events=new EventEmitter(),renderer=new EventEmitter(),textures=new Set<string>();
-  const ops=new Map<string,{stamps:number;clears:number;renders:number}>();
-  const scene={events,game:{renderer},anims:{exists:()=>false},textures:{
-    addDynamicTexture(key:string){
-      textures.add(key);
+  const ops=new Map<string,{stamps:number;clears:number;renders:number}>(),sizes=new Map<string,number>(),display:unknown[]=[];
+  const records=new Map<string,{has:()=>boolean}>();
+  const game={renderer,events,scene:{scenes:[{sys:{isVisible:()=>true,settings:{key:'test'}},children:{list:display}}]}};
+  const scene={events,game,anims:{exists:()=>false},textures:{
+    game,
+    addDynamicTexture(key:string,width:number,height:number){
+      textures.add(key);sizes.set(key,width*height*8);
       const op={stamps:0,clears:0,renders:0};ops.set(key,op);
       return {clear(){op.clears++;},stamp(){op.stamps++;},add(){},render(){op.renders++;}};
     },
-    get:()=>({has:()=>true}),exists:(key:string)=>textures.has(key),remove:(key:string)=>textures.delete(key)
+    get:(key:string)=>{let record=records.get(key);if(!record){record={has:()=>true};records.set(key,record);}return record;},
+    exists:(key:string)=>textures.has(key),remove:(key:string)=>textures.delete(key)
   }} as unknown as Phaser.Scene;
   const catalog:WardrobeCatalog={textures:[],sprites:{},defaults:{},variants:{},equipment:{},
     stances:{'unarmed:empty':extraPoses?{'idle-south':'idle','attack-north':'attack'}:{'idle-south':'idle'}},
@@ -69,7 +73,7 @@ function setup(_t:test.TestContext,extraPoses=false,skillPose=false){
     poses:{idle:{frames:[[]],frameRate:10,mirrorX:false},...(extraPoses?{attack:{frames:[[]],frameRate:10,mirrorX:false}}:{}),...(skillPose?{firestorm:{frames:[[]],frameRate:10,mirrorX:false}}:{})}};
   const wardrobe=new Wardrobe(scene,catalog,{items:{charm:{kind:'ring',equipment:{}}}} as unknown as ItemCatalog);
   const actor={id:'hero',clips:{}} as ActorDefinition;
-  return {wardrobe,scene,catalog,actor,textures,events,renderer,ops,
+  return {wardrobe,scene,catalog,actor,textures,events,renderer,ops,sizes,display,
     prepare:(options?:{clipNames?:Iterable<string>;learnedSkills?:ReadonlySet<string>})=>wardrobe.prepare(actor,{},'hero',options)};
 }
 
@@ -244,6 +248,51 @@ test('shared outfit cache evicts the oldest idle result and protects the active 
   assert.equal(run.textures.size, OUTFIT_CACHE_LIMIT);
   assert.ok(run.textures.has(protectedOutfit.textures[0])); assert.ok(!run.textures.has(created[0]));
   active.destroy();
+});
+
+test('deferred texture release returns its byte budget and clear resets it', async t => {
+  const run = sharedSetup(t);
+  const diagnostics: { kind: string; details: Record<string, unknown> }[] = [];
+  const previous = globalThis.storyDiagnostics;
+  globalThis.storyDiagnostics = { record: (kind: string, details: unknown) => diagnostics.push({ kind, details: details as Record<string, unknown> }) } as never;
+  t.after(() => { if (previous === undefined) delete globalThis.storyDiagnostics; else globalThis.storyDiagnostics = previous; });
+
+  const first = run.create(), outfit = await first.prepare(run.actor, {}, 'hero');
+  const deferred = outfit.textures[0]!;
+  run.display.push({ type: 'Sprite', visible: true, frame: { texture: { key: deferred } } });
+  first.destroy();
+  for (let index = 0; index < OUTFIT_CACHE_LIMIT + 1; index++) {
+    const wardrobe = run.create();
+    await wardrobe.prepare({ ...run.actor, id: `cached-${index}` }, {}, 'hero');
+    wardrobe.destroy();
+  }
+  assert.ok(run.textures.has(deferred), '画面仍引用时先保留退役纹理');
+  run.display.length = 0;
+  await new Promise(resolve => setTimeout(resolve, 510));
+  run.events.emit('postrender');
+  assert.equal(run.textures.has(deferred), false, '引用消失后执行延迟删除');
+  assert.equal(run.textures.size, OUTFIT_CACHE_LIMIT, '缓存仍保持既有上限');
+
+  // 分配失败诊断里的 allocatedBytes 是池当前账目，用它观察账目是否扣除。
+  const composeFails = async (id: string) => {
+    run.catalog.defaults.body = 'body'; run.catalog.variants.body = ['huge'];
+    run.catalog.sprites.huge = { texture: 'source', x: 0, y: 0, width: 3000, height: 10, anchorX: 0, anchorY: 0 };
+    run.catalog.poses.idle.frames = [[{ part: 'body', piece: 0, x: 0, y: 0, scaleX: 1, scaleY: 1, angle: 0, alpha: 1 }]];
+    const wardrobe = run.create();
+    await assert.rejects(wardrobe.prepare({ ...run.actor, id }, {}, 'hero'), /人物外观绘制失败/);
+    wardrobe.destroy();
+    return diagnostics.filter(entry => entry.kind === 'outfit-texture-error').at(-1)!;
+  };
+  const heldWardrobe = run.create(), held = await heldWardrobe.prepare({ ...run.actor, id: 'held' }, {}, 'hero');
+  run.display.push({ type: 'Sprite', visible: true, frame: { texture: { key: held.textures[0] } } });
+  const afterDeferred = await composeFails('failing-after-release');
+  const liveBytes = [...run.textures].reduce((sum, key) => sum + (run.sizes.get(key) ?? 0), 0);
+  assert.equal(afterDeferred.details.allocatedBytes, liveBytes, '延迟释放的纹理已从字节账扣除');
+
+  run.pool.clear();
+  const afterClear = await composeFails('failing-after-clear');
+  assert.equal(afterClear.details.allocatedBytes, 0, 'clear() 重置字节账');
+  heldWardrobe.destroy();
 });
 
 test('session disposal waits for live users and prevents pending results from reviving the old pool', async t => {

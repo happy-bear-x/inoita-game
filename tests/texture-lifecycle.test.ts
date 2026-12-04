@@ -102,6 +102,19 @@ test('仍被引用时帧后检查只推迟，引用消失后才补删', async ()
   assert.equal(h.listeners.length, 0, '队列清空后摘掉帧后检查');
 });
 
+test('延迟删除真正执行后通知一次租约方', async () => {
+  const h = harness([sprite('outfit-1')]);
+  let removed = 0;
+  releaseTextureWhenUnused(h.textures as never, h.anims as never, 'outfit-1', () => { removed++; });
+  assert.equal(removed, 0, '仅排队时不通知');
+  h.listeners[0]!();
+  assert.equal(removed, 0, '仍被引用时不通知');
+  h.objects.length = 0;
+  await new Promise(resolve => setTimeout(resolve, 510));
+  h.listeners[0]!();
+  assert.equal(removed, 1, '真正删除后通知一次');
+});
+
 test('同 key 的纹理被重新加载后作废这次删除', () => {
   const h = harness([sprite('outfit-1')]);
   releaseTextureWhenUnused(h.textures as never, h.anims as never, 'outfit-1');

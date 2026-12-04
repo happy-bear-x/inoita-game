@@ -143,6 +143,7 @@ export class OutfitPool {
       if (!entry.users && entry.outfit) this.dispose(entry.outfit);
     }
     this.entries.clear();
+    this.textureBytes.clear();
   }
   destroy(): void {
     if (!this.active) return;
@@ -169,7 +170,7 @@ export class OutfitPool {
   private dispose(outfit: Outfit): void {
     if (this.sources.has(outfit)) retireAppearance(outfit.actor);
     for (const key of outfit.textures) {
-      if (releaseTextureWhenUnused(this.host.textures, this.host.anims, key)) this.textureBytes.delete(key);
+      releaseTextureWhenUnused(this.host.textures, this.host.anims, key, () => this.textureBytes.delete(key));
     }
     this.sources.get(outfit)?.release(); this.sources.delete(outfit);
   }

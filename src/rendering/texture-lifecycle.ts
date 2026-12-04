@@ -26,6 +26,8 @@ interface PendingRemoval {
   anims: Phaser.Animations.AnimationManager;
   texture: Phaser.Textures.Texture;
   nextAt: number;
+  /** 纹理真正被移除（或被同 key 新纹理顶替）时通知租约方结账。 */
+  onRemoved?: () => void;
 }
 
 const pending = new WeakMap<Phaser.Textures.TextureManager, Map<string, PendingRemoval>>();
@@ -94,13 +96,16 @@ function detachWatcher(textures: Phaser.Textures.TextureManager): void {
 }
 
 function queue(anims: Phaser.Animations.AnimationManager, textures: Phaser.Textures.TextureManager,
-  key: string, texture: Phaser.Textures.Texture, holder: DrawnHolder | undefined): void {
+  key: string, texture: Phaser.Textures.Texture, holder: DrawnHolder | undefined,
+  onRemoved?: () => void): void {
   let entries = pending.get(textures);
   if (!entries) { entries = new Map(); pending.set(textures, entries); }
   if (!entries.has(key)) {
-    entries.set(key, { anims, texture, nextAt: 0 });
+    entries.set(key, { anims, texture, nextAt: 0, ...(onRemoved ? { onRemoved } : {}) });
     globalThis.storyDiagnostics?.record('texture-retained',
       holder ? { key, scene: holder.scene, object: holder.type } : { key });
+  } else if (onRemoved) {
+    entries.get(key)!.onRemoved = onRemoved;
   }
   const game = textureManagerGame(textures);
   if (!game?.events || watchers.has(textures)) return;
@@ -117,10 +122,13 @@ function flush(textures: Phaser.Textures.TextureManager): void {
   scanned = undefined;
   for (const [key, entry] of [...entries]) {
     if (now < entry.nextAt) continue;
-    if (!textures.exists(key) || textures.get(key) !== entry.texture) { entries.delete(key); continue; }
+    if (!textures.exists(key) || textures.get(key) !== entry.texture) {
+      entries.delete(key); entry.onRemoved?.(); continue;
+    }
     if (drawnIndex(game, textures).keys.has(key)) { entry.nextAt = now + PENDING_RETRY_MS; continue; }
     entries.delete(key);
     removeNow(entry.anims, textures, key);
+    entry.onRemoved?.();
   }
   if (!entries.size) { pending.delete(textures); detachWatcher(textures); }
 }
@@ -134,17 +142,19 @@ export function cancelPendingTextureRemoval(textures: Phaser.Textures.TextureMan
 
 /**
  * 最后一个租约离开时调用。纹理仍被任何可见画面对象引用时保留，等它不再被绘制后
- * 再删；返回是否已经立刻删除。
+ * 再删；返回是否已经立刻删除。`onRemoved` 在纹理真正移除（含延迟移除）时回调一次，
+ * 供租约方同步扣除贴图账目。
  */
 export function releaseTextureWhenUnused(textures: Phaser.Textures.TextureManager,
-  anims: Phaser.Animations.AnimationManager, key: string): boolean {
-  if (!textures.exists(key)) return true;
+  anims: Phaser.Animations.AnimationManager, key: string, onRemoved?: () => void): boolean {
+  if (!textures.exists(key)) { onRemoved?.(); return true; }
   const game = textureManagerGame(textures);
   const index = drawnIndex(game, textures);
   if (index.keys.has(key)) {
-    queue(anims, textures, key, textures.get(key), index.holders.get(key));
+    queue(anims, textures, key, textures.get(key), index.holders.get(key), onRemoved);
     return false;
   }
   removeNow(anims, textures, key);
+  onRemoved?.();
   return true;
 }
