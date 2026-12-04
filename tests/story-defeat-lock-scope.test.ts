@@ -5,6 +5,7 @@ import test from 'node:test';
 import type { Campaign } from '../src/domain/campaign.ts';
 import { Session } from '../src/domain/session.ts';
 import { StoryDirector } from '../src/domain/story-director.ts';
+import type { StoryPresentationPort } from '../src/domain/story-performance.ts';
 import { GameUI } from '../src/ui/game-ui.ts';
 import { buildTestWorldScene, loadWorldSceneClass } from './support/world-scene-fixture.ts';
 
@@ -18,8 +19,12 @@ async function idle(director: StoryDirector): Promise<void> {
   assert.fail('导演没有在有限调度次数内空闲');
 }
 
-function harness(content: Campaign = campaign) {
-  const session = new Session(content), ui = new GameUI(), visible: Record<string, boolean | undefined> = {}, locks: boolean[] = [];
+function harness(
+  content: Campaign = campaign,
+  presentationPort: StoryPresentationPort = presentation,
+  player?: { level: number; health: number; maxHealth: number; mana: number; maxMana: number; experience: number; nextLevelExperience: number },
+) {
+  const session = new Session(content, player), ui = new GameUI(), visible: Record<string, boolean | undefined> = {}, locks: boolean[] = [];
   ui.mode = 'game'; ui.ready = true;
   ui.dialogue = async () => {}; ui.choice = async (_prompt, options) => options[0]; ui.questPopup = async () => {};
   const counters = { resets: 0, stops: 0, idleAssignments: 0, pauses: [] as boolean[] };
@@ -50,9 +55,10 @@ function harness(content: Campaign = campaign) {
   ui.onResetInput = () => { counters.resets++; host.resetInput(); };
   const director = new StoryDirector(content, session, ui, locked => {
     locks.push(locked); ui.lock(locked, 'game'); if (locked) counters.idleAssignments++;
-  }, presentation);
+  }, presentationPort);
+  (host.app as { director?: StoryDirector }).director = director;
   host.syncHud();
-  return { session, ui, director, locks, visible, counters };
+  return { session, ui, director, locks, visible, counters, host };
 }
 
 test('syncHud tolerates the boot state before a session is installed', () => {
@@ -111,6 +117,50 @@ for (const [enemy, event, previous] of [
 
   h.session.enemyDefeated(spawn(enemy)); await idle(h.director);
   assert.deepEqual(h.locks, [true, false]);
+  h.director.dispose();
+});
+
+test('an exit waits for the battle story triggered by the last settled kill and plays it on the old map', async () => {
+  let session!: Session;
+  const stageLocations: (string | undefined)[] = [];
+  const presentationPort = {
+    begin(_signal?: AbortSignal, stage?: unknown) { if (stage) stageLocations.push(session.storyWorld.currentLocation?.map); },
+    async execute(action: { type: string }) { if (action.type === 'stage') stageLocations.push(session.storyWorld.currentLocation?.map); },
+    async finish() {},
+    async release() {},
+  };
+  const h = harness(campaign, presentationPort, { level: 1, health: 10, maxHealth: 10, mana: 0, maxMana: 0, experience: 0, nextLevelExperience: 1 });
+  session = h.session;
+  const battleMap = campaign.scripts['event-61'].nodes.flatMap(node => node.presentation ?? []).find(action => action.type === 'stage')!.map!;
+  h.session.storyWorld.apply({ kind: 'travel', destination: { map: battleMap, x: 0, y: 0, facing: 'south' } });
+  h.session.applyStoryCommands([{ type: 'quest', command: { type: 'accept', quest: 'quest-46' } }]);
+
+  const restarts: unknown[] = [];
+  const scene = h.host as unknown as {
+    combat: { setPaused(value: boolean): void; hasHostileTarget(): boolean; settleForSave(): void; finishMapVisit(): void };
+    scene: { restart(options: unknown): void };
+    exitAvailable(): boolean;
+    beginWorldSwitch(): void;
+  };
+  scene.combat = {
+    setPaused() {},
+    hasHostileTarget: () => false,
+    settleForSave() { h.session.enemyDefeated(spawn('enemy-head-werewolf-1')); },
+    finishMapVisit() {},
+  };
+  scene.exitAvailable = () => true;
+  scene.beginWorldSwitch = () => {};
+  scene.scene = { restart(options: unknown) { restarts.push(options); } };
+
+  h.host.changeMap({ destination: 'next', x: 0, y: 0, width: 16, height: 16, spawn: { x: 1, y: 2 }, facing: 'south', exitFacing: 'any' });
+  assert.equal(h.session.storyWorld.currentLocation?.map, battleMap, '剧情演完前不得切换会话位置');
+  for (let i = 0; i < 200 && restarts.length === 0; i++) await tick();
+
+  assert.ok(stageLocations.length > 0, '触发的战斗剧情应当演出');
+  assert.ok(stageLocations.every(map => map === battleMap), `舞台必须解析到旧地图：${stageLocations.join(',')}`);
+  assert.equal(h.session.storyWorld.currentLocation?.map, 'next', '剧情结束后才执行出口换图');
+  assert.equal(restarts.length, 1);
+  assert.equal(h.director.runtime.eventStatus('event-61'), 'completed');
   h.director.dispose();
 });
 

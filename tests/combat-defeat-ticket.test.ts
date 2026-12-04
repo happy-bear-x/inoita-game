@@ -262,12 +262,12 @@ test('checkpoints settle pending defeats before capturing session and world',()=
 });
 
 
-test('normal map travel settles confirmed defeats before changing the session location',()=>{
+test('normal map travel settles confirmed defeats before changing the session location',async()=>{
   const calls:string[]=[];
   const host=buildTestWorldScene(WorldScene,{
     loadingWorld:false,
     combat:{settleForSave(){calls.push('settle');},finishMapVisit(){calls.push('finish');}},
-    app:{session:{applyStoryCommands(){calls.push('travel');}},ui:{loading(){}}},
+    app:{session:{hasLivingMember:true,applyStoryCommands(){calls.push('travel');}},ui:{loading(){}}},
     sceneOverrides:{
       exitAvailable:()=>true,
       beginWorldSwitch(){calls.push('switch');},
@@ -275,7 +275,39 @@ test('normal map travel settles confirmed defeats before changing the session lo
     },
   });
   host.changeMap({destination:'next',x:0,y:0,width:16,height:16,spawn:{x:1,y:2},facing:'south',exitFacing:'any'});
+  assert.deepEqual(calls,['settle','finish'],'先冲刷旧图待结算，换图让出微任务');
+  await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls,['settle','finish','travel','switch','restart']);
+});
+
+test('map travel waits for the story triggered by the settled kills before moving the session',async()=>{
+  const calls:string[]=[];
+  let release!:()=>void;
+  let map='old';
+  const host=buildTestWorldScene(WorldScene,{
+    loadingWorld:false,
+    combat:{settleForSave(){calls.push('settle');},finishMapVisit(){calls.push('finish');}},
+    app:{
+      session:{
+        hasLivingMember:true,
+        get storyWorld(){return {currentLocation:{map}};},
+        applyStoryCommands(){calls.push('travel');map='next';},
+      },
+      ui:{loading(){calls.push('loading');},defeatOpen:false},
+      director:{busy:true,whenIdle:()=>new Promise<void>(resolve=>{release=resolve;})},
+    },
+    sceneOverrides:{
+      exitAvailable:()=>true,
+      beginWorldSwitch(){calls.push('switch');},
+      scene:{restart(){calls.push('restart');}},
+    },
+  });
+  host.changeMap({destination:'next',x:0,y:0,width:16,height:16,spawn:{x:1,y:2},facing:'south',exitFacing:'any'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,['settle','finish'],'剧情没演完之前不应用 travel、不重启场景');
+  release();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,['settle','finish','travel','loading','switch','restart']);
 });
 
 test('world restore cancels old defeat work before projecting a different map',async()=>{

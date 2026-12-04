@@ -77,6 +77,8 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
   private hudSignature = '';
   /** @internal */ targetStatusCache?: { tick: number; actor: string; status: ReturnType<WorldCombat['targetStatus']>; hostile: boolean };
   loadingWorld = true;
+  /** 出口换图已受理、正在等旧图剧情演完；期间不重复受理。 */
+  changingMap = false;
   destroyed = false;
   stageOccluded = false;
   readonly storyEntityAssets: AssetLease[] = [];
@@ -161,6 +163,7 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
     this.questMarkerCharacters.clear();
     this.near = null;
     this.loadingWorld = true;
+    this.changingMap = false;
     this.destroyed = false;
     this.readiness.claimInit(options);
     this.stageOccluded = false;
@@ -486,16 +489,39 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
   }
 
   changeMap(exit: MapExit): void {
-    if (this.loadingWorld || !this.exitAvailable(exit)) return;
-    this.prepareToLeaveWorld();
-    this.app.session.applyStoryCommands([
-      { type: 'travel', destination: { map: exit.destination, ...exit.spawn, facing: exit.facing === 'any' ? 'south' : exit.facing } },
-    ]);
-    this.loadingWorld = true;
+    if (this.loadingWorld || this.changingMap || !this.exitAvailable(exit)) return;
+    this.changingMap = true;
     this.near = null;
-    this.app.ui.loading('正在前往新的地方…');
-    this.beginWorldSwitch();
-    this.scene.restart({ map: exit.destination, x: exit.spawn.x, y: exit.spawn.y, facing: exit.facing });
+    void this.leaveForExit(exit);
+  }
+
+  private async leaveForExit(exit: MapExit): Promise<void> {
+    try {
+      const origin = this.app.session.storyWorld?.currentLocation?.map;
+      this.prepareToLeaveWorld();
+      // 结算排出的 Boss/任务剧情触发排在微任务里。先让它们在旧地图起演，再等演完才切换地图，
+      // 否则微任务读到的新位置会把旧地图剧情解析到新地图上演。演出期间不置 loadingWorld，
+      // 否则 worldReady() 变假，剧情自身的地图归一化会直接失败。
+      await Promise.resolve();
+      await this.app.director?.whenIdle?.();
+      if (this.destroyed) return;
+      if (!this.app.session.hasLivingMember || this.app.session.hasWaitingStoryRun) {
+        // 团灭或剧情转入遭遇战：留在本图处理，放开出口等待下次触发。
+        this.changingMap = false;
+        return;
+      }
+      if (this.app.session.storyWorld?.currentLocation?.map !== origin) return;
+      this.loadingWorld = true;
+      this.app.session.applyStoryCommands([
+        { type: 'travel', destination: { map: exit.destination, ...exit.spawn, facing: exit.facing === 'any' ? 'south' : exit.facing } },
+      ]);
+      this.app.ui.loading('正在前往新的地方…');
+      this.beginWorldSwitch();
+      this.scene.restart({ map: exit.destination, x: exit.spawn.x, y: exit.spawn.y, facing: exit.facing });
+    } catch (error) {
+      this.changingMap = false;
+      this.failure(error);
+    }
   }
 
   get canControl(): boolean {

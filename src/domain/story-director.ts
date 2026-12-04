@@ -74,6 +74,7 @@ export class StoryDirector {
   private travelApplied = false;
   private readonly prefetchedScripts = new Set<string>();
   private prefetchedRun?: string;
+  private readonly idleWaiters: (() => void)[] = [];
 
   onTravel?: (destination: TravelDestination, signal: AbortSignal) => void | Promise<void>;
   onError?: (error: unknown, retry: () => Promise<boolean>) => void;
@@ -232,10 +233,20 @@ export class StoryDirector {
   get canSkip(): boolean { return this.busy && !this.driver.awaitingModal && !(this.context?.signal ?? this.manual.signal).aborted; }
   skip(): void { if (this.canSkip) this.driver.requestSkip(); }
 
+  /** 等当前演出与排队中的触发全部结束；切换地图前用它保证旧图剧情先演完。 */
+  whenIdle(): Promise<void> {
+    if (!this.busy) return Promise.resolve();
+    return new Promise(resolve => this.idleWaiters.push(resolve));
+  }
+  private releaseIdleWaiters(): void {
+    for (const resolve of this.idleWaiters.splice(0)) resolve();
+  }
+
   private setLocked(value: boolean): void {
     if (this.locked === value) return;
     this.locked = value;
     this.onLock(value);
+    if (!value && !this.busy) this.releaseIdleWaiters();
   }
 
   private release(expectedTakeover?: number): void {
@@ -282,6 +293,7 @@ export class StoryDirector {
     this.unsubscribe();
     this.unsubscribeDefeats();
     this.cancel();
+    this.releaseIdleWaiters();
   }
 
   private async request(result: Promise<boolean>): Promise<boolean> {
