@@ -29,8 +29,11 @@ final class Diagnostics {
 
     private Diagnostics() {}
 
-    static boolean post(String body) {
-        if (body == null || body.isEmpty() || body.length() > MAX_BODY_BYTES) return false;
+    /** 返回服务端 HTTP 状态码；0 表示网络或连接失败。 */
+    static int post(String body) {
+        byte[] bytes = body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length == 0) return 400;
+        if (bytes.length > MAX_BODY_BYTES) return 413;
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(BuildConfig.DIAGNOSTICS_URL).openConnection();
@@ -39,7 +42,6 @@ final class Diagnostics {
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             connection.setFixedLengthStreamingMode(bytes.length);
             try (OutputStream output = connection.getOutputStream()) {
                 output.write(bytes);
@@ -47,12 +49,11 @@ final class Diagnostics {
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {
                 Log.w(TAG, "diagnostics report returned HTTP " + code);
-                return false;
             }
-            return true;
+            return code;
         } catch (Exception error) {
             Log.w(TAG, "diagnostics report failed: " + error.getClass().getSimpleName());
-            return false;
+            return 0;
         } finally {
             if (connection != null) connection.disconnect();
         }

@@ -101,9 +101,10 @@ final class AssetContentServer implements CefriumContentServer {
 
     private CefriumContentResponse nativeReport(CefriumContentRequest request) {
         byte[] body = body(request);
-        if (body == null) return text(400, "Bad Request", "body too large");
-        boolean ok = Diagnostics.post(new String(body, StandardCharsets.UTF_8));
-        return empty(ok ? 200 : 500, ok ? "OK" : "Internal Server Error");
+        if (body == null) return text(413, "Payload Too Large", "body too large");
+        int status = Diagnostics.post(new String(body, StandardCharsets.UTF_8));
+        if (status < 100) return text(500, "Internal Server Error", "report failed");
+        return empty(status, status >= 200 && status < 300 ? "OK" : "Report Rejected");
     }
 
     private CefriumContentResponse nativeFrameRate(CefriumContentRequest request) {
@@ -263,8 +264,8 @@ final class AssetContentServer implements CefriumContentServer {
         script.append("window.InotiaNative={")
                 .append("report:function(body,id){")
                 .append("fetch('/__native/report',{method:'POST',headers:{'Content-Type':'application/json'},body:body})")
-                .append(".then(function(r){return r.ok}).catch(function(){return false})")
-                .append(".then(function(ok){try{window.__inoitaNativeReportResult&&window.__inoitaNativeReportResult(id,ok)}catch(e){}});")
+                .append(".then(function(r){return r.status}).catch(function(){return 0})")
+                .append(".then(function(status){try{window.__inoitaNativeReportResult&&window.__inoitaNativeReportResult(id,status)}catch(e){}});")
                 .append("},")
                 .append("markBootOk:function(){")
                 .append("var b='';try{b=new URLSearchParams(location.search).get('v')||''}catch(e){}")

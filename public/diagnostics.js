@@ -551,16 +551,16 @@
   }
 
   const nativeCallbacks = new Map();
-  window.__inoitaNativeReportResult = function (id, ok) {
+  window.__inoitaNativeReportResult = function (id, status) {
     const callback = nativeCallbacks.get(id);
-    if (callback) { nativeCallbacks.delete(id); callback(!!ok); }
+    if (callback) { nativeCallbacks.delete(id); callback(Number(status) || 0); }
   };
   function sendNative(body, id) {
     return new Promise(resolve => {
-      const timer = setTimeout(() => { nativeCallbacks.delete(id); resolve(false); }, 20000);
-      nativeCallbacks.set(id, ok => { clearTimeout(timer); resolve(ok); });
+      const timer = setTimeout(() => { nativeCallbacks.delete(id); resolve(0); }, 20000);
+      nativeCallbacks.set(id, status => { clearTimeout(timer); resolve(status); });
       try { window.InotiaNative.report(body, id); }
-      catch { clearTimeout(timer); nativeCallbacks.delete(id); resolve(false); }
+      catch { clearTimeout(timer); nativeCallbacks.delete(id); resolve(0); }
     });
   }
   async function flush() {
@@ -581,8 +581,10 @@
       const body = JSON.stringify({ version: SCHEMA_VERSION, entries });
       let status = 0;
       let ok = false;
-      if (nativeBridge) ok = await sendNative(body, entries[0].id);
-      else {
+      if (nativeBridge) {
+        status = await sendNative(body, entries[0].id);
+        ok = status >= 200 && status < 300;
+      } else {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 8000);
         try {

@@ -65,9 +65,9 @@ function client(storage = new Map<string, string>(), brokenStorage = false,
   const entries = async () => (JSON.parse(await collector.export()) as { entries: Entry[] }).entries;
   return { sandbox, context, collector, sent, entries, originals, windowEvents, documentEvents, document, storage,
     pending: entries,
-    nativeResult: (id: string, ok: boolean) =>
-      (sandbox as unknown as { __inoitaNativeReportResult?: (id: string, ok: boolean) => void })
-        .__inoitaNativeReportResult?.(id, ok),
+    nativeResult: (id: string, status: number) =>
+      (sandbox as unknown as { __inoitaNativeReportResult?: (id: string, status: number) => void })
+        .__inoitaNativeReportResult?.(id, status),
     online(value: boolean) { online = value; },
     advance(ms: number) { now += ms; for (const timer of intervals) timer(); },
     runTimers() { for (const timer of timeouts.splice(0)) timer.callback(); } };
@@ -204,7 +204,7 @@ test('the native bridge acknowledges records without a fetch round trip', async 
   assert.equal(f.sent.length, 0, '原生桥可用时不再走 fetch');
   assert.equal(reports.length, 1, '启动记录立即交给原生桥');
   assert.equal((await f.pending()).length, 1);
-  f.nativeResult(reports[0]!, true);
+  f.nativeResult(reports[0]!, 200);
   await settle();
   assert.equal((await f.pending()).length, 0, '原生桥确认后才删除待发记录');
 });
@@ -213,9 +213,28 @@ test('a rejected native report keeps the record pending', async () => {
   const reports: string[] = [];
   const f = client(new Map(), false, { native: true, onNativeReport: (_body, id) => reports.push(id) });
   await settle();
-  f.nativeResult(reports[0]!, false);
+  f.nativeResult(reports[0]!, 500);
   await settle();
   assert.equal((await f.pending()).length, 1);
+});
+
+test('native rejections drop poison records instead of retrying forever', async () => {
+  let status = 200;
+  let f!: ReturnType<typeof client>;
+  f = client(new Map(), false, { native: true,
+    onNativeReport: (_body, id) => f.nativeResult(id, status) });
+  await settle();
+  for (let index = 0; index < 2; index += 1) { await f.collector.flush(); await settle(); }
+  status = 413;
+  f.collector.record('window-error', { message: 'native too large' });
+  await settle();
+  for (let index = 0; index < 3; index += 1) { await f.collector.flush(); await settle(); }
+  assert(!(await f.pending()).some(entry => entry.details.message === 'native too large'));
+  status = 200;
+  f.collector.record('window-error', { message: 'native after drop' });
+  await settle();
+  await f.collector.flush(); await settle();
+  assert(!(await f.pending()).some(entry => entry.details.message === 'native after drop'));
 });
 
 test('an offline shell placeholder response never discards pending records', async () => {
