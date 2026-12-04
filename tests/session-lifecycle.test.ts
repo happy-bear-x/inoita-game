@@ -101,15 +101,14 @@ test('cloud restore checks a real session and map before replacing each local sl
   });
   assert.deepEqual(result.failures, [
     { slot: 0, reason: '游戏存档出错。无法正常进行游戏。' },
-    { slot: 1, reason: '游戏存档出错。无法正常进行游戏。' },
+    { slot: 1, reason: '读取存档需要的地图加载失败，请检查网络后重试。' },
   ]);
-  assert.equal(result.completed, 1);
-  assert.deepEqual(files, [map.file, map.file]);
-  for (const slot of [0, 1, 2]) {
-    const reading = slots.readRaw(slot);
-    assert.ok(reading.kind === 'ok');
-    assert.equal(reading.raw, slot === 2 ? JSON.stringify(game) : original);
-  }
+  assert.equal(result.completed, 0);
+  assert.deepEqual(files, [map.file], '地图拉取失败后停止整批，不再尝试后面的槽位');
+  const first = slots.readRaw(0), second = slots.readRaw(1);
+  assert.ok(first.kind === 'ok' && first.raw === original);
+  assert.ok(second.kind === 'ok' && second.raw === original);
+  assert.equal(slots.readRaw(2).kind, 'empty');
   assert.equal(app.session, session);
 });
 

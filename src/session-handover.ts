@@ -2,6 +2,7 @@ import type { StoryApp } from './app.ts';
 import { installStorySkipDiagnostics, startLoadResourceMeter } from './application/game-diagnostics.ts';
 import { attachGmSessionBridge, detachGmSessionBridge } from './gm-session-bridge.ts';
 import { prepareCheckpointGame, prepareSavedGame } from './application/saved-game.ts';
+import { SaveMapLoadError } from './application/save-map-error.ts';
 import { SCENE_KEYS } from './application/scene-keys.ts';
 import type { StoryWorldViewSnapshot } from './application/world-snapshot.ts';
 import { AUTO_SAVE_SLOT, type SaveGame, type SaveSlotRef } from './domain/save-game.ts';
@@ -35,7 +36,6 @@ export async function prepareSavedCandidate(
   let candidate: ReturnType<typeof prepareSavedGame>;
   try {
     candidate = prepareSavedGame(game, app);
-    await app.content.map(candidate.map.file, request);
   } catch (error) {
     if (slot === undefined || request.aborted) throw error;
     globalThis.storyDiagnostics?.record('load-validation-failed', {
@@ -43,6 +43,18 @@ export async function prepareSavedCandidate(
       reason: error instanceof Error ? error.message : String(error),
     }, false);
     throw new Error('游戏存档出错。无法正常进行游戏。');
+  }
+  try {
+    await app.content.map(candidate.map.file, request);
+  } catch (error) {
+    // 地图是网络请求：断网或线上替换构建目录时拉取失败，不能误报成存档损坏。
+    if (request.aborted) throw error;
+    globalThis.storyDiagnostics?.record('load-map-failed', {
+      slot: slot ?? null,
+      map: candidate.map.id,
+      reason: error instanceof Error ? error.message : String(error),
+    }, false);
+    throw new SaveMapLoadError('读取存档需要的地图加载失败，请检查网络后重试。', error);
   }
   request.throwIfAborted();
   return candidate;

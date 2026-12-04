@@ -9,6 +9,7 @@ import {
   type SaveSlots,
 } from '../domain/save-game.ts';
 import type { CloudSaveEntry, CloudSaveError, CloudSavePort } from './cloud-save.ts';
+import { isSaveMapLoadError } from './save-map-error.ts';
 
 interface CloudSyncFailure {
   slot: SaveSlotRef;
@@ -107,7 +108,8 @@ export async function backupLocalSaves<World>(ports: CloudSaveSyncPorts<World>):
 
 /**
  * 把云端存档恢复到本机。下载前先按格式预检；本机同号非空槽覆盖前由 `confirm` 询问。
- * 逐槽下载并写入，网络/鉴权/额度错误停止；已写入的槽位保留，玩家可重试补齐。
+ * 逐槽下载并写入，网络/鉴权/额度/地图内容加载错误停止；已写入的槽位保留，玩家可重试补齐。
+ * 真正的存档校验失败只记这一槽，继续恢复其余槽位。
  */
 export async function restoreCloudSaves<World>(ports: CloudSaveSyncPorts<World> & {
   validate(game: SaveGame<World>, signal: AbortSignal, slot: SaveSlotRef): Promise<void>;
@@ -168,7 +170,8 @@ export async function restoreCloudSaves<World>(ports: CloudSaveSyncPorts<World> 
     } catch (error) {
       if (signal.aborted) return { ok: false, total: entries.length, completed, failures, aborted: true };
       failures.push({ slot: entry.slot, reason: error instanceof Error ? error.message : '本机存档写入失败' });
-      if (isQuotaError(error)) break;
+      // 网络或地图内容拉取失败不是这一槽的存档问题，后续槽位同样会失败，停止整批。
+      if (isSaveMapLoadError(error) || isQuotaError(error)) break;
     }
   }
   return { ok: failures.length === 0, total: entries.length, completed, failures };
