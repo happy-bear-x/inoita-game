@@ -54,6 +54,23 @@ test('scrolling at 3x sampling cancels nested button holds, suppresses release c
   domWindow.dispatchEvent(new Event('blur'));t.mock.timers.tick(500);assert.equal(calls,2);
 });
 
+test('finishing or cancelling a scroll gesture restores keyboard selection in the list',t=>{
+  const f=fixture();t.after(f.cleanup);let calls=0;
+  const scroll=f.surface.scroll(0,0,300,200);scroll.setHeight(1000);
+  const button=f.surface.button('',0,10,280,40,()=>calls++,{bare:true,parent:scroll.content,guard:scroll.guard});
+  f.surface.key({key:'Tab',preventDefault(){}} as KeyboardEvent);
+  f.send(button,'pointerdown',30,30);f.send(button,'pointermove',30,80);f.send(button,'pointerup',30,80);
+  assert.equal(calls,0,'滑动松手不会误触选中的选项');
+  assert.equal(scroll.moved,false,'松手后手势状态复位');
+  f.surface.key({key:'Enter',preventDefault(){}} as KeyboardEvent);
+  assert.equal(calls,1,'滚动过后键盘回车仍能确认选项');
+  f.send(button,'pointerdown',30,30);f.send(button,'pointermove',30,80);
+  domWindow.dispatchEvent(new Event('blur'));
+  assert.equal(scroll.moved,false,'窗口失焦取消手势后状态复位');
+  f.surface.key({key:'Enter',preventDefault(){}} as KeyboardEvent);
+  assert.equal(calls,2,'窗口失焦后键盘仍能确认选项');
+});
+
 test('nested menu scrolls apply scene coordinates once to content and scrollbars',t=>{
   const f=fixture();t.after(f.cleanup);
   const body=new UiSurface(f.scene,960,431,200);f.surface.root.add(body.root);

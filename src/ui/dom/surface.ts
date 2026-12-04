@@ -186,7 +186,9 @@ export class ScrollArea {
     const signal = this.controller.signal, scene = surface.scene;
     this.layer.element.addEventListener('pointerdown', event => { if (!surface.enabled() || !surface.root.shown) return; const p = uiPointer(scene, event); this.press = { id: p.id, y: p.y, offset: this.offset }; this.moved = false; }, { signal, capture: true });
     window.addEventListener('pointermove', event => { const p = uiPointer(scene, event), press = this.press; if (press?.id !== p.id) return; if (!p.isDown || !surface.enabled() || !surface.root.shown) { this.cancelGesture(); return; } const distance = (p.y - press.y) / surface.root.getWorldTransformMatrix().scaleY; if (Math.abs(distance) > 8) this.moved = true; if (this.moved) { const cancel = (node: UiNode) => { node.cancelPress(); for (const child of node.list) cancel(child); }; for (const child of this.content.list) cancel(child); this.scrollTop = press.offset - distance; this.scrolled(); event.preventDefault(); } }, { signal, capture: true, passive: false });
-    for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, event => { if (this.press?.id === (event as PointerEvent).pointerId) this.press = undefined; }, { signal, capture: true });
+    for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, event => {
+      if (this.press?.id === (event as PointerEvent).pointerId) { this.press = undefined; this.moved = false; }
+    }, { signal, capture: true });
     this.layer.element.addEventListener('wheel', event => { if (!this.guardVisible()) { event.preventDefault(); event.stopPropagation(); return; } this.scrollTop += event.deltaY / surface.root.getWorldTransformMatrix().scaleY; this.scrolled(); event.preventDefault(); event.stopPropagation(); }, { signal, passive: false });
     window.addEventListener('blur', () => this.cancelGesture(), { signal });
     this.bar = bar; this.layout();
@@ -199,7 +201,7 @@ export class ScrollArea {
   setHeight(height: number): void { this.extent = height; this.scrollTop = this.offset; }
   contains(pointer: { x: number; y: number }): boolean { return this.guardVisible() && this.layer.getBounds().contains(pointer.x, pointer.y); }
   private guardVisible(): boolean { return this.shown && this.surface.enabled() && this.surface.root.shown; }
-  cancelGesture(): void { this.press = undefined; this.moved = true; }
+  cancelGesture(): void { this.press = undefined; this.moved = false; }
   reveal(button: UiNode): void { const height = button.input?.hitArea.height ?? button.height; if (button.y < this.offset) this.scrollTop = button.y; else if (button.y + height > this.offset + this.height) this.scrollTop = button.y + height - this.height; this.scrolled(); }
   layout(): void { const m = this.surface.root.getWorldTransformMatrix(), p = m.transformPoint(this.x - this.bleed, this.y - this.bleed); this.layer.setPosition(p.x, p.y).setScale(m.scaleX, m.scaleY).setSize(this.width + this.bleed * 2, this.height + this.bleed * 2); this.content.setPosition(this.bleed, this.bleed - this.offset); this.syncVisibility(); }
   private updateBar(): void { const shown = this.shown && this.surface.root.shown && this.extent > this.height + .5; this.track.setVisible(shown); this.thumb.setVisible(shown); if (!shown) return; const m = this.surface.root.getWorldTransformMatrix(), p = m.transformPoint(this.x, this.y), scale = m.scaleX, width = Math.max(2, (this.bar?.width ?? 4) * scale), height = Math.max(0, this.height * scale - (this.bar?.insetY ?? 0) * scale * 2), thumb = Math.min(height, Math.max(18 * scale, height * this.height / this.extent)), x = p.x + this.width * scale - width - scale + (this.bar?.offset ?? 0) * scale, y = p.y + (this.bar?.insetY ?? 0) * scale; this.track.setPosition(x, y).setSize(width, height); this.thumb.setPosition(x, y + (height - thumb) * this.offset / (this.extent - this.height)).setSize(width, thumb); }
