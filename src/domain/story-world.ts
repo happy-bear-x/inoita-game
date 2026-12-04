@@ -187,6 +187,25 @@ export class StoryWorldState {
     if (!this.flags.delete(this.absentVisitKey(map, actor, characterId, this.mapVisit))) return false;
     this.revisionValue++; return true;
   }
+  /**
+   * 地图静态摆放不在 `entities` 表里。只要本图这个角色已经没有任何可见的剧情实例，
+   * 就记「本图缺少该角色」：场景刷新会同时隐藏静态副本并停掉碰撞。
+   * 只在还有剧情实例留下时不记，避免 `all:false` 误伤同图的其他副本。
+   * `all:true` 对应原版按 ID 清场（0x25），是永久的地图清除；`all:false` 对应 leave
+   * （0x28），只撤下当前进图的静态副本，离开再回来由地图重新生成。
+   */
+  private recordCharacterAbsence(command: Extract<StoryWorldCommand, { kind: 'remove-character' }>): void {
+    if (!command.characterId) return;
+    const remaining = [...this.entities.values()].some(entity => entity.characterId === command.characterId
+      && entity.map === command.map && !entity.removed);
+    if (remaining) return;
+    // 跨图离场要和随后的 `travel` 用同一次进图编号：旅行会把 mapVisit 加 1 并清掉
+    // 旧编号的缺席标记，这里提前按目的地进图编号记账，切图后才挡得住静态副本。
+    const visit = this.mapVisit + (command.map !== this.location?.map ? 1 : 0);
+    this.flags.add(command.all
+      ? this.absentKey(command.map, command.characterId, command.characterId)
+      : this.absentVisitKey(command.map, command.characterId, command.characterId, visit));
+  }
   enemyAvailable(map: string, enemyId: string): boolean { return !this.flags.has(JSON.stringify(['absent-enemy', map, enemyId])); }
   projectEntities(map: string, base: readonly EntityPlacement[], definitions: readonly EntityPlacement[] = base, visit = this.mapVisit): EntityPlacement[] {
     const projected = new Map<string, EntityPlacement>();
@@ -252,21 +271,7 @@ export class StoryWorldState {
         for (const entity of this.entities.values()) if (entity.characterId === command.characterId && entity.map === command.map && !entity.removed) {
           entity.removed = true; if (!command.all && !registered) break;
         }
-        // 地图静态摆放不在 `entities` 表里。只要本图这个角色已经没有任何可见的剧情实例，
-        // 就记「本图缺少该角色」：场景刷新会同时隐藏静态副本并停掉碰撞。
-        // 只在还有剧情实例留下时不记，避免 `all:false` 误伤同图的其他副本。
-        // `all:true` 对应原版按 ID 清场（0x25），是永久的地图清除；`all:false` 对应 leave
-        // （0x28），只撤下当前进图的静态副本，离开再回来由地图重新生成。
-        if (command.characterId) {
-          const remaining = [...this.entities.values()].some(entity => entity.characterId === command.characterId
-            && entity.map === command.map && !entity.removed);
-          // 跨图离场要和随后的 `travel` 用同一次进图编号：旅行会把 mapVisit 加 1 并清掉
-          // 旧编号的缺席标记，这里提前按目的地进图编号记账，切图后才挡得住静态副本。
-          const visit = this.mapVisit + (command.map !== this.location?.map ? 1 : 0);
-          if (!remaining) this.flags.add(command.all
-            ? this.absentKey(command.map, command.characterId, command.characterId)
-            : this.absentVisitKey(command.map, command.characterId, command.characterId, visit));
-        }
+        this.recordCharacterAbsence(command);
         return;
       }
       case 'show': case 'hide': case 'remove': {
