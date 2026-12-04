@@ -28,7 +28,7 @@ export class StoryMinimap {
   }
   layout(): void {
     this.view.layout(controlViewport());
-    this.owner.game?.events?.emit(UI_EVENTS.minimapLayout, this.view.height);
+    this.owner.game?.events?.emit(UI_EVENTS.minimapLayout, this.view.displayHeight);
   }
   extent(): { x: number; y: number; width: number; height: number } { return this.view.extent(); }
   updatePlayer(point: Point): void { this.view.updatePlayer(point); }

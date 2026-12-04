@@ -10,6 +10,8 @@ export interface MinimapTask extends Point { id: string; status: 'available' | '
 export interface MinimapInteraction extends Point { id: string }
 interface Marker { image: DomImage; file: string; x: number; y: number }
 const MINIMAP_FRAME_INSET = 3;
+/** 小地图按原版像素尺寸绘制，再整体缩放到屏幕；调小这个值就缩小左上角地图。 */
+const MINIMAP_DISPLAY_SCALE = 0.75;
 const BLOCKED_TERRAIN_ALPHA = 180 / 255, WALKABLE_TERRAIN_ALPHA = 130 / 255;
 
 export class DomMinimap extends DomComponent {
@@ -27,11 +29,14 @@ export class DomMinimap extends DomComponent {
   private placed = { x: 0, y: 0, scale: 1 };
   readonly width: number;
   readonly height: number;
+  /** 屏幕实际占用的高度（设计单位），供 HUD 侧边按钮跟随排布。 */
+  readonly displayHeight: number;
   constructor(parent: HTMLElement, map: WorldMap, files: Record<string, string>, failed: (error: unknown) => void, assets = domAssets) {
     super(parent); this.map = map; this.files = files; this.failed = failed; this.assets = assets;
     this.cellSize = minimapCellSize(map.columns, map.rows);
     const width = map.columns * this.cellSize, height = map.rows * this.cellSize;
     this.width = width + 6; this.height = height + 7;
+    this.displayHeight = this.height * MINIMAP_DISPLAY_SCALE;
     this.rect({ x: 0, y: 0, width: this.width, height: this.height });
     const terrain = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     terrain.setAttribute('viewBox', `0 0 ${width} ${height}`);
@@ -71,7 +76,7 @@ export class DomMinimap extends DomComponent {
     return { x: at.x + MINIMAP_FRAME_INSET, y: at.y + MINIMAP_FRAME_INSET - lift };
   }
   layout(viewport: ControlViewport): void {
-    const scale = uiUnitScale(viewport.width, viewport.height);
+    const scale = uiUnitScale(viewport.width, viewport.height) * MINIMAP_DISPLAY_SCALE;
     this.placed = { x: viewport.insets.left + 12, y: viewport.insets.top, scale };
     this.playerCellX = Number.NaN; this.playerCellY = Number.NaN;
     Object.assign(this.element.style, { left: `${this.placed.x}px`, top: `${this.placed.y}px`, transformOrigin: '0 0', transform: `scale(${scale})` });
