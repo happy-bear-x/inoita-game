@@ -165,6 +165,21 @@ test('taunt snaps caster above 120% of highest rival plus attack cushion, clamps
   assert.equal(f.score('enemy', 'low'), 170);
 });
 
+test('taunt ignores defeated rivals so a fallen teammate cannot inflate the overtake floor', () => {
+  const f = fixture([actor('caster'), actor('fallen'), actor('alive'), actor('enemy', 'hostile')]);
+  f.actors.get('fallen')!.active = false;
+  f.system.restoreState({
+    entries: [
+      { ownerId: 'enemy', sourceId: 'fallen', score: 1000, updatedTick: 1 },
+      { ownerId: 'enemy', sourceId: 'alive', score: 100, updatedTick: 1 },
+    ],
+  });
+  f.normal.set('caster', { physical: 0, magic: 0 });
+  f.system.taunt('caster', 'enemy');
+  assert.equal(f.score('enemy', 'caster'), 160, '只按存活队友 100 的 120% 加 40 基础威慑');
+  assert.equal(f.score('enemy', 'alive'), 100);
+});
+
 test('a new taunter without a prior entry overrides an active old taunt instead of being silently blocked', () => {
   const f = fixture([actor('pet'), actor('hero'), actor('enemy', 'hostile')]);
   f.system.damage('pet', 'enemy', 100);

@@ -112,7 +112,10 @@ export class CombatThreatSystem {
     const existing = this.ledger.score(targetId, sourceId) ?? 0;
     const highestRival = this.ledger.highest(
       targetId,
-      id => id !== sourceId && this.port.actor(id)?.team === source.team,
+      id => {
+        const rival = this.port.actor(id);
+        return id !== sourceId && !!rival?.active && rival.team === source.team;
+      },
     ) ?? 0;
     const overtakeFloor = Math.trunc((Math.max(0, highestRival) * TAUNT_OVERTAKE_PERCENT) / 100) + bonus;
     const targetScore = Math.min(MAX_THREAT_SCORE, Math.max(Math.max(0, existing) + bonus, overtakeFloor));

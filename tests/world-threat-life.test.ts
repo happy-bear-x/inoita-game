@@ -81,3 +81,21 @@ test('host actor departure clears the current enemy target without deleting its 
   );
   world.combat.destroy();
 });
+
+test('a defeated party member is removed from the threat ledger before the next taunt can count it', async () => {
+  const world = await createTestWorldCombat();
+  await world.combat.start();
+  const state = world.combat.captureState();
+  state.threat.entries = [
+    { ownerId: 'enemy', sourceId: 'player', score: 3000, updatedTick: world.session.combatTick },
+  ];
+  await world.combat.restoreState(state);
+
+  world.hero.setHealth(0);
+
+  assert.equal(
+    world.combat.captureState().threat.entries.some(entry => entry.ownerId === 'player' || entry.sourceId === 'player'),
+    false,
+  );
+  world.combat.destroy();
+});

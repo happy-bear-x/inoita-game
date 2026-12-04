@@ -238,6 +238,7 @@ export class WorldCombatDefeatCoordinator implements WorldCombatDefeatOwner {
     const visual = host.visualOf(id);
     if (!visual) return;
     this.fallen.add(id);
+    host.threat.removeActor(id);
     if (!host.activeParty.some(member => host.memberOf(member)?.player.health)) {
       this.wipeoutPosition = host.movement.position(visual);
     }
