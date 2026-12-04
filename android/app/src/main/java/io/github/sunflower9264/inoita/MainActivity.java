@@ -415,6 +415,7 @@ public class MainActivity extends Activity
         if (isFinishing() || isDestroyed()) return;
         reportUpdateEvent("update-ready", "buildId", buildId);
         dismissUpdateDialog();
+        dismissProgressDialog();
         new AlertDialog.Builder(this)
                 .setTitle(R.string.update_ready_title)
                 .setMessage(R.string.update_ready_message)
