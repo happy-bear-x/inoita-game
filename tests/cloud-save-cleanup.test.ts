@@ -115,6 +115,29 @@ test('a save already on the current format still gets cleaned', async t => {
   assert.equal(report.removedItems, 2);
 });
 
+test('a save from an older-than-previous format is skipped instead of upgraded', async t => {
+  const { root, saveDir } = await fixture(t);
+  const file = path.join(saveDir, '4.json');
+  const game = savedGame();
+  game.format = 0;
+  await writeFile(file, JSON.stringify(storedSave(game)));
+  const before = await readFile(file, 'utf8');
+
+  const preview = await cleanupCloudSaves({ dataDir: root });
+  assert.deepEqual(preview, {
+    scanned: 0, invalid: 1, changed: 0, unchanged: 0,
+    removedItems: 0, removedReferences: 0, upgraded: 0, applied: false,
+  });
+  assert.equal(await readFile(file, 'utf8'), before, '预览不改 format 0 存档');
+
+  const applied = await cleanupCloudSaves({ dataDir: root, apply: true });
+  assert.deepEqual(applied, {
+    scanned: 0, invalid: 1, changed: 0, unchanged: 0,
+    removedItems: 0, removedReferences: 0, upgraded: 0, applied: true,
+  });
+  assert.equal(await readFile(file, 'utf8'), before, 'apply 也不升级 format 0 存档');
+});
+
 test('a save from a future format is skipped instead of downgraded', async t => {
   const { root, saveDir } = await fixture(t);
   const file = path.join(saveDir, '3.json');
