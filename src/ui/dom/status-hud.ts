@@ -20,7 +20,7 @@ export interface StatusHudSources {
   readHero?(): MemberValues | undefined;
 }
 interface Gauge { fill: DomImage; start: DomImage; end: DomImage; layout: HudGauge; width: number }
-interface BuffIcon { image: DomImage; id?: string; remaining?: number }
+interface BuffIcon { image: DomImage; id?: string }
 interface MemberPanel {
   root: DomButton; portrait: DomImage; level: HTMLElement;
   gauges: Record<'health' | 'mana' | 'experience', Gauge>;
@@ -130,10 +130,9 @@ export class DomStatusHud extends DomComponent {
         panel.icons.push(icon);
       }
       if (icon.id !== condition.id) { icon.id = condition.id; this.load(icon.image, skin.catalog[condition.id]); }
-      icon.remaining = condition.remainingMs;
       icon.image.visible(this.tick < 0 || !buffIconBlinking(Math.max(0, Math.ceil(condition.remainingMs / LOGIC_FRAME_MS)), this.tick));
     });
-    for (const icon of panel.icons.slice(entries.length)) { icon.remaining = undefined; icon.image.visible(false); }
+    for (const icon of panel.icons.slice(entries.length)) { icon.image.visible(false); }
   }
   private refresh(): void {
     this.player = this.sources.readPlayer();
@@ -152,9 +151,12 @@ export class DomStatusHud extends DomComponent {
   update(tick: number): void {
     if (tick === this.tick) return;
     this.tick = tick;
-    for (const panel of [this.playerPanel, ...this.members]) for (const icon of panel.icons) {
-      if (icon.remaining !== undefined) icon.image.visible(!buffIconBlinking(Math.max(0, Math.ceil(icon.remaining / LOGIC_FRAME_MS)), tick));
-    }
+    this.updateLiveIcons(this.playerPanel, true);
+    for (const panel of this.members) this.updateLiveIcons(panel, false);
+  }
+  private updateLiveIcons(panel: MemberPanel, main: boolean): void {
+    if (!panel.id) return;
+    this.updateIcons(panel, this.sources.readConditions?.(panel.id) ?? [], main);
   }
   setTarget(target: TargetStatus | undefined): void { this.target = target; this.paintTarget(); this.syncVisibility(); }
   private paintTarget(): void {
