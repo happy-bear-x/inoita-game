@@ -100,6 +100,9 @@ function cleanShortcutEntry(entry: unknown, removed: ReadonlySet<string>): boole
 function cleanSaveRecord(record: JsonRecord): { changed: boolean; removedItems: number; removedReferences: number; upgraded: boolean } | undefined {
   const game = record.game;
   if (record.version !== 1 || !isRecord(game)) return undefined;
+  // 只升级比当前旧的格式。未来格式可能带未知结构，原样跳过，绝不降级。
+  const format = game.format;
+  if (typeof format !== 'number' || !Number.isSafeInteger(format) || format > SAVE_FORMAT) return undefined;
 
   let removedCount = 0, removedReferences = 0;
   const removedIds = new Set<string>();
@@ -137,7 +140,7 @@ function cleanSaveRecord(record: JsonRecord): { changed: boolean; removedItems: 
     }
   }
 
-  const upgraded = game.format !== SAVE_FORMAT;
+  const upgraded = format < SAVE_FORMAT;
   if (upgraded) game.format = SAVE_FORMAT;
   return { changed: upgraded || removedCount > 0 || removedReferences > 0, removedItems: removedCount, removedReferences, upgraded };
 }
