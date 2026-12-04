@@ -123,6 +123,12 @@ export class GameAudio {
   private playingAmbienceKey?: string;
   private musicId: string | null = null;
   private ambienceId: string | null = null;
+  /** 期望播放的曲目；下载失败后保留，下一次同曲目请求或音量变化据此重试。 */
+  private musicRequest: string | null = null;
+  private ambienceRequest: string | null = null;
+  /** 正在下载的曲目；用于避免同一曲目在途时重复排队。 */
+  private musicLoading: string | null = null;
+  private ambienceLoading: string | null = null;
   private musicRevision = 0;
   private ambienceRevision = 0;
   private contextRevision = 0;
@@ -147,9 +153,11 @@ export class GameAudio {
     writeJsonStorage(deviceStorage(), STORAGE_KEY, this.settings);
     if (channel === 'music') {
       if (previous <= 0 || next <= 0) this.applyLoop('music');
+      else if (!this.music && this.musicRequest !== null && this.musicLoading !== this.musicRequest) this.applyLoop('music');
       else this.setSoundVolume(this.music, MUSIC_MASTER_VOLUME * next);
     } else {
       if (previous <= 0 || next <= 0) this.applyLoop('ambience');
+      else if (!this.ambience && this.ambienceRequest !== null && this.ambienceLoading !== this.ambienceRequest) this.applyLoop('ambience');
       else this.setSoundVolume(this.ambience, AMBIENCE_MASTER_VOLUME * next);
     }
   }
@@ -185,7 +193,7 @@ export class GameAudio {
     if (entry.ambience) this.setLoop('ambience', entry.ambience);
   }
 
-  captureStoryAudio(): StoryAudioState { return { music: this.musicId, ambience: this.ambienceId }; }
+  captureStoryAudio(): StoryAudioState { return { music: this.musicRequest, ambience: this.ambienceRequest }; }
 
   restoreStoryAudio(state: StoryAudioState): void {
     if (state.music !== null && !this.catalog.music[state.music]) throw new Error('剧情音乐不存在：' + state.music);
@@ -323,11 +331,12 @@ export class GameAudio {
 
   private setLoop(channel: 'music' | 'ambience', id: string | null): void {
     if (channel === 'music') {
-      if (this.musicId === id) return;
-      this.musicId = id; this.musicRevision++;
+      // 只有已加载或正在下载的同一曲目才算满足；下载失败后 musicId 为空，再次进图要重试。
+      if (this.musicRequest === id && (this.musicId === id || this.musicLoading === id)) return;
+      this.musicRequest = id; this.musicRevision++;
     } else {
-      if (this.ambienceId === id) return;
-      this.ambienceId = id; this.ambienceRevision++;
+      if (this.ambienceRequest === id && (this.ambienceId === id || this.ambienceLoading === id)) return;
+      this.ambienceRequest = id; this.ambienceRevision++;
     }
     this.applyLoop(channel);
   }
@@ -336,29 +345,32 @@ export class GameAudio {
     const music = channel === 'music';
     const current = music ? this.music : this.ambience;
     const previousKey = music ? this.playingMusicKey : this.playingAmbienceKey;
-    const id = music ? this.musicId : this.ambienceId;
+    const id = music ? this.musicRequest : this.ambienceRequest;
     const revision = music ? ++this.musicRevision : ++this.ambienceRevision;
     const volume = music ? this.settings.music : this.settings.effects;
     const path = id && (music ? this.catalog.music[id] : this.catalog.effects[id]);
     const key = this.desiredKey(channel);
     current?.stop(); current?.destroy();
-    if (music) { this.music = undefined; this.playingMusicKey = undefined; }
-    else { this.ambience = undefined; this.playingAmbienceKey = undefined; }
+    if (music) { this.music = undefined; this.playingMusicKey = undefined; this.musicId = null; }
+    else { this.ambience = undefined; this.playingAmbienceKey = undefined; this.ambienceId = null; }
     if (music && key) this.dropRetainedMusic(key);
     if (previousKey) {
       if (music) this.retainMusic(previousKey);
       else this.releaseAbandonedKey(previousKey);
     }
     if (!key || !path) { if (music && volume <= 0) this.releaseRetainedMusic(); return; }
+    if (music) this.musicLoading = id; else this.ambienceLoading = id;
     void this.load(key, path).then(loaded => {
-      const current = music ? this.settings.music : this.settings.effects;
-      if (!loaded || revision !== (music ? this.musicRevision : this.ambienceRevision) || current <= 0) {
+      if (music) { if (this.musicLoading === id) this.musicLoading = null; }
+      else if (this.ambienceLoading === id) this.ambienceLoading = null;
+      const currentVolume = music ? this.settings.music : this.settings.effects;
+      if (!loaded || revision !== (music ? this.musicRevision : this.ambienceRevision) || currentVolume <= 0) {
         if (loaded) this.releaseAbandonedKey(key);
         return;
       }
-      const sound = this.scene.sound.add(key, { loop: true, volume: music ? MUSIC_MASTER_VOLUME * current : AMBIENCE_MASTER_VOLUME * current });
-      if (music) { this.music = sound; this.playingMusicKey = key; this.dropRetainedMusic(key); }
-      else { this.ambience = sound; this.playingAmbienceKey = key; }
+      const sound = this.scene.sound.add(key, { loop: true, volume: music ? MUSIC_MASTER_VOLUME * currentVolume : AMBIENCE_MASTER_VOLUME * currentVolume });
+      if (music) { this.music = sound; this.musicId = id; this.playingMusicKey = key; this.dropRetainedMusic(key); }
+      else { this.ambience = sound; this.ambienceId = id; this.playingAmbienceKey = key; }
       sound.play();
       if (this.isSuspended()) sound.pause();
     });
@@ -366,7 +378,7 @@ export class GameAudio {
 
   private desiredKey(channel: 'music' | 'ambience'): string | undefined {
     const music = channel === 'music';
-    const id = music ? this.musicId : this.ambienceId;
+    const id = music ? this.musicRequest : this.ambienceRequest;
     const volume = music ? this.settings.music : this.settings.effects;
     const path = id && (music ? this.catalog.music[id] : this.catalog.effects[id]);
     return volume > 0 && id && path ? `${music ? 'bgm' : 'se'}:${id}` : undefined;

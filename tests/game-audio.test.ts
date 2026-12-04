@@ -144,6 +144,7 @@ function harness(options: { suspended?: () => boolean } = {}) {
   const batches: number[] = [];
   const played: string[] = [];
   const sounds: (EventEmitter & { key: string; isPlaying: boolean; destroyed: boolean; destroyCalls: number; volume: number; setVolume(value: number): void; destroy(): void; complete(): void })[] = [];
+  const failed = new Set<string>();
   let sinceStart = 0;
   const loader = Object.assign(new EventEmitter(), {
     audio(key: string) { requested.push(key); queued.push(key); sinceStart++; },
@@ -188,7 +189,7 @@ function harness(options: { suspended?: () => boolean } = {}) {
     },
   };
   const completeSync = () => {
-    for (const key of queued.splice(0)) cache.add(key);
+    for (const key of queued.splice(0)) if (!failed.has(key)) cache.add(key);
     loader.emit('complete');
   };
   const finish = async () => {
@@ -203,6 +204,8 @@ function harness(options: { suspended?: () => boolean } = {}) {
     played,
     cachedKeys: () => new Set(cache),
     addCached: (key: string) => { cache.add(key); },
+    fail: (key: string) => { failed.add(key); },
+    allow: (key: string) => { failed.delete(key); },
     queuedKeys: () => [...queued],
     playing: () => sounds.filter(sound => sound.isPlaying).map(sound => sound.key),
     requested: () => [...requested],
@@ -570,4 +573,32 @@ test('abandoned batch eviction clears pending synchronously and coalesces loader
   await f.drain();
   await Promise.all([first, second]);
   assert.deepEqual(f.played, [key], '重新排队加载并成功补播，不会因空缓存抛错');
+});
+
+test('断网下载失败的曲目在网络恢复后可从同曲目地图或音量变化重新拉取', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const [mapId, map] = Object.entries(catalog.maps).find(([, entry]) => entry.music)!;
+  const key = `bgm:${map.music}`;
+
+  const byMap = harness();
+  byMap.fail(key);
+  byMap.audio.enterMap(mapId);
+  await byMap.drain();
+  assert.deepEqual(byMap.playing().filter(name => name.startsWith('bgm:')), [], '下载失败时不能假装在播放');
+  byMap.allow(key);
+  t.mock.timers.tick(6000);
+  byMap.audio.enterMap(mapId);
+  await byMap.drain();
+  assert.ok(byMap.playing().includes(key), '网络恢复后重进同曲目地图要重新拉取');
+
+  const byVolume = harness();
+  byVolume.fail(key);
+  byVolume.audio.enterMap(mapId);
+  await byVolume.drain();
+  assert.deepEqual(byVolume.playing().filter(name => name.startsWith('bgm:')), []);
+  byVolume.allow(key);
+  t.mock.timers.tick(6000);
+  byVolume.audio.setVolume('music', 0.5);
+  await byVolume.drain();
+  assert.ok(byVolume.playing().includes(key), '非零区间调音量要重新拉取失败过的曲目');
 });
