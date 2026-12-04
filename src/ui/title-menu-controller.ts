@@ -58,7 +58,8 @@ const CHALLENGE_CLICKS_REQUIRED = 5;
 interface ConfirmRequest {
   message: string;
   accept: () => void;
-  cancel: () => void;
+  /** 失败提示只有一个确认按钮；普通二次确认必须提供取消。 */
+  cancel?: () => void;
 }
 
 export class TitleMenuController {
@@ -254,7 +255,11 @@ export class TitleMenuController {
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return true;
     if (this.slotRename.active || this.cloudController.passwordActive || this.cloudController.credentialsFocused) return true;
     if (event.key === 'Escape' && this.changelog.openFlag) { event.preventDefault(); this.changelog.close(); return true; }
-    if (event.key === 'Escape' && this.confirmAction !== undefined) { event.preventDefault(); this.confirmAction.cancel(); return true; }
+    if (event.key === 'Escape' && this.confirmAction !== undefined) {
+      event.preventDefault();
+      (this.confirmAction.cancel ?? this.confirmAction.accept)();
+      return true;
+    }
     if (event.key === 'Escape' && this.page !== 'home') { event.preventDefault(); this.back(); return true; }
     if (this.confirmAction !== undefined || this.changelog.openFlag) return this.modal?.key(event) ?? false;
     return this.surface?.key(event) ?? false;
@@ -382,7 +387,8 @@ export class TitleMenuController {
       const action = this.confirmAction;
       const modal = this.modal!;
       centerModal(modal, view, 1024, 640);
-      this.confirmBand = drawNativeMessage(modal, TITLE_MESSAGE_ASSETS, action.message, () => action.accept(), () => action.cancel(), this.modalTextWriter());
+      const cancel = action.cancel;
+      this.confirmBand = drawNativeMessage(modal, TITLE_MESSAGE_ASSETS, action.message, () => action.accept(), cancel ? () => cancel() : undefined, this.modalTextWriter());
     }
     if (this.changelog.openFlag && this.modal) {
       centerModal(this.modal, view, CHANGELOG_LAYOUT.canvas.width, CHANGELOG_LAYOUT.canvas.height);
@@ -571,7 +577,10 @@ export class TitleMenuController {
         return;
       }
       if (matchesConfirm) this.settleConfirm(deleted, false);
-      if (this.page === 'slots') this.render();
+      if (this.page === 'slots') {
+        this.render();
+        if (!deleted && matchesConfirm) this.showFailure('删除存档失败，请稍后重试。');
+      }
     };
     try { this.app.saves.erase(ref); }
     catch (error) { console.warn('删除存档失败', error); finishDelete(false); return; }
@@ -598,7 +607,10 @@ export class TitleMenuController {
       current: () => !this.disposed && this.page === 'slots' && this.scene.sys.isActive(),
       scale: () => this.surface?.root.getWorldTransformMatrix().scaleX ?? 1,
       opened: () => { if (!this.app.promptText) this.layout(); },
-      finished: (slot, submitted, failed) => { if (submitted || failed) this.updateSlotTitle(slot); else this.layout(); },
+      finished: (slot, submitted, failed) => {
+        if (submitted || failed) this.updateSlotTitle(slot); else this.layout();
+        if (failed) this.showFailure('存档改名失败，请稍后重试。');
+      },
     });
   }
 
@@ -610,10 +622,18 @@ export class TitleMenuController {
     modal.clear();
     this.clearModalLabels();
     centerModal(modal, view, 1024, 640);
-    this.confirmBand = drawNativeMessage(modal, TITLE_MESSAGE_ASSETS, action.message, () => action.accept(), () => action.cancel(), this.modalTextWriter());
+    const cancel = action.cancel;
+    this.confirmBand = drawNativeMessage(modal, TITLE_MESSAGE_ASSETS, action.message, () => action.accept(), cancel ? () => cancel() : undefined, this.modalTextWriter());
     this.popupMask?.setVisible(this.app.ui.ready && !this.app.ui.suspended);
     this.menuText?.renderPage(this.page);
     this.layout();
+  }
+
+  /** 写盘失败沿用标题页的阻塞提示：只给一个确认按钮，避免玩家以为操作成功。 */
+  private showFailure(message: string): void {
+    if (this.disposed || !this.scene.sys.isActive()) return;
+    this.confirmAction = { message, accept: () => this.settleConfirm(false) };
+    this.showConfirmation();
   }
 
   private settleConfirm(value: boolean, render = true): void {

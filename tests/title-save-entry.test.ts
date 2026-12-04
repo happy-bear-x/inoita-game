@@ -346,6 +346,30 @@ test('title ignores Escape while a save is loading',async()=>{
   assert.equal((f.controller as unknown as {page:string}).page,'home','读档结束后 Esc 恢复正常返回');
 });
 
+test('title shows a visible notice when deleting a save cannot be persisted',async t=>{
+  t.mock.method(console,'warn',()=>{});
+  const f=await fixture();f.entries.set('inotia4.story.v1.slot0',saved());
+  f.saves.flush=()=>Promise.reject(new Error('IndexedDB 写入失败'));
+  f.click('开始游戏');f.click('存档槽 1 删除');f.clickModal('是');
+  await settle();
+  assert.ok(f.domTexts().includes('删除存档失败，请稍后重试。'),'删除落盘失败给出可见提示');
+  assert.ok(f.view.buttons.some(button=>button.getData('label')==='返回主菜单'),'提示后面仍保留存档页');
+  f.clickModal('确认');
+  assert.ok(!f.domTexts().includes('删除存档失败，请稍后重试。'),'确认后关闭提示');
+});
+
+test('title shows a visible notice when renaming a save cannot be persisted',async t=>{
+  t.mock.method(console,'warn',()=>{});
+  const f=await fixture();f.entries.set('inotia4.story.v1.slot0',saved());
+  f.saves.flush=()=>Promise.reject(new Error('IndexedDB 写入失败'));
+  f.app.promptText=async()=>'新名字';
+  f.click('开始游戏');f.click('存档槽 1 改名');
+  await settle();
+  assert.ok(f.domTexts().includes('存档改名失败，请稍后重试。'),'改名落盘失败给出可见提示');
+  f.clickModal('确认');
+  assert.equal(f.view.enabled(),true,'关闭提示后恢复输入');
+});
+
 test('title save deletion moves other rows without rebuilding them',async()=>{
   const f=await fixture();f.entries.set('inotia4.story.v1.slot0',saved(200));f.entries.set('inotia4.story.v1.slot1',saved(100));
   f.click('开始游戏');const kept=f.view.buttons.find(button=>button.getData('label')==='存档槽 2')!,oldY=kept.y;
