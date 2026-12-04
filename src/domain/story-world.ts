@@ -260,9 +260,12 @@ export class StoryWorldState {
         if (command.characterId) {
           const remaining = [...this.entities.values()].some(entity => entity.characterId === command.characterId
             && entity.map === command.map && !entity.removed);
+          // 跨图离场要和随后的 `travel` 用同一次进图编号：旅行会把 mapVisit 加 1 并清掉
+          // 旧编号的缺席标记，这里提前按目的地进图编号记账，切图后才挡得住静态副本。
+          const visit = this.mapVisit + (command.map !== this.location?.map ? 1 : 0);
           if (!remaining) this.flags.add(command.all
             ? this.absentKey(command.map, command.characterId, command.characterId)
-            : this.absentVisitKey(command.map, command.characterId, command.characterId, this.mapVisit));
+            : this.absentVisitKey(command.map, command.characterId, command.characterId, visit));
         }
         return;
       }

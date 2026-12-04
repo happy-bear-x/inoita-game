@@ -238,3 +238,20 @@ test('a leave removal only hides static copies for the current map visit',()=>{
   assert.equal(world.actorVisible('village','hunter','npc-574'),true,'新一次进图静态人物重新生成');
   assert.deepEqual(world.projectEntities('village',base).map(entity=>entity.id),['static-hunter']);
 });
+
+test('a cross-map leave removal still hides static copies after the follow-up travel',()=>{
+  const world=new StoryWorldState(),at=(map:string)=>({map,x:8,y:8,facing:'south' as const});
+  const base=[{id:'static-duey',actor:'bounty-hunter-duey-72929a03',characterId:'npc-382',x:392,y:168}];
+  world.apply({kind:'travel',destination:at('goblin-s-lair-3-c6e77244')});
+  // `event-42` 在洞里撤下绿洲的杜伊，下一幕才真正转场到绿洲。
+  world.apply({kind:'remove-character',characterId:'npc-382',map:'oasis-8ae7d564',all:false});
+  world.apply({kind:'travel',destination:at('oasis-8ae7d564')});
+  assert.equal(world.actorVisible('oasis-8ae7d564','bounty-hunter-duey-72929a03','npc-382'),false,
+    '转场后的新进图仍保留这笔离场，不能把杜伊刷回来');
+  assert.deepEqual(world.projectEntities('oasis-8ae7d564',base),[]);
+  world.apply({kind:'travel',destination:at('goblin-s-lair-3-c6e77244')});
+  world.apply({kind:'travel',destination:at('oasis-8ae7d564')});
+  assert.deepEqual(world.projectEntities('oasis-8ae7d564',base).map(entity=>entity.id),['static-duey'],
+    '再下一次进图静态人物按原版 leave 重新生成');
+});
+
