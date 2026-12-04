@@ -498,6 +498,8 @@ final class UpdateManager {
      * 返回 true 表示当前确实有一个待处理的更新（即使玩家之前点了「稍后」）。
      */
     boolean repostPendingState() {
+        // 启动验证窗口里 candidate 一定为空，先拦住更新检查，避免在启动遮罩上叠弹窗。
+        if (isBooting()) return true;
         String readyBuildId = state.readyBuildId();
         if (!readyBuildId.isEmpty()) {
             if (readyBuildId.equals(deferredBuildId)) return true;
@@ -509,7 +511,6 @@ final class UpdateManager {
         }
         Candidate ready = candidate;
         if (ready == null) return false;
-        if (isBooting()) return true;
         if (isDownloading()) {
             postToMain(() -> {
                 Listener current = listener;
