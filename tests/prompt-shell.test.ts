@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { installMenuDom, domWindow } from './support/menu-dom.ts';
 import { NumberPrompt } from '../src/ui/number-prompt.ts';
 import { PasswordChangePrompt } from '../src/ui/password-change-prompt.ts';
+import { TextPrompt } from '../src/ui/text-prompt.ts';
 import { domAssets } from '../src/ui/dom/assets.ts';
 import { placePrompt } from '../src/ui/dom/prompt-shell.ts';
 import { PROMPT_IMAGES } from '../src/ui/prompt-assets.ts';
@@ -83,6 +84,40 @@ test('prompt actions follow the menu canvas scale and the original 450-wide conf
   placePrompt(form);
   assert.equal(form.style.width,'296px','窄屏整张卡等比缩小，按钮不会被挤出屏幕');
   assert.equal(form.style['--prompt-unit'],`${296/450}px`);
+});
+
+function pressEscapeOnDocument(): Event {
+  const event = new Event('keydown', { bubbles: true, cancelable: true });
+  Object.assign(event, { key: 'Escape' });
+  document.dispatchEvent(event);
+  return event;
+}
+
+test('save rename prompt cancels on Escape after the input loses focus', t => {
+  t.after(installMenuDom());
+  const prompt = new TextPrompt(); t.after(() => prompt.close());
+  let cancelled = 0;
+  prompt.show({ title: '存档名称', initial: '', onConfirm() {}, onCancel() { cancelled += 1; } });
+  let bubbled = 0;
+  const outer = () => { bubbled += 1; };
+  domWindow.addEventListener('keydown', outer);
+  t.after(() => domWindow.removeEventListener('keydown', outer));
+  const event = pressEscapeOnDocument();
+  assert.equal(cancelled, 1, '焦点不在输入框时 Escape 仍能取消');
+  assert.equal(prompt.active, false);
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(bubbled, 0, '取消键在文档捕获阶段被截住，外层键盘路由不重复处理');
+});
+
+test('password prompt cancels on Escape after the input loses focus', t => {
+  t.after(installMenuDom());
+  const prompt = new PasswordChangePrompt(); t.after(() => prompt.close());
+  let cancelled = 0;
+  prompt.show({ onConfirm() {}, onCancel() { cancelled += 1; } });
+  const event = pressEscapeOnDocument();
+  assert.equal(cancelled, 1, '修改密码弹窗失焦后 Escape 仍能取消');
+  assert.equal(prompt.active, false);
+  assert.equal(event.defaultPrevented, true);
 });
 
 test('password prompt preserves mismatch validation and native form submission',async t=>{

@@ -21,6 +21,13 @@ export class TextPrompt {
   private input?: HTMLInputElement;
   private options?: TextPromptOptions;
   private readonly cancelOnHide = () => { if (this.options) this.cancel(); };
+  /** 输入框失焦后 Escape 也要能取消；在文档捕获阶段截住，避免外层键盘路由再处理一次。 */
+  private readonly escape = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape' || !this.options) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.cancel();
+  };
   /**
    * 手机键盘弹出时 `visualViewport` 会缩小：把卡片放在可视区中心，
    * 输入框才不会被键盘盖住。没有 `visualViewport` 时退回窗口尺寸。
@@ -67,11 +74,9 @@ export class TextPrompt {
       const filtered = sanitizeSaveName(input.value);
       if (filtered !== input.value) input.value = filtered;
     });
-    input.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { event.preventDefault(); this.cancel(); }
-    });
     form.addEventListener('submit', event => { event.preventDefault(); this.confirm(); });
     cancel.addEventListener('click', () => this.cancel());
+    if (typeof document !== 'undefined') document.addEventListener('keydown', this.escape, true);
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('pagehide', this.cancelOnHide, { once: true });
       window.addEventListener('resize', this.place);
@@ -84,6 +89,7 @@ export class TextPrompt {
   }
 
   close(): void {
+    if (typeof document !== 'undefined') document.removeEventListener('keydown', this.escape, true);
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('pagehide', this.cancelOnHide);
       window.removeEventListener('resize', this.place);

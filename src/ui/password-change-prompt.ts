@@ -34,6 +34,13 @@ export class PasswordChangePrompt {
   private error?: HTMLParagraphElement;
   private options?: PasswordChangePromptOptions;
   private readonly cancelOnHide = () => { if (this.options) this.cancel(); };
+  /** 三个输入框任一失焦后 Escape 也要能取消；在文档捕获阶段截住，避免外层键盘路由再处理一次。 */
+  private readonly escape = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape' || !this.options) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.cancel();
+  };
   private releaseSkin?:()=>void;
   private readonly place=()=>placePrompt(this.form);
 
@@ -77,12 +84,10 @@ export class PasswordChangePrompt {
     const clearError = (): void => { error.hidden = true; error.textContent = ''; };
     for (const input of [current.input, next.input, confirm.input]) {
       input.addEventListener('input', clearError);
-      input.addEventListener('keydown', event => {
-        if (event.key === 'Escape') { event.preventDefault(); this.cancel(); }
-      });
     }
     form.addEventListener('submit', event => { event.preventDefault(); this.confirm(); });
     cancel.addEventListener('click', () => this.cancel());
+    if (typeof document !== 'undefined') document.addEventListener('keydown', this.escape, true);
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('pagehide', this.cancelOnHide, { once: true });
       window.addEventListener('resize', this.place);
@@ -94,6 +99,7 @@ export class PasswordChangePrompt {
   }
 
   close(): void {
+    if (typeof document !== 'undefined') document.removeEventListener('keydown', this.escape, true);
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('pagehide', this.cancelOnHide);
       window.removeEventListener('resize', this.place);
