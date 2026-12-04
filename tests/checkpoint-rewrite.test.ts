@@ -145,6 +145,7 @@ test('restoreCheckpoint prepares a fresh session atomically, merges ancient swor
         },
       },
     },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
 
   const lifecycle = createSessionLifecycle(app, stubLifecycleHooks({
@@ -216,6 +217,7 @@ test('restoreCheckpoint leaves live session, scene, and defeat flow untouched wh
         start() { assert.fail('准备失败不能启动新场景'); },
       },
     },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
 
   const worldHandle: SessionSceneHandle = {
@@ -600,6 +602,7 @@ test('restoreCheckpoint clears a held director game lock and showCombatDefeat ca
         start() { ui.loaded(); },
       },
     },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
 
   const lifecycle = createSessionLifecycle(app, stubLifecycleHooks({
@@ -829,6 +832,7 @@ test('restoreCheckpoint surfaces a recoverable error overlay if install throws a
         start() { throw new Error('重建场景失败'); },
       },
     },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
 
   const lifecycle = createSessionLifecycle(app, stubLifecycleHooks({

@@ -75,6 +75,7 @@ test('cloud restore checks a real session and map before replacing each local sl
         return maps.get(map.id);
       },
     },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
   const lifecycle = createSessionLifecycle(app, stubHooks());
   const local = new Map<string, string>();
@@ -140,6 +141,7 @@ test('leaving a session cancels business work before shutdown and releases resou
       events.push('release');
     },
     game: { scene: { getScene() { return undefined; } } },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
   const lifecycle = createSessionLifecycle(app, stubHooks({
     lifetime: { current: controller },
@@ -174,6 +176,7 @@ test('startPressureTest clears pressureMode on both content failure and entry ab
         throw new Error('压测内容不可用');
       },
     },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
 
   const lifecycle = createSessionLifecycle(app, stubHooks());
@@ -202,6 +205,7 @@ test('updatePressureSettings clamps bounds and only marks applyHealth when enemy
     pressureMode: false,
     pressureSettings: defaultPressureSettings(),
     ui: { ready: true, loading() {}, error() {}, resetInput() {} },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
   const lifecycle = createSessionLifecycle(app, stubHooks({
     worldScene: () => fakeWorldScene({
@@ -284,6 +288,7 @@ test('changePressureClass waits for world shutdown before releasing old session 
         },
       },
     },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
 
   const lifecycle = createSessionLifecycle(app, stubHooks({
@@ -352,6 +357,7 @@ test('enterGame and pausePressure transition scenes and respect suspension', asy
         }),
       },
     },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
 
   const worldActions: string[] = [];
@@ -410,6 +416,7 @@ test('enterGame retry after a content failure reloads content and starts class s
         getScene: () => menuScene,
       },
     },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
 
   const lifecycle = createSessionLifecycle(app, stubHooks());
@@ -452,6 +459,7 @@ test('returnToMenu restarts the menu scene when class selection never started', 
         start(key: string, data: unknown) { started.push({ key, data }); },
       },
     },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
   const classSelectScene = {
     sys: { isActive: () => false, isPaused: () => false },
@@ -498,6 +506,7 @@ test('enterGame does not race an in-flight title slot load while saves.refresh()
         getScene: () => ({ scene: { start() {} } }),
       },
     },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
 
   const menuScene = {
@@ -584,6 +593,7 @@ test('restoreCheckpoint fatal error button forces returnToMenu and starts menu s
         start(key: string) { startedScenes.push(key); },
       },
     },
+    resetGmSessionOverrides() {},
   } as unknown as StoryApp;
 
   const worldMock = fakeWorldScene({
