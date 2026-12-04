@@ -30,7 +30,7 @@ import { slotFrameImage, updateEquipmentLock } from './slot-frame.ts';
 import { bagLayout, BAG_DESCRIPTION_WIDTH, descriptionActionLayout, descriptionActionLabelSize, descriptionPanel, SIDE_FILTER_TEXT_SIZE } from './bag-layout.ts';
 
 import type { DescriptionTextPart } from '../domain/description-text.ts';
-import { tradeLayout } from './shop-layout.ts';
+import { quantityRowLayout, tradeLayout } from './shop-layout.ts';
 import { TEXT_COLORS } from './text-style.ts';
 import { splitMoney } from '../domain/money.ts';
 import type { CharacterPreviewPort } from './character-preview-port.ts';
@@ -556,8 +556,9 @@ export class BagPage {
       x: inner.x, y: inner.y + 5, style: { size: 26, color: GOLD, width: inner.width, wrap: 'word' }
     });
     if (quantityRow) {
-      const quantityButton = (label: string, x: number, width: number, action: () => void) =>
-        v.button('', x, quantityTop, width, 48, action).setData('label', label);
+      const row = quantityRowLayout(inner, quantityTop);
+      const quantityButton = (label: string, rect: { x: number; y: number; width: number; height: number }, action: () => void) =>
+        v.button('', rect.x, rect.y, rect.width, rect.height, action).setData('label', label);
       const setQuantity = (quantity: number) => {
         op.quantity = Math.max(1, Math.min(entry.quantity, quantity));
         const value = String(op.quantity);
@@ -565,12 +566,12 @@ export class BagPage {
         if (spec) spec.text = value;
         this.host.view.menuText?.setText('operation-notice', 'operation-quantity', value);
       };
-      quantityButton('减少数量', inner.x, 80, () => setQuantity(op.quantity - 1));
-      quantityButton('增加数量', inner.x + 190, 80, () => setQuantity(op.quantity + 1));
-      quantityButton('全部', inner.x + 260, inner.width - 260, () => setQuantity(entry.quantity));
+      quantityButton('减少数量', row.minus, () => setQuantity(op.quantity - 1));
+      quantityButton('增加数量', row.plus, () => setQuantity(op.quantity + 1));
+      quantityButton('全部', row.all, () => setQuantity(entry.quantity));
       const centerY = quantityTop + 24;
       specs.push({
-        key: key(), text: '−', x: inner.x + 40, y: centerY,
+        key: key(), text: '−', x: row.minus.x + row.minus.width / 2, y: centerY,
         style: { size: 20, color: GOLD, width: 68, align: 'center', wrap: 'word', anchorX: .5, anchorY: .5 }
       });
       specs.push({
@@ -578,12 +579,12 @@ export class BagPage {
         style: { size: 24, color: GOLD, anchorX: .5 }
       });
       specs.push({
-        key: key(), text: '＋', x: inner.x + 230, y: centerY,
+        key: key(), text: '＋', x: row.plus.x + row.plus.width / 2, y: centerY,
         style: { size: 20, color: GOLD, width: 68, align: 'center', wrap: 'word', anchorX: .5, anchorY: .5 }
       });
       specs.push({
-        key: key(), text: '全部', x: inner.x + 260 + (inner.width - 260) / 2, y: centerY,
-        style: { size: 20, color: GOLD, width: inner.width - 272, align: 'center', wrap: 'word', anchorX: .5, anchorY: .5 }
+        key: key(), text: '全部', x: row.all.x + row.all.width / 2, y: centerY,
+        style: { size: 20, color: GOLD, width: row.all.width - 12, align: 'center', wrap: 'word', anchorX: .5, anchorY: .5 }
       });
     }
 

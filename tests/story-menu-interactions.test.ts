@@ -3581,6 +3581,23 @@ test('discard quantity changes preserve the dialog and background controls',t=>{
   assert.equal(f.scene.button('整理'),organize);
 });
 
+test('discard quantity buttons keep separate hit areas', t => {
+  const f=fixture();t.after(f.cleanup);
+  const source=f.add('sp-weapon-enhance-scroll',3);
+  f.menu.debugDescribe(source.id);
+  f.scene.click(f.scene.button('丢弃'));
+  const plus=f.scene.button('增加数量');
+  const all=f.scene.buttons('全部').find(button=>button.parentContainer===f.internals.modal.root);
+  assert.ok(all,'弹层里有一个全选按钮');
+  const left=(node:Display)=>node.getWorldTransformMatrix().transformPoint(0,0).x;
+  const right=(node:Display)=>node.getWorldTransformMatrix().transformPoint(node.width,0).x;
+  assert.ok(right(plus)<left(all),`增加数量右缘 ${right(plus)} 必须在全部左缘 ${left(all)} 左边`);
+  f.scene.click(plus);
+  assert.ok(domLabel(f,'2'),'点增加数量只加一');
+  f.scene.click(all);
+  assert.ok(domLabel(f,'3'),'点全部才拉到整组数量');
+});
+
 test('sampling changes preserve discard and save popup coverage, text and pointer input',t=>{
   const f=fixture();t.after(f.cleanup);
   f.scene.resize(844,390);Object.assign(menuFrame,{left:13,top:7});

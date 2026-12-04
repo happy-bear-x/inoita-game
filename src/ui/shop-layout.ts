@@ -42,6 +42,15 @@ export const tradeLayout = {
   },
 };
 
+/** 丢弃确认框的数量行：减号、加号、全选三个按钮在底板内各占一段，互不重叠。 */
+export function quantityRowLayout(plate: { x: number; width: number }, y: number, height = 48) {
+  return {
+    minus: { x: plate.x, y, width: 80, height },
+    plus: { x: plate.x + 180, y, width: 80, height },
+    all: { x: plate.x + 270, y, width: plate.width - 270, height },
+  };
+}
+
 export function tradeMessageLayout(lines: number, hasMoney: boolean, contentHeight?: number) {
   const width = 450, step = 34, gap = 12, plateHeight = 34, buttonHeight = 55;
   const textBlock = contentHeight ?? Math.max(1, lines) * step;
