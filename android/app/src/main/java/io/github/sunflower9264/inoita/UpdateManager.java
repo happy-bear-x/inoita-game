@@ -276,6 +276,17 @@ final class UpdateManager {
         if (this.listener == listener) this.listener = null;
     }
 
+    /**
+     * Activity 已经 finish、进程还活着时调用：下一次进入按一次新的启动处理，
+     * 重新读版本快照并应用已下载的版本，同时清掉玩家本次点的「稍后」。
+     */
+    void resetForNewActivity() {
+        synchronized (initLock) {
+            initialized = false;
+        }
+        deferredBuildId = "";
+    }
+
     void checkForUpdate() {
         requestCheck(true);
     }

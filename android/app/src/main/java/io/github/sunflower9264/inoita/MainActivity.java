@@ -669,6 +669,7 @@ public class MainActivity extends Activity
         if (updateManager != null) {
             updateManager.clearListener(this);
             updateManager.cancelDownload();
+            if (isFinishing()) updateManager.resetForNewActivity();
         }
         super.onDestroy();
     }
