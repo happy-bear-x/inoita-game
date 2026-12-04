@@ -86,7 +86,10 @@ final class AssetContentServer implements CefriumContentServer {
             return nativeReport(request);
         }
         if (path.equals("/__native/boot-ok")) {
-            mainHandler.post(manager::markBootOk);
+            String query = request.getQuery();
+            String value = query == null ? null : Uri.parse("?" + query).getQueryParameter("build");
+            String buildId = value == null ? "" : value.trim();
+            mainHandler.post(() -> manager.markBootOk(buildId));
             return empty(204, "No Content");
         }
         if (path.equals("/__native/build-info")) return json(manager.buildInfoJson());
@@ -263,7 +266,9 @@ final class AssetContentServer implements CefriumContentServer {
                 .append(".then(function(r){return r.ok}).catch(function(){return false})")
                 .append(".then(function(ok){try{window.__inoitaNativeReportResult&&window.__inoitaNativeReportResult(id,ok)}catch(e){}});")
                 .append("},")
-                .append("markBootOk:function(){fetch('/__native/boot-ok',{method:'POST'}).catch(function(){});},")
+                .append("markBootOk:function(){")
+                .append("var b='';try{b=new URLSearchParams(location.search).get('v')||''}catch(e){}")
+                .append("fetch('/__native/boot-ok?build='+encodeURIComponent(b),{method:'POST'}).catch(function(){});},")
                 .append("setFrameRate:function(rate){fetch('/__native/frame-rate?rate='+encodeURIComponent(rate),{method:'POST'}).catch(function(){});},")
                 .append("buildInfo:function(){return JSON.stringify(globalThis.__inoitaBuildInfo||{});}")
                 .append("};");

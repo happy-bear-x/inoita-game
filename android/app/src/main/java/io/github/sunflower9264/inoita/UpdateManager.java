@@ -744,11 +744,15 @@ final class UpdateManager {
         });
     }
 
-    /** 网页标题页加载完成后调用；收到后本次启动就算提交，不再回退。 */
-    void markBootOk() {
+    /**
+     * 网页标题页加载完成后调用；只接受正在启动验证的那个版本上报，
+     * 旧浏览器迟到的 boot-ok 不得提交新版本。
+     */
+    void markBootOk(String reportedBuildId) {
         final String buildId;
         synchronized (bootLock) {
             if (!pendingBoot || bootOk || bootFailureHandled) return;
+            if (!pendingBuildId.equals(reportedBuildId)) return;
             bootOk = true;
             pendingBoot = false;
             buildId = pendingBuildId;
