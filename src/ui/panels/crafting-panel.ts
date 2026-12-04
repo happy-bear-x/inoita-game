@@ -207,8 +207,8 @@ export class CraftingPanel {
         v.image(definition.icon, 4, 4, 32, 32, button);
         this.addText(`craft-recipe-name-${index}`, entry.recipe.name, 34 + 44, 26 + y + 9, 18, undefined, 0, 0,
           { width: 300, wrap: 'word' }, { scroll: 'craft-recipes', clip });
-        this.addText(`craft-recipe-cost-${index}`, String(entry.recipe.cost), 34 + 380, 26 + y + 9, 16, TEXT_COLORS.white, 1, 0,
-          { width: 52, align: 'right' }, { scroll: 'craft-recipes', clip });
+        this.addText(`craft-recipe-cost-${index}`, moneyText(entry.recipe.cost), 34 + 380, 26 + y + 9, 16, TEXT_COLORS.white, 1, 0,
+          {}, { scroll: 'craft-recipes', clip });
       }
       scroll.setHeight(recipes.length * 44); scroll.scrollTop = this.recipeOffset;
       scroll.onScroll = () => { this.recipeOffset = scroll.scrollTop; this.text?.refresh(); };

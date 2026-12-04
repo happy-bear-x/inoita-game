@@ -2483,6 +2483,19 @@ test('fusion recipe detail stays open and crafts again on the next 组合', t =>
   assert.equal(f.session.bag.count('leaf-of-life'),0,'两次合成各扣 3 个材料');
 });
 
+test('crafting recipe list prices use coin units and match the detail page',t=>{
+  const f=fixture();t.after(f.cleanup);
+  const machine=Object.keys(world.actors).find(id=>world.actors[id].service==='fusion-machine')!;
+  f.menu.openCrafting(machine);
+  const scroll=f.internals.scrollNames.get('craft-recipes')!;
+  scroll.scrollTop=10*44;scroll.onScroll!();
+  const texts=visibleDomLabels(f).map(label=>label.text);
+  for(const text of ['3银60铜','15银','60银'])assert.ok(texts.includes(text),`配方列表显示 ${text}`);
+  for(const raw of ['360','1500','6000'])assert.ok(!texts.includes(raw),`配方列表不再显示裸铜币 ${raw}`);
+  f.scene.click(f.scene.buttons('高级宝石').find(button=>button.input?.hitArea.width===390)!);
+  assert.ok(visibleDomLabels(f).some(label=>label.text==='合成费 3银60铜'),'详情页与列表使用同一金银铜格式');
+});
+
 test('crafting mode and recipe changes retain the tabs and bag',t=>{
   const f=fixture();t.after(f.cleanup);const entry=f.add('leaf-of-life',6);
   const machine=Object.keys(world.actors).find(id=>world.actors[id].service==='fusion-machine')!;
