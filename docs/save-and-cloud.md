@@ -1,7 +1,7 @@
 ---
 type: subsystem
 title: 本地存档、检查点与云存档服务
-updated: 2026-12-03
+updated: 2026-12-04
 sources:
   - src/domain/save-game.ts
   - src/domain/enemy-roster.ts
@@ -43,9 +43,9 @@ related:
 
 ## 1. 当前存档格式契约与不兼容旧档政策
 
-- **外层结构（`src/domain/save-game.ts`）**：存档记录为 `{ format, summary, session, world }`，当前 `SAVE_FORMAT = 1（开发期）`：
+- **外层结构（`src/domain/save-game.ts`）**：存档记录为 `{ format, summary, session, world }`，当前 `SAVE_FORMAT = 2（开发期）`：
   - **场景演员身份形状**：`world.scene` 与 `session.runtime.runs[].stage.scene/scenes[]` 的演员直接存 `ref`（可选 `placement`）。`worldEntityId`/`memberId`/`enemyKey` 是旧实现留下的可忽略字段，不参与读取，也不承担形状区分；缺 `ref` 的记录由候选读档校验拒绝。
-  - 本地与云端统一读写版本 1；版本 0 及更早按空槽（EMPTY）显示，版本 2 及更新显示「版本过新」，更新或结构损坏的记录在绘制 `EMPTY` 底图的同时**叠画槽位标题与具体不可读原因**（如版本号过新或 JSON 损坏，不可仅显示无字空槽图；内部详细领域校验句仅写入 `load-validation-failed` 诊断，给玩家统一提示“游戏存档出错”）。
+  - 本地与云端统一读写版本 2；版本 1 及更早按空槽（EMPTY）显示，版本 3 及更新显示「版本过新」，更新或结构损坏的记录在绘制 `EMPTY` 底图的同时**叠画槽位标题与具体不可读原因**（如版本号过新或 JSON 损坏，不可仅显示无字空槽图；内部详细领域校验句仅写入 `load-validation-failed` 诊断，给玩家统一提示“游戏存档出错”）。
   - **正式版升格式不写迁移**：已有正式存档后，一旦存档结构、内容恢复引用或校验口径发生变更，直接将 `SAVE_FORMAT` 加一；旧格式不再读取，不维护迁移链或旧档兼容分支（上线后同格式内的已知坏状态修补按 [补丁管理](patches.md) 的存档修补标准管理）。
   - **敌人名册坐标语义**：`world.world.roster.enemies[].x/y` 与 `world.scene.visit.roster.enemies[].x/y` 是捕获瞬间的场上坐标，恢复时作为敌人落位点；运行期名册只持有 `spawn` 落位点。该语义不改变存档 JSON 形状。
 - **有效存档前提与体积裁剪**：

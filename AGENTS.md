@@ -32,7 +32,7 @@ Phaser 4.2.1 + TypeScript 的艾诺迪亚4重制版。游戏行为以 `src/`、`
 - **素材优先用原版**：缺失时先查 `../inoita` 的原版图集与切片表；没有就用该工程的逆向技能从原版 APK 提取；确实没有时单独汇报缺口，不用临时生成图或职业图冒充。取到的素材复制进本仓库。角色动作与武器像素特效先读 [角色动画工坊技能](.agents/skills/character-animation-craft/SKILL.md)。
 - **内容源唯一**：`public/content/` 是剧情、任务、地图和战斗数据的唯一源文件；和原版不一致时直接改本仓库的 JSON、类型或代码。增删物品时同步核对剧情/掉落引用和背包分类统计（见 [物品与经济系统](docs/items-and-economy.md)）。
 - **剧情独立创作**：`public/content/campaign.json` 是剧情、任务和角色摆放的源文件；新增字段先定义游戏含义、单位和消费方式，内容加载和构建共用校验器（见 [剧情与任务](docs/story-and-quests.md)）。
-- **存档格式为 1**：正式版不兼容旧存档，默认从空槽开始；结构变化直接递增 `SAVE_FORMAT`，旧格式不再读取，不写迁移代码（见 [本地存档与云存档](docs/save-and-cloud.md)）。
+- **存档格式为 2**：正式版不兼容旧存档，默认从空槽开始；结构变化直接递增 `SAVE_FORMAT`，旧格式不再读取，不写迁移代码（见 [本地存档与云存档](docs/save-and-cloud.md)）。
 - **服务地址**：网页始终同源，不硬编码域名；Android 壳在页面脚本前注入 `__inoitaEndpoints` 和原生桥，环境根地址维护在 `config/endpoints.json`（见 [部署与服务地址](docs/deployment-and-endpoints.md) 与 [Android 宿主与热更新](docs/android-and-update.md)）。
 
 ## 3. 测试与验证

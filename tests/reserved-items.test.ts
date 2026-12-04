@@ -20,9 +20,9 @@ const shops = parseShops(read('shops'));
 const rawDrops = read<DropCatalog>('drops');
 const craftingCatalog = parseCrafting(read('crafting'));
 
-test('reserved item list covers 215 paid items, six material gifts and their containers', () => {
-  assert.equal(reserved.size, 221);
-  assert.equal(blocked.size, 236);
+test('reserved item list covers 213 paid items, six material gifts and their containers', () => {
+  assert.equal(reserved.size, 219);
+  assert.equal(blocked.size, 234);
   assert.ok(blocked.has('durandal'));
   assert.ok(blocked.has('sword-of-truth'));
   for (const id of ['sealed-weapon-chest', 'sealed-armor-chest', 'sealed-necklace-chest'])

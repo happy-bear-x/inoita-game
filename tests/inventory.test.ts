@@ -51,16 +51,16 @@ test('catalogue pouches are complete, disjoint and keep crafting and equipment m
   assert.deepEqual(inPouch('material').sort(), [...craftingMaterials, ...equipmentMaterials].sort());
   assert.deepEqual([...catalog.merchantItems].sort(), [...craftingMaterials].sort());
   const consumables = new Set(inPouch('consumable'));
-  for (const item of ['resurrection-scroll', 'improved-resurrection-scroll', 'potential-boost-scroll', 'exp-amplification-scroll']) {
+  for (const item of ['resurrection-scroll', 'improved-resurrection-scroll']) {
     assert.ok(consumables.has(item), item);
   }
   const sizes = Object.fromEntries(INVENTORY_POUCHES.map(pouch=>[pouch, inPouch(pouch).length])) as Record<InventoryPouch, number>;
   assert.equal(sizes.weapon + sizes.armor, 664, '武器与防具合起来正好是装备类');
-  assert.equal(sizes.consumable, 109);
+  assert.equal(sizes.consumable, 107);
   assert.equal(sizes.material, 32);
   assert.equal(sizes.quest, 183);
   const placed = INVENTORY_POUCHES.flatMap(inPouch);
-  assert.equal(entries.length, 988);
+  assert.equal(entries.length, 986);
   assert.equal(placed.length, entries.length);
   assert.equal(new Set(placed).size, entries.length);
 });

@@ -1,7 +1,7 @@
 ---
 type: subsystem
 title: 物品、掉落保底、保留道具与经济系统
-updated: 2026-12-02
+updated: 2026-12-04
 sources:
   - public/content/items.json
   - public/content/drops.json
@@ -58,7 +58,7 @@ related:
 
 ## 3. 原版付费保留道具（`reservedDrops`）与免费化规则
 
-原版 `CHARGEDITEMBASE`（表 98）中的 **215 件付费道具**与 **6 种材料礼盒**登记在 `items.json.reservedItems`；连同 12 本配方书与 3 种封印宝箱（共 236 条）统一由 `drops.json.reservedDrops` 独立通道控制：
+原版 `CHARGEDITEMBASE`（表 98）中的 **213 件付费道具**与 **6 种材料礼盒**登记在 `items.json.reservedItems`；连同 12 本配方书与 3 种封印宝箱（共 234 条）统一由 `drops.json.reservedDrops` 独立通道控制：
 
 - **普通渠道隔离**：普通怪物掉落（`parseDrops`）和商店新货架（`Storefront`）自动剔除保留道具。
 - **精英/Boss 独立保留掉落通道**：仅精英、Boss 及 18 个显式标记 `paidDropEligible` 的 `threat: "normal"` 小首领（如哥布林队长、狡猾的魔箱怪、狼人杀人魔扎克；守护泉水牛头怪与深渊恶灵本身即为 `threat: "elite"`）每次击杀全队结算一次，基础触发率为**精英 45/10000、Boss 55/10000**，解锁型道具连续 **25 次未出必出**。直接装备、封印装备盒与含装备奖励的 50 种职业/冒险家礼盒（`pack`）均按**怪物等级**筛穿戴等级（掉落的封印盒保存来源等级，开盒时按该等级窗抽装备），其余道具（含 6 种纯材料礼盒）按主角等级筛选；一次性道具在拾取或发放时记入存档 `reservedDrops.claimed`（超过建议等级后权重衰减但不归零）。

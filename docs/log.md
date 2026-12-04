@@ -195,3 +195,12 @@
 - **运行时补丁（`tools/patch-phaser.ts`）**：新增 P-004 幂等块，把 `Container.removeHandler` 中错误的 `off(Events.DESTROY, this.remove, this)` 改为解绑 `addHandler` 实际注册的 `onChildDestroyed`，修复对象池命中特效每回收一次就泄漏一个敌人容器监听的问题。
 - **回归测试（`tests/phaser-container.test.ts`）**：从 dist 截取 `removeHandler`，用 `eventemitter3` 复现 `once('destroy', onChildDestroyed, parent)` 注册后调用移除，断言 `listenerCount` 归零；并断言重复执行补丁脚本后 bundle 不变。
 - 同步更新 [patches.md](patches.md) 的 P-004 台账与 [ui-and-rendering.md](ui-and-rendering.md) 的对象池说明。
+
+---
+
+## [2026-12-04] fix | 删除两条未实现卷轴并升级存档格式
+
+- **内容（`public/content/items.json`、`drops.json`）**：删除“潜力提升卷轴”“经验增幅卷轴”及对应的 `reservedItems`、`reservedDrops.entries` 条目；保留道具 219 条、保留掉落 234 条。
+- **存档格式（`src/domain/save-game.ts`）**：`SAVE_FORMAT` 升到 2，旧格式直接按空槽处理，不写兼容或迁移分支。
+- **离线清洗（`tools/cloud-save-cleanup.ts`）**：新增 `--dir <云存档目录> [--apply]` 一次性脚本，清理云档背包、格位、固定列表、装备槽与快捷栏里的两条废卷轴，并把存档版本升到 2；默认只读预览。
+- 同步更新 [items-and-economy.md](items-and-economy.md)、[save-and-cloud.md](save-and-cloud.md)、[index.md](index.md) 与 [domain/AGENTS.md](../src/domain/AGENTS.md)。
