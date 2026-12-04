@@ -124,17 +124,38 @@ export function characterAnimationState(character: CharacterVisual): { progress?
 }
 
 /**
- * 动作当前是否要水平镜像。
+ * 动作素材是否真的按左右两个朝向分开。
  *
- * 四向素材（有 `idle-east`/`walk-east` 这类左右动作）已经用 clip 的 `mirrorX` 表达朝向：
- * `walk-east` 是朝西图的原样副本再翻转。地图摆放点的 `flip` 在原版里是「这个点朝东」
- * 的朝向位，不能再当成第二次镜像，否则东西向会正负抵消，角色背对行进方向走。
- * 只有单向素材（灯、火把这类静态对象）仍然靠摆放点的 `flip` 做左右翻转。
+ * 原版四向角色会为东西向各存一张图（`walk-east` 往往是朝西图镜像后的副本），
+ * 这时朝向已经由 clip 的 `mirrorX` 表达，摆放点 `flip` 只表示「这个点朝东」，
+ * 不能再当成第二次镜像，否则东西向会正负抵消，角色背对行进方向走。
+ *
+ * 但躺床人物、灯和火把这类素材只有一个朝向，东西南北只是复用了同一张贴图；
+ * 它们没有独立的左右画面，摆放点 `flip` 仍要负责水平镜像。
  */
+const directionalArt = new WeakMap<ActorDefinition, boolean>();
+
+function sameClipArt(east: AnimationClip, west: AnimationClip): boolean {
+  return east.mirrorX === west.mirrorX && east.layers.length === west.layers.length
+    && east.layers.every((layer, index) => layer.key === west.layers[index]!.key);
+}
+
+function hasDirectionalArt(actor: ActorDefinition): boolean {
+  const cached = directionalArt.get(actor);
+  if (cached !== undefined) return cached;
+  let directional = false;
+  for (const base of ['idle', 'walk'] as const) {
+    const east = actor.clips[`${base}-east`], west = actor.clips[`${base}-west`];
+    if (!east && !west) continue;
+    directional = !east || !west || !sameClipArt(east, west);
+    if (directional) break;
+  }
+  directionalArt.set(actor, directional);
+  return directional;
+}
+
 export function clipMirrored(clip: AnimationClip, actor: ActorDefinition, entity: Pick<EntityPlacement, 'flip'>): boolean {
-  const directional = !!actor.clips['idle-east'] || !!actor.clips['idle-west']
-    || !!actor.clips['walk-east'] || !!actor.clips['walk-west'];
-  return !!clip.mirrorX !== (directional ? false : !!entity.flip);
+  return !!clip.mirrorX !== (hasDirectionalArt(actor) ? false : !!entity.flip);
 }
 
 export function createCharacter(scene: Phaser.Scene, actor: ActorDefinition, entity: EntityPlacement): CharacterVisual {

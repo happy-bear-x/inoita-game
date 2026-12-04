@@ -294,7 +294,7 @@ const worldCommand: Check = (v, p) => {
   requireValue(v && typeof v === 'object', p, '需要世界命令');
   const kind = (v as { kind: string }).kind;
   const checks: Record<string, Check> = {
-    place: object({ kind: oneOf('place'), scope: optional(oneOf('visit')), mapFromStage: optional(boolean), entity: object({ id: text, map: text, actor: text, characterId: optional(text), authority: optional(oneOf('registered', 'npc', 'story', 'static')), x: number, y: number, facing: optional(facing), visible: optional(boolean), removed: optional(boolean), hint: optional(text) }) }),
+    place: object({ kind: oneOf('place'), scope: optional(oneOf('visit')), mapFromStage: optional(boolean), entity: object({ id: text, map: text, actor: text, characterId: optional(text), authority: optional(oneOf('registered', 'npc', 'story', 'static')), x: number, y: number, facing: optional(facing), flip: optional(boolean), visible: optional(boolean), removed: optional(boolean), hint: optional(text) }) }),
     show: object({ kind: oneOf('show'), id: text }),
     hide: object({ kind: oneOf('hide'), id: text }),
     remove: object({ kind: oneOf('remove'), id: text }),

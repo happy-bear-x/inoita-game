@@ -203,3 +203,12 @@
 - **内容（`public/content/items.json`、`drops.json`）**：删除“潜力提升卷轴”“经验增幅卷轴”及对应的 `reservedItems`、`reservedDrops.entries` 条目；保留道具 219 条、保留掉落 234 条。
 - **存档格式（`src/domain/save-game.ts`）**：保持 `SAVE_FORMAT=1` 以兼容现有云存档，不升版本；现有云档不含被删卷轴引用。
 - 同步更新 [items-and-economy.md](items-and-economy.md)、[save-and-cloud.md](save-and-cloud.md)、[index.md](index.md) 与 [domain/AGENTS.md](../src/domain/AGENTS.md)。
+
+---
+
+## [2026-12-05] fix | 躺床人物按摆放点水平镜像
+
+- **渲染（`src/rendering/characters.ts`）**：`clipMirrored` 原来只要存在 `idle-east` / `walk-east` 就把演员当成四向素材，导致躺床人物、灯和火把这类「四个方向复用同一张贴图」的素材忽略了摆放点 `flip`。现在只有东西两份素材确实不同才按朝向处理，同一张图仍由 `flip` 负责水平镜像；判断结果按角色对象缓存，避免热路径重复比较。
+- **剧情摆放（`src/domain/story-scene.ts`、`src/domain/story-world.ts`、`src/application/world-campaign-validation.ts`）**：舞台 `place` 命令支持 `flip`，省略时沿用演员已有值；`public/content/campaign.json` 为躺在猎手茅屋床上的凯恩和浓雾村庄医生床上的多米尼克补上 `flip: true`。
+- **回归测试**：`tests/story-pose-clip.test.ts` 覆盖同图四向素材仍按 `flip` 镜像；`tests/story-scene.test.ts` 覆盖剧情摆放的 `flip` 写入与省略保留。
+- 同步更新 [story-and-quests.md](story-and-quests.md) 的镜像契约。

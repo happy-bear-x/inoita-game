@@ -489,3 +489,20 @@ test('a rebuilt unnamed actor does not borrow the declared character id', () => 
   assert.equal(snapshot.cast[0]?.characterId, undefined, '重绑到无名实体后不借声明身份');
   validateStoryStageSnapshot(snapshot);
 });
+
+test('a place command applies a declared flip and keeps an existing map flip when omitted', () => {
+  const existing = actor('entity:eara', { actor: 'eara', flip: true, worldEntityId: 'eara', characterId: 'npc-475' });
+  let kept = resolveStoryScene(stage([
+    member('eara', { actor: 'eara', characterId: 'npc-475', worldEntityId: 'eara' }),
+  ]), source([existing]));
+  kept = applyStorySceneAction(kept, { type: 'world-object', target: 'eara', mode: 'reuse',
+    command: { kind: 'place', entity: { id: 'eara', map: 'camp', actor: 'eara', characterId: 'npc-475', x: 12, y: 22 } } });
+  assert.equal(boundSceneActor(kept, 'eara')!.flip, true, '省略 flip 时保留地图实体已有朝向');
+
+  let placed = resolveStoryScene(stage([
+    member('kiyan', { actor: 'lying', characterId: 'npc-505' }),
+  ]), source());
+  placed = applyStorySceneAction(placed, { type: 'world-object', target: 'kiyan', mode: 'reuse',
+    command: { kind: 'place', entity: { id: 'lying-body', map: 'camp', actor: 'lying', characterId: 'npc-505', x: 24, y: 30, flip: true } } });
+  assert.equal(boundSceneActor(placed, 'kiyan')!.flip, true, '剧情摆放声明的 flip 要落到演员上');
+});

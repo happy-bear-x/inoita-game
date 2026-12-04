@@ -110,3 +110,29 @@ test('a single-direction static actor still uses the placement flip as its mirro
   setCharacterClip(scene, visual, 'idle-south', true);
   assert.equal(sprites.at(-1)!.scaleX, -1, '单向素材仍按摆放点镜像');
 });
+
+test('a flipped placement also mirrors a lying sprite whose directions reuse one texture', () => {
+  const sprites: { scaleX: number }[] = [];
+  const scene = {
+    anims: { exists: () => false, remove() {}, create() {}, generateFrameNumbers: () => [] },
+    add: { sprite: () => {
+      const sprite = { scaleX: 1, scaleY: 1, anims: { timeScale: 1, accumulator: 0 },
+        setOrigin() { return sprite; }, setBlendMode() { return sprite; },
+        setScale(x: number) { sprite.scaleX = x; return sprite; }, play() { return sprite; }, destroy() {} };
+      sprites.push(sprite); return sprite;
+    } },
+  } as unknown as Phaser.Scene;
+  // 躺在床上的人物只有一张侧躺图，四个“方向”只是复用同一张贴图；
+  // 这种素材必须让摆放点 flip 继续负责左右镜像。
+  const actor = { id: 'eara-859b3729', clips: {
+    'idle-south': clip('eara-859b3729-idle-south'),
+    'idle-east': clip('eara-859b3729-idle-south'),
+    'idle-west': clip('eara-859b3729-idle-south'),
+  } } as unknown as CharacterVisual['actor'];
+  for (const flip of [false, true]) {
+    const visual = { entity: { id: 'eara', actor: 'eara-859b3729', x: 0, y: 0, flip },
+      actor, container: { addAt() {} }, layers: [], clipName: null } as unknown as CharacterVisual;
+    setCharacterClip(scene, visual, 'idle-east', true);
+    assert.equal(sprites.at(-1)!.scaleX, flip ? -1 : 1, `同图四向素材按摆放点镜像（flip=${flip}）`);
+  }
+});

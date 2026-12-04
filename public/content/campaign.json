@@ -212094,6 +212094,7 @@
                   "map": "hunter-s-cabin-2b338220",
                   "x": 248,
                   "y": 104,
+                  "flip": true,
                   "visible": true
                 }
               }
@@ -212321,6 +212322,7 @@
                   "map": "hunter-s-cabin-2b338220",
                   "x": 248,
                   "y": 104,
+                  "flip": true,
                   "visible": true
                 }
               }
@@ -220124,6 +220126,7 @@
                   "map": "mist-village-healing-center-dcf13e21",
                   "x": 264,
                   "y": 136,
+                  "flip": true,
                   "visible": true
                 }
               }
@@ -220560,6 +220563,7 @@
                   "map": "mist-village-healing-center-dcf13e21",
                   "x": 264,
                   "y": 136,
+                  "flip": true,
                   "visible": true
                 }
               }

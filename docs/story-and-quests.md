@@ -1,10 +1,11 @@
 ---
 type: subsystem
 title: 剧情编排、任务状态机与电影舞台
-updated: 2026-12-03
+updated: 2026-12-05
 sources:
   - public/content/campaign.json
   - src/domain/campaign.ts
+  - src/domain/story-scene.ts
   - src/domain/quest-book.ts
   - src/domain/story-runtime.ts
   - src/domain/story-director.ts
@@ -23,6 +24,7 @@ sources:
   - src/domain/story-commit.ts
   - src/rendering/story-presenter.ts
   - src/rendering/story-presenter-types.ts
+  - src/rendering/characters.ts
   - src/scenes/story-stage-scene.ts
   - src/scenes/world-scene.ts
   - src/scenes/world-entry.ts
@@ -122,6 +124,7 @@ StoryDirector.project → WorldScene.projectStoryWorld()（委托 world-story-pr
 - **舞台点名机制**：舞台只绘制主角与本幕 `cast` 显式点名的演员；正式世界的召唤物一律不进舞台，未被点名的佣兵和剧情伙伴留在正式世界。同时声明 `memberId` 与 `characterId` 时由队伍成员接管，收尾移除同图旧 NPC 副本；节点执行 `party-leave` 则保留为地图 NPC。
 - **临时隐藏（`stageHidden`）**：`cast` 声明 `visible: false` 且本幕稍后有 `appear` / `show` 的角色，开场先在舞台快照中临时隐藏地图现成实例，出场时清除标记，绝不写回正式世界。
 - **收放武器（`town-pose`）**：只覆盖主角站立/行走姿态并局部刷新主角外观（`refreshActorAppearance`），同图未设 `resetActors` 的分镜保留，真实换图或舞台声明 `resetActors: true` 时恢复地图默认。
+- **左右镜像（`flip`）**：地图实体和舞台 `place` 实体的 `flip` 都表示「这个摆放点要水平镜像」。四向角色用它表达朝东；只有一张贴图的躺床人物、灯和火把则靠它真正翻转画面（`clipMirrored` 按东西两份 `idle`/`walk` 素材是否不同来判断，复用同一张图时保留 `flip` 的镜像作用）。剧情摆放省略 `flip` 时沿用演员已有值。
 - **换装演员剧情姿态（`wardrobe.storyPoses`）**：主角与已入队伙伴在舞台执行 `look-around`、`cry`、`give`、`pick-up`、`fall-down`、`lie-down`、`lie-side` 等剧情姿态（含保持姿态期间 `face` 转向与跳过后 `flushStage` 补画）时，经 `StoryStageScene.prepareActorClip` / `showStage` 按当前实时装备单条合成纸娃娃贴图，全程保留头盔/面具、盔甲与披风装扮。开场后才入队的队员开场时只有基础外观，`StoryPresenter.execute` 会在其下一次非跳过动作前经 `refreshPendingMemberAppearances` 补合成实时穿戴，避免中段整段裸装。
 
 ## 4. 跳过剧情、世界交互与区域阻拦

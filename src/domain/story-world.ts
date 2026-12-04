@@ -11,6 +11,7 @@ export interface StoryEntityState {
   x?: number;
   y?: number;
   facing?: Facing;
+  flip?: boolean;
   visible?: boolean;
   removed?: boolean;
   hint?: string;

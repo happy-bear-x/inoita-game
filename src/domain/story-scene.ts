@@ -279,7 +279,8 @@ export function applyStorySceneAction(previous: StoryStageSnapshot, action: Perf
       Object.assign(actor, {
         actor: entity.actor!, authority: entity.authority ?? actor.authority,
         characterId: entity.characterId, x: entity.x!, y: entity.y!,
-        facing: entity.facing ?? actor.facing, visible: entity.visible !== false, unpositioned: false, removed: false
+        facing: entity.facing ?? actor.facing, flip: entity.flip ?? actor.flip,
+        visible: entity.visible !== false, unpositioned: false, removed: false
       });
       delete actor.alpha;
       delete actor.storyPoseHold; actor.clip = `idle-${actor.facing}`; actor.animationProgress = 0; actor.animationPlaying = true;
