@@ -441,3 +441,38 @@ test('rejoining a story companion never destroys an over-level locked weapon lef
   assert.ok(after!.numbers,'装备数值未被清空');
   assert.equal(party.bag.equipmentItems(party.bag.equipmentFor(rejoined.id))['main-hand'],'basic-staff');
 });
+
+test('reserving a deployed companion clears the combat resource snapshot before allocation changes',()=>{
+  const {party}=setup(),member=recruit(party);
+  party.deployFirstAvailable(member.id);
+  member.setCombatResourceLimits(member.panel.maxHealth+800,member.panel.maxMana+400);
+  assert.equal(member.player.maxHealth,member.panel.maxHealth+800);
+  party.reserve(member.id);
+  assert.equal(member.player.maxHealth,member.panel.maxHealth,'候补上限不再读战斗快照');
+  assert.equal(member.player.maxMana,member.panel.maxMana);
+  assert.equal(member.captureState().combatResourceLimits,null,'临时 Buff 上限不写进候补存档');
+  member.addExperience(Number.MAX_SAFE_INTEGER);
+  const before=member.player.maxHealth;
+  member.commitAllocation({strength:0,dexterity:0,vitality:10,intelligence:0,mentality:0});
+  assert.ok(member.player.maxHealth>before,'候补加点后血上限立即更新');
+  const saved=party.captureState();party.restoreState(saved);
+  assert.equal(party.get(member.id)!.captureState().combatResourceLimits,null,'读档后仍是干净面板');
+});
+
+test('unsocketing a vitality gem trims a reserve companion current health to the new maximum',()=>{
+  const {party}=setup(),member=recruit(party),weapon=party.bag.equipmentFor(member.id)['main-hand']!;
+  party.bag.add('novice-jewel');
+  const gem=party.bag.entries.find(entry=>entry.item==='novice-jewel')!;
+  const state=party.bag.captureState();
+  state.instances.find(entry=>entry.id===gem.id)!.numbers!.modifiers=[{stat:'vitality',value:100}];
+  state.instances.find(entry=>entry.id===weapon)!.numbers!.sockets=1;
+  party.bag.restoreState(state);
+  party.bag.use(gem.id,weapon);
+  member.recover();
+  const boosted=member.player.maxHealth;
+  assert.equal(member.player.health,boosted);
+  party.bag.unsocket(weapon,0);
+  assert.ok(member.player.maxHealth<boosted,'拆掉体力宝石后上限下降');
+  assert.ok(member.player.health<=member.player.maxHealth,'拆宝石后当前血不超过上限');
+  assert.equal(member.player.health,member.player.maxHealth,'满血状态裁到新上限');
+});

@@ -402,6 +402,7 @@ export class WorldCombatPartyCoordinator implements WorldCombatPartyOwner {
       host.defeats.deathTweens.get(ally.id)?.stop();
       host.defeats.deathTweens.delete(ally.id);
       host.defeats.fallen.delete(ally.id);
+      ally.member.clearCombatResourceLimits();
       this.regroupCooldowns.delete(ally.id);
       ally.ai.dispose();
       ally.presenter.clear();

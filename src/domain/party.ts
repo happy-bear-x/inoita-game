@@ -281,6 +281,12 @@ export class PartyRoster {
     onRecruited?: (sourceItem: string, memberId: string) => void, atomic?: <T>(operation: () => T) => T, battleCatalog?: BattleCatalog, bonusSkillPointsPerLevel?: () => number) {
     this.hero = hero; this.bag = hero.bag; this.stats = stats; this.items = items; this.catalog = catalog; this.changed = changed; this.onMemberRemoved = onMemberRemoved;
     this.onRecruited = onRecruited; this.atomic = atomic; this.battleCatalog = battleCatalog; this.bonusSkillPointsPerLevel = bonusSkillPointsPerLevel;
+    // 拆换宝石会改变血蓝上限，立刻把当前值裁到新上限，避免出现 hp > maxHp。
+    this.bag.setEquipmentChangedHook(owner => {
+      const actor = owner === 'player' ? this.hero : this.owned.get(owner);
+      if (!actor) return;
+      actor.setHealth(actor.player.health); actor.setMana(actor.player.mana);
+    });
   }
 
   hasSharedSkill(skill: string): boolean { return this.sharedUnlockedSkills.has(skill); }
@@ -488,6 +494,7 @@ export class PartyRoster {
   reserve(id: string): void {
     if (!this.owned.has(id) || !this.slots.includes(id)) throw new Error('伙伴未上阵');
     if (!this.alive(id)) throw new Error('阵亡队员无法移出队伍');
+    this.owned.get(id)!.clearCombatResourceLimits();
     this.slots = this.slots.map(value => value === id ? undefined : value);
     this.invalidateActiveIds();
     if (this.selected === id) this.selected = this.livingIds[0] ?? 'player';

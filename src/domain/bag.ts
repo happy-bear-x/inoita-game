@@ -124,6 +124,7 @@ export class Bag {
   lastResult?: Readonly<ItemResult>;
   private rules?: BagRules;
   private skillUnlocks?: SkillUnlockRules;
+  private equipmentChanged?: (owner: string) => void;
   private countsCache?: { revision: number; value: Map<string, number> };
   private countsRebuilds = 0;
 
@@ -231,6 +232,14 @@ export class Bag {
   }
   get equipment(): Equipment { return { ...this.worn }; }
   equipmentFor(owner = 'player'): Equipment { return { ...(owner === 'player' ? this.worn : this.companionEquipment.get(owner) ?? {}) }; }
+  /** 返回正在穿戴该实例的角色 id；实例不在装备栏时返回 undefined。 */
+  equipmentOwnerOf(id: string): string | undefined {
+    if (Object.values(this.worn).includes(id)) return 'player';
+    for (const [owner, equipment] of this.companionEquipment) if (Object.values(equipment).includes(id)) return owner;
+    return undefined;
+  }
+  /** 装备上的宝石或数值变化后通知穿戴者重新裁剪当前血蓝。 */
+  setEquipmentChangedHook(hook: (owner: string) => void): void { this.equipmentChanged = hook; }
   addEquipped(item: string, slot: EquipmentSlot, owner: string, classId: string, level?: number): string {
     if (!this.catalog.items[item]?.equipment) throw new Error('初始装备不存在');
     const entry = this.create(item), step = this.equipStep(entry, slot, owner, classId, level, true);
@@ -588,7 +597,7 @@ export class Bag {
       this.rollbackRestored(restored.id);
       throw error;
     }
-    this.notify();
+    this.notify(); this.notifyEquipmentChanged(targetId);
     return { gemId: restored.id, name: this.catalog.items[gemItem].name };
   }
   swapGem(targetId: string, index: number, sourceId: string): { removedId: string; name: string } {
@@ -618,8 +627,12 @@ export class Bag {
       this.rollbackRestored(restored.id);
       throw error;
     }
-    this.notify();
+    this.notify(); this.notifyEquipmentChanged(targetId);
     return { removedId: restored.id, name: this.catalog.items[oldGem].name };
+  }
+  private notifyEquipmentChanged(id: string): void {
+    const owner = this.equipmentOwnerOf(id);
+    if (owner) this.equipmentChanged?.(owner);
   }
   private rollbackRestored(id: string): void { this.clearCells(id); this.instances.delete(id); }
   setLocked(id: string, locked: boolean): void {
