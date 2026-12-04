@@ -2321,6 +2321,20 @@ test('bag grid drags swap special items and organise keeps manual placements', t
   f.scene.click(f.scene.button('整理'));assert.equal(updates,1,'重复整理无更新');
 });
 
+test('a drag suppresses only its release click and keyboard item selection still works', async t => {
+  const f = fixture(); t.after(f.cleanup);
+  const source = f.add('novice-jewel');
+  f.menu.show('bag');
+  f.scene.press(f.scene.button(items.items[source.item].name)); f.scene.hold();
+  f.scene.input.activePointer.isDown = false;
+  f.scene.input.emit('pointerup', f.scene.input.activePointer);
+  assert.equal(f.internals.selectedItem, undefined, '拖拽松手不误选物品');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  keyboardFocus(f, items.items[source.item].name);
+  f.scene.key('Enter');
+  assert.equal(f.internals.selectedItem, source.id, '拖拽结束后键盘仍能选中物品');
+});
+
 test('changing bag categories keeps the grid, character controls and category buttons',t=>{
   const f=fixture();t.after(f.cleanup);
   const source=f.add('novice-weapon-scroll');

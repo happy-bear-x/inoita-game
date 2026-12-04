@@ -84,3 +84,19 @@ test('pointer outside scroll does not replace an existing gesture',()=>{
   assert.equal(s.timers.length,1);assert.equal(s.timers[0].removed,false);
   s.timers[0].run();s.drag.end(pointer());assert.equal(s.drops.length,1);
 });
+
+test('a released drag suppresses only that release click, then keyboard selection recovers',async()=>{
+  const s=setup();s.drag.start(pointer(),s.gesture);s.timers[0].run();
+  s.drag.end(pointer());
+  assert.equal(s.drag.suppressClick,true,'松手事件派发期间仍需挡掉误点');
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(s.drag.suppressClick,false,'下一轮任务起键盘选中不再被拦截');
+});
+
+test('a cancelled drag also releases the click suppression',async()=>{
+  const s=setup();s.drag.start(pointer(),s.gesture);s.timers[0].run();
+  s.drag.cancel();
+  assert.equal(s.drag.suppressClick,true);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(s.drag.suppressClick,false);
+});

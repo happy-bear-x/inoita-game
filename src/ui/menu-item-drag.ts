@@ -37,6 +37,7 @@ export class MenuItemDrag {
   private readonly host: DragHost;
   private pending?: PendingDrag;
   private clickSuppressed = false;
+  private clickResetScheduled = false;
 
   constructor(host: DragHost) { this.host = host; }
 
@@ -46,6 +47,7 @@ export class MenuItemDrag {
     if (!gesture.scroll.contains(pointer)) return;
     this.cancel();
     this.clickSuppressed = false;
+    this.clickResetScheduled = false;
     const pending: PendingDrag = { gesture, pointer: pointer.id, x: pointer.x, y: pointer.y, active: false };
     this.pending = pending;
     pending.timer = this.host.delay(350, () => {
@@ -80,5 +82,19 @@ export class MenuItemDrag {
     this.pending = undefined;
     pending?.timer?.remove();
     pending?.ghost?.destroy();
+    this.scheduleClickReset();
+  }
+
+  /**
+   * 拖拽松手时浏览器在同一轮事件派发里还会触发一次按钮点击，需要挡掉；
+   * 但键盘选中不经过 pointerdown，抑制必须在本次松手之后自动解除，否则整局失效。
+   */
+  private scheduleClickReset(): void {
+    if (!this.clickSuppressed || this.clickResetScheduled) return;
+    this.clickResetScheduled = true;
+    setTimeout(() => {
+      this.clickResetScheduled = false;
+      this.clickSuppressed = false;
+    }, 0);
   }
 }
