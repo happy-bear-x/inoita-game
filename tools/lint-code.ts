@@ -30,6 +30,31 @@ const DIRECT_WEB_STORAGE_ALLOWLIST = new Set<string>([
 ]);
 const DIRECT_WEB_STORAGE_GLOBALS = new Set<string>(['localStorage', 'sessionStorage']);
 
+/** Phaser Scene 加载器上会直接下载运行时资源的成员。 */
+const SCENE_LOAD_METHODS = new Set<string>([
+  'image',
+  'spritesheet',
+  'atlas',
+  'multiatlas',
+  'audio',
+  'video',
+  'json',
+  'xml',
+  'text',
+  'html',
+  'binary',
+  'bitmapFont',
+  'tilemapTiledJSON',
+  'tilemapCSV',
+  'plugin',
+  'scene',
+  'pack',
+  'animation',
+]);
+const DIRECT_SCENE_LOAD_ALLOWLIST = new Set<string>(['src/rendering/scene-assets.ts']);
+const HARDCODED_SERVICE_URL = /^https?:\/\//;
+const ALLOWED_URL_LITERALS = new Set<string>(['http://www.w3.org/2000/svg']);
+
 const STALE_WORK_REF = new RegExp('\\bwork/(?:findings|tools)/');
 const TS_SUPPRESSION_REF = /@ts-(?:ignore|expect-error|nocheck)\b/;
 
@@ -153,13 +178,26 @@ function collectCommentViolations(rel: string, content: string, violations: Lint
 export function lintCode(rootDir: string): LintViolation[] {
   const violations: LintViolation[] = [];
   const roots = [path.join(rootDir, 'src'), path.join(rootDir, 'tools')];
-  const files = roots.flatMap(dir => collectTsFiles(dir));
+  const files = roots.flatMap(dir => collectTsFiles(dir)).concat(collectTsFiles(path.join(rootDir, 'tests')));
 
   for (const fullPath of files) {
     const rel = toPosix(path.relative(rootDir, fullPath));
     const content = fs.readFileSync(fullPath, 'utf8');
     const sourceFile = ts.createSourceFile(fullPath, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const isTests = rel.startsWith('tests/');
+    const isSrcOrTools = rel.startsWith('src/') || rel.startsWith('tools/');
     const isSrcNonGenerated = rel.startsWith('src/') && !rel.startsWith('src/generated/');
+    const isRendering = rel.startsWith('src/rendering/') && !DIRECT_SCENE_LOAD_ALLOWLIST.has(rel);
+    const isInSrc = rel.startsWith('src/');
+
+    if (isTests && rel.endsWith('.test.ts') && path.posix.dirname(rel) !== 'tests') {
+      violations.push({
+        file: rel,
+        line: 1,
+        rule: 'no-nested-test-file',
+        message: 'Test entrypoints must stay flat in tests/*.test.ts',
+      });
+    }
 
     if (isSrcNonGenerated) {
       const lineCount = content.split('\n').length;
@@ -169,16 +207,16 @@ export function lintCode(rootDir: string): LintViolation[] {
       }
     }
 
-    collectCommentViolations(rel, content, violations);
+    if (isSrcOrTools) collectCommentViolations(rel, content, violations);
 
     const visit = (node: ts.Node): void => {
       const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
 
-      if (node.kind === ts.SyntaxKind.AnyKeyword) {
+      if (isSrcOrTools && node.kind === ts.SyntaxKind.AnyKeyword) {
         violations.push({ file: rel, line, rule: 'no-explicit-any', message: 'Explicit `any` is forbidden' });
       }
 
-      if (ts.isImportTypeNode(node)) {
+      if (isSrcOrTools && ts.isImportTypeNode(node)) {
         violations.push({ file: rel, line, rule: 'no-inline-import-type', message: 'Use top-level `import type` instead of inline `import(...)` type expressions' });
       }
 
@@ -190,11 +228,59 @@ export function lintCode(rootDir: string): LintViolation[] {
         violations.push({ file: rel, line, rule: 'no-non-erasable-syntax', message: 'Non-erasable TypeScript syntax is forbidden' });
       }
 
-      if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && STALE_WORK_REF.test(node.text)) {
+      if (isSrcOrTools && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && STALE_WORK_REF.test(node.text)) {
         violations.push({ file: rel, line, rule: 'no-stale-work-ref', message: 'Stale work/findings or work/tools string reference' });
       }
 
-      if (ts.isCatchClause(node) && node.block.statements.length === 0 && !EMPTY_CATCH_ALLOWLIST.has(rel)) {
+      if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && isInSrc) {
+        if (HARDCODED_SERVICE_URL.test(node.text) && !ALLOWED_URL_LITERALS.has(node.text)) {
+          violations.push({
+            file: rel,
+            line,
+            rule: 'no-hardcoded-service-url',
+            message: `Service URL "${node.text}" is hardcoded; read it from application/endpoints.ts`,
+          });
+        }
+      }
+
+      if (isSrcNonGenerated && ts.isPropertyAccessExpression(node) && node.name.text === 'toast') {
+        violations.push({
+          file: rel,
+          line,
+          rule: 'no-blocking-toast',
+          message: 'Blocking toast is forbidden; use GameUI.showInstant',
+        });
+      }
+
+      if (
+        isSrcNonGenerated &&
+        ((ts.isIdentifier(node) && node.text === 'feedbackText') ||
+          ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text === 'feedbackText'))
+      ) {
+        violations.push({
+          file: rel,
+          line,
+          rule: 'no-feedback-text',
+          message: 'QuestGoal.feedbackText was removed; return results as data instead',
+        });
+      }
+
+      if (
+        isRendering &&
+        ts.isPropertyAccessExpression(node) &&
+        SCENE_LOAD_METHODS.has(node.name.text) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === 'load'
+      ) {
+        violations.push({
+          file: rel,
+          line,
+          rule: 'no-direct-scene-load',
+          message: 'Phaser resource downloads must go through loadSceneAssets',
+        });
+      }
+
+      if (isSrcOrTools && ts.isCatchClause(node) && node.block.statements.length === 0 && !EMPTY_CATCH_ALLOWLIST.has(rel)) {
         const inner = content.slice(node.block.getStart(sourceFile) + 1, node.block.getEnd() - 1).trim();
         if (!inner) {
           violations.push({ file: rel, line, rule: 'no-empty-catch', message: 'Empty catch block without explanatory comment' });

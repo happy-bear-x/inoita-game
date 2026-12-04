@@ -28,12 +28,25 @@ test('lintCode detects explicit any, empty catch, stale work refs, non-erasable 
       'export type InlineRef = import("./other.ts").Thing;',
       'export enum LegacyMode { Off, On }',
       'export const directRead = (): string | null => localStorage.getItem("k");',
+      'export const notify = (ui: { toast: (m: string) => void }) => ui.toast("x");',
+      'export const goal = { feedbackText: "x" };',
+      'export const endpoint = "https://evil.example/__cloud";',
       'export function silent() {',
       '  try { return 1; } catch {}',
       '}',
     ].join('\n'),
     'utf8',
   );
+
+  fs.mkdirSync(path.join(srcDir, 'rendering'), { recursive: true });
+  fs.writeFileSync(
+    path.join(srcDir, 'rendering', 'bad-load.ts'),
+    'export const loadIcon = (scene: { load: { image: (k: string) => void } }) => scene.load.image("icon");\n',
+    'utf8',
+  );
+
+  fs.mkdirSync(path.join(tempRoot, 'tests', 'helpers'), { recursive: true });
+  fs.writeFileSync(path.join(tempRoot, 'tests', 'helpers', 'nested.test.ts'), 'export const ok = 1;\n', 'utf8');
 
   const longLines = Array.from({ length: DEFAULT_MAX_FILE_LINES + 5 }, (_, i) => `export const c${i} = ${i};`).join('\n');
   fs.writeFileSync(path.join(srcDir, 'too-big.ts'), longLines, 'utf8');
@@ -54,6 +67,11 @@ test('lintCode detects explicit any, empty catch, stale work refs, non-erasable 
   assert.ok(rules.has('no-non-erasable-syntax'), 'detects enum declaration');
   assert.ok(rules.has('no-direct-web-storage'), 'detects direct localStorage/sessionStorage access');
   assert.ok(rules.has('no-empty-catch'), 'detects empty catch block without comment');
+  assert.ok(rules.has('no-blocking-toast'), 'detects blocking toast calls');
+  assert.ok(rules.has('no-feedback-text'), 'detects removed QuestGoal.feedbackText');
+  assert.ok(rules.has('no-hardcoded-service-url'), 'detects hardcoded service URLs in src');
+  assert.ok(rules.has('no-direct-scene-load'), 'detects rendering code bypassing loadSceneAssets');
+  assert.ok(rules.has('no-nested-test-file'), 'detects test entrypoints outside tests/ root');
   assert.ok(rules.has('max-file-lines'), 'detects file exceeding max line threshold');
   assert.ok(rules.has('max-cyclomatic-complexity'), 'detects function exceeding cyclomatic complexity limit');
 });
