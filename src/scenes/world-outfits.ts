@@ -68,7 +68,7 @@ export class WorldOutfits {
   private readonly companionAssets = new Map<string, AssetLease>();
   private readonly companionOutfits = new Map<string, { actor: ActorDefinition }>();
   private readonly companionPreviews = new Map<string, { actor: ActorDefinition; equipment: string; learned: string }>();
-  private readonly companionPreparations = new Map<string, { equipment: string; learned: string; promise: Promise<void> }>();
+  private readonly companionPreparations = new Map<string, { equipment: string; learned: string; promise: Promise<void>; waiters: number }>();
   private readonly companionFull = new Set<string>();
   private readonly companionPinned = new Set<string>();
   private readonly companionLearned = new Map<string, string>();
@@ -388,7 +388,6 @@ export class WorldOutfits {
             });
             const lease = await this.host.loadManualAssets(assets);
             try {
-              signal?.throwIfAborted();
               if (closed()) throw new DOMException('场景已关闭', 'AbortError');
               if (stale()) throw new StaleAppearanceError('伙伴状态已改变');
               const previous = this.companionAssets.get(id);
@@ -407,7 +406,6 @@ export class WorldOutfits {
           full ? { townPose: map?.townPose, learnedSkills: learned } : { clipNames: ['idle-south'], preview: true },
         );
       })().then(outfit => {
-        signal?.throwIfAborted();
         if (closed()) throw new DOMException('场景已关闭', 'AbortError');
         if (stale()) throw new StaleAppearanceError('伙伴状态已改变');
         if (!full) {
@@ -421,19 +419,24 @@ export class WorldOutfits {
         this.projectedMemberEquipment.set(id, signature);
         this.companionLearned.set(id, learnedSignature);
         this.host.onEquipmentUpdated(id);
-        if (pin) this.pinCompanion(id);
       });
-      preparation = { equipment: signature, learned: learnedSignature, promise };
+      preparation = { equipment: signature, learned: learnedSignature, promise, waiters: 0 };
       this.companionPreparations.set(preparationKey, preparation);
     }
+    preparation.waiters++;
     try {
+      // 共享加载只跑一遍，但取消和固定都属于各个调用方：先等同一份结果，再各自结算。
       await preparation.promise;
       signal?.throwIfAborted();
+      if (pin) this.pinCompanion(id);
     } finally {
-      if (this.companionPreparations.get(preparationKey) === preparation) {
-        this.companionPreparations.delete(preparationKey);
+      preparation.waiters--;
+      if (preparation.waiters <= 0) {
+        if (this.companionPreparations.get(preparationKey) === preparation) {
+          this.companionPreparations.delete(preparationKey);
+        }
+        if (!this.companionWardrobeInUse(id)) this.releaseCompanionWardrobe(id);
       }
-      if (!this.companionWardrobeInUse(id)) this.releaseCompanionWardrobe(id);
     }
   }
 
