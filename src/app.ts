@@ -238,7 +238,14 @@ export class StoryApp {
   releaseStoryPrefetch(id: string): void { this.storyAssetPreparation.release(id); }
   clearStoryPrefetch(): void { this.storyAssetPreparation.clear(); }
 
+  /** GM 穿墙与倍速挂在常驻页面而非会话上，离局和装新会话都必须复位，避免正常游玩继承。 */
+  resetGmSessionOverrides(): void {
+    this.gmNoclip = false;
+    this.gmSpeedMultiplier = 1;
+  }
+
   clearSessionBindings(): void {
+    this.resetGmSessionOverrides();
     this.summonLampMerchant = undefined;
     this.changeEquipment = undefined;
     this.equipmentAppearance = undefined;

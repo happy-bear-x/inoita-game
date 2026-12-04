@@ -573,8 +573,12 @@ test('attachGmSessionBridge and detachGmSessionBridge manage globalThis.gm, repo
 
     const storyApp = new StoryApp({} as GameUI);
     storyApp.reportStatus = async () => ({ ok: true });
+    storyApp.gmNoclip = true;
+    storyApp.gmSpeedMultiplier = 2;
     storyApp.clearSessionBindings();
     assert.equal(storyApp.reportStatus, undefined);
+    assert.equal(storyApp.gmNoclip, false);
+    assert.equal(storyApp.gmSpeedMultiplier, 1);
   } finally {
     globalThis.fetch = previousFetch;
     detachGmSessionBridge(app);

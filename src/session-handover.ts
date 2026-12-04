@@ -58,6 +58,7 @@ export function installSessionRuntime(
   const resolved = typeof options === 'string' ? { keepMapFile: options } : (options ?? {});
   hooks.stopAutoSave();
   detachGmSessionBridge(app);
+  app.resetGmSessionOverrides();
   app.director?.dispose();
   if (!resolved.preserveAssetCaches) {
     app.releaseResidentCombat();
