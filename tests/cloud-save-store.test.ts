@@ -167,6 +167,36 @@ test('password change rejects same/invalid new passwords and wrong current passw
   await f.store.authenticate(first.token);
 });
 
+test('an expired login lock resets failed attempts before a password change',async t=>{
+  const f=await fixture();t.after(()=>rm(f.root,{recursive:true,force:true}));
+  const first=await f.store.register('Player_1','secret1');
+  const auth=await f.store.authenticate(first.token);
+  await expectError(f.store.login('Player_1','wrong1'),'invalid-credentials');
+  await expectError(f.store.login('Player_1','wrong2'),'invalid-credentials');
+  await expectError(f.store.login('Player_1','wrong3'),'locked');
+  f.clock.value+=2*60*60*1000;
+  const firstWrong=await expectError(f.store.changePassword(auth.accountKey,'wrong1','secret2'),'invalid-credentials');
+  assert.equal(firstWrong.remainingAttempts,2,'锁定过期后首次输错只从零算一次，不立刻再锁 15 分钟');
+  await expectError(f.store.changePassword(auth.accountKey,'wrong2','secret2'),'invalid-credentials');
+  await expectError(f.store.changePassword(auth.accountKey,'wrong3','secret2'),'locked');
+});
+
+test('a locked account cannot change its password even with the correct current password',async t=>{
+  const f=await fixture();t.after(()=>rm(f.root,{recursive:true,force:true}));
+  const first=await f.store.register('Player_1','secret1');
+  const auth=await f.store.authenticate(first.token);
+  await expectError(f.store.login('Player_1','wrong1'),'invalid-credentials');
+  await expectError(f.store.login('Player_1','wrong2'),'invalid-credentials');
+  await expectError(f.store.login('Player_1','wrong3'),'locked');
+  const blocked=await expectError(f.store.changePassword(auth.accountKey,'secret1','secret2'),'locked');
+  assert.ok((blocked.retryAfterSeconds??0)>=800,'锁定期内改密被拒，并返回剩余锁定时间');
+  f.clock.value+=15*60*1000;
+  const wrongAfterLock=await expectError(f.store.changePassword(auth.accountKey,'wrong-old','secret2'),'invalid-credentials');
+  assert.equal(wrongAfterLock.remainingAttempts,2,'锁定期间没能改密，旧密码仍然有效');
+  const logged=await f.store.login('Player_1','secret1');
+  assert.equal((await f.store.authenticate(logged.token)).account,'Player_1');
+});
+
 test('refresh rotates a due token without extending the session chain',async t=>{
   const f=await fixture();t.after(()=>rm(f.root,{recursive:true,force:true}));
   const first=await f.store.register('Player_1','secret1');

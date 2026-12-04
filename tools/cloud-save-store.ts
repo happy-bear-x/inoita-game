@@ -523,6 +523,15 @@ class CloudSaveStoreImpl implements CloudSaveStore {
       const record = await this.readAccount(key);
       if (!record) throw new CloudStoreError('unauthorized', '登录已失效，请重新登录。');
       const nowMs = this.now();
+      if (record.lockedUntil > nowMs) {
+        throw new CloudStoreError('locked', '密码连续输错 3 次，账号已锁定。', {
+          retryAfterSeconds: Math.ceil((record.lockedUntil - nowMs) / 1000),
+        });
+      }
+      if (record.lockedUntil > 0 && record.lockedUntil <= nowMs) {
+        record.failedAttempts = 0;
+        record.lockedUntil = 0;
+      }
       if (!(await verifyPassword(currentPassword, record.passwordHash))) {
         record.failedAttempts += 1;
         if (record.failedAttempts >= CLOUD_LOGIN_MAX_FAILURES) {
