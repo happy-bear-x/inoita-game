@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Bag, verifyBagState } from '../src/domain/bag.ts';
-import { IMPLEMENTED_CONSUMABLES, ITEM_USES, SKILL_POINT_ITEM, USE_NOT_IMPLEMENTED, unimplementedItemUse, type ItemDefinition } from '../src/domain/items.ts';
+import { ITEM_USES, SKILL_POINT_ITEM, USE_NOT_IMPLEMENTED, unimplementedItemUse, type ItemDefinition } from '../src/domain/items.ts';
 import { costumeRecipe } from '../src/domain/wardrobe.ts';
 import { parseItemCatalog, parseWardrobe, validateWardrobe, parseCampaign } from '../src/application/content-validation.ts';
 import { Session } from '../src/domain/session.ts';
@@ -31,10 +31,10 @@ const pouchItems=(pouch:ReturnType<typeof pouchFor>,count:number)=>Object.entrie
 const weapons=(count:number)=>pouchItems('weapon',count);
 
 test('complete physical catalogue has every use flow and isolated starting equipment',()=>{
-  assert.equal(Object.keys(catalog.items).length,989);
+  assert.equal(Object.keys(catalog.items).length,987);
   assert.deepEqual(new Set(Object.values(catalog.items).flatMap(d=>d.use?[d.use.kind]:[])),new Set(ITEM_USES));
   const physical=Object.entries(catalog.items).filter(([,item])=>!item.pickup);
-  assert.equal(physical.length,988);
+  assert.equal(physical.length,986);
   for(const [item] of physical){
     if(catalog.items[item].equipment?.locked)continue;
     const bag=new Bag(()=>{},catalog);bag.add(item);
@@ -187,10 +187,7 @@ test('a captured rollback restores the exact bag and can be replayed',()=>{
 
 test('items whose effect is not implemented are refused instead of silently consumed',()=>{
   const bag=create(),definitions=catalog.items;
-  const refused=[
-    prepareItem(bag,item=>item.use?.kind==='dungeon'),
-    prepareItem(bag,(item,id)=>item.use?.kind==='consume'&&!IMPLEMENTED_CONSUMABLES.includes(id)),
-  ];
+  const refused=[prepareItem(bag,item=>item.use?.kind==='dungeon')];
   for(const entry of refused){
     const before=bag.count(entry.item);
     assert.throws(()=>bag.use(entry.id),/尚未实现/,entry.item);
@@ -204,7 +201,7 @@ test('items whose effect is not implemented are refused instead of silently cons
 });
 
 test('discard and a new session preserve inventory consistency',()=>{
-  const bag=create(),potion=prepareItem(bag,d=>d.shortcut&&d.use?.kind==='consume');
+  const bag=create(),potion=prepareItem(bag,d=>d.shortcut&&d.stackable&&(d.use?.kind==='recover-health'||d.use?.kind==='regenerate'));
   const material=prepareItem(bag,d=>d.discardable&&d.stackable&&d.category==='material');bag.add(material.item,2);
   assert.throws(()=>bag.discard(material.id,4),/数量/);assert.equal(bag.count(material.item),3);
   bag.discard(material.id,2);assert.equal(bag.count(material.item),1);
@@ -338,7 +335,7 @@ test('removal follows pouch order and only clears the cells it emptied',()=>{
 
 test('consuming a stack updates counts incrementally and clears the shortcut only when empty',()=>{
   const bag=new Bag(()=>{},catalog,'dark-knight');
-  const potion=Object.entries(catalog.items).find(([,item])=>item.shortcut&&item.stackable&&item.use?.kind==='consume')!;
+  const potion=Object.entries(catalog.items).find(([,item])=>item.shortcut&&item.stackable&&(item.use?.kind==='recover-health'||item.use?.kind==='regenerate'))!;
   const [other]=pick('material',1);
   bag.add(potion[0],3);bag.add(other!);
   const row=emptyShortcutRow();row[0]={kind:'item',id:potion[0]};bag.setShortcuts('player',row);
