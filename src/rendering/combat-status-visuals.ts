@@ -14,6 +14,7 @@ const TAP_FACINGS: readonly Facing[] = ['north', 'south', 'east', 'west'];
 
 /**
  * 点击敌人的命中矩形，按待机动作的显示范围取并集；原点在脚底，所以范围要减去锚点偏移。
+ * `mirrorX` 的裁剪在渲染时按 `scaleX = -1` 水平翻转锚点，这里同样用 `1 - originX` 取翻转后的范围。
  * 只读动画帧的裁剪尺寸，不依赖 Phaser，可在没有场景的情况下测试。
  */
 export function enemyTapRect(actor: ActorDefinition): { x: number; y: number; width: number; height: number } {
@@ -24,9 +25,10 @@ export function enemyTapRect(actor: ActorDefinition): { x: number; y: number; wi
   for (const facing of TAP_FACINGS) {
     const clip = actor.clips[`idle-${facing}`];
     if (!clip) continue;
-    left = Math.min(left, -clip.frameWidth * clip.originX);
+    const originX = clip.mirrorX ? 1 - clip.originX : clip.originX;
+    left = Math.min(left, -clip.frameWidth * originX);
     top = Math.min(top, -clip.frameHeight * clip.originY);
-    right = Math.max(right, clip.frameWidth * (1 - clip.originX));
+    right = Math.max(right, clip.frameWidth * (1 - originX));
     bottom = Math.max(bottom, clip.frameHeight * (1 - clip.originY));
   }
   if (!Number.isFinite(left)) {

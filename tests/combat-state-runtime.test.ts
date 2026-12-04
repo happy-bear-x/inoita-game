@@ -197,6 +197,13 @@ test('enemy tap area covers the drawn idle frame instead of the feet collision b
   assert.deepEqual(enemyTapRect(facingOnly as never), { x: -24, y: -27, width: 48, height: 40 });
 });
 
+test('enemy tap area mirrors the horizontal anchor for clips drawn with mirrorX', () => {
+  const clip = { frameWidth: 32, frameHeight: 40, originX: .625, originY: .675 };
+  const actor = { collision: { x: -8, y: -8, width: 16, height: 16 }, clips: { 'idle-south': clip, 'idle-east': { ...clip, mirrorX: true } } };
+  // 朝东裁剪按 scaleX=-1 翻转锚点：水平范围从 [-20, 12] 变成 [-12, 20]，与朝南并集后覆盖 [-20, 20]。
+  assert.deepEqual(enemyTapRect(actor as never), { x: -20, y: -27, width: 40, height: 40 });
+});
+
 test('enemy tap area falls back to the collision box when the catalog has no idle clip', () => {
   const actor = { collision: { x: -8, y: -8, width: 16, height: 16 }, clips: {} };
   assert.deepEqual(enemyTapRect(actor as never), { x: -8, y: -8, width: 16, height: 16 });
