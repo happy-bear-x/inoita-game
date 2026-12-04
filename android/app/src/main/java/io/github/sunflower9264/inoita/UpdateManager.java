@@ -307,6 +307,8 @@ final class UpdateManager {
             Log.w(TAG, "缺少更新公钥，跳过热更检查");
             return;
         }
+        // 启动验证窗口里新版本还没跑通，检查更新只会和启动遮罩叠弹窗。
+        if (isBooting()) return;
         synchronized (initLock) {
             // 初始化还没读完当前版本时不能检查：快照仍是默认的 "apk"，
             // 会把自带完整网页的安装包误判成需要全量更新。
