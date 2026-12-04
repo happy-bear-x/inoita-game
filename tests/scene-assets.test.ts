@@ -19,9 +19,12 @@ function setup() {
   const files = new Map<string, { key: string; state: number }>();
   /** 与 Phaser 一致：同一个键第二次写入只报错、不覆盖、不发 addtexture。 */
   const duplicateWrites: string[] = [];
-  const queued: PendingAsset[] = [];
+  const queued: (PendingAsset & { dropImage?: boolean })[] = [];
   let starts = 0;
-  let outcome: 'success' | 'decode-error' | 'network-error' | 'missing-frame' | 'pending' = 'success';
+  let outcome: 'success' | 'decode-error' | 'network-error' | 'missing-frame' | 'pending' | 'atlas-json-error' = 'success';
+  /** 图集的图片子文件仍在 Phaser 下载队列里；重试提交同键图集时会被 keyExists 丢掉。 */
+  const atlasImages = new Map<string, { key: string; type: string; state: number }>();
+  const imageInFlight = new Set<string>();
   const textureFor = (key: string) => {
     let texture = textureObjects.get(key);
     if (!texture) {
@@ -44,37 +47,62 @@ function setup() {
     spritesheet: (key: string, file: string, config: Phaser.Types.Loader.FileTypes.ImageFrameConfig) =>
       queued.push({ kind: 'spritesheet', key, file, config }),
     image: (key: string, file: string) => queued.push({ kind: 'image', key, file }),
-    atlas: (key: string, file: string, atlas: string) => queued.push({ kind: 'atlas', key, file, atlas }),
+    atlas: (key: string, file: string, atlas: string) =>
+      queued.push({ kind: 'atlas', key, file, atlas, dropImage: imageInFlight.has(key) }),
     start: () => {
       starts++;
       const batch = queued.splice(0).map(asset => {
         // 图集是 MultiFile：Loader 实际接受的是图片和 JSON 两个子文件，父对象自己一直是 FILE_PENDING。
-        const children = asset.kind === 'atlas'
-          ? [{ key: asset.key, state: 11 }, { key: asset.key, state: 11 }]
-          : [{ key: asset.key, state: 11 }];
-        const parent = asset.kind === 'atlas' ? { key: asset.key, state: 10, files: children } : undefined;
-        for (const child of children) (child as { multiFile?: unknown }).multiFile = parent;
-        const file = children[children.length - 1]!;
+        const image = { key: asset.key, type: 'image', state: 11 };
+        const json = { key: asset.key, type: 'json', state: 11 };
+        const dropImage = asset.kind === 'atlas' && asset.dropImage === true;
+        // Phaser 的 keyExists 按「类型 + 键」判重：旧图片仍在途时，新图集的图片子文件会被静默丢弃。
+        const added = asset.kind === 'atlas'
+          ? (dropImage ? [json] : [image, json])
+          : [{ key: asset.key, type: asset.kind, state: 11 }];
+        const parent = asset.kind === 'atlas' ? { key: asset.key, state: 10, files: [image, json] } : undefined;
+        for (const child of added) (child as { multiFile?: unknown }).multiFile = parent;
+        const file = added[added.length - 1]!;
         files.set(asset.key, file);
         // Loader 接受文件时发 addfile；场景关闭后实现靠这些对象的状态判断是否还在路上。
-        for (const child of children) load.emit('addfile', child.key, asset.kind, load, child);
-        return { asset, file, children, parent };
+        for (const child of added) load.emit('addfile', child.key, asset.kind, load, child);
+        if (asset.kind === 'atlas' && !dropImage) {
+          atlasImages.set(asset.key, image);
+          imageInFlight.add(asset.key);
+        }
+        return { asset, file, added, image, json, parent, dropImage };
       });
       queueMicrotask(() => {
         if (outcome === 'pending') return;
-        for (const { asset, file, children, parent } of batch) {
+        for (const item of batch) {
+          const { asset, file, added, json, parent, dropImage } = item;
+          if (asset.kind === 'atlas' && !dropImage && outcome === 'atlas-json-error') {
+            // JSON 先失败，图片子文件仍在下载：Loader 不会给图集发 filecomplete。
+            json.state = 16;
+            load.emit('loaderror', json);
+            continue;
+          }
           if (outcome === 'network-error') {
-            for (const child of children) child.state = 16;
+            for (const child of added) child.state = 16;
+            atlasImages.delete(asset.key); imageInFlight.delete(asset.key);
             load.emit('loaderror', file); continue;
           }
-          if (outcome === 'decode-error') { for (const child of children) child.state = 16; continue; }
-          for (const child of children) child.state = 17; // FILE_COMPLETE
+          if (outcome === 'decode-error') {
+            for (const child of added) child.state = 16;
+            atlasImages.delete(asset.key); imageInFlight.delete(asset.key);
+            continue;
+          }
+          for (const child of added) child.state = 17; // FILE_COMPLETE
+          if (dropImage) continue; // 图片子文件被丢弃，图集差一半，不会写入纹理库
           if (parent) parent.state = 20; // FILE_PENDING_DESTROY
+          atlasImages.delete(asset.key); imageInFlight.delete(asset.key);
           if (asset.kind === 'atlas') addTexture(asset.key, new Set(outcome === 'success' ? ['frame-a', 'frame-b'] : ['frame-a']));
           else addTexture(asset.key, new Set(outcome === 'success' ? [0, 1, 2] : [0, 2]));
           // Phaser 在写进纹理库之后才发 filecomplete。
           load.emit('filecomplete', asset.key, asset.kind);
         }
+        // 图片子文件仍在下载时 Loader 不会结束，等测试手动完成它。
+        if (imageInFlight.size > 0) return;
         // Phaser's decode failure reaches complete without loaderror or a failed count.
         load.emit('complete', load, 0, 0);
       });
@@ -92,8 +120,18 @@ function setup() {
     anims: { exists: () => false, remove: () => {} }
   } as unknown as Phaser.Scene;
   const detach = installTextureLoader(scene);
+  /** 完成图集里仍在下载的图片子文件：Loader 至此才结束，且不会补发 filecomplete。 */
+  const completeAtlasImage = (key: string): boolean => {
+    const image = atlasImages.get(key);
+    if (!image) return false;
+    atlasImages.delete(key);
+    imageInFlight.delete(key);
+    image.state = 17;
+    load.emit('complete', load, 0, 0);
+    return true;
+  };
   return { scene, events, load, frames, detach, textureEvents, files, removed, duplicateWrites, queued, starts: () => starts,
-    outcome: (next: typeof outcome) => { outcome = next; }, addTexture };
+    outcome: (next: typeof outcome) => { outcome = next; }, addTexture, completeAtlasImage };
 }
 
 test('decode failure rejects with the asset key and path, then retry can acquire and release it', async () => {
@@ -417,6 +455,31 @@ test('shutdown keeps an atlas key blocked until all of its child files finish', 
   const lease = await waiting;
   assert.equal(settled, true);
   lease.release();
+});
+
+test('an atlas keeps its key reserved until the other child file finishes, so a retry loads both', async () => {
+  const atlas: PendingAsset = { kind: 'atlas', key: 'props-atlas:0', file: 'assets/props/atlas/props-0.png',
+    atlas: 'assets/props/atlas/props-0.json', frame: 'frame-a' };
+  const run = setup(); run.outcome('atlas-json-error');
+  const controller = new AbortController();
+  const first = loadSceneAssets(run.scene, [atlas], { lifetime: 'manual', signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(first, { name: 'AbortError' });
+  run.outcome('success');
+  let settled = false;
+  const retry = loadSceneAssets(run.scene, [atlas], { lifetime: 'manual' }).then(lease => { settled = true; return lease; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(settled, false, '旧 webp 仍在途时新请求不能重复提交图集');
+  assert.equal(run.starts(), 1, '健康网络重试必须等旧图片子文件结束');
+
+  assert.equal(run.completeAtlasImage(atlas.key), true);
+  const lease = await retry;
+  assert.equal(run.starts(), 2, '旧 webp 结束后才提交新图集');
+  assert.equal(missingSceneAssets(run.scene, [atlas]).length, 0);
+  assert.deepEqual(run.duplicateWrites, []);
+  lease.release();
+  assert.equal(run.frames.has(atlas.key), false);
 });
 
 test('a texture that lands after the write timed out is retired', async (t) => {

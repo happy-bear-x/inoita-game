@@ -132,6 +132,8 @@ const FILE_LOADING = 11;
 const FILE_LOADED = 12;
 const FILE_FAILED = 13;
 const FILE_PROCESSING = 14;
+/** 失败（16）与完成（17）才是终态；之前都算还在路上。 */
+const FILE_ERRORED = 16;
 function fileActive(file: Phaser.Loader.File | undefined): boolean {
   const state = loaderFileState(file) ?? FILE_PENDING;
   return state === FILE_LOADING || state === FILE_LOADED || state === FILE_PROCESSING;
@@ -147,6 +149,21 @@ function fileFinished(file: Phaser.Loader.File | undefined): boolean {
     return !children.some(child => fileActive(child));
   }
   return !fileActive(file);
+}
+
+/**
+ * 图集子文件是否全部到达终态（失败或完成）。
+ *
+ * 子文件只要还在待下载、下载或处理中就不算结束：此时释放纹理键会让下一次重试
+ * 撞上 Phaser 的 `keyExists`，新的图片子文件被静默丢弃，图集永远差一个子文件。
+ */
+function fileGroupSettled(file: Phaser.Loader.File | undefined): boolean {
+  if (!file) return true;
+  const parent = loaderMultiFile(file);
+  const children = parent?.files;
+  if (parent && Array.isArray(children))
+    return children.every(child => (loaderFileState(child) ?? FILE_PENDING) >= FILE_ERRORED);
+  return (loaderFileState(file) ?? FILE_PENDING) >= FILE_ERRORED;
 }
 
 function finishWrite(ledger: TextureLedger, write: TextureWrite, retire: boolean): void {
@@ -414,8 +431,10 @@ function registerTextureWrites(ledger: TextureLedger, scene: Phaser.Scene,
     settleKey(key);
     kickLoader(load);
   };
-  const onLoadError = (file: { key?: string } | undefined) => {
-    if (file?.key) settleKey(file.key);
+  const onLoadError = (file: Phaser.Loader.File | undefined) => {
+    // 图集的图片和 JSON 是独立子文件：一个先报错时另一个可能仍在途。提前结算纹理键
+    // 会让健康网络的重试撞上 Phaser 的 keyExists，丢掉新图片子文件，永远缺一半。
+    if (file?.key && fileGroupSettled(file)) settleKey(file.key);
     kickLoader(load);
   };
   const onComplete = () => settleRound(ledger, round, 'complete');
