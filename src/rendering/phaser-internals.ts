@@ -38,6 +38,15 @@ export function phaserRendererInternals(scene: Phaser.Scene): PhaserRendererInte
   return renderer as PhaserRendererInternals;
 }
 
+/**
+ * 读取 Arcade 物理世界当前尚未消耗的帧余量（毫秒）。
+ * Phaser 未公开该字段；同一场景换幕或换图后新建移动世界时，用它与物理时钟对齐。
+ */
+export function arcadeWorldElapsed(world: Phaser.Physics.Arcade.World): number {
+  const elapsed = readObjectProp(world, '_elapsed');
+  return typeof elapsed === 'number' ? elapsed : 0;
+}
+
 /** 读取场景显示列表子节点数组（用于纹理退役时的可见引用扫描）。 */
 export function sceneDisplayList(scene: Phaser.Scene): readonly unknown[] | undefined {
   const list = readObjectProp(scene.children, 'list');

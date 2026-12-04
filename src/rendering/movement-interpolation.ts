@@ -29,6 +29,11 @@ export class MovementInterpolation {
     this.samples.set(visual, { position, positionInto: into, enabled, previous: { ...current }, current: { ...current }, saved: { ...current } });
   }
 
+  /** 接管仍在计时的物理世界时，从它当前的帧余量继续，避免余量错位后被钳成 0。 */
+  alignToWorld(elapsedMs: number): void {
+    this.remainingMs = elapsedMs;
+  }
+
   beginFrame(deltaMs: number): void {
     this.restore();
     this.remainingMs += deltaMs;

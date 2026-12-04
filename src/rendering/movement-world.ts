@@ -6,6 +6,7 @@ import { CHARACTER_FOOT_DEPTH_OFFSET } from './depths.ts';
 import { DEFAULT_FOOT_COLLISION, movementBodyClass, type MovementBody } from './arcade-movement.ts';
 import { WalkRoute } from '../domain/walk-route.ts';
 import { MovementInterpolation } from './movement-interpolation.ts';
+import { arcadeWorldElapsed } from './phaser-internals.ts';
 
 const Body = movementBodyClass(Phaser.Physics.Arcade.Body);
 const CORRECTION_HISTORY_LIMIT = 8;
@@ -37,6 +38,8 @@ export class MovementWorld {
   }
   constructor(scene: Phaser.Scene, navigation: NavigationWorld) {
     this.scene = scene; this.navigation = navigation;
+    // 同一场景换幕或换图会新建移动世界，但物理世界仍在计时；接上它已有的帧余量，高刷屏插值才不会从 0 起步被钳平。
+    this.interpolation.alignToWorld(arcadeWorldElapsed(scene.physics.world));
     this.group = scene.add.group();
     this.collider = scene.physics.add.collider(this.group, this.group, undefined, (a, b) => {
       const first = 'body' in a ? a.body : a, second = 'body' in b ? b.body : b;

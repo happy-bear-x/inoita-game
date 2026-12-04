@@ -18,11 +18,13 @@ const hook=registerHooks({resolve(specifier,context,next){return specifier==='ph
 const {MovementWorld}=await import('../src/rendering/movement-world.ts');hook.deregister();
 type CollisionObject=Parameters<NonNullable<Phaser.Physics.Arcade.Collider['processCallback']>>[0];
 
-function harness(){
+function harness(worldElapsedMs=0){
   const events=new EventEmitter(),members=new Set<unknown>();
   const group={scene:{},add(value:unknown){members.add(value)},remove(value:unknown){members.delete(value)},destroy(){members.clear()}};
   const scene={sys:{scale:{width:640,height:480}},events,add:{group:()=>group}} as unknown as Phaser.Scene;
   const world=new World(scene,{gravity:{x:0,y:0},debug:false});
+  // 模拟换幕瞬间：物理世界已经积累了本帧余量，新移动世界随后才接管。
+  if(worldElapsedMs)Reflect.set(world,'_elapsed',worldElapsedMs);
   scene.physics={world,add:{collider:(...args:Parameters<typeof world.addCollider>)=>world.addCollider(...args)}} as Phaser.Physics.Arcade.ArcadePhysics;
   const navigation=new NavigationWorld({name:'arena',bounds:{x:0,y:0,width:400,height:400}});
   const movement=new MovementWorld(scene,navigation);
@@ -265,6 +267,20 @@ test('movable actors sample their steps and stop at the live position; static ac
   assert.deepEqual(torchWrites,[80+CHARACTER_FOOT_DEPTH_OFFSET],'静态深度不再每帧遍历');
   h.movement.place(torch.visual,{x:40,y:128});
   assert.equal(torchWrites.at(-1),128+CHARACTER_FOOT_DEPTH_OFFSET,'落位时写一次深度');
+});
+
+test('a movement world created mid-performance inherits the physics frame remainder so high-refresh interpolation is not pinned',t=>{
+  const h=harness(12);
+  t.after(()=>{h.movement.destroy();h.world.destroy();});
+  const hero=testVisual('hero',40,40);
+  const body=h.movement.register(hero.visual,true);
+  moveFoot(body,hero.container,50,40);
+  let time=0;
+  const beginFrame=(delta:number)=>(h.movement as unknown as {beginFrame(time:number,delta:number):void}).beginFrame(time,delta);
+  const delta=1000/144;
+  time+=delta;beginFrame(delta);h.world.update(time,delta);
+  const display=h.movement.displayPosition(hero.visual);
+  assert.ok(display.x>40&&display.x<50,`换幕后 144 Hz 应从 40 平滑走向 50，实际 ${display.x}`);
 });
 
 test('repeated register toggles sampling membership and resumes smoothly from the current position',t=>{
