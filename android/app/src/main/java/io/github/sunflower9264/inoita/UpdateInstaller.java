@@ -116,7 +116,17 @@ final class UpdateInstaller {
     }
 
     void requireSpace(Plan plan) throws IOException {
-        long needed = (long) Math.ceil(plan.downloadBytes * SPACE_OVERHEAD_RATIO) + RESERVE_BYTES;
+        // 只预算还没落盘的字节：已完成的文件已经占着磁盘，再按初始总量算会误报空间不足。
+        long remaining = 0;
+        for (UpdateManifest.FileEntry entry : plan.downloads) {
+            File finalFile = new File(plan.staging, entry.path);
+            if (verified(finalFile, entry)) continue;
+            File part = partFile(plan.staging, entry.path);
+            long present = part.isFile() ? part.length() : 0;
+            if (present > entry.size) present = 0;
+            remaining += Math.max(0, entry.size - present);
+        }
+        long needed = (long) Math.ceil(remaining * SPACE_OVERHEAD_RATIO) + RESERVE_BYTES;
         StatFs stat = new StatFs(state.updateRoot().getAbsolutePath());
         long available = stat.getAvailableBytes();
         if (available < needed) {
@@ -134,6 +144,13 @@ final class UpdateInstaller {
         File finalFile = new File(plan.staging, entry.path);
         File part = partFile(plan.staging, entry.path);
         ensureParent(finalFile);
+
+        // 上次中断前已经完整落盘的文件直接复用，不再从零重下。
+        if (verified(finalFile, entry)) {
+            state.deleteRecursively(part);
+            return;
+        }
+        if (finalFile.exists()) state.deleteRecursively(finalFile);
 
         long offset = part.isFile() ? part.length() : 0;
         if (offset > entry.size) {
