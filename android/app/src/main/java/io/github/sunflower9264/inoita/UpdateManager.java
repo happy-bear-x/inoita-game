@@ -694,6 +694,7 @@ final class UpdateManager {
         state.setPendingBoot(buildId, System.currentTimeMillis());
         installer.complete(plan, builtAt, BuildConfig.UPDATE_CHANNEL);
         state.clearReady();
+        cleanupStaleStaging();
         synchronized (bootLock) {
             pendingBoot = true;
             bootOk = false;
@@ -843,6 +844,13 @@ final class UpdateManager {
             Listener current = listener;
             if (current != null) current.onRollbackComplete(failed);
         });
+    }
+
+    /** 应用完 ready 版本后，清掉既不是 ready、也不是待续传 candidate 的旧临时目录。 */
+    private void cleanupStaleStaging() {
+        Candidate pending = candidate;
+        state.cleanupStaging(state.readyBuildId(),
+                pending == null ? "" : pending.plan.buildId);
     }
 
     /** 不碰磁盘，只读内存状态；给 InotiaNative.buildInfo() 用。 */

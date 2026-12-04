@@ -325,6 +325,18 @@ final class UpdateState {
         }
     }
 
+    /** 只保留 keepA、keepB 两个临时下载目录；其余（跳过、取消或被覆盖的版本）全部清掉。 */
+    void cleanupStaging(String keepA, String keepB) {
+        File[] children = stagingDir.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            if (!child.isDirectory()) continue;
+            String name = child.getName();
+            if (name.equals(keepA) || name.equals(keepB)) continue;
+            deleteRecursively(child);
+        }
+    }
+
     String readBuiltAt(String buildId) {
         File file = builtAtCopy(buildId);
         if (!file.isFile()) return "";
