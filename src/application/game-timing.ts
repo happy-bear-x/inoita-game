@@ -6,6 +6,10 @@ export const GAME_FRAME_TIMING = { target: 60, limit: 60 } satisfies Phaser.Type
 /** Phaser 负责限帧调度；游戏耗时取相邻两次交付的时间差，覆盖余量重复及低帧率启动平滑。 */
 export function installFrameLimitClock(loop: Phaser.Core.TimeStep): () => void {
   const start = loop.start, resetDelta = loop.resetDelta;
+  // 与引擎 TimeStep 一致：异常大间隔最多 200ms（minFps=5），失焦帧压到目标帧长 16.67ms，
+  // 防止卡顿或后台降频把多秒时间灌进 Arcade 的单帧物理步进循环。
+  const maxSpikeMs = 1000 / loop.minFps;
+  const maxBlurredFrameMs = Math.min(maxSpikeMs, 1000 / loop.targetFps);
   let lastDeliveredTime = loop.lastTime;
   let originalCallback: Phaser.Types.Core.TimeStepCallback | undefined;
   loop.resetDelta = function (): void {
@@ -17,7 +21,8 @@ export function installFrameLimitClock(loop: Phaser.Core.TimeStep): () => void {
     return start.call(this, time => {
       const elapsedMs = Math.max(0, time - lastDeliveredTime);
       lastDeliveredTime = Math.max(lastDeliveredTime, time);
-      callback(time, elapsedMs);
+      const capMs = this.inFocus ? maxSpikeMs : maxBlurredFrameMs;
+      callback(time, Math.min(elapsedMs, capMs));
     });
   };
   return () => {

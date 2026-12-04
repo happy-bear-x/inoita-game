@@ -32,12 +32,34 @@ test('limited real TimeStep counts each millisecond once across refresh changes 
   for (const hz of [144, 90, 30, 120, 59.94, 60]) {
     for (let i = 0; i < hz * 2; i++) f.step(1000 / hz);
     f.step(80);
-    f.step(600);
+    f.step(150);
     const last = f.steps.at(-1)!;
     const elapsed = f.steps.reduce((sum, step) => sum + step.delta, 0);
     assert.ok(Math.abs(elapsed - last.time) < 1e-7, `${hz} Hz clock drift: ${elapsed} / ${last.time}`);
     assert.ok(f.steps.every(step => step.delta > 0), 'every delivered interval must advance time');
   }
+});
+
+test('a multi-second stall delivers at most the engine 200ms spike cap and bounds physics steps', t => {
+  const f = fixture(t);
+  f.step(3000);
+  const delta = f.steps.at(-1)!.delta;
+  assert.ok(delta <= 200, `delivered delta ${delta} must be capped at 200ms`);
+  // Arcade 固定步进：先算一次首个 willStep，再按 60Hz 帧长补足剩余；与单帧一次 3000ms 的 180 步相比必须有界。
+  const stepMs = 1000 / 60;
+  const physicsSteps = delta < stepMs ? 0 : 1 + Math.floor((delta - stepMs) / stepMs);
+  assert.ok(physicsSteps <= 12, `physics steps in one frame must stay bounded, got ${physicsSteps}`);
+});
+
+test('a blurred window frame is clamped to the target interval instead of the stall length', t => {
+  const f = fixture(t);
+  f.loop.blur();
+  f.step(3000);
+  const delta = f.steps.at(-1)!.delta;
+  assert.ok(delta <= 1000 / 60 + 1e-9, `blurred frame delivered ${delta}ms, expected the 16.67ms target cap`);
+  f.loop.focus();
+  f.step(20);
+  assert.equal(f.steps.at(-1)!.delta, 20);
 });
 
 test('focus and background recovery clear already-counted limiter remainder', t => {
