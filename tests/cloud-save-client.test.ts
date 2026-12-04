@@ -208,3 +208,19 @@ test('password change updates the stored token while a wrong current password ke
   assert.equal(store.value?.token,'n'.repeat(43));
   assert.equal(client.loggedIn,true);
 });
+
+test('a stale tab 401 keeps the token another tab just wrote',async()=>{
+  const store=memoryStore();
+  const oldToken='o'.repeat(43),newToken='n'.repeat(43);
+  store.write({account:'Player_1',token:oldToken,expiresAt:1});
+  const fake=fakeFetch(()=>json({error:'unauthorized',message:'登录已失效'},401));
+  const client=new CloudSaveClient({baseUrl:base,fetch:fake.fetch,storage:store});
+  assert.equal(client.loggedIn,true);
+  store.write({account:'Player_1',token:newToken,expiresAt:1});
+  const expired=await client.list();
+  assert.equal(expired.ok,false);if(expired.ok)return;
+  assert.equal(expired.error.code,'unauthorized');
+  assert.equal(store.value?.token,newToken,'旧标签页的 401 不得清掉另一标签页的新登录态');
+  assert.equal(client.loggedIn,true,'客户端改用存储里的新令牌');
+  assert.equal(client.account,'Player_1');
+});

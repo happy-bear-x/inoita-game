@@ -793,3 +793,28 @@ test('disposed title UI ignores resident assets arriving after shutdown',async()
   finish();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(loaded,0,'迟到素材不能重新创建已经关闭的标题页');
 });
+
+test('upload mid-batch 401 keeps the precise uploaded/failed summary',async()=>{
+  let harness:CloudHarness|undefined,kicked=false;
+  const cloud=cloudStub({
+    loggedIn:true,
+    list:async()=>kicked
+      ?{ok:false,error:{code:'unauthorized',message:'登录已失效。'}}
+      :{ok:true,value:[]},
+    upload:async slot=>{
+      if(slot===0)return {ok:true,value:cloudEntry(0)};
+      kicked=true;harness!.port.forget();
+      return {ok:false,error:{code:'unauthorized',message:'登录已失效。'}};
+    },
+  });
+  harness=cloud;
+  const f=await fixture(undefined,cloud.port);
+  f.entries.set('inotia4.story.v1.slot0',saved());
+  f.entries.set('inotia4.story.v1.slot1',saved());
+  f.click('开始游戏');f.click('云存档');await settle();
+  const listsBefore=cloud.calls.filter(call=>call==='list').length;
+  f.click('上传云存档');await settle();
+  assert.deepEqual(cloud.uploads.map(item=>item.slot),[0,1]);
+  assert.equal(cloud.calls.filter(call=>call==='list').length,listsBefore+1,'掉线后不再补发无令牌查询');
+  assert(f.domTexts().some(text=>text.includes('上传成功 1 个，1 个失败')),'保留已完成与失败的精确汇总');
+});

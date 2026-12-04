@@ -274,7 +274,7 @@ export class TitleCloudController {
       if (result.error.code === 'unauthorized') {
         if (account) this.accountInput = account;
         this.count = undefined;
-        cloud.forget();
+        if (!cloud.loggedIn) cloud.forget();
       }
       this.status = { kind: 'error', text: result.error.message };
     }
@@ -295,7 +295,7 @@ export class TitleCloudController {
     if (result.error.code === 'unauthorized') {
       this.accountInput = cloud.account ?? this.accountInput;
       this.count = undefined;
-      cloud.forget();
+      if (!cloud.loggedIn) cloud.forget();
       this.status = { kind: 'error', text: '登录已到期，请重新登录。' };
       this.renderIfCloud();
       return false;
@@ -458,7 +458,8 @@ export class TitleCloudController {
         signal: request.signal,
       }),
       (result, request, serial) => {
-        if (result.ok || result.completed > 0) void this.refreshCloudCount(request, serial);
+        // 上传途中被 401 顶下线时不要再发无令牌查询，否则会用通用掉线文案盖掉精确汇总。
+        if ((result.ok || result.completed > 0) && this.host.app.cloud?.loggedIn) void this.refreshCloudCount(request, serial);
       },
     );
   }
@@ -491,7 +492,8 @@ export class TitleCloudController {
       this.renderIfCloud();
     } else if (result.error.code === 'unauthorized') {
       this.count = undefined;
-      cloud.forget();
+      // 客户端比对过存储，只有它确认当前登录态失效时才清；别的标签页刚登录的令牌要保留。
+      if (!cloud.loggedIn) cloud.forget();
       this.status = { kind: 'error', text: result.error.message };
       this.renderIfCloud();
     }

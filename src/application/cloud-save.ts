@@ -278,6 +278,21 @@ export class CloudSaveClient implements CloudSavePort {
     try { this.storage.write(session); } catch { /* 存储不可用只影响自动登录 */ }
   }
 
+  /**
+   * 401 只清除发起这次请求所用的令牌。另一个标签页可能已经改密或用同一个账号重新登录，
+   * 它的新令牌不能因为旧标签页的失败请求被删掉；读到新令牌时直接改用新登录态。
+   */
+  private forgetTokenIfUnchanged(failedToken: string | undefined): void {
+    if (!failedToken) { this.forget(); return; }
+    let stored: CloudSession | undefined;
+    try { stored = this.storage.read(); } catch { stored = undefined; }
+    if (stored?.token && stored.token !== failedToken) {
+      this.session = stored;
+      return;
+    }
+    this.forget();
+  }
+
   private async request<T>(
     path: string,
     options: { method: string; body?: unknown; auth?: boolean; signal?: AbortSignal },
@@ -301,6 +316,7 @@ export class CloudSaveClient implements CloudSavePort {
     }
     const headers: Record<string, string> = {};
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+    const requestToken = options.auth ? this.session?.token : undefined;
     if (options.auth && this.session) headers.Authorization = `Bearer ${this.session.token}`;
     try {
       const response = await fetchImpl(endpoint, {
@@ -318,7 +334,7 @@ export class CloudSaveClient implements CloudSavePort {
         const error = errorFromResponse(response.status, data);
         // 改密时“当前密码错误”也是 401，但 token 本身有效，不能把玩家踢下线。
         if (response.status === HTTP_STATUS.unauthorized && options.auth && serial === this.requestSerial && error.code !== 'invalid-credentials') {
-          this.forget();
+          this.forgetTokenIfUnchanged(requestToken);
         }
         return { ok: false, error };
       }
