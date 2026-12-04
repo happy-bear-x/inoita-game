@@ -215,6 +215,48 @@ test('story takeover settles confirmed deaths after stopping actions and invalid
   world.combat.destroy();
 });
 
+test('a wipeout during story normalization aborts before settling the remaining enemy defeats',async t=>{
+  const battleCatalog=localBattleCatalog();
+  const items=loadItemCatalog();
+  const statsCatalog=loadCharacterStatsCatalog();
+  const campaign=loadCampaignCatalog();
+  const hero=new BattleCharacter('dark-knight',statsCatalog,items);
+  const session=new Session(campaign,undefined,undefined,items,hero,battleCatalog,statsCatalog);
+  session.skills.maxAll();
+  const map:WorldMap={
+    id:'wipeout-normalize-map',name:'wipeout-normalize-map',width:320,height:320,tileSize:16,columns:20,rows:20,
+    blocked:Array<boolean>(400).fill(false),ground:'',canopy:'',features:[],entities:[],exits:[],
+    enemySpawns:[{id:'kill-me',enemyId:'enemy-snake-1',x:80,y:64}],
+  };
+  const controller=new AbortController();
+  let defeats=0;
+  const world=await createTestWorldCombat({
+    phaserScene:completePhaserScene(),map,hero,session,battleCatalog,items,characterStats:statsCatalog,
+    sceneOverrides:{
+      handleCombatDefeat(){defeats++;controller.abort(new DOMException('cancelled','AbortError'));},
+    },
+  });
+  await world.combat.start();
+  t.mock.method(Math,'random',()=>0.99);
+  world.session.setOneHitKill('player',true);
+  world.combat.selectEnemy('kill-me');
+  world.combat.attack();
+  for(let i=0;i<20;i++){
+    world.combat.update(60,true);
+    if(world.combat.diagnostics().enemies?.some(enemy=>enemy.id==='kill-me'&&enemy.pendingDefeat))break;
+  }
+  assert.equal(world.combat.diagnostics().enemies?.some(enemy=>enemy.id==='kill-me'&&enemy.pendingDefeat),true);
+  const settle=t.mock.method(world.session,'settleEnemyDefeat');
+  world.hero.setHealth(0);
+  world.combat.update(60,true);
+
+  await assert.rejects(world.combat.normalizeForStory(controller.signal),{name:'AbortError'});
+  assert.equal(defeats,1,'团灭收尾已经触发');
+  assert.equal(settle.mock.callCount(),0,'剧情取消后不得再结算待定击杀');
+  assert.equal(world.session.enemyVitals('kill-me').deadUntil,undefined,'待定击杀仍未落盘');
+  world.combat.destroy();
+});
+
 test('story takeover waits for in-flight companion preparation and its signal can cancel the barrier',async t=>{
   const battleCatalog=localBattleCatalog();
   const items=loadItemCatalog();

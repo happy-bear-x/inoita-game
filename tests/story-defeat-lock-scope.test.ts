@@ -164,6 +164,29 @@ test('an exit waits for the battle story triggered by the last settled kill and 
   h.director.dispose();
 });
 
+test('a wipeout holds story triggers and keeps the load page openable', async () => {
+  const h = harness();
+  h.session.storyWorld.apply({ kind: 'travel', destination: { map: 'battle-map', x: 0, y: 0, facing: 'south' } });
+  h.session.applyStoryCommands([{ type: 'quest', command: { type: 'accept', quest: 'quest-46' } }]);
+  let loadLocked: boolean | undefined;
+  (h.host.app as { openDefeatLoad?: () => boolean }).openDefeatLoad = () => { loadLocked = h.ui.locked; return true; };
+
+  h.ui.lock(true, 'game');
+  h.host.handleCombatDefeat();
+  assert.equal(h.ui.defeatOpen, true);
+  assert.deepEqual([...h.ui.lockOwners], ['defeat'], '团灭界面接管输入，剧情残留的 game 锁已释放');
+
+  h.session.enemyDefeated(spawn('enemy-head-werewolf-1'));
+  await idle(h.director);
+  assert.equal(h.director.runtime.eventStatus('event-61'), 'idle', '团灭界面出现后战斗剧情不得起演');
+  assert.deepEqual(h.director.runtime.snapshot().runs, []);
+
+  h.ui.selectDefeatAction('load');
+  assert.equal(loadLocked, false, '打开读档页时不再被残留 game 锁挡住');
+  assert.equal(h.ui.locked, false);
+  h.director.dispose();
+});
+
 test('an unmatched defeat cannot release a story run that already holds the lock', async () => {
   const h = harness();
   let finish!: () => void;

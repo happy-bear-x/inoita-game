@@ -710,6 +710,8 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
   handleCombatDefeat(): void { this.showCombatDefeat(); }
   private showCombatDefeat(): void {
     if (this.app.director?.busy) this.app.director.cancel();
+    // 团灭界面接管输入后，战斗与任务剧情不得再起演；放锁由 showDefeat 统一处理。
+    this.app.director?.holdTriggers?.();
     this.app.ui.showDefeat({
       load: () => this.app.openDefeatLoad?.() ?? false,
       restore: async () => {

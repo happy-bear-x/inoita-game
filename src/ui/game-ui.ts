@@ -112,6 +112,9 @@ export class GameUI {
       busy: this.defeatFlow.busy, hidden: !!this.defeatFlow.hidden,
       confirmation: this.defeatFlow.confirmation ?? null, error: this.defeatFlow.error ?? null
     });
+    // 团灭界面独占输入：清掉剧情残留的 game 锁，只保留 defeat 锁，
+    // 否则从团灭界面打开读档页时 StoryUI.show 会被残留的 game 锁拒绝。
+    this.lock(false, 'game');
     this.defeatFlow = { actions, busy: false }; this.instant.clear(); this.loadingState = undefined; this.lock(true, 'defeat');
   }
   selectDefeatAction(action: DefeatAction): void {

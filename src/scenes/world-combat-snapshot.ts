@@ -314,6 +314,9 @@ export class WorldCombatSnapshotCoordinator {
     const host = this.host;
     signal.throwIfAborted();
     host.defeats.flushPartyDefeatWork();
+    // 团灭收尾会取消正在准备的这次剧情；信号已中止时不能再结算余下击杀，
+    // 否则新排出的战斗剧情会压在团灭界面后面。
+    signal.throwIfAborted();
     host.runtime.reset();
     host.suspendPartyActions();
     for (const enemy of host.enemies.arena) {
