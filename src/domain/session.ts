@@ -763,10 +763,18 @@ export class Session {
     return entity.condition === undefined || evaluateStoryCondition(entity.condition, this.conditionContext());
   }
   forActor(actor: string, characterId?: string): CampaignQuest[] { this.refresh(); return this.questCoordinator.forActor(this.questBook, actor, characterId); }
-  npcQuestSlot(actor: string, characterId?: string): CampaignQuest | undefined { this.refresh(); return this.questCoordinator.npcQuestSlot(this.questBook, actor, characterId); }
+  npcQuestSlot(actor: string, characterId?: string): CampaignQuest | undefined {
+    this.refresh();
+    return this.questCoordinator.npcQuestSlot(this.questBook, actor, characterId, this.storyWorld.currentLocation?.map);
+  }
   deliverablesFor(actor: string): CampaignQuest[] { this.refresh(); return this.questCoordinator.deliverablesFor(this.questBook, actor); }
-  marker(actor: string, characterId?: string): QuestStatus | null { this.refresh(); return this.questCoordinator.marker(this.questBook, actor, characterId); }
-  markerActor(actor: string, characterId?: string): boolean { return this.questCoordinator.markerActor(this.questBook, actor, characterId); }
+  marker(actor: string, characterId?: string): QuestStatus | null {
+    this.refresh();
+    return this.questCoordinator.marker(this.questBook, actor, characterId, this.storyWorld.currentLocation?.map);
+  }
+  markerActor(actor: string, characterId?: string): boolean {
+    return this.questCoordinator.markerActor(this.questBook, actor, characterId, this.storyWorld.currentLocation?.map);
+  }
   /** 首次触发优先于可重复回放；运行中的事件不重复命中。 */
   nearEvent(
     entity: Pick<EntityPlacement, 'id' | 'actor' | 'characterId'>,

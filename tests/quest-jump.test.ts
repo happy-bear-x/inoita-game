@@ -563,3 +563,39 @@ test('跳转到后章发布人/近身支线与赏金支线时投影前序主线�
     h.director.dispose();
   }
 });
+
+test('修复次元之门 jumps to the gate map that owns an interaction event', () => {
+  const h = playthrough();
+  try {
+    const campaign = h.session.campaign;
+    const ready = planQuestStart(campaign, h.session, 'quest-154', 'ready');
+    assert.equal(ready.destination?.map, 'leap-gate-district-1da2f793');
+    const active = planQuestStart(campaign, h.session, 'quest-154', 'active');
+    assert.equal(active.mode, 'ready');
+    assert.equal(active.destination?.map, 'leap-gate-district-1da2f793',
+      '进行中/待交付不能落到只有过场镜头的同名图');
+  } finally {
+    h.director.dispose();
+  }
+});
+
+test('第3章选择地 marker only shows on the map that owns its interaction event', () => {
+  const h = playthrough();
+  try {
+    h.director.holdTriggers();
+    applyQuestStartPlan(h.session, planQuestStart(h.session.campaign, h.session, 'quest-165', 'ready'));
+    h.director.releaseTriggers();
+    assert.equal(h.session.status('quest-165'), 'ready');
+    const at = (map: string) => ({ map, x: 264, y: 104, facing: 'south' as const });
+    h.session.storyWorld.apply({ kind: 'travel', destination: at('leap-gate-district-1da2f793') });
+    assert.equal(h.session.marker('leap-gate-253891b2', 'npc-111'), 'ready');
+    assert.equal(h.session.markerActor('leap-gate-253891b2', 'npc-111'), true);
+    h.session.storyWorld.apply({ kind: 'travel', destination: at('leap-gate-district-a474941a') });
+    assert.equal(h.session.marker('leap-gate-253891b2', 'npc-111'), null);
+    assert.equal(h.session.markerActor('leap-gate-253891b2', 'npc-111'), false,
+      '同名过场图没有 event-189，不能亮金色问号');
+    assert.equal(h.session.npcQuestSlot('leap-gate-253891b2', 'npc-111'), undefined);
+  } finally {
+    h.director.dispose();
+  }
+});

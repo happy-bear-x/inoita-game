@@ -312,6 +312,16 @@ export class SessionQuestCoordinator {
     return characterId !== undefined && expectedCharacter !== undefined ? characterId === expectedCharacter : actor === expectedActor;
   }
 
+  /**
+   * 声明了 `interactionEvent` 的任务只能在这个事件所在地图交互。
+   * 同名复制图可能共用同一个 NPC，但没有那条近身事件，图标不能亮在那里。
+   */
+  private interactionAllowed(quest: CampaignQuest, map: string | undefined): boolean {
+    if (!map || !quest.interactionEvent) return true;
+    const eventMap = this.campaign.events.find(event => event.id === quest.interactionEvent)?.map;
+    return eventMap === undefined || eventMap === map;
+  }
+
   forActor(questBook: QuestBook, actor: string, characterId?: string): CampaignQuest[] {
     const priority: Record<QuestStatus, number> = { ready: 0, available: 1, active: 2, locked: 3, completed: 4 };
     return this.campaign.quests.filter(quest =>
@@ -320,29 +330,31 @@ export class SessionQuestCoordinator {
       .sort((a, b) => priority[this.status(questBook, a.id)] - priority[this.status(questBook, b.id)]);
   }
 
-  npcQuestSlot(questBook: QuestBook, actor: string, characterId?: string): CampaignQuest | undefined {
+  npcQuestSlot(questBook: QuestBook, actor: string, characterId?: string, map?: string): CampaignQuest | undefined {
     const version = questBook.version, cached = this.questSlotProjection;
     if (!cached || cached.version !== version) this.questSlotProjection = { version, values: new Map() };
-    const values = this.questSlotProjection!.values, key = actor + '\0' + (characterId ?? '');
-    if (!values.has(key)) values.set(key, this.computeQuestSlot(questBook, actor, characterId));
+    const values = this.questSlotProjection!.values, key = actor + '\0' + (characterId ?? '') + '\0' + (map ?? '');
+    if (!values.has(key)) values.set(key, this.computeQuestSlot(questBook, actor, characterId, map));
     return values.get(key);
   }
 
-  private computeQuestSlot(questBook: QuestBook, actor: string, characterId?: string): CampaignQuest | undefined {
+  private computeQuestSlot(questBook: QuestBook, actor: string, characterId?: string,
+    map?: string): CampaignQuest | undefined {
+    const allowed = (quest: CampaignQuest) => this.interactionAllowed(quest, map);
     for (const id of questBook.runningQuestIds) {
       if (this.status(questBook, id) !== 'ready') continue;
       const quest = this.definition(id);
-      if (quest && this.matchesQuestActor(quest, actor, characterId, true)) return quest;
+      if (quest && allowed(quest) && this.matchesQuestActor(quest, actor, characterId, true)) return quest;
     }
     const available = this.campaign.quests.filter(quest => this.status(questBook, quest.id) === 'available'
-      && this.matchesQuestActor(quest, actor, characterId, false));
+      && allowed(quest) && this.matchesQuestActor(quest, actor, characterId, false));
     const main = available.find(quest => this.questGroupKinds.get(quest.id) === 'main');
     if (main) return main;
     if (available.length) return available[0];
     for (const id of questBook.runningQuestIds) {
       if (this.status(questBook, id) !== 'active') continue;
       const quest = this.definition(id);
-      if (quest && this.matchesQuestActor(quest, actor, characterId, true)) return quest;
+      if (quest && allowed(quest) && this.matchesQuestActor(quest, actor, characterId, true)) return quest;
     }
     return undefined;
   }
@@ -354,32 +366,33 @@ export class SessionQuestCoordinator {
       && !questBook.journalVisible(quest.id));
   }
 
-  marker(questBook: QuestBook, actor: string, characterId?: string): QuestStatus | null {
-    const quest = this.npcQuestSlot(questBook, actor, characterId);
-    return quest ? this.status(questBook, quest.id) : (this.activeGoalMarker(questBook, actor, characterId) ? 'active' : null);
+  marker(questBook: QuestBook, actor: string, characterId?: string, map?: string): QuestStatus | null {
+    const quest = this.npcQuestSlot(questBook, actor, characterId, map);
+    return quest ? this.status(questBook, quest.id)
+      : (this.activeGoalMarker(questBook, actor, characterId, map) ? 'active' : null);
   }
 
-  markerActor(questBook: QuestBook, actor: string, characterId?: string): boolean {
+  markerActor(questBook: QuestBook, actor: string, characterId?: string, map?: string): boolean {
     const version = questBook.version, cached = this.markerActorProjection;
     if (!cached || cached.version !== version) this.markerActorProjection = { version, values: new Map() };
-    const values = this.markerActorProjection!.values, key = actor + '\0' + (characterId ?? '');
+    const values = this.markerActorProjection!.values, key = actor + '\0' + (characterId ?? '') + '\0' + (map ?? '');
     if (!values.has(key)) {
       values.set(key, this.campaign.quests.some(quest => {
         const status = this.status(questBook, quest.id);
         if (!['available', 'active', 'ready'].includes(status)) return false;
-        return this.matchesQuestActor(quest, actor, characterId, status !== 'available');
+        return this.interactionAllowed(quest, map) && this.matchesQuestActor(quest, actor, characterId, status !== 'available');
       }));
     }
-    return values.get(key)! || this.activeGoalMarker(questBook, actor, characterId);
+    return values.get(key)! || this.activeGoalMarker(questBook, actor, characterId, map);
   }
 
-  private activeGoalMarker(questBook: QuestBook, actor: string, characterId?: string): boolean {
+  private activeGoalMarker(questBook: QuestBook, actor: string, characterId?: string, map?: string): boolean {
     const version = questBook.version, cached = this.goalMarkerProjection;
     if (!cached || cached.version !== version) this.goalMarkerProjection = { version, values: new Map() };
-    const values = this.goalMarkerProjection!.values, key = actor + '\0' + (characterId ?? '');
+    const values = this.goalMarkerProjection!.values, key = actor + '\0' + (characterId ?? '') + '\0' + (map ?? '');
     if (!values.has(key)) {
       values.set(key, this.campaign.quests.some(quest => {
-        if (this.status(questBook, quest.id) !== 'active') return false;
+        if (this.status(questBook, quest.id) !== 'active' || !this.interactionAllowed(quest, map)) return false;
         const progress = questBook.state(quest.id)?.goals;
         return quest.goals.some(goal => (goal.kind === 'talk' || goal.kind === 'interact')
           && (characterId !== undefined && goal.characterId !== undefined ? goal.characterId === characterId : goal.target === actor)

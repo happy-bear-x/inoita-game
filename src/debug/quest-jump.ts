@@ -3,7 +3,7 @@ import { SOURCE_RANK } from './quest-jump-index.ts';
 import type { Campaign, CampaignQuest } from '../domain/campaign.ts';
 import type { Facing, QuestStatus, TravelDestination } from '../domain/content.ts';
 import type { QuestBookState, QuestProgress, QuestRules } from '../domain/quest-book.ts';
-import { evaluateStoryCondition, type StoryCondition } from '../domain/story-condition.ts';
+import { evaluateStoryCondition, storyConditionReferences, type StoryCondition } from '../domain/story-condition.ts';
 import type { StoryCommand, StoryEvent, StoryPlace } from '../domain/story-graph.ts';
 import type { Session } from '../domain/session.ts';
 import { encounterSpawnId } from '../domain/world-enemies.ts';
@@ -310,6 +310,22 @@ function giverSpot(campaign: Campaign, session: Session, quest: CampaignQuest,
   return visible ? { map: visible.map, x: visible.x, y: visible.y, facing: visible.facing } : undefined;
 }
 
+/**
+ * 同名复制图可能只有切镜头的 region 事件，没有能交互或交任务的入口。
+ * 先选事件条件指向本任务的地图，再选任意带近身、交互或进图事件的备选地图。
+ */
+function interactionSpot(campaign: Campaign, quest: CampaignQuest, spots: readonly Spot[]): Spot | undefined {
+  const acceptance = new Set<string>();
+  const interaction = new Set<string>();
+  for (const event of campaign.events) {
+    if (!event.map || (event.source !== 'near' && event.source !== 'interaction' && event.source !== 'map-entry')) continue;
+    interaction.add(event.map);
+    if (event.id === quest.interactionEvent || storyConditionReferences(event.condition).quests.has(quest.id))
+      acceptance.add(event.map);
+  }
+  return spots.find(spot => acceptance.has(spot.map)) ?? spots.find(spot => interaction.has(spot.map));
+}
+
 function resolveDestination(campaign: Campaign, session: Session, quest: CampaignQuest,
   accept: AcceptCandidate | undefined, mode: QuestStartMode, stageMap?: string,
   placements?: readonly ReplayedPlacement[]): TravelDestination | undefined {
@@ -326,9 +342,15 @@ function resolveDestination(campaign: Campaign, session: Session, quest: Campaig
   const replayedFitsStage = replayed && stagePlace && (
     stagePlace.type === 'alternatives' ? stagePlace.spots.some(spot => spot.map === replayed.map)
       : stagePlace.type === 'fixed' ? stagePlace.map === replayed.map : false);
+  // 过场里被摆到别的图上的无关 NPC 不能决定落点，只认这个任务的发布人/交付人。
+  const stagePlacements = (placements ?? []).filter(placement => replayedPlacementCovers(placement, quest));
   const alternativeFromPlacements = stagePlace?.type === 'alternatives'
-    ? replayedAlternativeSpot(placements, stagePlace) : undefined;
-  const stageSpot = (stagePlace?.type === 'alternatives' ? stagePlace.spots.find(spot => spot.map === stageMap) : undefined)
+    ? replayedAlternativeSpot(stagePlacements, stagePlace) : undefined;
+  const stageByStageMap = stagePlace?.type === 'alternatives' ? stagePlace.spots.find(spot => spot.map === stageMap) : undefined;
+  const interactionStageSpot = stagePlace?.type === 'alternatives'
+    ? interactionSpot(campaign, quest, stagePlace.spots) : undefined;
+  const stageSpot = stageByStageMap
+    ?? interactionStageSpot
     ?? spotOf(stagePlace, stagePlace?.type === 'current' ? location : undefined, maps);
   const spot: Spot | undefined = eventSpot
     ?? (replayedFitsStage ? replayed : undefined)
