@@ -63,7 +63,6 @@ export class GmPanel {
   private contentScrolls: ScrollArea[] = [];
   private refreshItemPage?: () => void;
   private refreshStatusPage?: () => void;
-  private reportSerial = 0;
   private characterControls?: {
     members: Map<string, { button: UiNode; key: string }>; values: string[]; level: UiNode; mana: UiNode;
     toggles: {
@@ -103,7 +102,6 @@ export class GmPanel {
   }
 
   dispose(): void {
-    this.reportSerial++;
     this.questTab.dispose();
     this.writer = undefined;
   }
@@ -136,7 +134,7 @@ export class GmPanel {
   }
   private renderContent(body: UiSurface, writer?: MenuTextWriter): void {
     if (this.page !== 'quests') this.questTab.hideSearch();
-    this.reportSerial++; this.writer = writer; this.characterControls = undefined; this.refreshItemPage = undefined; this.refreshStatusPage = undefined;
+    this.writer = writer; this.characterControls = undefined; this.refreshItemPage = undefined; this.refreshStatusPage = undefined;
     const before = new Set(body.root.list), scrolls = new Set(body.scrolls);
     const hint = this.page === 'character' ? this.renderCharacter(body)
       : this.page === 'items' ? this.renderItems(body)
@@ -186,13 +184,11 @@ export class GmPanel {
     const locationKey = text(`地图 ${location ? `${location.map} (${location.x},${location.y})` : '还没进图'}`, 70, 20);
     const questKey = text(`任务 进行中 ${quests.active.length} · 待交付 ${quests.ready.length}`, 102, 20);
     const storyKey = text(`剧情 已完成 ${story.completedEvents} 个事件 · 在跑 ${story.runs.length} 段`, 134, 20);
-    button('上报当前状态', 60, 180, 220, 52, () => void this.onReport()).button.setData('label', '上报当前状态');
-    button('脱困', 300, 180, 220, 52, () => this.onRescue()).button.setData('label', '脱困');
-    const actionsKey = text(`最近操作：${this.gm.actions().slice(-3).map(entry => entry.call).join(' → ') || '（还没有）'}`, 276, 16, 900);
     const currentId = quests.current ?? quests.active[0]?.id, current = currentId ? this.campaign.quests.find(q => q.id === currentId) : undefined;
-    const quest = button(current ? `完成任务：「${clipText(readableStoryText(current.title), 8)}」` : '立刻完成当前任务', 60, 316, 360, 48, () => this.onCompleteCurrentQuest(), { disabled: !current }); quest.button.setData('label', '立刻完成当前任务');
-    const noclip = button(`穿墙：${this.gm.isNoclip() ? '开' : '关'}`, 440, 316, 220, 48, () => this.onToggleNoclip(), { selected: this.gm.isNoclip() }); noclip.button.setData('label', '穿墙');
-    const speed = button(`2倍速度：${this.gm.isDoubleSpeed() ? '开' : '关'}`, 680, 316, 220, 48, () => this.onToggleDoubleSpeed(), { selected: this.gm.isDoubleSpeed() }); speed.button.setData('label', '2倍速度');
+    const quest = button(current ? `完成任务：「${clipText(readableStoryText(current.title), 8)}」` : '立刻完成当前任务', 60, 180, 360, 48, () => this.onCompleteCurrentQuest(), { disabled: !current }); quest.button.setData('label', '立刻完成当前任务');
+    const noclip = button(`穿墙：${this.gm.isNoclip() ? '开' : '关'}`, 440, 180, 220, 48, () => this.onToggleNoclip(), { selected: this.gm.isNoclip() }); noclip.button.setData('label', '穿墙');
+    const speed = button(`2倍速度：${this.gm.isDoubleSpeed() ? '开' : '关'}`, 680, 180, 220, 48, () => this.onToggleDoubleSpeed(), { selected: this.gm.isDoubleSpeed() }); speed.button.setData('label', '2倍速度');
+    const actionsKey = text(`最近操作：${this.gm.actions().slice(-3).map(entry => entry.call).join(' → ') || '（还没有）'}`, 252, 16, 900);
     this.refreshStatusPage = () => {
       const set = this.references.setText; if (!set) { this.hooks.render(); return; }
       const data = this.gm.digest(), q = data.quests as { active: { id: string; title: string }[]; ready: unknown[]; current?: string };
@@ -449,12 +445,6 @@ export class GmPanel {
     if (this.refreshItemPage) this.refreshItemPage(); else this.hooks.render();
   }
 
-  private async onReport(): Promise<void> {
-    const serial = ++this.reportSerial, result = await this.gm.report();
-    if (serial !== this.reportSerial || this.references.active && (!this.references.active() || this.page !== 'status')) return;
-    this.result = result.ok ? '已上报：服务器 .diagnostics/client-errors.jsonl 里能查到。' : `上报失败：${result.reason}`;
-    if (this.refreshStatusPage) this.refreshStatusPage(); else this.hooks.render();
-  }
   private onCompleteCurrentQuest(): void {
     const result = this.perform(() => this.gm.completeCurrentQuest());
     this.result = result.reason ?? (result.ok ? '任务已完成' : '完成任务失败');
@@ -471,17 +461,6 @@ export class GmPanel {
     const next = !this.gm.isDoubleSpeed();
     this.perform(() => this.gm.setDoubleSpeed(next));
     this.result = next ? '已开启 2 倍速度' : '已恢复正常速度';
-    if (this.refreshStatusPage) this.refreshStatusPage(); else this.hooks.render();
-  }
-  private onRescue(): void {
-    const result = this.perform(() => this.gm.rescue());
-    const place = (value: unknown) => {
-      const point = value as { x?: number; y?: number } | undefined;
-      return point && typeof point.x === 'number' ? `(${point.x},${point.y})` : '未知位置';
-    };
-    this.result = !result.ok ? `脱困失败：${result.reason}`
-      : result.moved ? `已从 ${place(result.from)} 搬到 ${place(result.to)}`
-        : '当前位置整个碰撞盒站得住，不需要脱困';
     if (this.refreshStatusPage) this.refreshStatusPage(); else this.hooks.render();
   }
 }

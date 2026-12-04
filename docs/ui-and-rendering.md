@@ -1,7 +1,7 @@
 ---
 type: subsystem
 title: DOM/Phaser 双层界面、衣柜合成与渲染生命周期
-updated: 2026-12-02
+updated: 2026-12-04
 sources:
   - src/ui/story-ui.ts
   - src/ui/story-ui-registry.ts
@@ -72,7 +72,7 @@ related:
 
 | 提示通道 | 适用场景 |
 |---|---|
-| `GameUI.showInstant`（居中金色无框渐隐字） | **全部非阻塞屏幕轻提示**：可见计数任务进度/完成（由 `WorldScene.noticeQuestChanges` 自动触发）、泉水、旅店、拔剑、快捷栏校验、任务物上限、商店/强化轻反馈、脱离卡死、结局旁白及非阻塞错误 |
+| `GameUI.showInstant`（居中金色无框渐隐字） | **全部非阻塞屏幕轻提示**：可见计数任务进度/完成（由 `WorldScene.noticeQuestChanges` 自动触发）、泉水、旅店、拔剑、快捷栏校验、任务物上限、商店/强化轻反馈、脱离卡死、状态上报、结局旁白及非阻塞错误 |
 | `GameUI.questPopup` | 可见任务（`journal !== false`）的接取与交付确认窗 |
 | `StoryUI.notice` | 菜单底栏金色状态行（当前页短引导或页内操作失败说明） |
 | `drawNativeMessage` | 菜单内阻塞式确认与结果横带（存档读写删确认、合成/强化确认、背包使用结果） |

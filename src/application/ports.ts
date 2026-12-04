@@ -5,6 +5,7 @@ import type { GameMode } from './control-state.ts';
 import type { GameAudio } from './game-audio.ts';
 import type { InputRouter } from './input-router.ts';
 import type { KeyBindingPreferences } from './key-bindings.ts';
+import type { StatusReportResult } from './status-report.ts';
 import type { StoryAssetPreparation } from './story-asset-preparation.ts';
 import type { SaveWorldResult, StoryWorldViewSnapshot } from './world-snapshot.ts';
 import type { GmActions } from '../debug/gm-actions.ts';
@@ -235,6 +236,8 @@ export interface StoryUIContext {
   returnToMenu?: () => void;
   /** GM（调试）动作层。**只在开关打开时存在**：关闭时没有它，系统页也就没有「调试」入口。 */
   readonly gm?: GmActions;
+  /** 上报当前运行与剧情状态至诊断端点；所有玩家可用。 */
+  reportStatus?: () => Promise<StatusReportResult>;
   /** 当前操控角色卡死时搬回主可行走区域；由 main.ts 接到世界场景。 */
   rescuePlayer?: () => { ok: boolean; reason?: string; moved?: boolean };
 }

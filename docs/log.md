@@ -170,3 +170,11 @@
 - **云存档数据**：`.cloud-save` 的 11 个槽位外层与内部版本都已是 1、内容已是当前形状，逐槽通过 `prepareSavedGame` 校验，无需改写文件。
 - **云页状态行（`src/ui/cloud-save-layout.ts`、`src/ui/panels/cloud-save-panel.ts`、`src/ui/title-cloud-controller.ts`）**：失败原因按相同文案分组、连续槽位压成区间；状态行按滚动区视口高度展开并自动滚到可见位置，避免最后一行被裁掉一半。
 - 同步更新 [save-and-cloud.md](save-and-cloud.md) 与 [index.md](index.md)。
+
+---
+
+## [2026-12-04] update | 状态上报迁至主菜单系统页并对所有玩家开放
+
+- **共享状态上报模块（`src/application/status-report.ts`、`src/debug/gm-actions.ts`、`src/gm-session-bridge.ts`、`src/app.ts`、`src/application/ports.ts`）**：抽离状态摘要构建、11,000 字符预算裁剪与诊断端点上报逻辑，支持 `player-state`（不含 `gm` 字段）与 `gm-state`（含 GM 操作记录）。会话桥接始终挂载 `app.reportStatus`，退出或清理会话时清空。
+- **界面调整（`src/ui/system-page.ts`、`src/ui/panels/gm-panel.ts`）**：主菜单「系统」页新增「上报当前状态」（带单飞锁、防跨会话迟到提示，经 `GameUI.showInstant` 反馈）；GM 调试状态页移除重复的「上报当前状态」与「脱困」按钮，将「立刻完成当前任务」「穿墙」「2倍速度」上移至 `y = 180`（控制台仍保留 `gm.report()` / `gm.rescue()`）。
+- 同步更新 [debugging-and-diagnostics.md](debugging-and-diagnostics.md)、[ui-and-rendering.md](ui-and-rendering.md) 与 `src/application/AGENTS.md`。

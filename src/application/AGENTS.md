@@ -7,7 +7,7 @@
 - **端口、路由与进图计划**：`ports.ts`（跨层能力接口）、`scene-keys.ts`、`ui-events.ts`、`ui-common-assets.ts`、`input-router.ts`（5 级全局键盘作用域）、`entry-plan.ts`、`entry-loading.ts`、`menu-images.ts`。
 - **启动与内容校验**：`content-bootstrap.ts`、`content-loader.ts`（含生产哨兵核验）、`content-validation.ts`（门面汇总 `validation-primitives.ts`、`battle-*-validation.ts`、`item-catalog-validation.ts`、`ui-skin-validation.ts`、`world-campaign-validation.ts`）、`content-relations.ts`、`story-*-validation.ts`、`content-hash.ts`、`story-asset-preparation.ts`、`asset-version.ts`。
 - **存档、云同步与服务地址**：`device-storage.ts`（本机存储安全读写）、`save-storage.ts`（`IndexedDbSaveStorage` 内存镜像与旧档搬迁）、`saved-game*.ts`、`auto-save.ts`、`session-auto-save.ts`、`world-snapshot.ts`、`cloud-save*.ts`、`endpoints.ts`、`live-update.ts`。
-- **浏览器、音频、设置与诊断**：`game-audio.ts`、`game-timing.ts`、`frame-pacing.ts`、`native-frame-rate.ts`、`browser-lifecycle.ts`、`display-settings.ts`、`control-*.ts`、`key-bindings.ts`、`page-interaction-guard.ts`、`game-diagnostics.ts`、`runtime-diagnostics.ts`（注入 `domainDiagnostics`）。
+- **浏览器、音频、设置与诊断**：`game-audio.ts`、`game-timing.ts`、`frame-pacing.ts`、`native-frame-rate.ts`、`browser-lifecycle.ts`、`display-settings.ts`、`control-*.ts`、`key-bindings.ts`、`page-interaction-guard.ts`、`game-diagnostics.ts`、`runtime-diagnostics.ts`（注入 `domainDiagnostics`）、`status-report.ts`（共享状态摘要与诊断上报）。
 
 ## 红线与不变量
 

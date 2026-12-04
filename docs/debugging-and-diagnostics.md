@@ -1,7 +1,7 @@
 ---
 type: operations
 title: GM 调试、因果任务跳转与手机诊断日志
-updated: 2026-12-02
+updated: 2026-12-04
 sources:
   - src/debug/gm-actions.ts
   - src/debug/gm-mode.ts
@@ -12,6 +12,9 @@ sources:
   - src/debug/quest-jump-index.ts
   - src/debug/quest-jump-replay.ts
   - src/debug/quest-jump-visibility.ts
+  - src/gm-session-bridge.ts
+  - src/application/status-report.ts
+  - src/ui/system-page.ts
   - src/ui/panels/gm-panel.ts
   - src/ui/panels/gm-panel-quests.ts
   - src/application/game-diagnostics.ts
@@ -31,14 +34,15 @@ related:
 
 # GM 调试、因果任务跳转与手机诊断日志
 
-项目内置无控制台依赖的真机排查闭环：**GM 动作层**用于构造现场、跳转全战役任意任务并主动上报摘要；**客户端诊断收集器**自动缓存异常、心跳与加载指标并异步回传服务端。
+项目内置无控制台依赖的真机排查闭环：所有玩家可在主菜单「系统 → 上报当前状态」主动上传运行与剧情摘要；**GM 动作层**用于构造现场与跳转全战役任意任务；**客户端诊断收集器**自动缓存异常、心跳与加载指标并异步回传服务端。
 
-## 1. GM 调试模式：一份纯逻辑实现、双通道调用
+## 1. GM 调试模式与共享状态上报
 
+- **共享状态上报（`src/application/status-report.ts`、`src/gm-session-bridge.ts`、`src/ui/system-page.ts`）**：所有玩家均可在「系统」页点击「上报当前状态」（带单飞锁防止重复提交，结果经 `GameUI.showInstant` 轻提示，会话切换后忽略旧请求）。会话装配时始终挂载 `app.reportStatus`：普通玩家发 `kind: 'player-state'`（不含 `gm` 字段）；调试模式打开时委托 `gm.report()` 发 `kind: 'gm-state'`（附 GM 操作记录）。单条摘要超 `11,000` 字符（`STATUS_DIGEST_ENTRY_BUDGET = 11000`）按优先级裁剪大列表（服务端单条上限 `40,000` UTF-8 字节）。
 - **零 Phaser 单一实现（`src/debug/gm-actions.ts`）**：严禁引入 Phaser 或 UI 模块，内部按人物、道具与任务/世界分组组装动作，同时支撑「系统 → 调试」触摸面板（`ui/panels/gm-panel.ts` 联合 `ui/panels/gm-panel-quests.ts` 拆解任务检索子页）、无头单测与浏览器控制台 `globalThis.gm`（及 `render_game_to_text()`）。
-- **结构化默认关闭**：仅在点击标题页右下角版本号（持久化至本机存储，供手机使用）或 URL 带 `?gm`（仅当次页面会话有效）时装配动作层；关闭状态下 `app.gm`、`globalThis.gm` 与菜单入口均不存在。
+- **结构化默认关闭**：仅在点击标题页右下角版本号（持久化至本机存储，供手机使用）或 URL 带 `?gm`（仅当次页面会话有效）时装配动作层；关闭状态下 `app.gm`、`globalThis.gm` 与「调试」菜单入口均不存在（`app.reportStatus` 照常提供普通玩家状态上报）。
 - **四个功能子页与运行时开关生命周期**：
-  - **状态**：地图坐标、任务/剧情计数、`[上报当前状态]`（发 `gm-state` 至诊断端点，单条 JSON 超 `11,000` 字符 `ENTRY_BUDGET = 11000` 按优先级裁剪大列表；服务端单条上限 `40,000` UTF-8 字节）、`[脱困]`、`[完成任务]`（若存在等待中的剧情战斗，优先按获胜结算该战斗并推进后续剧情，不跳过卡住的战斗误完成无关任务）、`[穿墙]`、`[2 倍速度]`；
+  - **状态**：地图坐标、任务/剧情计数、最近操作记录与 `[完成任务]`（若存在等待中的剧情战斗，优先按获胜结算该战斗并推进后续剧情，不跳过卡住的战斗误完成无关任务）、`[穿墙]`、`[2 倍速度]`（状态上报与脱离卡死已收拢到主菜单「系统」页供所有玩家使用，控制台仍保留 `gm.report()` 与 `gm.rescue()`）；
   - **人物**：升一级、回满 HP/MP、`[全队回满]`（仅 `[回满 HP]` 与 `[全队回满]` 会对倒地角色触发战斗复活，`[回满 MP]` 在角色倒地时禁用）、独立切换`[无敌]`（仅拦战斗扣血 `canLoseHealth`）、`[无限蓝]`（技能免蓝+免疫吸蓝 `losesMana`）、`[技能无 CD]`、`[一击必杀]`、`[技能全满]`与全局`[升级 10 技能点]`；
   - **道具**：按 5 大顶层分类筛选（`all` / `equipment` / `consumable` / `material` / `quest`，装备内部按武器/防具子类与等级分组排序，过滤仅地面拾取物与 `storyEquipment` 剧情专属装备，保留跨职业装备发放能力）定额发放物品及金币；
   - **任务**：搜索并跳转到 230 个任务组的任意阶段。

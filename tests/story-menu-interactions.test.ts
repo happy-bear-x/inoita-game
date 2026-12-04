@@ -779,8 +779,8 @@ test('system exposes load alongside save while settings keeps the working displa
   f.menu.show('system');
   const tabLabels=new Set(['人物','背包','技能','队伍','任务','系统','关闭菜单']);
   const actions=f.scene.nodes.filter(node=>node.shown&&node.getData('uiAction')&&node.getData('label')&&!tabLabels.has(node.getData('label')!));
-  assert.deepEqual(actions.map(node=>node.getData('label')),['保存游戏','读取存档','设置','脱离卡死','返回主菜单']);
-  assert(actions.every(node=>node.y+node.input!.hitArea.height<=476),'五个系统操作都在滚动内容内');
+  assert.deepEqual(actions.map(node=>node.getData('label')),['保存游戏','读取存档','设置','脱离卡死','上报当前状态','返回主菜单']);
+  assert(actions.every(node=>node.y+node.input!.hitArea.height<=556),'六个系统操作都在滚动内容内');
   f.scene.click(f.scene.button('设置'));
   assert.equal(f.scene.buttons('读取存档').length,0);assert.equal(f.scene.buttons('读档').length,0);
   assert(!f.scene.texts().some(text=>text.includes('语言')||text.includes('简体中文')));
@@ -3016,15 +3016,103 @@ test('the GM item page scrolls addable items, shows details and gives a chosen q
   assert.equal(gm.actions().at(-1)?.call, 'gainMoney');
 });
 
-test('debug status actions keep controls and ignore a late report after switching pages',async t=>{
-  const f=fixture();t.after(f.cleanup);let finish!:(value:boolean)=>void;
-  const gm=createGmActions({session:f.session,campaign,report:()=>new Promise(resolve=>{finish=resolve;})});
+test('debug status page omits duplicate report and rescue buttons and keeps remaining controls at y = 180',t=>{
+  const f=fixture();t.after(f.cleanup);
+  let noclip=false,speedMultiplier=1;
+  const gm=createGmActions({
+    session:f.session,
+    campaign,
+    setNoclip:enabled=>{noclip=enabled;return{ok:true};},
+    isNoclip:()=>noclip,
+    setSpeedMultiplier:multiplier=>{speedMultiplier=multiplier;return{ok:true};},
+    getSpeedMultiplier:()=>speedMultiplier,
+  });
   Object.defineProperty(f.app,'gm',{value:gm,configurable:true});f.menu.show('debug');
-  const wall=f.scene.button('穿墙'),report=f.scene.button('上报当前状态'),tab=f.scene.button('调试页 人物');
-  f.scene.click(wall);assert.equal(f.scene.button('穿墙'),wall);assert.equal(f.scene.button('上报当前状态'),report);
-  f.scene.click(report);f.scene.click(tab);f.scene.click(f.scene.button('调试页 状态'));finish(true);
+  assert.equal(f.scene.buttons('上报当前状态').length,0);
+  assert.equal(f.scene.buttons('脱困').length,0);
+  const quest=f.scene.button('立刻完成当前任务'),wall=f.scene.button('穿墙'),speed=f.scene.button('2倍速度'),tab=f.scene.button('调试页 人物');
+  assert.equal(quest.y,180);assert.equal(wall.y,180);assert.equal(speed.y,180);
+  f.scene.click(wall);
+  assert.equal(f.scene.button('穿墙'),wall);assert.equal(f.scene.button('2倍速度'),speed);
+  assert.equal(wall.getData('selected'),true);
+  f.scene.click(speed);
+  assert.equal(f.scene.button('2倍速度'),speed);assert.equal(speed.getData('selected'),true);
+  f.scene.click(tab);f.scene.click(f.scene.button('调试页 状态'));
+  assert.equal(f.scene.button('调试页 人物'),tab);
+  assert.equal(f.scene.buttons('上报当前状态').length,0);
+  assert.equal(f.scene.buttons('脱困').length,0);
+  assert.equal(f.scene.button('穿墙').y,180);
+});
+
+test('system page status report is available to all players, deduplicates clicks in flight, and reports errors',async t=>{
+  const f=fixture();t.after(f.cleanup);
+  const notices=t.mock.method(f.controls,'showInstant');
+  const tabLabels=new Set(['人物','背包','技能','队伍','任务','系统','关闭菜单']);
+  const systemActionLabels=()=>f.scene.nodes
+    .filter(node=>node.shown&&node.getData('uiAction')&&node.getData('label')&&!tabLabels.has(node.getData('label')!))
+    .map(node=>node.getData('label'));
+
+  f.menu.show('system');
+  assert.deepEqual(systemActionLabels(),['保存游戏','读取存档','设置','脱离卡死','上报当前状态','返回主菜单']);
+  assert.ok(visibleDomLabels(f).some(label=>label.text==='上报当前状态'));
+
+  f.scene.click(f.scene.button('上报当前状态'));
+  assert.equal(notices.mock.callCount(),1);
+  assert.equal(notices.mock.calls[0]!.arguments[0],'当前不在游戏中');
+
+  let calls=0;
+  let resolveFirst!: (value:{ok:boolean;reason?:string})=>void;
+  f.app.reportStatus=()=>{
+    calls+=1;
+    if(calls===1)return new Promise(resolve=>{resolveFirst=resolve;});
+    return Promise.resolve({ok:true});
+  };
+  f.scene.click(f.scene.button('上报当前状态'));
+  f.scene.click(f.scene.button('上报当前状态'));
+  assert.equal(calls,1);
+  assert.equal(notices.mock.callCount(),1);
+  resolveFirst({ok:true});
   await new Promise<void>(resolve=>setImmediate(resolve));
-  assert.equal(f.scene.button('调试页 人物'),tab);assert(!domTexts(f).some(text=>text.includes('已上报：')));
+  assert.equal(notices.mock.callCount(),2);
+  assert.equal(notices.mock.calls[1]!.arguments[0],'已上报当前状态');
+
+  f.scene.click(f.scene.button('上报当前状态'));
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  assert.equal(calls,2);
+  assert.equal(notices.mock.callCount(),3);
+  assert.equal(notices.mock.calls[2]!.arguments[0],'已上报当前状态');
+
+  f.app.reportStatus=async()=>({ok:false,reason:'上报端点不可用'});
+  f.scene.click(f.scene.button('上报当前状态'));
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  assert.equal(notices.mock.callCount(),4);
+  assert.equal(notices.mock.calls[3]!.arguments[0],'上报失败：上报端点不可用');
+
+  f.app.reportStatus=async()=>{throw new Error('网络中断');};
+  f.scene.click(f.scene.button('上报当前状态'));
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  assert.equal(notices.mock.callCount(),5);
+  assert.equal(notices.mock.calls[4]!.arguments[0],'上报失败：网络中断');
+
+  let resolveStale!: (value:{ok:boolean})=>void;
+  f.app.reportStatus=()=>new Promise(resolve=>{resolveStale=resolve;});
+  f.scene.click(f.scene.button('上报当前状态'));
+  let nextSessionCalls=0;
+  f.app.reportStatus=async()=>{nextSessionCalls+=1;return{ok:true};};
+  f.scene.click(f.scene.button('上报当前状态'));
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  assert.equal(nextSessionCalls,1);
+  assert.equal(notices.mock.callCount(),6);
+  assert.equal(notices.mock.calls[5]!.arguments[0],'已上报当前状态');
+  resolveStale({ok:true});
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  assert.equal(notices.mock.callCount(),6);
+
+  const gm=createGmActions({session:f.session,campaign});
+  Object.defineProperty(f.app,'gm',{value:gm,configurable:true});
+  f.menu.show('bag');
+  f.menu.show('system');
+  assert.deepEqual(systemActionLabels(),['保存游戏','读取存档','设置','脱离卡死','上报当前状态','调试','返回主菜单']);
 });
 
 test('session notifications only repaint the menu page whose data changed', t => {

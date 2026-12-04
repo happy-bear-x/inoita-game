@@ -9,6 +9,7 @@ import { InputRouter } from './application/input-router.ts';
 import { keyBindings as defaultKeyBindings } from './application/key-bindings.ts';
 import type { MenuContext } from './application/ports.ts';
 import { createBrowserSaveStorage } from './application/save-storage.ts';
+import type { StatusReportResult } from './application/status-report.ts';
 import { StoryAssetPreparation } from './application/story-asset-preparation.ts';
 import type { SaveWorldResult, StoryWorldViewSnapshot } from './application/world-snapshot.ts';
 import type { GmActions } from './debug/gm-actions.ts';
@@ -158,6 +159,7 @@ export class StoryApp {
   outfits?: OutfitPool;
   /** GM 调试开关关闭时保持 undefined，禁用一切调试路径。 */
   gm?: GmActions;
+  reportStatus?: () => Promise<StatusReportResult>;
   gmNoclip = false;
   gmSpeedMultiplier = 1;
   storyJumpActive = false;
@@ -247,6 +249,7 @@ export class StoryApp {
     this.combatStealthed = undefined;
     this.revivePartyMember = undefined;
     this.useRecoveryItem = undefined;
+    this.reportStatus = undefined;
     this.storySignal = undefined;
     this.storyJumpActive = false;
     this.activeSession.session = undefined;

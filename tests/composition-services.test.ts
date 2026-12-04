@@ -17,11 +17,14 @@ import {
   parseStoryInterface,
   parseWardrobe,
 } from '../src/application/content-validation.ts';
+import { StoryApp } from '../src/app.ts';
 import { attachGmSessionBridge, detachGmSessionBridge } from '../src/gm-session-bridge.ts';
+import type { StatusReportResult } from '../src/application/status-report.ts';
 import { AutoSaver } from '../src/application/auto-save.ts';
 import { RuntimeDiagnosticsController } from '../src/application/runtime-diagnostics.ts';
 import { SessionAutoSaveController } from '../src/application/session-auto-save.ts';
 import type { StoryWorldViewSnapshot } from '../src/application/world-snapshot.ts';
+import type { GameUI } from '../src/ui/game-ui.ts';
 import { parseCrafting } from '../src/domain/crafting.ts';
 import { defaultPressureSettings } from '../src/domain/pressure-enemies.ts';
 import type { SaveGame } from '../src/domain/save-game.ts';
@@ -468,7 +471,7 @@ test('RuntimeDiagnosticsController suppresses idle low-fps alerts and respects t
   }
 });
 
-test('attachGmSessionBridge and detachGmSessionBridge manage globalThis.gm and world port bindings', async () => {
+test('attachGmSessionBridge and detachGmSessionBridge manage globalThis.gm, reportStatus, and world port bindings', async () => {
   const { headlessContent } = await import('./helpers/story-playthrough.ts');
   const { campaign, world, items, battle, stats, storyClasses, companions } = headlessContent;
   const session = newStorySession(campaign, world.actors[campaign.start.actor], storyClasses.classes[0]!,
@@ -488,10 +491,18 @@ test('attachGmSessionBridge and detachGmSessionBridge manage globalThis.gm and w
     checkpoint: new SessionCheckpoint<StoryWorldViewSnapshot>(),
     storyUI: { close() {}, diagnosticState: () => ({ open: false }) },
     gm: undefined as ReturnType<typeof attachGmSessionBridge>,
+    reportStatus: undefined as (() => Promise<StatusReportResult>) | undefined,
     gmNoclip: false,
     gmSpeedMultiplier: 1,
     storyJumpActive: false,
   };
+
+  const previousFetch = globalThis.fetch;
+  const payloads: { entries: { id: string; kind: string; digest: Record<string, unknown> }[] }[] = [];
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    payloads.push(JSON.parse(String(init?.body ?? '{}')) as { entries: { id: string; kind: string; digest: Record<string, unknown> }[] });
+    return { ok: true } as Response;
+  }) as typeof fetch;
 
   try {
     assert.equal(attachGmSessionBridge({
@@ -504,7 +515,17 @@ test('attachGmSessionBridge and detachGmSessionBridge manage globalThis.gm and w
       worldScene: () => undefined,
       runtimeDiagnostics: () => ({ mode: 'game' }),
     }), undefined);
+    assert.equal(app.gm, undefined);
     assert.equal(globalThis.gm, undefined);
+    assert.equal(typeof app.reportStatus, 'function');
+
+    const playerResult = await app.reportStatus!();
+    assert.deepEqual(playerResult, { ok: true });
+    assert.equal(payloads.length, 1);
+    assert.equal(payloads[0]!.entries[0]!.kind, 'player-state');
+    assert.match(payloads[0]!.entries[0]!.id, /^player:/);
+    assert.equal('gm' in payloads[0]!.entries[0]!.digest, false);
+    assert.deepEqual(payloads[0]!.entries[0]!.digest.runtime, { mode: 'game' });
 
     const gm = attachGmSessionBridge({
       app,
@@ -537,10 +558,25 @@ test('attachGmSessionBridge and detachGmSessionBridge manage globalThis.gm and w
     assert.equal(app.gmNoclip, true);
     assert.deepEqual(gm.digest().runtime, { mode: 'game', custom: true });
 
+    const gmResult = await app.reportStatus!();
+    assert.deepEqual(gmResult, { ok: true });
+    assert.equal(payloads.length, 2);
+    assert.equal(payloads[1]!.entries[0]!.kind, 'gm-state');
+    assert.match(payloads[1]!.entries[0]!.id, /^gm:/);
+    assert.ok('gm' in payloads[1]!.entries[0]!.digest);
+    assert.equal(gm.actions().at(-1)?.call, 'report');
+
     detachGmSessionBridge(app);
     assert.equal(app.gm, undefined);
+    assert.equal(app.reportStatus, undefined);
     assert.equal(globalThis.gm, undefined);
+
+    const storyApp = new StoryApp({} as GameUI);
+    storyApp.reportStatus = async () => ({ ok: true });
+    storyApp.clearSessionBindings();
+    assert.equal(storyApp.reportStatus, undefined);
   } finally {
+    globalThis.fetch = previousFetch;
     detachGmSessionBridge(app);
     director.dispose();
   }

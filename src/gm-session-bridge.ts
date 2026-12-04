@@ -12,6 +12,7 @@ import {
   type GmStoryJumpSnapshot,
 } from './debug/gm-actions.ts';
 import type { StoryWorldViewSnapshot } from './application/world-snapshot.ts';
+import { buildStatusDigest, sendStatusReport, type StatusReportResult } from './application/status-report.ts';
 
 type GmResult = { ok: boolean; reason?: string };
 
@@ -52,6 +53,7 @@ export interface GmSessionBridgeApp {
     diagnosticState(): unknown;
   };
   gm?: GmActions;
+  reportStatus?: () => Promise<StatusReportResult>;
   gmNoclip: boolean;
   gmSpeedMultiplier: number;
   storyJumpActive: boolean;
@@ -69,15 +71,16 @@ export interface GmSessionBridgeInput {
   readonly runtimeDiagnostics: () => Record<string, unknown>;
 }
 
-/** 摘除当前挂在应用与全局调试钩子上的 GM 动作层。 */
-export function detachGmSessionBridge(app: { gm?: GmActions }): void {
+/** 摘除当前挂在应用与全局调试钩子上的 GM 动作层与状态上报入口。 */
+export function detachGmSessionBridge(app: { gm?: GmActions; reportStatus?: () => Promise<StatusReportResult> }): void {
   app.gm?.dispose();
   app.gm = undefined;
+  app.reportStatus = undefined;
   delete globalThis.gm;
 }
 
 /**
- * 为已装配好的会话绑定 GM 动作层和剧情跳转通道；
+ * 为已装配好的会话绑定状态上报入口，并在调试开关打开时装配 GM 动作层和剧情跳转通道；
  * 调试开关关闭时显式保持 `app.gm` 与 `globalThis.gm` 为空。
  */
 export function attachGmSessionBridge(input: GmSessionBridgeInput): GmActions | undefined {
@@ -208,7 +211,28 @@ export function attachGmSessionBridge(input: GmSessionBridgeInput): GmActions | 
     },
   }) : undefined;
 
-  if (app.gm) globalThis.gm = app.gm;
-  else delete globalThis.gm;
+  if (app.gm) {
+    const gm = app.gm;
+    globalThis.gm = gm;
+    app.reportStatus = () => gm.report();
+  } else {
+    delete globalThis.gm;
+    app.reportStatus = async () => {
+      try {
+        return await sendStatusReport({
+          kind: 'player-state',
+          digest: buildStatusDigest({
+            session,
+            campaign,
+            director,
+            status: () => runtimeDiagnostics(),
+            ui: () => app.storyUI?.diagnosticState(),
+          }),
+        });
+      } catch (error) {
+        return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+      }
+    };
+  }
   return app.gm;
 }

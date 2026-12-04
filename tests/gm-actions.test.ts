@@ -10,6 +10,12 @@ import type { StoryClassCatalog } from '../src/domain/story-class.ts';
 import { newStorySession } from '../src/domain/story-class.ts';
 import { StoryDirector, type StoryUI } from '../src/domain/story-director.ts';
 import { createGmActions, type GmCombatPort } from '../src/debug/gm-actions.ts';
+import {
+  STATUS_DIGEST_ENTRY_BUDGET,
+  buildStatusDigest,
+  fitStatusDigest,
+  sendStatusReport,
+} from '../src/application/status-report.ts';
 import { organizedDebugInventory } from '../src/domain/inventory.ts';
 
 const read = <T>(file: string): T => JSON.parse(readFileSync(new URL(`../public/content/${file}.json`, import.meta.url), 'utf8')) as T;
@@ -80,6 +86,60 @@ test('an unreachable report endpoint degrades to a reason', async () => {
   const gm = createGmActions({ session, campaign, report: async () => false });
   const result = await gm.report();
   assert.equal(result.ok, false); assert.match(result.reason ?? '', /上报端点不可用/);
+});
+
+test('player-state status digest omits gm and trims safely when oversized without gm', async () => {
+  const { session, director } = harness();
+  const digest = buildStatusDigest({
+    session,
+    campaign,
+    director,
+    status: () => ({ mode: 'game', ready: true }),
+    ui: () => ({ open: false }),
+  });
+  assert.equal('gm' in digest, false, '普通玩家摘要不包含 gm 字段');
+
+  const sent: unknown[] = [];
+  const normal = await sendStatusReport({
+    kind: 'player-state',
+    digest,
+    send: async payload => { sent.push(payload); return true; },
+  });
+  assert.deepEqual(normal, { ok: true });
+  const firstPayload = sent[0] as { version: number; entries: { id: string; kind: string; digest: Record<string, unknown> }[] };
+  assert.equal(firstPayload.version, 1);
+  assert.equal(firstPayload.entries[0]!.kind, 'player-state');
+  assert.match(firstPayload.entries[0]!.id, /^player:/);
+  assert.equal('gm' in firstPayload.entries[0]!.digest, false);
+
+  const oversized = structuredClone(digest);
+  const worldSection = oversized.world as { entities: unknown[]; flags: string[]; choices: [string, string][] };
+  worldSection.entities = Array.from({ length: 180 }, (_, index) => ({
+    id: `entity-${index}`,
+    map: 'map-01',
+    actor: `npc-very-long-actor-name-${index}`,
+    x: index * 16,
+    y: index * 16,
+  }));
+  worldSection.flags = Array.from({ length: 240 }, (_, index) => `flag-with-long-name-${index}`);
+  assert.ok(JSON.stringify(oversized).length > STATUS_DIGEST_ENTRY_BUDGET);
+
+  const fitted = fitStatusDigest(oversized);
+  assert.equal(fitted.trimmed, true);
+  assert.equal('gm' in fitted.entry, false);
+  assert.ok(JSON.stringify(fitted.entry).length <= STATUS_DIGEST_ENTRY_BUDGET);
+
+  const trimmedResult = await sendStatusReport({
+    kind: 'player-state',
+    digest: oversized,
+    send: async payload => { sent.push(payload); return true; },
+  });
+  assert.deepEqual(trimmedResult, { ok: true, reason: '已裁剪到上报上限' });
+  const secondPayload = sent[1] as { entries: { kind: string; digest: Record<string, unknown> }[] };
+  assert.equal(secondPayload.entries[0]!.kind, 'player-state');
+  assert.equal('gm' in secondPayload.entries[0]!.digest, false);
+  assert.ok(JSON.stringify(secondPayload.entries[0]!.digest).length <= STATUS_DIGEST_ENTRY_BUDGET);
+  director.dispose();
 });
 
 test('rescue forwards to the scene action, keeps both positions and is logged', () => {

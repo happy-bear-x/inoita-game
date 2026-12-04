@@ -11,7 +11,7 @@ import { buildQuestCatalog, projectQuestCatalog, type QuestCatalogGroup } from '
 import { applyQuestStartPlan, planQuestStart, type QuestAcceptCandidate, type QuestStartMode, type QuestStartPlan } from './quest-jump.ts';
 import { organizedDebugInventory } from '../domain/inventory.ts';
 import { encounterSpawnId } from '../domain/world-enemies.ts';
-import { DIAGNOSTICS_REPORT_PATH, diagnosticsReportUrl } from '../application/endpoints.ts';
+import { buildStatusDigest, sendStatusReport } from '../application/status-report.ts';
 
 interface GmResult { ok: boolean; reason?: string }
 
@@ -129,14 +129,10 @@ interface GmPorts {
   requestAutoSave?: () => void;
 }
 
-const reportEndpoint = (): string => diagnosticsReportUrl();
-/** 端点单条上限 12 KB（diagnostics collector），留余量。 */
-const ENTRY_BUDGET = 11000;
 const LOG_LIMIT = 40;
 const MAX_GM_ITEM_QUANTITY = 999;
 const MAX_GM_MONEY_GAIN = 100_000_000;
 const GM_LEVEL_UP_SKILL_POINTS = 10;
-const DIAGNOSTIC_PAYLOAD_VERSION = 1;
 
 export interface GmActions {
   digest(): Record<string, unknown>;
@@ -200,17 +196,6 @@ function characterOf(ports: GmPorts, session: Session, id: string, member: NonNu
   };
 }
 
-function questDigest(session: Session, campaign: Campaign) {
-  const counts: Record<string, number> = {};
-  const active: { id: string; title: string }[] = [], ready: { id: string; title: string }[] = [];
-  for (const [id, state] of session.quests) {
-    counts[state.status] = (counts[state.status] ?? 0) + 1;
-    if (state.status === 'active') active.push({ id, title: campaign.quests.find(quest => quest.id === id)?.title ?? id });
-    if (state.status === 'ready') ready.push({ id, title: campaign.quests.find(quest => quest.id === id)?.title ?? id });
-  }
-  return { counts, active, ready, current: session.currentQuest()?.id };
-}
-
 function waitingStoryCombatState(session: Session) {
   const targets = new Set<string>();
   for (const [id, state] of session.quests) {
@@ -228,92 +213,6 @@ function waitingStoryCombatState(session: Session) {
     if ((session.definition(id)?.goals ?? []).some(goal => goal.kind === 'defeat' && enemyIds.has(goal.target))) driven.add(id);
   }
   return { encounters, driven };
-}
-
-function worldDigest(session: Session) {
-  const state = session.storyWorld.captureState();
-  return {
-    flags: [...session.storyWorld.flagIds].sort(),
-    choices: state.choices,
-    entities: state.entities.map(entity => ({ id: entity.id, map: entity.map, actor: entity.actor, x: entity.x, y: entity.y })),
-    encounters: session.storyWorld.activeEncounters.map(encounter => ({ id: encounter.id, map: encounter.map, status: encounter.status })),
-  };
-}
-
-function storyDigest(director?: StoryDirector) {
-  const snapshot = director?.runtime.snapshot();
-  return {
-    completedEvents: snapshot?.completedEvents.length ?? 0,
-    lastCompleted: snapshot?.completedEvents.slice(-8) ?? [],
-    pendingOccurrences: snapshot?.pendingOccurrences.length ?? 0,
-    runs: snapshot?.runs.filter(run => run.status !== 'completed').map(run => ({
-      id: run.id, event: run.eventId, script: run.cursor.script, node: run.cursor.node,
-      source: run.occurrenceSource, status: run.status,
-      ...(run.waiting ? { waiting: run.waiting.encounter } : {}),
-    })) ?? [],
-    busy: director?.busy ?? false,
-  };
-}
-
-function playerDigest(member: { player: { level: number; health: number; maxHealth: number; mana: number; maxMana: number } } | undefined) {
-  return member ? { level: member.player.level, health: member.player.health, maxHealth: member.player.maxHealth,
-    mana: member.player.mana, maxMana: member.player.maxMana } : null;
-}
-
-function buildGmDigest(ctx: GmActionContext): Record<string, unknown> {
-  const { ports, session, campaign, director, log } = ctx;
-  const location = session.storyWorld.currentLocation;
-  const party = session.party;
-  return {
-    at: new Date().toISOString(),
-    runtime: ports.status?.() ?? {},
-    location: location ? { ...location, visit: session.storyWorld.visit } : null,
-    player: { classId: session.hero?.classId ?? null, ...playerDigest(session.hero) },
-    party: party ? {
-      controlled: party.controlledId,
-      active: party.activeIds,
-      members: party.activeIds.map(id => ({ id, ...playerDigest(memberOf(session, id)), alive: party.alive(id) })),
-    } : null,
-    money: session.money,
-    quests: questDigest(session, campaign),
-    world: worldDigest(session),
-    story: storyDigest(director),
-    ui: ports.ui?.() ?? null,
-    gm: { actions: log },
-  };
-}
-
-/** 上报端点单条限 12 KB：逐级裁剪最占体积的字段。 */
-function fitDigestEntry(entry: Record<string, unknown>): { entry: Record<string, unknown>; trimmed: boolean } {
-  const size = (value: unknown) => JSON.stringify(value).length;
-  if (size(entry) <= ENTRY_BUDGET) return { entry, trimmed: false };
-  const candidates: Record<string, unknown>[] = [];
-  const clone = structuredClone(entry) as Record<string, unknown>;
-  const gm = clone.gm as { actions: GmActionLogEntry[] };
-  const world = clone.world as Record<string, unknown>;
-  const quests = clone.quests as Record<string, unknown>;
-  const story = clone.story as Record<string, unknown>;
-  gm.actions = gm.actions.slice(-8); candidates.push(structuredClone(clone));
-  world.entities = (world.entities as unknown[]).length; candidates.push(structuredClone(clone));
-  world.flags = (world.flags as unknown[]).length;
-  world.choices = (world.choices as unknown[]).length; candidates.push(structuredClone(clone));
-  quests.active = (quests.active as unknown[]).length;
-  quests.ready = (quests.ready as unknown[]).length; candidates.push(structuredClone(clone));
-  story.lastCompleted = (story.lastCompleted as unknown[]).length; candidates.push(structuredClone(clone));
-  const fit = candidates.find(candidate => size(candidate) <= ENTRY_BUDGET);
-  return fit ? { entry: fit, trimmed: true } : { entry: candidates.at(-1)!, trimmed: true };
-}
-
-async function defaultGmReport(payload: unknown): Promise<boolean> {
-  if (typeof fetch !== 'function') return false;
-  try {
-    const response = await fetch(reportEndpoint(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    // 离线壳未注入远程地址时，同源端点仅作 204 占位。
-    if (response.ok && typeof location !== 'undefined'
-      && location.hostname === 'appassets.androidplatform.net'
-      && reportEndpoint() === DIAGNOSTICS_REPORT_PATH) return false;
-    return response.ok;
-  } catch { return false; }
 }
 
 function createCharacterGmActions(ctx: GmActionContext): Pick<
@@ -581,7 +480,7 @@ function createQuestAndWorldGmActions(ctx: GmActionContext): Pick<
     return { driven, count: encounters.length };
   };
 
-  const digest = () => buildGmDigest(ctx);
+  const digest = () => buildStatusDigest({ session, campaign, director, status: ports.status, ui: ports.ui, gmActions: log });
   return {
     digest,
     rescue: () => {
@@ -593,8 +492,11 @@ function createQuestAndWorldGmActions(ctx: GmActionContext): Pick<
     },
     completeCurrentQuest: (questId?: string) => run('completeCurrentQuest', [questId], () => {
       const waitingCombats = waitingStoryCombatState(session);
-      const activeList = questDigest(session, campaign).active;
-      let targetId = questId ?? session.currentQuest()?.id ?? waitingCombats.driven.values().next().value ?? activeList[0]?.id;
+      let firstActiveId: string | undefined;
+      for (const [id, state] of session.quests) {
+        if (state.status === 'active') { firstActiveId = id; break; }
+      }
+      let targetId = questId ?? session.currentQuest()?.id ?? waitingCombats.driven.values().next().value ?? firstActiveId;
       if (!questId && targetId && waitingCombats.encounters.length) {
         const current = session.definition(targetId);
         const wrapper = !!current && (current.completion === 'story' || current.goals.length === 0);
@@ -651,17 +553,7 @@ function createQuestAndWorldGmActions(ctx: GmActionContext): Pick<
     setDoubleSpeed: enabled => run('setDoubleSpeed', [enabled], () => ports.setSpeedMultiplier ? ports.setSpeedMultiplier(enabled ? 2 : 1) : { ok: true }),
     isDoubleSpeed: () => (ports.getSpeedMultiplier?.() ?? 1) > 1,
     actions: () => [...log],
-    report: async () => {
-      let result: GmResult;
-      try {
-        const { entry, trimmed } = fitDigestEntry(digest());
-        const payload = { version: DIAGNOSTIC_PAYLOAD_VERSION, entries: [{ id: `gm:${Date.now()}`, kind: 'gm-state', time: new Date().toISOString(), digest: entry }] };
-        const sent = await (ports.report ?? defaultGmReport)(payload);
-        result = sent ? { ok: true, ...(trimmed ? { reason: '已裁剪到上报上限' } : {}) } : { ok: false, reason: '上报端点不可用' };
-      } catch (error) { result = { ok: false, reason: error instanceof Error ? error.message : String(error) }; }
-      record('report', [], result);
-      return result;
-    },
+    report: () => runAsync('report', [], () => sendStatusReport({ kind: 'gm-state', digest: digest(), send: ports.report })),
   };
 }
 
