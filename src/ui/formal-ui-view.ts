@@ -82,6 +82,15 @@ export class FormalUiView implements GameUiView {
     if (this.app.ui.loadingState || this.app.ui.defeatState || (typeof window !== 'undefined' && window.innerHeight > window.innerWidth)) return this.modalView.key(event);
     return this.app.ui.choices ? this.choiceView.key(event) : this.surface.key(event);
   };
+  /**
+   * 菜单打开时 `key` 会让路，输入路由不能再声明独占：否则弹层把按键吞掉，
+   * 菜单又收不到，整场键盘谁都收不到。菜单关闭时按原有弹层规则独占。
+   */
+  modalExclusive = (): boolean => {
+    if (this.app.storyUI?.menuOpen) return false;
+    return this.app.ui.suspended || this.app.ui.worldRebuildCover || !!this.app.ui.defeatState
+      || !!this.app.ui.quest || !!this.app.ui.loadingState || !!this.app.ui.choices;
+  };
   resetInput(): void { this.scene.game?.events?.emit(UI_EVENTS.cancelInput); }
   update(): void { this.syncInstantMessage(); this.choiceView?.update(); }
   private syncInstantMessage(): void {

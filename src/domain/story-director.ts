@@ -51,6 +51,8 @@ export class StoryDirector {
   private deferManualTriggers = false;
   private manual = new AbortController();
   private readonly deferredTriggers: (() => void)[] = [];
+  private readonly deferredAutomaticRuns: (() => void)[] = [];
+  private automaticTriggersDeferred = false;
   private triggersHeld = false;
   private automaticEventFilter?: (event: StoryEvent) => boolean;
   private context?: StoryPlaybackContext;
@@ -187,6 +189,7 @@ export class StoryDirector {
       if (!this.restoring) {
         this.restorationVersion = session.restorationVersion;
         this.deferredTriggers.length = 0;
+        this.deferredAutomaticRuns.length = 0;
         this.deferManualTriggers = false;
         this.runtime.restore(session.runtimeState);
         this.recovery = undefined;
@@ -217,7 +220,7 @@ export class StoryDirector {
     const changes = this.eventWatcher.collectChanges(this.session);
     if (!dispatch || !changes.length || this.triggersHeld) return;
     const version = this.session.restorationVersion;
-    queueMicrotask(() => {
+    const run = () => queueMicrotask(() => {
       if (this.disposed || this.triggersHeld || this.session.restorationVersion !== version) return;
       for (const change of changes) {
         if (!this.eventWatcher.candidates(change.source, change.key).length) continue;
@@ -227,6 +230,8 @@ export class StoryDirector {
         });
       }
     });
+    if (this.automaticTriggersDeferred) this.deferredAutomaticRuns.push(run);
+    else run();
   }
 
   get busy(): boolean { return this.manualBusy || this.runtimeBusy || this.locked; }
@@ -289,6 +294,7 @@ export class StoryDirector {
   dispose(): void {
     this.disposed = true;
     this.deferredTriggers.length = 0;
+    this.deferredAutomaticRuns.length = 0;
     this.automaticEventFilter = undefined;
     this.unsubscribe();
     this.unsubscribeDefeats();
@@ -491,8 +497,17 @@ export class StoryDirector {
   holdTriggers(): void {
     this.triggersHeld = true;
     this.deferredTriggers.length = 0;
+    this.deferredAutomaticRuns.length = 0;
   }
   releaseTriggers(): void { this.triggersHeld = false; }
+
+  /** 打开菜单手动存档时暂挂自动剧情，菜单关闭后再补演，避免剧情在存档界面背后起演。 */
+  deferAutomaticTriggers(): void { this.automaticTriggersDeferred = true; }
+  resumeAutomaticTriggers(): void {
+    if (!this.automaticTriggersDeferred) return;
+    this.automaticTriggersDeferred = false;
+    for (const run of this.deferredAutomaticRuns.splice(0)) run();
+  }
   setAutomaticEventFilter(filter?: (event: StoryEvent) => boolean): void { this.automaticEventFilter = filter; }
   allowsAutomaticEvent(event: StoryEvent): boolean { return this.automaticEventFilter?.(event) !== false; }
 

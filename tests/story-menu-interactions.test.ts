@@ -4072,3 +4072,12 @@ test('external save updates automatically re-render an already open in-game load
   f.notifyExternalSaveChange();
   assert.equal(f.scene.buttons('跨页新档').length,1,'外部标签页落盘后已打开的读档页应立即重绘出可点击的新档');
 });
+
+test('关闭菜单时放行手动存档期间暂挂的自动剧情',t=>{
+  const f=fixture();t.after(f.cleanup);
+  let resumed=0;
+  (f.app as unknown as {director?:{resumeAutomaticTriggers():void}}).director={resumeAutomaticTriggers:()=>{resumed+=1;}};
+  f.menu.show('bag');
+  f.menu.close();
+  assert.equal(resumed,1,'菜单关闭后才补演暂挂的剧情');
+});

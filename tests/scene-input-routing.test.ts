@@ -218,7 +218,7 @@ function formalFixture(menuOpen = false) {
   const ui = {
     mode: 'game' as string, suspended: false, worldRebuildCover: false, keyBindingEditing: false,
     defeated: false, defeatState: undefined as { busy: boolean } | undefined, canSkip: false,
-    quest: undefined as unknown,
+    quest: undefined as unknown, choices: undefined as unknown,
     advance() { calls.push('advance'); },
     cancelDefeatConfirmation() { calls.push('cancel-defeat'); }
   };
@@ -229,6 +229,7 @@ function formalFixture(menuOpen = false) {
   const host=new FormalUiScene(app as never) as any;
   const scene = new FormalUiView(host,app as never,{} as never) as unknown as {
     key(event: FakeEvent): boolean;
+    modalExclusive(): boolean;
     bridgeKey(event: FakeEvent): void;
     surface: { key(event: FakeEvent): boolean };
     questPopup: { key(event: FakeEvent): void };
@@ -282,6 +283,22 @@ test('游戏内菜单打开时正式界面先让路，避免 Tab/Enter 被两层
   f.ui.canSkip = true;
   assert.equal(f.scene.key(press('Enter')), false);
   assert.deepEqual(f.calls, []);
+});
+
+test('菜单与剧情选项同时打开时按键交给菜单，不会两层都收不到', () => {
+  const f = formalFixture(true);
+  f.ui.choices = { prompt: '选择', options: [{ label: '确定', value: 'ok' }], choose() {} };
+  let menuReceived = 0;
+  f.app.inputRouter.register('modal', event => f.scene.key(event as unknown as FakeEvent), { exclusive: () => f.scene.modalExclusive() });
+  f.app.inputRouter.register('menu', () => { menuReceived += 1; return true; }, { exclusive: () => true });
+
+  assert.equal(f.scene.modalExclusive(), false, '菜单开着时弹层不独占键盘');
+  assert.equal(f.app.inputRouter.dispatch(press('Enter') as unknown as KeyboardEvent), true);
+  assert.equal(menuReceived, 1, '按键由可见的菜单处理');
+
+  f.app.storyUI.menuOpen = false;
+  assert.equal(f.scene.modalExclusive(), true, '菜单关闭后选项弹层恢复独占');
+  assert.equal(menuReceived, 1, '菜单没开不再收到按键');
 });
 
 test('正式界面场景只把原始按键桥接给 router', () => {

@@ -601,3 +601,23 @@ test('recoverWorld escalates a wait-only task into a rebuild after the open sett
   await recovering;
   assert.equal(restarts,1,'等待型任务结束后重建请求只排一次重建');
 });
+
+test('菜单打开时手动存档先暂挂自动剧情，菜单关闭后才由界面放行',async()=>{
+  const {WorldStoryProjectionSync}=await import('../src/scenes/world-story-projection.ts');
+  const order:string[]=[];
+  const host={
+    app:{pressureMode:false,ui:{},session:{hasLivingMember:true},storyUI:{menuOpen:true},
+      director:{deferAutomaticTriggers:()=>order.push('defer')}},
+    worldObjectsReady:true,destroyed:false,loadingWorld:false,
+    map:{id:'story-map',name:'剧情地图'},combat:{settleForSave:()=>order.push('settle')},
+    captureStoryWorld:()=>({location:{map:'story-map',x:0,y:0,facing:'south'},generatedEntities:[]}),
+  };
+  const sync=new WorldStoryProjectionSync(host as never);
+  assert.equal(sync.captureSaveWorld().ok,true);
+  assert.deepEqual(order,['defer','settle'],'先暂挂剧情触发再结算击杀，存档照常返回');
+
+  (host.app.storyUI as {menuOpen:boolean}).menuOpen=false;
+  order.length=0;
+  assert.equal(sync.captureSaveWorld().ok,true);
+  assert.deepEqual(order,['settle'],'菜单没开时不暂挂剧情');
+});

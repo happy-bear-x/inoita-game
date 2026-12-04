@@ -5,6 +5,7 @@ import test from 'node:test';
 import type { Campaign } from '../src/domain/campaign.ts';
 import type { CampaignQuest } from '../src/domain/campaign.ts';
 import type { StoryNode } from '../src/domain/story-graph.ts';
+import type { StoryEvent } from '../src/domain/story-graph.ts';
 import type { StoryPresentationPort, StoryStage } from '../src/domain/story-performance.ts';
 import type { StoryPlayerState } from '../src/domain/story-interface.ts';
 import { Session } from '../src/domain/session.ts';
@@ -17,10 +18,10 @@ const stage:StoryStage={type:'stage',map:base.start.map,x:base.start.x,y:base.st
 const node=(id:string,commands:StoryNode['commands']=[],exit:StoryNode['exit']={type:'end'}):StoryNode=>({id,presentation:[],commands,exit});
 const quest=(id:string,patch:Partial<CampaignQuest>={}):CampaignQuest=>({id,title:id,description:id,giver:'npc',
   guidance:{available:'offer',active:'continue'},goals:[],completion:'talk',progressText:'continue',completeText:'thanks',...patch});
-function harness(nodes:StoryNode[],presentation?:StoryPresentationPort,world?:StoryWorldPort,quests:CampaignQuest[]=[],player?:StoryPlayerState){
+function harness(nodes:StoryNode[],presentation?:StoryPresentationPort,world?:StoryWorldPort,quests:CampaignQuest[]=[],player?:StoryPlayerState,events:StoryEvent[]=[{id:'demo-event',source:'start',script:'demo'}]){
   const campaign:Campaign={...structuredClone(base),quests:[...structuredClone(base.quests),...quests],
     scripts:{...structuredClone(base.scripts),demo:{entry:nodes[0].id,nodes}},
-    events:[{id:'demo-event',source:'start',script:'demo'}]};
+    events};
   const session=new Session(campaign,player),locks:boolean[]=[];
   const ui:StoryUI={async dialogue(){},async choice(_prompt,options){return options[0];},async questPopup(){},closeDialogue(){},skipDialogue(){}};
   const director=new StoryDirector(campaign,session,ui,value=>locks.push(value),presentation,world);
@@ -538,4 +539,23 @@ test('the latest completed encounter still triggers its battle event after older
   assert.equal(session.storyWorld.encounter('run-1:guards')?.status,'won');
   assert.equal(session.storyWorld.hasFlag('guards-played'),true,'最近完成遭遇的 battle 触发仍然可见');
   director.dispose();
+});
+
+test('存档期间暂挂的自动剧情等菜单关闭后再补演',async()=>{
+  const line=node('line');
+  line.presentation=[{type:'dialogue',speaker:'npc',actor:null,text:'补演'}];
+  let begins=0;
+  const presentation:StoryPresentationPort={begin(){},async execute(){},async finish(){},async release(){}};
+  const h=harness([line],presentation,undefined,[quest('probe-quest')],undefined,[
+    {id:'probe-event',source:'quest',key:'probe-quest',script:'demo'},
+  ]);
+  h.director.onPresentationStarted=()=>{begins+=1;};
+  h.director.deferAutomaticTriggers();
+  assert.equal(h.session.accept('probe-quest'),true);
+  for(let index=0;index<8;index++)await tick();
+  assert.equal(begins,0,'菜单打开期间自动剧情不得在背后起演');
+  h.director.resumeAutomaticTriggers();
+  for(let index=0;index<20&&begins===0;index++)await tick();
+  assert.equal(begins,1,'菜单关闭后补演一次暂挂的剧情');
+  h.director.dispose();
 });

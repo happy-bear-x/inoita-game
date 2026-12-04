@@ -413,6 +413,7 @@ export class StoryUI {
     surfaces.hideMenuSurfaces();
     this.app.ui.resetInput(); this.app.ui.lock(false, 'story-menu');
     if (this.loadReturnToDefeat) { this.loadReturnToDefeat = false; if (this.app.ui.defeated) this.app.ui.revealDefeat(); }
+    this.app.director?.resumeAutomaticTriggers();
   }
 
   private requestStoryJump(plan: QuestStartPlan): void {

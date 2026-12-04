@@ -272,6 +272,9 @@ export class WorldStoryProjectionSync {
       globalThis.storyDiagnostics?.record('save-refused-no-survivor', { map: host.map!.id });
       return { ok: false, reason: 'no-survivors' };
     }
+    // 手动存档时菜单仍开着：结算击杀会排进自动剧情触发，若此刻起演会被菜单挡在背后。
+    // 暂挂到菜单关闭再补演，存档本身照常结算并落盘。
+    if (host.app.storyUI?.menuOpen) host.app.director.deferAutomaticTriggers();
     host.combat?.settleForSave();
     return { ok: true, map: { id: host.map!.id, name: host.map!.name }, world: host.captureStoryWorld(false) };
   }

@@ -29,8 +29,7 @@ export class FormalUiScene extends Phaser.Scene implements GameUiView {
     window.addEventListener('keydown', this.bridgeKey);
     const unregister = this.app.inputRouter.register('modal', event => view.key(event), {
       active: () => this.app.ui.mode === 'game',
-      exclusive: () => this.app.ui.suspended || this.app.ui.worldRebuildCover || !!this.app.ui.defeatState
-        || !!this.app.ui.quest || !!this.app.ui.loadingState || !!this.app.ui.choices
+      exclusive: () => view.modalExclusive(),
     });
     this.game.canvas.addEventListener('pointercancel', cancel);
     this.events.once('shutdown', () => {

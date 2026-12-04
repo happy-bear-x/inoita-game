@@ -136,6 +136,8 @@ export interface StoryContext {
   readonly campaign: Campaign;
   readonly session: Session;
   readonly director: StoryDirector;
+  /** 菜单可见性：手动存档期间据此暂挂自动剧情，等菜单关闭再补演。 */
+  readonly storyUI?: { readonly menuOpen: boolean };
   readonly content: Pick<ContentLoader, 'map' | 'drops' | 'springs' | 'shopEquipment' | 'wardrobePoses'>;
   readonly companions: CompanionCatalog;
   /** 玩家侧全部战斗视觉资源在首次进游戏时加载并常驻，避免战斗与入队时现场加载。 */
@@ -166,6 +168,8 @@ export interface StoryUIContext {
   pausePressure?: (paused: boolean) => void;
   readonly inputRouter: InputRouter;
   readonly domUi?: DomUi;
+  /** 菜单关闭时放行手动存档期间暂挂的自动剧情。 */
+  readonly director?: Pick<StoryDirector, 'resumeAutomaticTriggers'>;
   /** 商店装备表按需加载（生产内容包与 shops.json 分开）。 */
   readonly content: Pick<ContentLoader, 'shopEquipment'>;
   readonly controlLayout: ControlLayoutPreferences;
