@@ -290,7 +290,8 @@ export class ControlLayoutEditor {
         if (this.scaleDrag?.id === id) { this.updateScale(pointer); return; }
         const drag = this.drags.get(id); if (!drag || drag.pointer.id !== pointer.id) return;
         drag.point = normalizeControlPosition(drag.viewport, id, { x, y }, drag.positions, drag.moveSize, drag.placement);
-        const position = resolveControlLayout(drag.viewport, { ...drag.positions, [id]: drag.point }, drag.moveSize)[id];
+        const point = { ...drag.point, scale: drag.placement.userScale };
+        const position = resolveControlLayout(drag.viewport, { ...drag.positions, [id]: point }, drag.moveSize)[id];
         drag.placement = position;
         if (this.placements) this.placements[id] = position;
         object.setPosition(position.x, position.y);
