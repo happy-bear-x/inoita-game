@@ -23,7 +23,7 @@ import { KeyBindingPreferences } from '../src/application/key-bindings.ts';
 class Element extends EventTarget {
   style: Record<string, string> = {};
   dataset: Record<string, string> = {};
-  hidden = false; removed = false; src = ''; textContent = '';
+  hidden = false; removed = false; src = ''; textContent = ''; className = '';
   children: Element[] = [];
   captures = new Set<number>();
   attributes = new Map<string, string>();
@@ -288,12 +288,16 @@ test('DOM minimap combines terrain, keeps native marker sizes and reuses or remo
   try {
     const assets = new DomAssets({ image: async () => ({ width: 22, height: 20 }), atlas: async () => ({ frames: {} }) });
     const files = Object.fromEntries(MINIMAP_ASSETS.map(part => [part, `${part}.png`]));
-    const map = { id: 'test', columns: 3, rows: 3, tileSize: 16, blocked: [true, true, false, false, false, false, true, false, true], exits: [] } as unknown as WorldMap;
+    const map = { id: 'test', name: '测试地图', columns: 3, rows: 3, tileSize: 16, blocked: [true, true, false, false, false, false, true, false, true], exits: [] } as unknown as WorldMap;
     const errors: unknown[] = [];
     const view = new DomMinimap(h.parent, map, files, error => errors.push(error), assets);
     view.layout({ width: 960, height: 640, insets: { left: 4, top: 2, right: 0, bottom: 0 } });
     view.visible(true);
     const root = view.element as unknown as Element;
+    const name = root.children.find(child => child.className === 'dom-label')!;
+    assert.equal(name.textContent, '测试地图', '地图名作为独立文本节点挂在缩略图下');
+    assert.equal(name.style.top, `${view.height + 2}px`, '地图名位于画框下方');
+    assert.ok(root.children.indexOf(name) < root.children.length - 1, '地图名先于玩家标记挂载，玩家仍是最后一个子节点');
     assert.equal(root.children[0].children.length, 2, '地形按通行状态合成两条路径');
     view.updateTasks([{ id: 'quest', x: 16, y: 32, status: 'available' }]);
     const task = root.children.at(-1)!;

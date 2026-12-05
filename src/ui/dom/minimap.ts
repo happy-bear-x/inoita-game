@@ -58,6 +58,10 @@ export class DomMinimap extends DomComponent {
     for (const exit of minimapExits(map.exits)) {
       const point = this.project(exit, 4); this.image('exit', point.x, point.y);
     }
+    const name = new DomComponent(this);
+    name.element.className = 'dom-label';
+    name.element.textContent = map.name;
+    Object.assign(name.element.style, { left: '0px', top: `${this.height + 2}px`, fontSize: '15px', lineHeight: '1.2' });
     this.player = this.image('player', 0, 0);
     this.visible(false);
   }
