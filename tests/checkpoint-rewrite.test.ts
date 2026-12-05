@@ -392,7 +392,7 @@ test('AutoSaver.watchQuests and WorldScene.noticeQuestChanges stay silent across
   let autoSaveRequests = 0;
   const saver = new AutoSaver<SaveGame>({
     capture: () => undefined,
-    write() {},
+    writeAsync: async () => {},
     enabled: () => true,
   });
   saver.request = () => { autoSaveRequests++; };

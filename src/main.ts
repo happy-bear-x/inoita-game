@@ -119,7 +119,6 @@ const autoSave = new SessionAutoSaveController({
   app,
   inCombat: () => worldScene()?.inCombat ?? false,
   thumbnails: {
-    latest: () => saveThumbnails.latest,
     capture: () => saveThumbnails.capture(app.game),
     reset: () => saveThumbnails.reset(),
   },
@@ -323,9 +322,12 @@ function boot(): void {
       isAlreadySuspended: () => app.suspended,
       flushForBackground: () => {
         app.storyUI.flushPendingSave();
-        autoSave.flushForBackground();
+        autoSave.pause();
       },
-      onResumeFromBackground: () => { void app.saves.refresh?.(); },
+      onResumeFromBackground: () => {
+        autoSave.resume();
+        void app.saves.refresh?.();
+      },
       setUiSuspended: suspended => ui.suspend(suspended),
       hasLockOwner: owner => ui.lockOwners.includes(owner),
       currentScene: () => pauseCoordinator.port(currentScene()),

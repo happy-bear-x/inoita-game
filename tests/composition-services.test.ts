@@ -20,7 +20,6 @@ import {
 import { StoryApp } from '../src/app.ts';
 import { attachGmSessionBridge, detachGmSessionBridge } from '../src/gm-session-bridge.ts';
 import type { StatusReportResult } from '../src/application/status-report.ts';
-import { AutoSaver } from '../src/application/auto-save.ts';
 import { RuntimeDiagnosticsController } from '../src/application/runtime-diagnostics.ts';
 import { SessionAutoSaveController } from '../src/application/session-auto-save.ts';
 import type { StoryWorldViewSnapshot } from '../src/application/world-snapshot.ts';
@@ -53,7 +52,7 @@ function withDiagnostics<T>(
   });
 }
 
-test('SessionAutoSaveController discards stale async screenshot writes and allows background sync flush', async () => {
+test('SessionAutoSaveController discards stale async screenshot writes', async () => {
   const { headlessContent } = await import('./helpers/story-playthrough.ts');
   const { campaign, world, items, battle, stats, storyClasses, companions } = headlessContent;
   const session = newStorySession(campaign, world.actors[campaign.start.actor], storyClasses.classes[0]!,
@@ -64,7 +63,6 @@ test('SessionAutoSaveController discards stale async screenshot writes and allow
   let onCaptureStarted: (() => void) | undefined;
   let nowValue = 1000;
   let storyJumpActive = false;
-  let latestThumbnail: string | undefined = 'data:image/jpeg;base64,PREVIOUS';
   let resetCalls = 0;
 
   const menuPanels = parseMenuPanels(readContent('menu-panels'));
@@ -93,7 +91,6 @@ test('SessionAutoSaveController discards stale async screenshot writes and allow
   const controller = new SessionAutoSaveController({
     app,
     thumbnails: {
-      latest: () => latestThumbnail,
       capture: () => new Promise(resolve => {
         resolveScreenshot = resolve;
         onCaptureStarted?.();
@@ -104,9 +101,6 @@ test('SessionAutoSaveController discards stale async screenshot writes and allow
   });
 
   controller.start(session);
-  controller.flushForBackground();
-  assert.equal(writes.length, 1);
-  assert.equal(writes[0]!.summary.screenshot, 'data:image/jpeg;base64,PREVIOUS');
 
   nowValue = 4000;
   const firstCaptureStarted = new Promise<void>(resolve => { onCaptureStarted = resolve; });
@@ -117,7 +111,7 @@ test('SessionAutoSaveController discards stale async screenshot writes and allow
   assert.equal(resetCalls, 2);
   resolveScreenshot!('data:image/jpeg;base64,LATE');
   await staleFlush;
-  assert.equal(writes.length, 1);
+  assert.equal(writes.length, 0);
 
   controller.start(session);
   nowValue = 7000;
@@ -128,24 +122,23 @@ test('SessionAutoSaveController discards stale async screenshot writes and allow
   storyJumpActive = true;
   resolveScreenshot!('data:image/jpeg;base64,JUMPING');
   await pendingFlush;
-  assert.equal(writes.length, 1);
+  assert.equal(writes.length, 0);
 
   storyJumpActive = false;
   nowValue = 10_000;
-  latestThumbnail = undefined;
   const thirdCaptureStarted = new Promise<void>(resolve => { onCaptureStarted = resolve; });
   controller.request();
   const validFlush = controller.current!.flush();
   await thirdCaptureStarted;
   resolveScreenshot!('data:image/jpeg;base64,FRESH');
   await validFlush;
-  assert.equal(writes.length, 2);
-  assert.equal(writes[1]!.summary.screenshot, 'data:image/jpeg;base64,FRESH');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0]!.summary.screenshot, 'data:image/jpeg;base64,FRESH');
 
   controller.stop();
 });
 
-test('SessionAutoSaveController forbids auto-save during combat (including mid-screenshot and background flush) without affecting SessionCheckpoint', async () => {
+test('SessionAutoSaveController forbids auto-save during combat (including mid-screenshot) without affecting SessionCheckpoint', async () => {
   const { headlessContent } = await import('./helpers/story-playthrough.ts');
   const { campaign, world, items, battle, stats, storyClasses, companions } = headlessContent;
   const session = newStorySession(campaign, world.actors[campaign.start.actor], storyClasses.classes[0]!,
@@ -189,7 +182,6 @@ test('SessionAutoSaveController forbids auto-save during combat (including mid-s
     app,
     inCombat: () => inCombat,
     thumbnails: {
-      latest: () => 'data:image/jpeg;base64,PREV',
       capture: () => new Promise(resolve => {
         resolveScreenshot = resolve;
         onCaptureStarted?.();
@@ -201,7 +193,6 @@ test('SessionAutoSaveController forbids auto-save during combat (including mid-s
 
   controller.start(session);
   controller.current!.flush();
-  controller.flushForBackground();
   assert.equal(writes.length, 0);
   assert.equal(captureCalls, 0);
   assert.equal(checkpoint.capture(session, { mapId: campaign.start.map, mapName: '城镇', savedAt: 1000 }, worldSnapshot), true);
@@ -864,42 +855,4 @@ test('createScenePauseCoordinator deduplicates same-frame and already-paused cal
   for (const event of ['pause', 'resume', 'shutdown', 'sleep', 'wake', 'destroy']) {
     assert.equal(listeners.get(event)?.size ?? 0, 0, `销毁后应清掉 ${event} 监听`);
   }
-});
-
-test('AutoSaver.flushForBackground preserves queued debounce/retry timers when skipped by lock or unready world', async t => {
-  let locked = true;
-  let readyGame: SaveGame<{ id: string }> | undefined = {
-    format: 1,
-    summary: { classId: 'x', className: 'x', portrait: 'x', level: 1, mapId: 'm', mapName: 'm' },
-    session: {} as never,
-    world: { id: 'auto' },
-  };
-  const writes: string[] = [];
-  const saver = new AutoSaver<{ id: string }>({
-    enabled: () => true,
-    locked: () => locked,
-    capture: () => readyGame,
-    write: game => { writes.push(game.world.id); },
-  }, { debounceMs: 10, retryMs: 10, minGapMs: 0 });
-  t.after(() => saver.stop());
-
-  saver.request();
-  saver.flushForBackground();
-  assert.deepEqual(writes, []);
-  locked = false;
-  await new Promise(resolve => setTimeout(resolve, 35));
-  assert.deepEqual(writes, ['auto'], '解锁后应补写先前排队的自动存档');
-
-  readyGame = undefined;
-  saver.request();
-  saver.flushForBackground();
-  assert.equal(writes.length, 1);
-  readyGame = {
-    format: 1,
-    summary: { classId: 'x', className: 'x', portrait: 'x', level: 1, mapId: 'm', mapName: 'm' },
-    session: {} as never,
-    world: { id: 'auto-2' },
-  };
-  await new Promise(resolve => setTimeout(resolve, 35));
-  assert.deepEqual(writes, ['auto', 'auto-2'], '世界就绪后应补写先前排队的自动存档');
 });

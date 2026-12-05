@@ -4,10 +4,8 @@ import type { Session } from '../domain/session.ts';
 interface AutoSavePorts<World = unknown> {
   /** 世界还没就绪（换图、未进图）时返回 undefined，这一次就不写。 */
   capture(): SaveGame<World> | undefined;
-  /** 同步写自动槽；页面即将隐藏等不能等下一帧的路径用它。 */
-  write(game: SaveGame<World>): void;
-  /** 常规写自动槽：允许先截存档缩略图再写；不提供时退回同步 `write`。 */
-  writeAsync?(game: SaveGame<World>, isLatest: () => boolean): Promise<void>;
+  /** 写自动槽：先截存档缩略图再写。 */
+  writeAsync(game: SaveGame<World>, isLatest: () => boolean): Promise<void>;
   /** 只在游戏进行中启用；标题页和职业选择页没有可存的世界。 */
   enabled(): boolean;
   /** 演出或菜单锁着时不抢写，等解锁后再写。 */
@@ -63,29 +61,7 @@ export class AutoSaver<World = unknown> {
     this.waiting = false;
     this.lastWrite = now;
     const sequence = ++this.writeSequence;
-    if (this.ports.writeAsync) {
-      void this.ports.writeAsync(game, () => sequence === this.writeSequence).catch(error => console.warn('自动存档写入失败', error));
-      return;
-    }
-    try { this.ports.write(game); }
-    catch (error) { console.warn('自动存档写入失败', error); }
-  }
-
-  /**
-   * 页面即将隐藏、进程可能被系统回收时同步写一次。
-   * 跳过去抖与最小间隔，也不安排重试；调用方负责在进入挂起状态之前调用。
-   */
-  flushForBackground(): void {
-    if (!this.ports.enabled()) return;
-    if (this.ports.locked?.() ?? false) return;
-    const game = this.ports.capture();
-    if (!game) return;
-    if (this.debounce) { clearTimeout(this.debounce); this.debounce = undefined; }
-    this.waiting = false;
-    this.lastWrite = this.ports.now?.() ?? Date.now();
-    this.writeSequence++;
-    try { this.ports.write(game); }
-    catch (error) { console.warn('自动存档写入失败', error); }
+    void this.ports.writeAsync(game, () => sequence === this.writeSequence).catch(error => console.warn('自动存档写入失败', error));
   }
 
   /**
@@ -125,12 +101,17 @@ export class AutoSaver<World = unknown> {
     this.interval = setInterval(() => this.request(), intervalMs);
   }
 
-  stop(): void {
-    this.writeSequence++;
+  /** 页面挂起时暂停：取消待写与重试计时，不写盘。`stop()` 额外作废在途写入。 */
+  pause(): void {
     this.stopTimer();
     if (this.debounce) clearTimeout(this.debounce);
     this.debounce = undefined;
     this.waiting = false;
+  }
+
+  stop(): void {
+    this.writeSequence++;
+    this.pause();
   }
 
   private retry(): void {

@@ -1,4 +1,4 @@
-import { AUTO_SAVE_SLOT, type SaveGame, type SaveSlots } from '../domain/save-game.ts';
+import { AUTO_SAVE_SLOT, type SaveSlots } from '../domain/save-game.ts';
 import type { WorldIndex } from '../domain/content.ts';
 import type { MenuPanels } from '../domain/menu-panels.ts';
 import type { Session } from '../domain/session.ts';
@@ -9,7 +9,6 @@ import { captureSessionSave } from './saved-game.ts';
 import type { SaveWorldResult, StoryWorldViewSnapshot } from './world-snapshot.ts';
 
 export interface AutoSaveThumbnailPort {
-  latest(): string | undefined;
   capture(): Promise<string | undefined>;
   reset(): void;
 }
@@ -37,7 +36,7 @@ export interface SessionAutoSaveHost {
 }
 
 /**
- * 自动存档控制器：进图、剧情事件完成、任务接取/完成、定时与切后台共享同一代次守卫，
+ * 自动存档控制器：进图、剧情事件完成、任务接取/完成与定时共享同一代次守卫，
  * 避免切局或异步截图期间把旧会话快照写入自动槽。
  */
 export class SessionAutoSaveController {
@@ -58,8 +57,14 @@ export class SessionAutoSaveController {
     this.saver?.request();
   }
 
-  flushForBackground(): void {
-    this.saver?.flushForBackground();
+  /** 页面挂起时暂停自动存档：取消待写请求，不写盘。 */
+  pause(): void {
+    this.saver?.pause();
+  }
+
+  /** 回到前台后重新开始 5 分钟定时。 */
+  resume(): void {
+    this.saver?.start();
   }
 
   stop(): void {
@@ -76,20 +81,6 @@ export class SessionAutoSaveController {
     const { app, thumbnails } = this.host;
     const now = this.host.now ?? (() => performance.now());
     const generation = this.generation;
-    const writeSlot = (mode: 'sync' | 'async', game: SaveGame<StoryWorldViewSnapshot>, started = now()): void => {
-      try {
-        app.saves.write(AUTO_SAVE_SLOT, game);
-        globalThis.storyDiagnostics?.record(
-          'save',
-          { slot: 'auto', mode, elapsedMs: Math.round((now() - started) * 10) / 10 },
-          false,
-        );
-      } catch (error) {
-        globalThis.storyDiagnostics?.record('save-error', { slot: 'auto', mode, error });
-        throw error;
-      }
-    };
-
     const isDeferred = (): boolean => app.locked || !!app.director?.busy || !!this.host.inCombat?.();
     const saver = new AutoSaver<StoryWorldViewSnapshot>({
       enabled: () => app.mode === 'game' && !app.suspended && !!app.session && !app.pressureMode && !app.storyJumpActive,
@@ -100,13 +91,8 @@ export class SessionAutoSaveController {
           storyClasses: app.storyClasses,
           menuPanels: app.menuPanels,
           captureSaveWorld: app.captureSaveWorld,
-        }, thumbnails.latest());
+        });
         return captured.ok ? captured.record : undefined;
-      },
-      write: game => {
-        if (generation === this.generation && app.session === session && app.mode === 'game' && !isDeferred()) {
-          writeSlot('sync', game);
-        }
       },
       writeAsync: async (game, isLatest) => {
         const started = now();
@@ -124,7 +110,7 @@ export class SessionAutoSaveController {
           await app.saves.flush?.(AUTO_SAVE_SLOT);
           globalThis.storyDiagnostics?.record(
             'save',
-            { slot: 'auto', mode: 'async', elapsedMs: Math.round((now() - started) * 10) / 10 },
+            { slot: 'auto', mode: 'async', elapsedMs: Math.round((now() - started) * 10) / 10, hasScreenshot: !!game.summary.screenshot },
             false,
           );
         } catch (error) {

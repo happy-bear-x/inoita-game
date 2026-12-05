@@ -15,12 +15,12 @@ function harness(options:{enabled?:boolean;locked?:boolean;game?:SaveGame<{id:st
     enabled:()=>state.enabled,
     locked:()=>state.locked,
     capture:()=>state.game,
-    write:game=>{ if(state.writeThrows)throw new Error('存储已满'); writes.push(game); },
+    writeAsync:async game=>{ if(state.writeThrows)throw new Error('存储已满'); writes.push(game); },
   },{debounceMs:5,retryMs:5,minGapMs:0});
   return {saver,writes,state};
 }
 
-test('a pending screenshot cannot overwrite a newer background save',async()=>{
+test('a stale async screenshot write is discarded when a newer save starts',async()=>{
   let current=save('before');
   let finishScreenshot!:()=>void;
   const screenshot=new Promise<void>(resolve=>{finishScreenshot=resolve;});
@@ -29,12 +29,11 @@ test('a pending screenshot cannot overwrite a newer background save',async()=>{
   const saver=new AutoSaver({
     enabled:()=>true,
     capture:()=>current,
-    write:game=>{writes.push(game.world.id);},
     writeAsync:(game,isLatest)=>pending=screenshot.then(()=>{if(isLatest())writes.push(game.world.id);}),
   },{minGapMs:0});
   saver.flush();
   current=save('after');
-  saver.flushForBackground();
+  saver.flush();
   finishScreenshot();
   await pending;
   assert.deepEqual(writes,['after']);
@@ -97,27 +96,27 @@ test('stop cancels a pending write',async ()=>{
   assert.equal(f.writes.length,0);
 });
 
-test('background flush writes immediately and cancels the queued write',async t=>{
-  const f=harness();t.after(()=>f.saver.stop());
+test('pause cancels a pending write without saving',async()=>{
+  const f=harness();
   f.saver.request();
-  f.saver.flushForBackground();
-  assert.equal(f.writes.length,1,'页面隐藏时同步写一次');
+  f.saver.pause();
   await wait(20);
-  assert.equal(f.writes.length,1,'排队中的那次不会重复写');
+  assert.equal(f.writes.length,0,'页面挂起时不写自动存档');
+  f.saver.stop();
 });
 
-test('background flush respects disabled, locked and not-ready states',()=>{
-  const disabled=harness({enabled:false});
-  disabled.saver.flushForBackground();
-  assert.equal(disabled.writes.length,0,'不可存档时不写');
-
-  const locked=harness({locked:true});
-  locked.saver.flushForBackground();
-  assert.equal(locked.writes.length,0,'演出或菜单锁着时不写');
-
-  const notReady=harness({game:undefined});
-  notReady.saver.flushForBackground();
-  assert.equal(notReady.writes.length,0,'世界没就绪时不写');
+test('resume restarts the timer from the moment the page returns',async t=>{
+  const f=harness();t.after(()=>f.saver.stop());
+  f.saver.start(10);
+  await wait(30);
+  assert.ok(f.writes.length>=1,'定时存档正常触发');
+  f.saver.pause();
+  const count=f.writes.length;
+  await wait(20);
+  assert.equal(f.writes.length,count,'暂停后不再写');
+  f.saver.start(1000);
+  await wait(25);
+  assert.equal(f.writes.length,count,'回前台重新计时，不补跑挂起期间的定时');
 });
 
 test('the timer writes on its own schedule',async t=>{

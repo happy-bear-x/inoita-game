@@ -14,7 +14,7 @@
 - **Phaser 隔离与端口先行**：仅 `game-audio.ts` 与 `game-timing.ts` 允许引入 `phaser`；目录内严禁运行时引入 `debug/`；新增跨层能力先在 `ports.ts` 定义接口并由 `src/app.ts` 注入；本机 WebStorage 读写统一经 `device-storage.ts`（仅 `save-storage.ts` 保留旧档迁移例外）。
 - **单一校验与生产哨兵**：新增内容字段先在 `content-validation.ts` 定口径；生产环境凭 `content-manifest.json` 核验版本与顶层键（不匹配直接提示刷新，不静默降级、不重算整包哈希），开发/测试/`?gm` 走完整三层校验。
 - **服务地址与旁路隔离**：云存档和诊断地址只能取自 `endpoints.ts`（禁硬编码域名）；云存档构造不联网、错误全部结果化，热更新无原生桥时静默跳过，均不得抛错阻断菜单或主循环。
-- **自动存档与键盘保护**：常规自动存档走 `writeAsync` 等截图，切后台 `flushForBackground` 同步落盘并用序号防旧截图倒灌；键盘只桥接一次进 `input-router.ts`（`text-input > modal > menu > dialogue > world`），`page-interaction-guard.ts` 拦截缩放/长按时必须放行原生输入框。
+- **自动存档与键盘保护**：自动存档只走 `writeAsync`，写盘前截当前画面；切后台或竖屏不写自动存档，挂起时暂停自动存档器并取消待写请求，回前台重新开始 5 分钟计时；手动存档的待提交记录仍在挂起前冲刷；键盘只桥接一次进 `input-router.ts`（`text-input > modal > menu > dialogue > world`），`page-interaction-guard.ts` 拦截缩放/长按时必须放行原生输入框。
 - **帧回调零分配与音频防重入**：每帧诊断仅允许 `FrameStats.frame` 做整数统计，禁止建对象或读场景状态；Phaser 声音实例只在自然播完路径 `destroy()`，严禁在 `stop` 回调内重入销毁。
 
 ## 关联 Wiki 与验证

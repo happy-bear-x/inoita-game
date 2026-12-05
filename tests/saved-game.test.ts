@@ -31,7 +31,7 @@ test('each class restores into a fresh candidate and retains its destination, re
   }
 });
 
-test('未创建菜单时，切到后台仍能保存当前职业和地图并读回',()=>{
+test('未创建菜单时也能捕获当前职业和地图并存回',()=>{
   const {session,map,world}=prepareSavedGame(record(1),content);
   const source={storyClasses:content.storyClasses,menuPanels:read<MenuPanels>('menu-panels'),
     captureSaveWorld:()=>({ok:true as const,map,world})};
@@ -42,9 +42,9 @@ test('未创建菜单时，切到后台仍能保存当前职业和地图并读�
       const captured=captureSessionSave(session,content.world,source);
       return captured.ok?captured.record:undefined;
     },
-    write:game=>writes.push(game),
+    writeAsync:async game=>{writes.push(game);},
   });
-  saver.flushForBackground();
+  saver.flush();
   assert.equal(writes.length,1);
   const saved=writes[0];
   assert.equal(saved.summary.classId,session.hero!.classId);

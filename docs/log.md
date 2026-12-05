@@ -4,6 +4,15 @@
 
 ---
 
+## [2026-12-05] fix | 自动存档不再在切后台或竖屏时写入
+
+- **挂起与回前台（`src/application/auto-save.ts`、`src/application/session-auto-save.ts`、`src/main.ts`）**：删除 `flushForBackground` 同步写盘；挂起时暂停自动存档器并取消待写与重试计时，回前台重新开始 5 分钟定时。切后台、切竖屏与 resize 不再写自动槽，也不再刷新 `savedAt`。
+- **截图（`src/application/session-auto-save.ts`）**：自动存档只走 `writeAsync`，写盘前截当前画面，摘要不再携带上一张截图；同步写端口 `write` 随后台冲刷一起删除。
+- **保留手动存档兜底**：挂起前仍先冲刷待提交的手动存档。
+- 同步更新 [save-and-cloud.md](save-and-cloud.md) 与 `src/application/AGENTS.md`，测试改为覆盖暂停取消待写、回前台重新计时和战斗期禁写。
+
+---
+
 ## [2026-12-05] refactor | 镜像朝向改为显式内容标记与实时演员状态
 
 - **内容字段（`src/domain/content.ts`、`src/application/validation-primitives.ts`、`src/application/world-campaign-validation.ts`）**：新增 `ActorDefinition.sharedFacingArt`，显式声明四个朝向复用同一张贴图；`parseWorld` 校验它与东西向 `idle`/`walk` clip 一致。`public/content/world.json` 的 73 个同图演员补上标记。
