@@ -10,7 +10,6 @@ export interface MinimapTask extends Point { id: string; status: 'available' | '
 export interface MinimapInteraction extends Point { id: string }
 interface Marker { image: DomImage; file: string; x: number; y: number }
 const MINIMAP_FRAME_INSET = 3;
-const MINIMAP_DISPLAY_SCALE = 0.75;
 const BLOCKED_TERRAIN_ALPHA = 180 / 255, WALKABLE_TERRAIN_ALPHA = 130 / 255;
 
 export class DomMinimap extends DomComponent {
@@ -28,13 +27,11 @@ export class DomMinimap extends DomComponent {
   private placed = { x: 0, y: 0, scale: 1 };
   readonly width: number;
   readonly height: number;
-  readonly displayHeight: number;
   constructor(parent: HTMLElement, map: WorldMap, files: Record<string, string>, failed: (error: unknown) => void, assets = domAssets) {
     super(parent); this.map = map; this.files = files; this.failed = failed; this.assets = assets;
     this.cellSize = minimapCellSize(map.columns, map.rows);
     const width = map.columns * this.cellSize, height = map.rows * this.cellSize;
     this.width = width + 6; this.height = height + 7;
-    this.displayHeight = this.height * MINIMAP_DISPLAY_SCALE;
     this.rect({ x: 0, y: 0, width: this.width, height: this.height });
     const terrain = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     terrain.setAttribute('viewBox', `0 0 ${width} ${height}`);
@@ -78,7 +75,7 @@ export class DomMinimap extends DomComponent {
     return { x: at.x + MINIMAP_FRAME_INSET, y: at.y + MINIMAP_FRAME_INSET - lift };
   }
   layout(viewport: ControlViewport): void {
-    const scale = uiUnitScale(viewport.width, viewport.height) * MINIMAP_DISPLAY_SCALE;
+    const scale = uiUnitScale(viewport.width, viewport.height);
     this.placed = { x: viewport.insets.left + 12, y: viewport.insets.top, scale };
     this.playerCellX = Number.NaN; this.playerCellY = Number.NaN;
     Object.assign(this.element.style, { left: `${this.placed.x}px`, top: `${this.placed.y}px`, transformOrigin: '0 0', transform: `scale(${scale})` });
