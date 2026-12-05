@@ -4,6 +4,15 @@
 
 ---
 
+## [2026-12-06] fix | 调试任务按剧情事件排序并精简筛选
+
+- **排序（`src/domain/quest-groups.ts`）**：不再用 `campaign.quests` 数组位置当剧情顺序，改为遍历 `campaign.events` 与 `scripts`，取任务第一次 `accept`（或引用）的事件下标；支线没有自己的事件时，退到 `availableWhen` 中剧情位置最晚的主线任务，再按数据顺序的前一个主线组兜底。结果按 `campaign` 对象缓存。
+- **GM 任务页（`src/ui/panels/gm-panel-quests.ts`）**：只保留“主线 / 支线”两个筛选并放大到 116×46，打开时跟随当前任务所在类别；移除“全部”和“当前”。搜索框缩为 250px，placeholder 改为“搜索任务名”，搜索只匹配任务名，不再匹配任务组、描述或发布者。
+- **文档**：同步更新 [story-and-quests.md](story-and-quests.md) 的排序契约与 GM 搜索/筛选说明。
+- 验证：`npm run typecheck`、`npm run lint:code`、`npm run lint:wiki` 通过；任务目录、任务日志、GM 任务面板、任务跳转相关单测 128 条通过。
+
+---
+
 ## [2026-12-05] refactor | 任务组按解锁位置统一排序，任务日志拆分主线/支线
 
 - **统一排序（`src/domain/quest-groups.ts`、`src/domain/quest-journal.ts`、`src/debug/quest-catalog.ts`）**：新增 `orderQuestGroups()`，主线取组内最早任务，支线取解锁它的主线任务；玩家任务日志与 GM 任务目录共用这份顺序，删除调试目录里重复的锚点与排序逻辑。
