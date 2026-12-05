@@ -96,54 +96,44 @@ function effectPageAsset(index: number): PendingAsset {
 
 interface EffectClipSet { clips: Readonly<Record<string, EffectClip>> }
 
-/** 一个特效 clip 的每层实际使用的纹理键：图集层取所有页，未映射层取原 spritesheet 键。 */
+/** 一个特效 clip 的每层实际使用的纹理键：图集层取所有页。 */
 export function effectLayerTextureKeys(clip: EffectClip): string[] {
   const keys = new Set<string>();
   for (const layer of clip.layers) {
     const atlas = EFFECT_ATLAS_BY_FILE[layer.file];
-    if (!atlas) { keys.add(layer.key); continue; }
+    if (!atlas) throw new Error(`特效图集缺少文件映射：${layer.file}`);
+    if (atlas.length < clip.frames)
+      throw new Error(`特效图集帧不足：${layer.file} 需要 ${clip.frames} 帧，只映射了 ${atlas.length} 帧`);
     for (const frame of atlas.slice(0, clip.frames)) {
       const page = EFFECT_ATLAS_PAGES[frame.page];
-      if (page) keys.add(page.key);
+      if (!page) throw new Error(`特效图集页缺失：${frame.page}（${layer.file}）`);
+      keys.add(page.key);
     }
   }
   return [...keys];
 }
 
 export function effectAssets(effects: Readonly<Record<string, EffectClipSet | undefined>>): PendingAsset[] {
-  const assets = new Map<string, PendingAsset>();
   const pages = new Map<string, { asset: PendingAsset; frames: Set<string> }>();
-  const add = (asset: PendingAsset): void => {
-    const previous = assets.get(asset.key);
-    if (previous && JSON.stringify(previous) !== JSON.stringify(asset))
-      throw new Error(`特效贴图键指向不同资源：${asset.key}`);
-    assets.set(asset.key, asset);
-  };
   for (const effect of Object.values(effects)) {
     if (!effect) continue;
     for (const clip of Object.values(effect.clips)) {
       for (const layer of clip.layers) {
         const atlas = EFFECT_ATLAS_BY_FILE[layer.file];
-        if (atlas) {
-          const frames = atlas.slice(0, clip.frames);
-          if (!frames.length) throw new Error(`特效图集没有帧：${layer.file}`);
-          for (const frame of frames) {
-            const asset = effectPageAsset(frame.page);
-            const entry = pages.get(asset.key) ?? { asset, frames: new Set<string>() };
-            entry.frames.add(frame.frame);
-            pages.set(asset.key, entry);
-          }
-          continue;
+        if (!atlas) throw new Error(`特效图集缺少文件映射：${layer.file}`);
+        const frames = atlas.slice(0, clip.frames);
+        if (frames.length !== clip.frames)
+          throw new Error(`特效图集帧不足：${layer.file} 需要 ${clip.frames} 帧，只映射了 ${frames.length} 帧`);
+        for (const frame of frames) {
+          const asset = effectPageAsset(frame.page);
+          const entry = pages.get(asset.key) ?? { asset, frames: new Set<string>() };
+          entry.frames.add(frame.frame);
+          pages.set(asset.key, entry);
         }
-        add({ kind: 'spritesheet', key: layer.key, file: layer.file,
-          config: { frameWidth: clip.frameWidth, frameHeight: clip.frameHeight, endFrame: clip.frames - 1 } });
       }
     }
   }
-  return [
-    ...assets.values(),
-    ...[...pages.values()].map(({ asset, frames }) => ({ ...asset, frames: [...frames].sort() }))
-  ];
+  return [...pages.values()].map(({ asset, frames }) => ({ ...asset, frames: [...frames].sort() }));
 }
 
 export function basicAttackEffects(catalog: BattleCatalog, attack: BasicAttackDefinition): EffectMap {

@@ -33,30 +33,18 @@ function propAtlasPageAsset(key: string): PendingAsset {
   return asset;
 }
 
-/**
- * 地图表面要加载的 prop 资源：已进图集的 prop 按页合并，每页只出现一次；
- * 页描述符带上本次实际用到的帧，加载验收会逐帧核对，缺帧不会显示页首帧。
- */
+/** 按页合并，并带上本次实际用到的帧；未进图集的 prop 在加载阶段就失败，加载验收还会逐帧核对。 */
 export function propAtlasAssets(keys: Iterable<string>, props: readonly PropDefinition[]): PendingAsset[] {
-  const byKey = new Map(props.map(prop => [prop.key, prop]));
+  const known = new Set(props.map(prop => prop.key));
   const pages = new Map<string, Set<string>>();
-  const images = new Map<string, PendingAsset>();
   for (const key of keys) {
     const entry = PROP_ATLAS_BY_KEY[key];
-    if (entry) {
-      const frames = pages.get(entry.key) ?? new Set<string>();
-      frames.add(entry.frame);
-      pages.set(entry.key, frames);
-      continue;
-    }
-    const prop = byKey.get(key);
-    if (!prop) throw new Error(`场景物件缺少资源：${key}`);
-    images.set(prop.key, { kind: 'image', key: prop.key, file: prop.file });
+    if (!entry) throw new Error(known.has(key) ? `地图物件图集已过期：${key}` : `场景物件缺少资源：${key}`);
+    const frames = pages.get(entry.key) ?? new Set<string>();
+    frames.add(entry.frame);
+    pages.set(entry.key, frames);
   }
-  return [
-    ...[...pages].map(([key, frames]) => ({ ...propAtlasPageAsset(key), frames: [...frames].sort() })),
-    ...images.values()
-  ];
+  return [...pages].map(([key, frames]) => ({ ...propAtlasPageAsset(key), frames: [...frames].sort() }));
 }
 
 /** color-dodge 合成需要的原始帧区域；不能对图集页使用整张 getSourceImage。 */

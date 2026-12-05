@@ -84,10 +84,10 @@ const PROP_B = Object.keys(PROP_ATLAS_BY_KEY)[1]!;
 const propEntry = (key: string) => PROP_ATLAS_BY_KEY[key]!;
 
 test('map surface assets keep ground, canopy and feature props together', () => {
-  const assets = mapSurfaceAssets(map([{ texture: 'prop-a' } as WorldMap['features'][number]]), [
-    { key: 'prop-a', file: 'a.png' }
+  const assets = mapSurfaceAssets(map([{ texture: PROP_A } as WorldMap['features'][number]]), [
+    { key: PROP_A, file: 'a.png' }
   ]);
-  assert.deepEqual(assets.map(asset => asset.key), ['map-ground', 'map-canopy', 'prop-a']);
+  assert.deepEqual(assets.map(asset => asset.key), ['map-ground', 'map-canopy', propEntry(PROP_A).key]);
   assert.throws(() => mapSurfaceAssets(map([{ texture: 'missing' } as WorldMap['features'][number]]), []), /场景物件缺少资源/);
 });
 
