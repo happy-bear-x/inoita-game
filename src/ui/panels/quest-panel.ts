@@ -9,15 +9,22 @@ import type { MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
 import type { UiImage, UiNode } from '../dom/node.ts';
 
 type ScrollFactory = (view: UiSurface, name: string, x: number, y: number, width: number, height: number) => ScrollArea;
+type QuestTab = 'main' | 'side';
+
+const QUEST_TAB_TOP = 2;
+const QUEST_TAB_HEIGHT = 22;
+const QUEST_LIST_TOP = 28;
+const QUEST_LIST_HEIGHT = 375;
 
 export class QuestPanel {
   private selectedGroup?: string;
   private detailVisible = false;
+  private tab?: QuestTab;
   private list?: ScrollArea;
   private detail?: ScrollArea;
   private view?: UiSurface;
   private rows = new Map<string, UiNode>();
-  private listOffset = 0;
+  private listOffsets: Record<QuestTab, number> = { main: 0, side: 0 };
   private detailOffset = 0;
   private readonly session: Session;
   private readonly world: WorldIndex;
@@ -38,13 +45,13 @@ export class QuestPanel {
   }
 
   reset(): void {
-    this.selectedGroup = undefined; this.detailVisible = false;
-    this.list = undefined; this.detail = undefined; this.listOffset = 0; this.detailOffset = 0;
+    this.selectedGroup = undefined; this.detailVisible = false; this.tab = undefined;
+    this.list = undefined; this.detail = undefined; this.listOffsets = { main: 0, side: 0 }; this.detailOffset = 0;
     this.textSpecs = []; this.view = undefined; this.rows.clear();
   }
 
   captureScroll(): void {
-    if (this.list) this.listOffset = this.list.scrollTop;
+    if (this.list && this.tab) this.listOffsets[this.tab] = this.list.scrollTop;
     if (this.detail) this.detailOffset = this.detail.scrollTop;
   }
 
@@ -80,8 +87,10 @@ export class QuestPanel {
   render(view: UiSurface): void {
     this.textSpecs = []; this.view = view; this.rows.clear();
     const questVersion = this.session.questBook.version, cached = this.groups;
-    const groups = cached?.questVersion === questVersion ? cached.value
+    const allGroups = cached?.questVersion === questVersion ? cached.value
       : (this.groups = { questVersion, value: questJournal(this.session.campaign, this.session.quests) }).value;
+    const tab = this.currentTab(allGroups);
+    const groups = allGroups.filter(group => group.definition.kind === tab);
     const assets = this.panels.assets;
     if (!groups.some(group => group.definition.id === this.selectedGroup)) {
       const first = groups[0];
@@ -92,12 +101,15 @@ export class QuestPanel {
     this.detail = undefined;
     view.border(assets, 14, 0, 556, 431);
     view.border(assets, 572, 0, 374, 431);
-    const list = this.list = this.scrollArea(view, 'quest-list', 35, 27, 514, 376);
+    const hasGroups = allGroups.length > 0;
+    if (hasGroups) this.renderTabs(view, allGroups, tab);
+    const list = this.list = this.scrollArea(view, 'quest-list', 35, QUEST_LIST_TOP, 514, QUEST_LIST_HEIGHT);
     list.onScroll = () => { this.hideDetail(); this.refreshText(); };
     if (!groups.length) {
       this.textSpecs.push({
         key: 'quest-empty',
-        text: '暂无进行中的任务',
+        text: !hasGroups ? '暂无进行中的任务'
+          : tab === 'main' ? '暂无进行中的主线任务' : '暂无进行中的支线任务',
         x: 292,
         y: 216,
         style: { size: 22, color: GOLD, anchorX: 0.5, anchorY: 0.5 },
@@ -113,17 +125,53 @@ export class QuestPanel {
       if (main) view.image(assets['quest-main'], 5, 5, 63, 45, row);
       this.textSpecs.push({
         key: `quest-row-${group.definition.id}`, text: group.definition.title,
-        x: 35 + (main ? 70 : 10), y: 27 + index * 64 + 13, scroll: 'quest-list', clip: { top: 27, bottom: 403 },
+        x: 35 + (main ? 70 : 10), y: QUEST_LIST_TOP + index * 64 + 13,
+        scroll: 'quest-list', clip: { top: QUEST_LIST_TOP, bottom: QUEST_LIST_TOP + QUEST_LIST_HEIGHT },
         style: { size: 24, color: TEXT_COLORS.primary, width: main ? 381 : 441, wrap: 'word' }
       });
       if (group.ready) view.image(assets['quest-ready'], 459, 4, 54, 47, row);
     });
     list.setHeight(Math.max(0, groups.length * 64 - 8));
-    list.scrollTop = this.listOffset;
+    list.scrollTop = this.listOffsets[tab];
 
     const selected = groups.find(group => group.definition.id === this.selectedGroup);
     if (!selected || !this.detailVisible) return;
     this.renderDetail(view, selected);
+  }
+
+  private currentTab(groups: ReturnType<typeof questJournal>): QuestTab {
+    if (this.tab) return this.tab;
+    const current = groups.find(group => group.ready) ?? groups[0];
+    this.tab = current?.definition.kind ?? 'main';
+    return this.tab;
+  }
+
+  private renderTabs(view: UiSurface, groups: ReturnType<typeof questJournal>, active: QuestTab): void {
+    const counts: Record<QuestTab, number> = { main: 0, side: 0 };
+    for (const group of groups) counts[group.definition.kind]++;
+    for (const [index, tab] of (['main', 'side'] as const).entries()) {
+      const selected = tab === active, x = 35 + index * 256;
+      view.button('', x, QUEST_TAB_TOP, 250, QUEST_TAB_HEIGHT, () => this.switchTab(tab), { bare: true })
+        .setData('label', tab === 'main' ? '任务页签 主线' : '任务页签 支线');
+      this.textSpecs.push({
+        key: `quest-tab-${tab}`, text: `${tab === 'main' ? '主线' : '支线'} ${counts[tab]}`,
+        x: x + 125, y: QUEST_TAB_TOP + QUEST_TAB_HEIGHT / 2,
+        style: {
+          size: 18, color: selected ? GOLD : TEXT_COLORS.muted, width: 250,
+          anchorX: 0.5, anchorY: 0.5, align: 'center',
+        },
+      });
+    }
+  }
+
+  private switchTab(tab: QuestTab): void {
+    if (this.tab === tab) return;
+    this.captureScroll();
+    this.tab = tab;
+    this.selectedGroup = undefined;
+    this.detailVisible = false;
+    this.detailOffset = 0;
+    this.changed();
   }
 
   private renderDetail(view: UiSurface, selected: ReturnType<typeof questJournal>[number]): void {
