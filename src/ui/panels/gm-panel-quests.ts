@@ -1,4 +1,5 @@
 import type { Campaign, CampaignQuest } from '../../domain/campaign.ts';
+import { questTextParts } from '../../domain/quest-text.ts';
 import type { GmActions } from '../../debug/gm-actions.ts';
 import type { QuestCatalogEntry, QuestCatalogGroup } from '../../debug/quest-catalog.ts';
 import { questJumpStages, type QuestStartMode, type QuestStartPlan } from '../../debug/quest-jump.ts';
@@ -20,8 +21,8 @@ const QUEST_ROW_HEIGHT = 56;
 const QUEST_ENTRY_HEIGHT = 52;
 const QUEST_LEFT = { x: 30, y: 70, width: 504, height: 350 } as const;
 const QUEST_RIGHT = { x: 582, y: 70, width: 348, height: 350 } as const;
-const QUEST_SEARCH = { x: QUEST_LEFT.x, y: 8, width: 258, height: 46 } as const;
-const QUEST_FILTER = { x: QUEST_SEARCH.x + QUEST_SEARCH.width + 8, y: 8, width: 54, height: 46, gap: 6 } as const;
+const QUEST_SEARCH = { x: QUEST_LEFT.x, y: 8, width: 210, height: 46 } as const;
+const QUEST_FILTER = { x: QUEST_SEARCH.x + QUEST_SEARCH.width + 8, y: 8, width: 66, height: 46, gap: 6 } as const;
 const QUEST_CONTENT_Y = 70;
 const QUEST_DETAIL_HEIGHT = 282;
 const QUEST_ENTRIES_HEIGHT = QUEST_RIGHT.y + QUEST_RIGHT.height - QUEST_CONTENT_Y;
@@ -36,6 +37,10 @@ export const readableStoryText = (value: string): string => {
   return translated.replace(/[·_]EP\d+[A-Z]?/g, '')
     .replace(/_BOSS战/g, '：首领战').replace(/BOSS/g, '首领').replaceAll('_', ' · ');
 };
+
+/** 调试页按纯文本显示任务说明，去掉 $R/$B/&N 这类原版排版标记。 */
+const plainQuestText = (value: string): string =>
+  questTextParts(readableStoryText(value)).map(part => 'break' in part ? ' ' : part.text).join('');
 
 const normalizeQuestQuery = (value: string): string => value.replace(/\s+/g, '').toLowerCase();
 const questTextMatches = (text: string, query: string): boolean =>
@@ -193,12 +198,12 @@ export class GmQuestTabController {
       this.host.button(body, label,
         QUEST_FILTER.x + index * (QUEST_FILTER.width + QUEST_FILTER.gap), QUEST_FILTER.y,
         QUEST_FILTER.width, QUEST_FILTER.height, () => this.setKindFilter(kind),
-        { selected: this.kindFilter === kind, fontSize: 16 }, `任务筛选 ${label}`);
+        { selected: this.kindFilter === kind, fontSize: 18 }, `任务筛选 ${label}`);
     });
     this.host.button(body, '当前',
       QUEST_FILTER.x + filters.length * (QUEST_FILTER.width + QUEST_FILTER.gap), QUEST_FILTER.y,
       QUEST_FILTER.width, QUEST_FILTER.height, () => this.jumpToCurrent(),
-      { fontSize: 16 }, '回到当前任务');
+      { fontSize: 18 }, '回到当前任务');
   }
 
   private setKindFilter(kind: QuestKindFilter): void {
@@ -277,7 +282,7 @@ export class GmQuestTabController {
     const quest = entry.quest;
     const giver = quest.giver ? this.placementNames.get(quest.giver) ?? '' : '';
     const delivery = quest.delivery ? this.placementNames.get(quest.delivery) ?? '' : '';
-    return `${quest.description ?? ''} ${giver} ${delivery}`;
+    return `${plainQuestText(quest.description ?? '')} ${giver} ${delivery}`;
   }
 
   private clearQuestSearch(): void {
@@ -582,7 +587,7 @@ export class GmQuestTabController {
       ? '没有可接取入口，会直接放到待交付状态。'
       : '没有可接取入口，只能从进行中开始。', 13, '#ffd8a0', 340, 4);
     if (!plan) line('无法预览任务起点。', 13, '#ffd8a0', 340, 4);
-    line(readableStoryText(quest.description), 14, '#d8cdb8', 340, 6);
+    line(plainQuestText(quest.description), 14, '#d8cdb8', 340, 6);
     const placement = this.host.campaign.placements.find(value => value.actor === quest.giver
       || (quest.giverCharacterId !== undefined && value.characterId === quest.giverCharacterId));
     const giver = placement?.name ?? quest.giver, map = this.questMap(quest, plan) ?? placement?.map;

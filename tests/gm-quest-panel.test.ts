@@ -271,6 +271,19 @@ test('selecting a group shows its quests and selecting a quest shows the jump de
   assert.ok(f.button('任务 支线乙01'), '返回后重新列出组内任务');
 });
 
+test('quest detail strips original text markers from descriptions', t => {
+  const f = fixture(); t.after(f.cleanup);
+  f.campaign.quests.find(quest => quest.id === 'q-side-1')!.description =
+    '$R贝伦多的推荐书$B送到$S莱曼$B那里。&N做完后回来。';
+  f.render();
+  f.click('调试页 任务');
+  f.click('任务组 支线乙');
+  f.click('任务 支线乙01');
+  const texts = f.texts().join('');
+  assert.ok(texts.includes('贝伦多的推荐书送到莱曼那里。 做完后回来。'));
+  assert.ok(!texts.includes('$R') && !texts.includes('$B') && !texts.includes('&N'));
+});
+
 test('an unsatisfied accept condition offers the active fallback', t => {
   const f = fixture({ unsatisfied: true }); t.after(f.cleanup);
   f.click('调试页 任务');
@@ -302,7 +315,7 @@ test('the GM quest search box sits above the left column', t => {
   f.click('调试页 任务');
   const field = questSearchField();
   assert.ok(field, '打开任务页后出现搜索框');
-  assert.equal(field!.style.width, '258px');
+  assert.equal(field!.style.width, '210px');
   assert.equal(field!.style.height, '46px');
   assert.equal(field!.style.top, '8px');
   assert.equal(field!.style.left, '30px');
@@ -429,7 +442,7 @@ test('the search box follows the menu frame after layout changes', t => {
   f.panel.layoutSearch(f.body);
   assert.equal(field.style.left, '100px');
   assert.equal(field.style.top, '46px');
-  assert.equal(field.style.width, '516px');
+  assert.equal(field.style.width, '420px');
   assert.equal(field.style.height, '92px');
 });
 
