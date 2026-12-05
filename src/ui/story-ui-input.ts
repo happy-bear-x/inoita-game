@@ -282,7 +282,8 @@ export function layoutStoryMenu(h: StoryUiInputHost): void {
     let index = 0;
     for (const button of v.root.list) {
       if (button === v.staticRoot) continue;
-      button.setPosition(0, h.minimapHeight + 12 + index++ * (HUD_SIDE_BUTTON_SIZE + 8));
+      // 小地图下方还有地图名标签（15px 字号、1.2 行高），侧边按钮从标签下方开始排。
+      button.setPosition(0, h.minimapHeight + 30 + index++ * (HUD_SIDE_BUTTON_SIZE + 8));
     }
   }
   surfaces.backdrop?.setSize(frame.width, frame.height);

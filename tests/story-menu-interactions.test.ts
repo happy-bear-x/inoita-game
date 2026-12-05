@@ -861,19 +861,19 @@ test('system exposes load alongside save while settings keeps the working displa
   assert.equal(audio.settings.music,0);assert.equal(audio.settings.effects,.25);
 });
 
-test('HUD buttons stay directly below the minimap across resize and recreation', t => {
+test('HUD buttons stay below the minimap name label across resize and recreation', t => {
   const f=fixture();t.after(f.cleanup);
   for(const [width,height,mapHeight] of [[1024,640,132],[1179,540,168],[800,480,90]] as const){
     f.scene.resize(width,height);f.scene.game.events.emit(UI_EVENTS.minimapLayout,mapHeight);
     const save=f.scene.button('存档'),menu=f.scene.button('菜单');
-    assert.equal(save.y,mapHeight+12);
-    assert.equal(menu.y,mapHeight+12+HUD_SIDE_BUTTON_SIZE+8);
+    assert.equal(save.y,mapHeight+30);
+    assert.equal(menu.y,mapHeight+30+HUD_SIDE_BUTTON_SIZE+8);
     assert.equal(save.x,0);assert.equal(menu.x,0);
     assert(f.scene.canHit(save));assert(f.scene.canHit(menu));
   }
   f.controls.mode='menu';f.menu.sync();f.controls.mode='game';f.menu.sync();
-  assert.equal(f.scene.button('存档').y,102,'按钮重新创建后仍紧贴小地图');
-  assert.equal(f.scene.button('菜单').y,102+HUD_SIDE_BUTTON_SIZE+8);
+  assert.equal(f.scene.button('存档').y,120,'按钮重新创建后仍在地图名下方');
+  assert.equal(f.scene.button('菜单').y,120+HUD_SIDE_BUTTON_SIZE+8);
 });
 
 test('organise keeps its position above the category rail without overlapping it', t => {
