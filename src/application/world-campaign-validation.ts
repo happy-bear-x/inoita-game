@@ -220,6 +220,7 @@ const entity = {
   appear: optional(object({ atMost: diceFace })),
   downgrade: optional(object({ atLeast: diceFace, actor: text })),
   spring: optional(boolean),
+  lineOfAttackBarrier: optional(boolean),
 };
 const enemySpawn = { respawn: optional((v, p) => requireValue(v === false, p, '一次性敌人不可刷新')), id: text, enemyId: text, x: number, y: number, breakableEligible: optional(boolean) };
 const campaignEnemy = { ...enemySpawn, map: text, activeQuest: text, rewardItem: text, respawn: (value: unknown, path: string) => requireValue(value === false, path, '任务敌人不可刷新') };

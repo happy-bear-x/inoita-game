@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { NavigationWorld, blocksActor, mirroredCollision, type NavigationFaction, type NavigationShape, type Placement } from '../domain/navigation-world.ts';
-import { actorBlocksLineOfAttack, type GameRectangle, type Point } from '../domain/navigation.ts';
+import { placementBlocksLineOfAttack, type GameRectangle, type Point } from '../domain/navigation.ts';
 import type { CharacterVisual } from './characters.ts';
 import { CHARACTER_FOOT_DEPTH_OFFSET } from './depths.ts';
 import { DEFAULT_FOOT_COLLISION, movementBodyClass, type MovementBody } from './arcade-movement.ts';
@@ -101,7 +101,7 @@ export class MovementWorld {
       ghost: () => ghost.value,
       strictTerrain: () => body.recoversTerrain,
       content: () => body.contentActor,
-      blocksLineOfAttack: () => body.contentActor && actorBlocksLineOfAttack(visual.actor),
+      blocksLineOfAttack: () => body.contentActor && placementBlocksLineOfAttack(visual.actor, visual.entity),
     };
     body.initialize(this.navigation, actor, movable, terrainRecovery);
     body.setSize(DEFAULT_FOOT_COLLISION.width, DEFAULT_FOOT_COLLISION.height, false)

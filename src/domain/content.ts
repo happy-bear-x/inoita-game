@@ -159,6 +159,8 @@ export interface EntityPlacement extends VisibilityRules {
   appear?: { atMost: number };
   downgrade?: { atLeast: number; actor: string };
   spring?: boolean;
+  /** 该处摆放是否阻挡攻击视线；设置后覆盖演员定义。 */
+  lineOfAttackBarrier?: boolean;
 }
 
 export interface EnemySpawn {

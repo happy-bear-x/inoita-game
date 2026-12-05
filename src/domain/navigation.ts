@@ -133,6 +133,14 @@ export function actorBlocksLineOfAttack(actor: { lineOfAttackBarrier?: boolean }
   return actor.lineOfAttackBarrier === true;
 }
 
+/** 某处摆放是否阻挡攻击视线：地图实体上的标记优先于演员定义。 */
+export function placementBlocksLineOfAttack(
+  actor: { lineOfAttackBarrier?: boolean },
+  placement: { lineOfAttackBarrier?: boolean },
+): boolean {
+  return placement.lineOfAttackBarrier ?? actorBlocksLineOfAttack(actor);
+}
+
 function pointTouchesOpenTile(map: CollisionMap, originX: number, originY: number, point: Point): boolean {
   const relX = (point.x - originX) / map.tileSize, relY = (point.y - originY) / map.tileSize;
   const nearCol = Math.round(relX), nearRow = Math.round(relY);

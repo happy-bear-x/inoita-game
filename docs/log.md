@@ -212,3 +212,11 @@
 - **剧情摆放（`src/domain/story-scene.ts`、`src/domain/story-world.ts`、`src/application/world-campaign-validation.ts`）**：舞台 `place` 命令支持 `flip`，省略时沿用演员已有值；`public/content/campaign.json` 为躺在猎手茅屋床上的凯恩和浓雾村庄医生床上的多米尼克补上 `flip: true`。
 - **回归测试**：`tests/story-pose-clip.test.ts` 覆盖同图四向素材仍按 `flip` 镜像；`tests/story-scene.test.ts` 覆盖剧情摆放的 `flip` 写入与省略保留。
 - 同步更新 [story-and-quests.md](story-and-quests.md) 的镜像契约。
+
+---
+
+## [2026-12-05] fix | 普通宝箱、坟墓与平铺蜘蛛网不再阻挡攻击视线
+
+- **视线判定（`src/domain/navigation.ts`、`src/domain/content.ts`、`src/application/world-campaign-validation.ts`、`src/rendering/movement-world.ts`）**：新增地图实体级 `lineOfAttackBarrier`，设置后覆盖演员定义；`placementBlocksLineOfAttack` 统一处理优先级。
+- **内容（`public/content/world.json`、`public/content/maps/eternal-forest-4-b171b16c.json`）**：移除普通宝箱（4 种）、优质宝箱、坟墓和蜘蛛网的演员级遮挡标记；永恒之森4 中被剧情控制的两张蜘蛛网在实体级保留遮挡。BOSS宝箱、剧情旧箱子、小石块、坑、箱子等剧情物件继续阻挡。
+- **测试**：`tests/combat-line-of-attack.test.ts` 覆盖普通宝箱/坟墓/蜘蛛网放行、剧情蜘蛛网实体级保留和覆盖优先级。

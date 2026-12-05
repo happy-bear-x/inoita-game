@@ -1,9 +1,12 @@
 ---
 type: subsystem
 title: 战斗内核、敌人生命周期与队伍 AI
-updated: 2026-12-03
+updated: 2026-12-05
 sources:
   - public/content/battle.json
+  - public/content/world.json
+  - src/application/world-campaign-validation.ts
+  - src/domain/content.ts
   - public/content/companions.json
   - public/content/story-classes.json
   - src/domain/combat.ts
@@ -73,7 +76,7 @@ related:
   - `battle.json.basicAttacks` 支持 `combo` 二、三段连击配置（覆盖四向 `clips`、出手帧与挥砍特效，伤害继承基础 profile）；仅玩家与伙伴装备态解析多段连击，敌人始终只走第一段。
 - **距离度量、攻击视线阻挡、几何范围与强制位移（`basic-attack.ts`、`navigation.ts`、`navigation-world.ts`、`combat-targeting.ts`、`target-charge.ts`、`rear-teleport.ts`、`skill-geometry.ts`）**：
   - 近身接近距离 `approachDistanceUnits`（实体边缘横纵距离各除 8 取整再加 2 单位）与八方向距离在 `basic-attack.ts`；`targetRangeMetric: "octagonal-grid"`（八方向整数近似按 8px 取整，缺省圆形距离）、`areaShape`（`line`、`sector`、`front-circle`、`cross`）、`maxTargets` 与 `resolveCueTargets` 在 `combat-targeting.ts`（玩家出招与队友 AI 共用，射程加成延伸半径与走廊长度）；召唤落点与逐帧步进在 `skill-geometry.ts`。
-  - **统一地面攻击视线（`NavigationWorld.hasLineOfAttack`、`actorBlocksLineOfAttack`）**：以角色地面脚底坐标在二维瓦片格上做精确四向对称射线步进（`segmentBlockedByTerrain`，含 `# .` / `. #` 对角线阶梯崖壁夹角封堵）并对启用态高大建筑阻挡机关（门、栅栏、路障、巨石、蛛网、未开宝箱等，内容在演员定义上显式标记 `lineOfAttackBarrier`，`segmentBlockedByBox`）做线段裁剪，敌我战斗单位、可破坏罐子以及人物 NPC/泉水/地面开关不充当防弹掩体；追踪飞弹按发射瞬间起点 `launchOrigin` 复核（目标躲入墙后零伤害零受击特效，射手射后退入掩体仍正常命中），驻留地面法阵与天降陨石（`stationary` / `position`）在落点处按径向视线阻挡防穿墙，友方治疗与群体增益（含「耀眼的闪光」与「圣徒之牺牲」）不受地形遮挡。
+  - **统一地面攻击视线（`NavigationWorld.hasLineOfAttack`、`actorBlocksLineOfAttack`、`placementBlocksLineOfAttack`）**：以角色地面脚底坐标在二维瓦片格上做精确四向对称射线步进（`segmentBlockedByTerrain`，含 `# .` / `. #` 对角线阶梯崖壁夹角封堵）并对启用态的实体阻挡机关（门、栅栏、路障、大巨石、书柜、树、结界墙等，演员定义或地图实体上显式标记 `lineOfAttackBarrier`，实体级标记优先，`segmentBlockedByBox`）做线段裁剪；普通宝箱、优质宝箱、坟墓和平铺蜘蛛网不阻挡攻击，剧情控制的两张蜘蛛网由实体级标记单独保留。敌我战斗单位、可破坏罐子以及人物 NPC/泉水/地面开关不充当防弹掩体；追踪飞弹按发射瞬间起点 `launchOrigin` 复核（目标躲入墙后零伤害零受击特效，射手射后退入掩体仍正常命中），驻留地面法阵与天降陨石（`stationary` / `position`）在落点处按径向视线阻挡防穿墙，友方治疗与群体增益（含「耀眼的闪光」与「圣徒之牺牲」）不受地形遮挡。
   - 强制位移均要求落点**整个碰撞盒站得住**、对目标具备无阻挡 `hasLineOfAttack` 且与施法者同属一块连通地形（`sameTerrainRegion` + 直线内容机关检查，不把会移动的敌我角色当永久墙），但无落点时的回退分支不同：
     - **冲锋（`target-charge.ts` `planCharge`）**：网格搜索与直线回退均要求落点对目标具备 `hasLineOfAttack`（防止斜擦薄墙停在墙异侧空挥吞蓝耗与冷却），无合法可命中落点时取消返回 `no-target`；
     - **背刺/绕后瞬移（`rear-teleport.ts` `planRearTeleport` / `rearLanding`）**：在目标背后及周围同心网格搜索可站点，且要求落点到目标同时具备无阻挡 `hasLineOfAttack`（防止贴薄墙目标触发穿墙瞬移）；若无合法落点**不取消技能**，而是留在原地剥离位移相关 `units` 并播完动作；逐帧 `positionTransition` 遇阻仅跳过受阻步。
