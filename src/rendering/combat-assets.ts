@@ -100,8 +100,7 @@ export function playerCombatAssets({ catalog, wardrobe, items, hero, actor, lear
   return [
     ...characterAssets(actor, classCombatClips(actor, character, learnedSkills)),
     ...effectAssets(effects),
-    ...classSummonAssets(catalog, hero.classId, '主角召唤物定义缺失', learnedSkills),
-    ...character.skills.map(id => ({ kind: 'image' as const, key: catalog.skills[id].icon, file: catalog.skills[id].icon }))
+    ...classSummonAssets(catalog, hero.classId, '主角召唤物定义缺失', learnedSkills)
   ];
 }
 
@@ -122,8 +121,7 @@ export function partyMemberCombatAssets(catalog: BattleCatalog, wardrobe: Wardro
   return [
     ...characterAssets(actor, classCombatClips(actor, character, learnedSkills)),
     ...effectAssets(effects),
-    ...classSummonAssets(catalog, classId, '伙伴召唤物不存在', learnedSkills),
-    ...character.skills.map(id => ({ kind: 'image' as const, key: catalog.skills[id].icon, file: catalog.skills[id].icon }))
+    ...classSummonAssets(catalog, classId, '伙伴召唤物不存在', learnedSkills)
   ];
 }
 

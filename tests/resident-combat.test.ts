@@ -59,7 +59,8 @@ test('scoped resident packs keep only the active class and owned companion appea
     assert.ok(scoped.effectNames.size < full.effectNames.size, `${character.id} did not narrow effects`);
     for (const asset of characterAssets(character.actor)) assert.ok(scoped.assets.some(value => value.key === asset.key), `${character.id}: ${asset.key}`);
     for (const skillId of character.skills)
-      assert.ok(scoped.assets.some(value => value.key === battle.skills[skillId].icon), `${character.id}: icon ${skillId}`);
+      assert.equal(scoped.assets.some(value => value.key === battle.skills[skillId].icon), false,
+        `${character.id}: 技能图标不应由 Phaser 预载 ${skillId}`);
     const gaps = residentCombatCoverageGaps({
       battle, wardrobe, world, companions, classIds: [character.id], ownedCompanionIds: ownedIds
     });

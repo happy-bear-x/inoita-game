@@ -93,11 +93,6 @@ export function residentCombatAssets(input: ResidentCombatInput): CombatAssetPac
       if (!definition) throw new Error(`召唤物定义缺失：${id}`);
       addAssets(enemyCombatAssets(battle, definition));
     }
-    for (const skillId of character.skills) {
-      if (learnedSkills && !learnedSkills.has(skillId)) continue;
-      const icon = battle.skills[skillId].icon;
-      addAssets([{ kind: 'image', key: icon, file: icon }]);
-    }
   };
 
   const shared = sharedCombatEffectMap(battle, wardrobe, !input.feedbackOnly);

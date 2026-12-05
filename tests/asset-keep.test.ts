@@ -8,6 +8,7 @@ import test from 'node:test';
 import { collectAssetKeep, normalizeAssetPath, uiAtlasFrameRoute } from '../tools/asset-keep.ts';
 import { archiveUnkeptFiles } from '../tools/prune-assets.ts';
 import { UI_ATLAS_FRAMES, UI_ATLAS_PAGES } from '../src/generated/ui-atlas.ts';
+import { UI_ICON_ATLAS_DATA, UI_ICON_ATLAS_FILE } from '../src/generated/icon-atlas.ts';
 import { titleMenuImages } from '../src/application/menu-images.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -72,7 +73,11 @@ test('collectAssetKeep keeps every runtime reference it can resolve', async () =
   };
   const skillIcons = Object.values(battle.skills).map(skill => skill.icon).filter((file): file is string => !!file);
   assert.ok(skillIcons.length > 0);
-  for (const icon of skillIcons) assert.ok(report.keep.has(icon), `缺少技能图标：${icon}`);
+  for (const icon of skillIcons) {
+    assert.equal(report.covered.get(icon), 'icon-atlas', `技能图标应走图标图集：${icon}`);
+    assert.equal(report.keep.has(icon), false, `技能图标不应保留原图：${icon}`);
+  }
+  for (const file of [UI_ICON_ATLAS_FILE, UI_ICON_ATLAS_DATA]) assert.ok(report.keep.has(file), `缺少图标图集页：${file}`);
 
   const html = await readFile(path.join(root, 'index.html'), 'utf8');
   const manifest = await readFile(path.join(root, 'public/manifest.webmanifest'), 'utf8');

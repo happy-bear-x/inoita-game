@@ -203,7 +203,6 @@ export async function collectAssetKeep(contentDir: string, assetsDir: string): P
   addPendingAssets(pickupMessageAssets(), addPhaser);
   addPendingAssets(questMarkerAssets(storyInterface as never), addPhaser);
   for (const texture of (wardrobe.textures ?? []) as { file?: string }[]) addPhaser(texture.file);
-  for (const skill of Object.values((battle.skills ?? {}) as Record<string, { icon?: string }>)) addPhaser(skill.icon);
   for (const file of [...phaser]) {
     const canonical = CHARACTER_ATLAS_ALIASES[file];
     const entry = canonical ? CHARACTER_ATLAS_BY_FILE[canonical] : undefined;
