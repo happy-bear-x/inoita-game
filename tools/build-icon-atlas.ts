@@ -17,6 +17,8 @@ const GENERATED = path.join(ROOT, 'src', 'generated', 'icon-atlas.ts');
 const MAX_SIZE = 2048;
 const PADDING = 2;
 
+const compareText = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
+
 interface IconRecord { icon?: string }
 
 const read = <T>(file: string): T => JSON.parse(fs.readFileSync(path.join(CONTENT, file), 'utf8')) as T;
@@ -36,6 +38,7 @@ interface PackedFrame { x: number; y: number; w: number; h: number }
 interface AtlasBuild {
   width: number;
   height: number;
+  pixels: Buffer;
   frames: Map<string, PackedFrame>;
   canonical: Map<string, string>;
 }
@@ -52,8 +55,8 @@ export function packIcons(): AtlasBuild {
     unique.set(hash, { file, png: PNG.sync.read(bytes) });
   }
   const entries = [...unique.values()].sort((a, b) =>
-    b.png.height - a.png.height || b.png.width - a.png.width || a.file.localeCompare(b.file));
-  const shelves: { y: number; height: number; x: number }[] = [];
+    b.png.height - a.png.height || b.png.width - a.png.width || compareText(a.file, b.file));
+  const shelves: { y: number; x: number }[] = [];
   const placements = new Map<string, PackedFrame>();
   let width = 0, height = 0;
   for (const entry of entries) {
@@ -61,7 +64,7 @@ export function packIcons(): AtlasBuild {
     if (w + PADDING * 2 > MAX_SIZE) throw new Error(`图标过宽，无法装入图集：${entry.file} (${w}px)`);
     let shelf = shelves.find(value => value.x + w + PADDING <= MAX_SIZE);
     if (!shelf) {
-      shelf = { y: height, height: h, x: PADDING };
+      shelf = { y: height, x: PADDING };
       shelves.push(shelf);
       height += h + PADDING * 2;
     }
@@ -69,7 +72,6 @@ export function packIcons(): AtlasBuild {
     placements.set(entry.file, frame);
     shelf.x += w + PADDING * 2;
     width = Math.max(width, shelf.x);
-    shelf.height = Math.max(shelf.height, h);
   }
   if (height > MAX_SIZE) throw new Error(`图标图集超过 ${MAX_SIZE}px 高度：${height}px`);
   width = Math.min(MAX_SIZE, Math.max(1, width));
@@ -92,7 +94,7 @@ export function packIcons(): AtlasBuild {
     frames.set(source, placements.get(source)!);
     canonical.set(file, source);
   }
-  return { width, height, frames, canonical };
+  return { width, height, pixels: atlas.data, frames, canonical };
 }
 
 export function iconSourceDigest(): string {
@@ -108,18 +110,8 @@ export function iconSourceDigest(): string {
 
 export async function writeIconAtlas(): Promise<{ width: number; height: number; icons: number; unique: number; bytes: number }> {
   const packed = packIcons();
-  const atlas = new PNG({ width: packed.width, height: packed.height });
-  atlas.data.fill(0);
-  for (const [file, frame] of packed.frames) {
-    const png = PNG.sync.read(fs.readFileSync(sourceAssetPath(file)));
-    for (let row = 0; row < frame.h; row++) {
-      const from = row * frame.w * 4;
-      const to = ((frame.y + row) * packed.width + frame.x) * 4;
-      png.data.copy(atlas.data, to, from, from + frame.w * 4);
-    }
-  }
   fs.mkdirSync(path.dirname(path.join(PUBLIC, ATLAS_IMAGE)), { recursive: true });
-  const bytes = await encodeAtlasImage(atlas.data, packed.width, packed.height);
+  const bytes = await encodeAtlasImage(packed.pixels, packed.width, packed.height);
   for (const extension of ['png', 'webp'])
     fs.rmSync(path.join(PUBLIC, `assets/ui/menu-icons.${extension}`), { force: true });
   fs.writeFileSync(path.join(PUBLIC, ATLAS_IMAGE), bytes);
