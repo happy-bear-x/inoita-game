@@ -14,8 +14,9 @@ import { COMBAT_OUTCOME_EFFECTS } from '../domain/combat-outcomes.ts';
 import { skillEffectNames } from '../domain/skill-action.ts';
 import { skillReactionEffects } from '../domain/skill-reactions.ts';
 import type { WardrobeCatalog } from '../domain/wardrobe.ts';
-import { EFFECT_ATLAS_BY_FILE, EFFECT_ATLAS_PAGES } from '../generated/effect-atlas.ts';
+import { EFFECT_ATLAS_PAGES } from '../generated/effect-atlas.ts';
 import { characterAtlasEntry, characterAtlasPageAsset, characterFrame } from './character-atlas.ts';
+import { effectAtlasLayerFrames } from './effect-atlas-frames.ts';
 import type { PendingAsset } from './scene-assets.ts';
 
 /**
@@ -99,17 +100,8 @@ interface EffectClipSet { clips: Readonly<Record<string, EffectClip>> }
 /** 一个特效 clip 的每层实际使用的纹理键：图集层取所有页。 */
 export function effectLayerTextureKeys(clip: EffectClip): string[] {
   const keys = new Set<string>();
-  for (const layer of clip.layers) {
-    const atlas = EFFECT_ATLAS_BY_FILE[layer.file];
-    if (!atlas) throw new Error(`特效图集缺少文件映射：${layer.file}`);
-    if (atlas.length < clip.frames)
-      throw new Error(`特效图集帧不足：${layer.file} 需要 ${clip.frames} 帧，只映射了 ${atlas.length} 帧`);
-    for (const frame of atlas.slice(0, clip.frames)) {
-      const page = EFFECT_ATLAS_PAGES[frame.page];
-      if (!page) throw new Error(`特效图集页缺失：${frame.page}（${layer.file}）`);
-      keys.add(page.key);
-    }
-  }
+  for (const layer of clip.layers)
+    for (const page of effectAtlasLayerFrames(layer, clip).pages) keys.add(page.key);
   return [...keys];
 }
 
@@ -119,12 +111,7 @@ export function effectAssets(effects: Readonly<Record<string, EffectClipSet | un
     if (!effect) continue;
     for (const clip of Object.values(effect.clips)) {
       for (const layer of clip.layers) {
-        const atlas = EFFECT_ATLAS_BY_FILE[layer.file];
-        if (!atlas) throw new Error(`特效图集缺少文件映射：${layer.file}`);
-        const frames = atlas.slice(0, clip.frames);
-        if (frames.length !== clip.frames)
-          throw new Error(`特效图集帧不足：${layer.file} 需要 ${clip.frames} 帧，只映射了 ${frames.length} 帧`);
-        for (const frame of frames) {
+        for (const frame of effectAtlasLayerFrames(layer, clip).frameRefs) {
           const asset = effectPageAsset(frame.page);
           const entry = pages.get(asset.key) ?? { asset, frames: new Set<string>() };
           entry.frames.add(frame.frame);

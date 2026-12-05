@@ -16,6 +16,7 @@ import { controlSkinAssets } from '../src/rendering/control-skin.ts';
 import { questMarkerAssets } from '../src/rendering/quest-marker.ts';
 import { sharedCombatAssets } from '../src/rendering/combat-assets.ts';
 import { residentCombatAssets } from '../src/rendering/resident-combat-assets.ts';
+import { effectAtlasLayerFrames } from '../src/rendering/effect-atlas-frames.ts';
 import type { PendingAsset } from '../src/rendering/scene-assets.ts';
 
 export type AssetAtlasKind = 'ui-atlas' | 'icon-atlas' | 'effect-atlas' | 'prop-atlas' | 'character-atlas';
@@ -148,13 +149,9 @@ export async function collectAssetKeep(contentDir: string, assetsDir: string): P
       for (const layer of clip.layers) {
         const file = normalizeAssetPath(layer.file);
         if (!file) continue;
-        const atlas = EFFECT_ATLAS_BY_FILE[file];
-        if (atlas) {
+        if (EFFECT_ATLAS_BY_FILE[file]) {
           covered.set(file, 'effect-atlas');
-          for (const frame of atlas.slice(0, clip.frames)) {
-            const page = EFFECT_ATLAS_PAGES[frame.page];
-            if (page) addAtlasPage(page);
-          }
+          for (const page of effectAtlasLayerFrames({ file }, clip).pages) addAtlasPage(page);
           continue;
         }
         const character = CHARACTER_ATLAS_BY_FILE[CHARACTER_ATLAS_ALIASES[file] ?? file];

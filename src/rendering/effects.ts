@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { EffectClip, EffectLayer } from '../domain/content.ts';
-import { EFFECT_ATLAS_BY_FILE, EFFECT_ATLAS_PAGES } from '../generated/effect-atlas.ts';
 import { backdropApproximation, layerDraw } from '../domain/effect-colors.ts';
+import { effectAtlasLayerFrames } from './effect-atlas-frames.ts';
 import { blendModeOf } from './blend-modes.ts';
 import { currentAnimationFrame, rememberEffectAnimation } from './effect-animations.ts';
 import { hasStaleAnimationFrames } from './phaser-internals.ts';
@@ -19,20 +19,6 @@ export { effectAssets } from './combat-asset-descriptors.ts';
  */
 export function effectAtlasAnimationKey(layer: EffectLayer, clip: EffectClip, pages: readonly string[]): string {
   return `${layer.file}#${pages.join('+')}#clip:${clip.frames}:${clip.frameRate}`;
-}
-
-function effectLayerPages(layer: EffectLayer, clip: EffectClip): { frameRefs: readonly { page: number; frame: string }[]; pages: string[] } {
-  const atlas = EFFECT_ATLAS_BY_FILE[layer.file];
-  if (!atlas) throw new Error(`特效图集缺少文件映射：${layer.file}`);
-  const frameRefs = atlas.slice(0, clip.frames);
-  if (frameRefs.length !== clip.frames)
-    throw new Error(`特效图集帧不足：${layer.file} 需要 ${clip.frames} 帧，只映射了 ${frameRefs.length} 帧`);
-  const pages = [...new Set(frameRefs.map(ref => {
-    const page = EFFECT_ATLAS_PAGES[ref.page];
-    if (!page) throw new Error(`特效图集页缺失：${ref.page}（${layer.file}）`);
-    return page.key;
-  }))];
-  return { frameRefs, pages };
 }
 
 /** 一层特效最终按什么方式混合；伤害数字和普通特效共用同一份判定。 */
@@ -58,7 +44,7 @@ export function setEffectClip(scene: Phaser.Scene, effect: Phaser.GameObjects.Co
 
 function leaseEffect(scene: Phaser.Scene, effect: Phaser.GameObjects.Container, clip: EffectClip): void {
   if (!scene.textures) return;
-  const keys = clip.layers.flatMap(layer => effectLayerPages(layer, clip).pages);
+  const keys = clip.layers.flatMap(layer => effectAtlasLayerFrames(layer, clip).pages.map(page => page.key));
   const missing = keys.find(key => !scene.textures.exists(key));
   if (missing) throw new Error(`特效图集页纹理未加载：${missing}`);
   const lease = retainLoadedSceneAssets(scene, keys);
@@ -80,18 +66,19 @@ function buildEffectLayers(
   effect.removeAll(true);
   const animations: string[] = [];
   for (const layer of clip.layers) {
-    const { frameRefs, pages } = effectLayerPages(layer, clip);
+    const { frameRefs, pages } = effectAtlasLayerFrames(layer, clip);
     if (scene.textures) {
-      const missing = pages.find(key => !scene.textures.exists(key));
+      const missing = pages.find(page => !scene.textures.exists(page.key));
       if (missing) {
-        globalThis.storyDiagnostics?.record('effect-texture-missing', { key: missing, file: layer.file });
-        throw new Error(`特效图集页纹理未加载：${missing}（${layer.file}）`);
+        globalThis.storyDiagnostics?.record('effect-texture-missing', { key: missing.key, file: layer.file });
+        throw new Error(`特效图集页纹理未加载：${missing.key}（${layer.file}）`);
       }
     }
-    const textureKey = EFFECT_ATLAS_PAGES[frameRefs[0]!.page]!.key;
+    const textureKey = frameRefs[0]!.key;
     const sprite = scene.add.sprite(0, 0, textureKey, frameRefs[0]!.frame).setOrigin(clip.originX, clip.originY)
       .setScale(clip.mirrorX ? -1 : 1, 1);
-    const animationKey = effectAtlasAnimationKey(layer, clip, pages);
+    const pageKeys = pages.map(page => page.key);
+    const animationKey = effectAtlasAnimationKey(layer, clip, pageKeys);
     // 页纹理可能在上一次地图关闭时被释放，而动画还留在全局表里；帧已失效就重建，不能直接播放。
     const existing = typeof scene.anims?.get === 'function' && scene.anims.exists(animationKey)
       ? scene.anims.get(animationKey) : undefined;
@@ -100,10 +87,10 @@ function buildEffectLayers(
       scene.anims.remove(animationKey);
     }
     if (!scene.anims.exists(animationKey)) {
-      const frames = frameRefs.map(ref => ({ key: EFFECT_ATLAS_PAGES[ref.page]!.key, frame: ref.frame }));
+      const frames = frameRefs.map(ref => ({ key: ref.key, frame: ref.frame }));
       scene.anims.create({ key: animationKey, frames, frameRate: clip.frameRate });
     }
-    rememberEffectAnimation(scene, animationKey, pages);
+    rememberEffectAnimation(scene, animationKey, pageKeys);
     sprite.setBlendMode(effectLayerBlendMode(layer));
     effect.add(sprite);
     animations.push(animationKey);

@@ -10,9 +10,9 @@ import type { WardrobeCatalog } from '../domain/wardrobe.ts';
 import { basicAttackEffects, characterAssets, stateMarkerEffects } from './combat-asset-descriptors.ts';
 import { classSummonEnemyIds, enemyCombatAssets, partyMemberCombatAssets } from './combat-assets.ts';
 import { residentCombatAssets, type ResidentCombatInput } from './resident-combat-assets.ts';
-import { EFFECT_ATLAS_BY_FILE, EFFECT_ATLAS_PAGES } from '../generated/effect-atlas.ts';
 import { CHARACTER_ATLAS_PAGES } from '../generated/character-atlas.ts';
 import { characterAtlasEntry, isCharacterAtlasKey } from './character-atlas.ts';
+import { effectAtlasLayerFrames } from './effect-atlas-frames.ts';
 
 interface CoverageInput extends ResidentCombatInput {
   battle: BattleCatalog;
@@ -81,11 +81,8 @@ export function residentCombatCoverageGaps(input: CoverageInput): CoverageGaps {
     if (!pack.effectNames.has(name)) continue;
     for (const clip of Object.values(definition.clips)) {
       for (const layer of clip.layers) {
-        const atlas = EFFECT_ATLAS_BY_FILE[layer.file];
-        const keys = atlas
-          ? [...new Set(atlas.slice(0, clip.frames).map(frame => EFFECT_ATLAS_PAGES[frame.page]!.key))]
-          : [layer.key];
-        for (const key of keys) if (!assetKeys.has(key)) missingLayers.push(key);
+        for (const page of effectAtlasLayerFrames(layer, clip).pages)
+          if (!assetKeys.has(page.key)) missingLayers.push(page.key);
       }
     }
   }
