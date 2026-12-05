@@ -233,7 +233,7 @@ function fixture(options: { unsatisfied?: boolean; ready?: boolean; scrollGroups
   };
 }
 
-test('the GM quest tab lists every group in catalog order with interleaved side quests', t => {
+test('the GM quest tab opens on the current kind and switches between main and side groups', t => {
   const f = fixture(); t.after(f.cleanup);
   const tab = f.button('调试页 任务');
   assert.equal(tab.x, 856, '第四个页签在 856');
@@ -241,20 +241,24 @@ test('the GM quest tab lists every group in catalog order with interleaved side 
   f.click('调试页 任务');
 
   assert.ok(f.button('任务组 主线甲'));
-  assert.ok(f.button('任务组 支线乙'));
   assert.ok(f.button('任务组 主线丙'));
-  assert.ok(f.button('任务组 主线甲').y < f.button('任务组 支线乙').y, '支线组排在主线甲之后');
-  assert.ok(f.button('任务组 支线乙').y < f.button('任务组 主线丙').y, '支线组排在主线丙之前');
-  assert.ok(f.texts().includes('支线'), '支线组有文字标签');
+  assert.equal(f.shown('任务组 支线乙'), undefined, '默认只显示当前主线');
   assert.ok(f.texts().includes('当前 · 1/2 完成 · 进行中'), '当前进度组带摘要');
   assert.ok(f.button('任务 主线甲01'));
   assert.ok(f.button('任务 主线甲02'));
   assert.ok(f.button('任务 主线甲01').y < f.button('任务 主线甲02').y, '组内任务保持内容顺序');
+
+  f.click('任务筛选 支线');
+  assert.ok(f.button('任务组 支线乙'));
+  assert.ok(f.button('任务组 格式组'));
+  assert.equal(f.shown('任务组 主线甲'), undefined);
+  assert.ok(f.texts().includes('支线'), '支线组有文字标签');
 });
 
 test('selecting a group shows its quests and selecting a quest shows the jump detail', t => {
   const f = fixture(); t.after(f.cleanup);
   f.click('调试页 任务');
+  f.click('任务筛选 支线');
   f.click('任务组 支线乙');
   assert.ok(f.button('任务 支线乙01'));
   assert.equal(f.shown('任务 主线甲01'), undefined, '换组后旧任务不再显示');
@@ -277,6 +281,7 @@ test('quest detail strips original text markers from descriptions', t => {
     '$R贝伦多的推荐书$B送到$S莱曼$B那里。&N做完后回来。';
   f.render();
   f.click('调试页 任务');
+  f.click('任务筛选 支线');
   f.click('任务组 支线乙');
   f.click('任务 支线乙01');
   const texts = f.texts().join('');
@@ -315,7 +320,8 @@ test('the GM quest search box sits above the left column', t => {
   f.click('调试页 任务');
   const field = questSearchField();
   assert.ok(field, '打开任务页后出现搜索框');
-  assert.equal(field!.style.width, '210px');
+  assert.equal(field!.style.width, '250px');
+  assert.equal((field as unknown as { placeholder: string }).placeholder, '搜索任务名');
   assert.equal(field!.style.height, '46px');
   assert.equal(field!.style.top, '8px');
   assert.equal(field!.style.left, '30px');
@@ -339,20 +345,27 @@ test('typing a quest name lists cross-group results and clicking one opens its d
   assert.equal(f.shown('搜索任务 支线乙01'), undefined, '搜索结果退出');
 });
 
-test('a group name brings out all quests in that group', t => {
+test('search only matches quest names', t => {
   const f = fixture(); t.after(f.cleanup);
+  f.groups.find(group => group.definition.id === 'group-side-b')!.definition.title = '只在组名里出现的词';
+  f.campaign.quests.find(quest => quest.id === 'q-side-1')!.description = '描述里的独有词';
+  f.render();
   f.click('调试页 任务');
-  typeQuestSearch('主线甲');
-  assert.ok(f.button('搜索任务 主线甲01'));
-  assert.ok(f.button('搜索任务 主线甲02'));
-  assert.equal(f.shown('搜索任务 支线乙01'), undefined, '无关任务不出现');
-  typeQuestSearch('不存在');
-  assert.ok(f.texts().includes('没有匹配的任务'), '无结果时给出提示');
+
+  typeQuestSearch('只在组名里出现的词');
+  assert.ok(f.texts().includes('没有匹配的任务'), '组名不参与搜索');
+  typeQuestSearch('描述里的独有词');
+  assert.ok(f.texts().includes('没有匹配的任务'), '描述不参与搜索');
+  typeQuestSearch('支线乙01');
+  assert.ok(f.button('搜索任务 支线乙01'));
 });
 
 test('kind filters narrow the left catalog to main or side groups', t => {
   const f = fixture(); t.after(f.cleanup);
   f.click('调试页 任务');
+  assert.ok(f.button('任务组 主线甲'));
+  assert.equal(f.shown('任务组 支线乙'), undefined, '默认按当前任务显示主线');
+
   f.click('任务筛选 支线');
   assert.ok(f.button('任务组 支线乙'));
   assert.ok(f.button('任务组 格式组'));
@@ -363,29 +376,6 @@ test('kind filters narrow the left catalog to main or side groups', t => {
   assert.ok(f.button('任务组 主线甲'));
   assert.ok(f.button('任务组 主线丙'));
   assert.equal(f.shown('任务组 支线乙'), undefined);
-
-  f.click('任务筛选 全部');
-  assert.ok(f.button('任务组 主线甲'));
-  assert.ok(f.button('任务组 支线乙'));
-});
-
-test('the current button returns from a filtered catalog to the active group', t => {
-  const f = fixture(); t.after(f.cleanup);
-  f.click('调试页 任务');
-  f.click('任务筛选 支线');
-  assert.equal(f.shown('任务组 主线甲'), undefined);
-  f.click('回到当前任务');
-  assert.ok(f.button('任务组 主线甲'));
-  assert.equal(f.shown('任务组 支线乙'), undefined);
-});
-
-test('search also matches quest descriptions', t => {
-  const f = fixture(); t.after(f.cleanup);
-  f.campaign.quests.find(quest => quest.id === 'q-side-1')!.description = '需要寻找丢失的货物';
-  f.render();
-  f.click('调试页 任务');
-  typeQuestSearch('丢失的货物');
-  assert.ok(f.button('搜索任务 支线乙01'));
 });
 
 test('Enter opens the first result and Escape clears the search', t => {
@@ -442,7 +432,7 @@ test('the search box follows the menu frame after layout changes', t => {
   f.panel.layoutSearch(f.body);
   assert.equal(field.style.left, '100px');
   assert.equal(field.style.top, '46px');
-  assert.equal(field.style.width, '420px');
+  assert.equal(field.style.width, '500px');
   assert.equal(field.style.height, '92px');
 });
 

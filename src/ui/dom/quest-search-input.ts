@@ -76,7 +76,7 @@ export class QuestSearchInput {
     const field = document.createElement('input');
     field.className = 'gm-quest-search-field';
     field.type = 'search';
-    field.placeholder = '搜索任务名或任务组';
+    field.placeholder = '搜索任务名';
     field.setAttribute('autocomplete', 'off');
     field.setAttribute('autocapitalize', 'off');
     field.setAttribute('inputmode', 'search');
