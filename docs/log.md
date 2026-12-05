@@ -4,6 +4,14 @@
 
 ---
 
+## [2026-12-06] fix | 玩家任务日志恢复原单列表
+
+- **玩家任务日志（`src/domain/quest-journal.ts`、`src/ui/panels/quest-panel.ts`）**：撤销主线/支线页签，恢复原来的单列表排序（主线在前、支线在后，各自按 `campaign.quests` 位置）；调试页的剧情事件顺序和主线/支线筛选保持不变。
+- **文档**：更新 [story-and-quests.md](story-and-quests.md)，说明剧情事件顺序只用于 GM 任务目录。
+- 验证：`npm run typecheck`；`tests/quest-journal.test.ts`、`tests/quest-panel-default.test.ts`、`tests/near-event-interaction.test.ts` 通过。
+
+---
+
 ## [2026-12-06] fix | 调试任务按剧情事件排序并精简筛选
 
 - **排序（`src/domain/quest-groups.ts`）**：不再用 `campaign.quests` 数组位置当剧情顺序，改为遍历 `campaign.events` 与 `scripts`，取任务第一次 `accept`（或引用）的事件下标；支线没有自己的事件时，退到 `availableWhen` 中剧情位置最晚的主线任务，再按数据顺序的前一个主线组兜底。结果按 `campaign` 对象缓存。

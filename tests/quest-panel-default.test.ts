@@ -70,39 +70,14 @@ test('selecting a quest reuses the list and detail scroll areas',()=>{
     'quest-main':'main','quest-ready':'ready',
   }} as never,()=>{changes++;});
   panel.render(view as never);
-  assert.equal(buttons.length,4,'两个页签加两个任务组');
-  assert.equal(scrolls.length,2);
+  assert.equal(buttons.length,2);assert.equal(scrolls.length,2);
   const list=scrolls[0],detail=scrolls[1];
-  buttons[3]!.action();
+  buttons[1]!.action();
   assert.equal(changes,0);
   assert.equal(scrolls.length,2);
   assert.equal(scrolls[0],list);assert.equal(scrolls[1],detail);
-  assert.equal(buttons[2]!.face.file,'row');
-  assert.equal(buttons[3]!.face.file,'row-selected');
+  assert.equal(buttons[0]!.face.file,'row');
+  assert.equal(buttons[1]!.face.file,'row-selected');
   const specs:{key:string;text:string}[]=[];panel.renderText({add:spec=>specs.push(spec)});
   assert(specs.some(spec=>spec.key.startsWith('quest-detail-')));
-});
-
-test('the quest panel separates main and side groups into tabs',()=>{
-  const progress=(status:'active')=>({status,goals:{},cycle:0,completedCycles:0});
-  const session={campaign,questBook:{version:1},quests:new Map([
-    ['grafton-mission',progress('active')],['quest-18',progress('active')],
-  ])};
-  const {view,buttons}=surface();
-  const panel=new QuestPanel(session as never,world,{assets:{
-    'quest-row':'row','quest-row-selected':'row-selected','quest-row-pressed':'pressed',
-    'quest-main':'main','quest-ready':'ready',
-  }} as never,()=>{});
-  const texts=()=>{
-    const specs:{key:string;text:string}[]=[];panel.renderText({add:spec=>specs.push(spec)});
-    return specs;
-  };
-  panel.render(view as never);
-  assert.ok(texts().some(spec=>spec.key==='quest-tab-main'&&spec.text==='主线 1'));
-  assert.ok(texts().some(spec=>spec.key==='quest-tab-side'&&spec.text==='支线 1'));
-  assert.deepEqual(texts().filter(spec=>spec.key.startsWith('quest-row-')).map(spec=>spec.text),['刺杀格里普顿伯爵']);
-
-  buttons[1]!.action();
-  panel.render(view as never);
-  assert.deepEqual(texts().filter(spec=>spec.key.startsWith('quest-row-')).map(spec=>spec.text),['坤特的狼狗']);
 });

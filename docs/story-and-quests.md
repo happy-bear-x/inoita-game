@@ -107,9 +107,9 @@ StoryDirector.project → WorldScene.projectStoryWorld()（委托 world-story-pr
 
 ### 任务组故事顺序与日志分栏
 
-`src/domain/quest-groups.ts` 的 `orderQuestGroups()` 是全战役任务组的唯一排序来源。它按任务第一次出现的剧情事件排序：遍历 `campaign.events` 与 `scripts`，优先取日志内任务第一次被 `accept` 的事件下标；支线没有自己的接取事件时，退到 `availableWhen` 里剧情位置最晚的那条主线任务的接取位置；再没有就按 `campaign.quests` 顺序找前一个主线组兜底。没有事件证据的任务排到所有事件之后。排序同位置时主线在前，再按组内最早任务位置和原始数组顺序兜底；结果按 `campaign` 对象缓存。玩家任务日志与 GM 任务目录都消费这份顺序，不再各自维护一套“剧情顺序”。
+`src/domain/quest-groups.ts` 的 `orderQuestGroups()` 是 GM 任务目录的故事顺序来源。它按任务第一次出现的剧情事件排序：遍历 `campaign.events` 与 `scripts`，优先取日志内任务第一次被 `accept` 的事件下标；支线没有自己的接取事件时，退到 `availableWhen` 里剧情位置最晚的那条主线任务的接取位置；再没有就按 `campaign.quests` 顺序找前一个主线组兜底。没有事件证据的任务排到所有事件之后。排序同位置时主线在前，再按组内最早任务位置和原始数组顺序兜底；结果按 `campaign` 对象缓存。
 
-玩家任务日志（`ui/panels/quest-panel.ts`）把进行中的任务组分成“主线 / 支线”两个页签，页签标题带组数，默认打开含待交付组的一栏；两栏内部都按上述故事顺序排列。GM 调试任务页（`ui/panels/gm-panel-quests.ts`）只保留“主线 / 支线”两个筛选，打开时跟随当前任务所在类别；支线每行显示解锁锚点；搜索只匹配任务名。
+玩家任务日志（`ui/panels/quest-panel.ts`）保持原来的单列表：主线组在前、支线组在后，各自按任务在 `campaign.quests` 里的位置排列。GM 调试任务页（`ui/panels/gm-panel-quests.ts`）只保留“主线 / 支线”两个筛选，打开时跟随当前任务所在类别；支线每行显示解锁锚点；搜索只匹配任务名。
 
 ## 3. 演员身份（`ActorRef`）、来源（`authority`）与舞台隔离
 

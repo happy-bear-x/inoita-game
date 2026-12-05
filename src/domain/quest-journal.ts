@@ -1,7 +1,6 @@
 import type { QuestGroupDefinition } from './content.ts';
 import type { Campaign, CampaignQuest } from './campaign.ts';
 import { ACCEPTED_QUEST_STATUSES, questInJournal, type QuestProgress } from './quest-book.ts';
-import { orderQuestGroups } from './quest-groups.ts';
 
 interface QuestJournalEntry {
   quest: CampaignQuest;
@@ -19,7 +18,10 @@ interface QuestJournalGroup {
  */
 export function questJournal(campaign: Campaign, states: ReadonlyMap<string, Readonly<QuestProgress>>): QuestJournalGroup[] {
   const definitions = new Map(campaign.quests.map(quest => [quest.id, quest]));
-  return orderQuestGroups(campaign).flatMap(({ definition }) => {
+  const progression = new Map(campaign.quests.map((quest, index) => [quest.id, index]));
+  const groupIndex = (definition: QuestGroupDefinition): number =>
+    Math.min(...definition.questIds.map(id => progression.get(id) ?? Number.MAX_SAFE_INTEGER));
+  return campaign.questGroups.flatMap(definition => {
     const entries = definition.questIds.flatMap(id => {
       const state = states.get(id), quest = definitions.get(id);
       if (!quest || !state) return [];
@@ -28,6 +30,9 @@ export function questJournal(campaign: Campaign, states: ReadonlyMap<string, Rea
     if (!entries.length) return [];
     if (!entries.some(entry => entry.state.status === 'active' || entry.state.status === 'ready')) return [];
     return [{ definition, entries, ready: entries.some(entry => entry.state.status === 'ready') }];
+  }).sort((a, b) => {
+    const byKind = Number(b.definition.kind === 'main') - Number(a.definition.kind === 'main');
+    return byKind || groupIndex(a.definition) - groupIndex(b.definition);
   });
 }
 
