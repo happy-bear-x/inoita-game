@@ -18,8 +18,8 @@ import { walkClips } from './content-build.ts';
  *
  * 收集源图时不走异步的 `planClipDedupe()`，这里同步复刻 `content-build.ts` 的合并规则（同样按内容哈希、帧尺寸、帧数和
  * 素材目录分组，规范路径取字典序最小的文件和键），保证图集键与运行时内容一致。
- * 生成脚本会把每个出现过的路径都写进映射，即使未来出现重新编码的同内容文件，
- * 运行时也不会因为规范路径不同而漏掉映射。
+ * 图集按原始字节分组，内容构建按解码像素分组；字节分组只会更细，所以运行时选出的规范路径
+ * 必属于某个更细的分组，映射里一定有它。
  */
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -141,7 +141,7 @@ function assetKindOf(file: string): string {
 
 /**
  * 与 `content-build.ts` 的 `dedupeClipLayers` 同一套合并规则，同步版本。
- * 返回已经改写为规范键/路径的 world 与 battle 文档。
+ * 返回改写成规范键/路径的 world、battle、storyClasses，以及原路径到规范路径的别名表。
  */
 function canonicalDocuments(hashFile: HashFile): {
   world: WorldLike; battle: BattleLike; storyClasses: StoryClassesLike; aliases: Map<string, string>;
@@ -167,7 +167,7 @@ function canonicalDocuments(hashFile: HashFile): {
   const canonical = new Map<string, { key: string; file: string }>();
   const aliases = new Map<string, string>();
   for (const [group, entries] of groups) {
-    const ordered = [...entries].sort((a, b) => a.file.localeCompare(b.file) || a.key.localeCompare(b.key));
+    const ordered = [...entries].sort((a, b) => compareText(a.file, b.file) || compareText(a.key, b.key));
     const chosen = { key: ordered[0]!.key, file: ordered[0]!.file };
     const owner = keyOwners.get(chosen.key);
     if (owner && owner !== group) throw new Error(`贴图键指向不同资源：${chosen.key}`);
@@ -216,7 +216,7 @@ export function collectCharacterAtlasSource(): CharacterAtlasSource {
   }>();
   const byFile = new Map<string, string>();
   const hashGeometries = new Map<string, string>();
-  const prefixGeometries = new Map<string, string>();
+  const prefixHashes = new Map<string, string>();
   for (const actor of actors) {
     for (const clip of Object.values(actor.clips ?? {})) {
       if (!clip) continue;
@@ -230,10 +230,10 @@ export function collectCharacterAtlasSource(): CharacterAtlasSource {
           throw new Error(`同一内容出现不同帧尺寸，无法共用帧名：${layer.file}（${known} / ${geometry}）`);
         hashGeometries.set(hash, geometry);
         const prefix = hash.slice(0, FRAME_PREFIX_HEX_LENGTH);
-        const seenPrefix = prefixGeometries.get(prefix);
-        if (seenPrefix && seenPrefix !== geometry)
-          throw new Error(`不同内容共用帧名前缀：${prefix}（${seenPrefix} / ${geometry}）`);
-        prefixGeometries.set(prefix, geometry);
+        const seenHash = prefixHashes.get(prefix);
+        if (seenHash && seenHash !== hash)
+          throw new Error(`不同内容共用帧名前缀：${prefix}`);
+        prefixHashes.set(prefix, hash);
         const id = `${hash}:${geometry}`;
         let group = groups.get(id);
         if (!group) {

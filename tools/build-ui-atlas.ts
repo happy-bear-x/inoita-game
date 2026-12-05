@@ -29,6 +29,8 @@ const PNG_HEIGHT_OFFSET = 20;
 const MAX_SIZE = 2048;
 const PADDING = 2;
 
+const compareText = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
+
 const read = <T>(file: string): T => JSON.parse(fs.readFileSync(path.join(CONTENT, file), 'utf8')) as T;
 
 interface PngInfo { w: number; h: number; hash: string }
@@ -190,7 +192,7 @@ export function packUiAtlas(): AtlasBuild {
         const bytes = fs.readFileSync(sourceAssetPath(file));
         return { file, png: PNG.sync.read(bytes) };
       }).sort((a, b) =>
-        b.png.height - a.png.height || b.png.width - a.png.width || a.file.localeCompare(b.file));
+        b.png.height - a.png.height || b.png.width - a.png.width || compareText(a.file, b.file));
 
       let page: PageBuild | undefined;
       let shelves: { y: number; x: number }[] = [];

@@ -73,6 +73,8 @@ function assetKindOf(file: string): string {
   return file.split('/')[1] ?? '';
 }
 
+const compareText = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
+
 /**
  * 动画图层的贴图按内容寻址合并：解码像素、图片尺寸、帧尺寸与帧数都一样时，
  * 多个方向/多个角色共用同一个纹理键。运行时 Phaser 只解码、上传一份；`mirrorX`
@@ -125,7 +127,7 @@ async function dedupeClipLayers(files: SourceFile[], assetRoot = SOURCE_ASSETS):
   const canonical = new Map<string, { key: string; file: string }>();
   const keyOwners = new Map<string, string>();
   for (const [group, entries] of groups) {
-    const ordered = [...entries].sort((a, b) => a.file.localeCompare(b.file) || a.key.localeCompare(b.key));
+    const ordered = [...entries].sort((a, b) => compareText(a.file, b.file) || compareText(a.key, b.key));
     const chosen = { key: ordered[0]!.key, file: ordered[0]!.file };
     const owner = keyOwners.get(chosen.key);
     if (owner && owner !== group) throw new Error(`贴图键指向不同资源：${chosen.key}`);
