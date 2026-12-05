@@ -42,7 +42,7 @@ test('catalog contains all 230 groups and all 487 quests exactly once', () => {
   );
 });
 
-test('catalog starts with the opening main group and orders groups by their first quest position', () => {
+test('catalog starts with the opening main group and keeps main groups in story order', () => {
   const catalog = projectQuestCatalog(index, new Map());
   assert.equal(catalog[0].definition.id, 'native-group-2');
   assert.equal(catalog[0].definition.title, '刺杀格里普顿伯爵');
@@ -50,8 +50,10 @@ test('catalog starts with the opening main group and orders groups by their firs
   assert.deepEqual(catalog[0].entries.map(entry => entry.quest.id), ['grafton-mission']);
 
   const position = new Map(campaign.quests.map((quest, at) => [quest.id, at]));
-  const firstPositions = catalog.map(group => position.get(group.definition.questIds[0])!);
-  assert.deepEqual(firstPositions, [...firstPositions].sort((left, right) => left - right));
+  const mainPositions = catalog
+    .filter(group => group.kind === 'main')
+    .map(group => Math.min(...group.definition.questIds.map(id => position.get(id)!)));
+  assert.deepEqual(mainPositions, [...mainPositions].sort((left, right) => left - right));
 });
 
 test('side groups stay interleaved at their story position instead of being appended', () => {
@@ -70,6 +72,18 @@ test('side groups stay interleaved at their story position instead of being appe
   assert.ok(side < catalog.length - 1, '支线组不能全部排在目录末尾');
 });
 
+test('side groups follow the main quest that unlocks them instead of their data position', () => {
+  const catalog = projectQuestCatalog(index, new Map());
+  const at = (id: string): number => catalog.findIndex(group => group.definition.id === id);
+
+  // 中级融合器的数据在第 341 位，但主线“行踪不明的雷顿”一完成就能接。
+  assert.ok(at('native-group-37') < at('native-group-250') && at('native-group-250') < at('native-group-38'));
+  // 女妖的笑声从第 455 位提到“前往村里的医院”之后。
+  assert.ok(at('native-group-166') < at('native-group-223') && at('native-group-223') < at('native-group-167'));
+  // 政变从第 462 位提到“峡谷的烽火台”之后。
+  assert.ok(at('native-group-95') < at('native-group-227') && at('native-group-227') < at('native-group-235'));
+});
+
 test('the rescue group follows story order and journal-hidden battle quests remain visible', () => {
   const catalog = projectQuestCatalog(index, new Map());
 
@@ -85,6 +99,10 @@ test('the rescue group follows story order and journal-hidden battle quests rema
   assert.ok(rescue);
   assert.deepEqual(rescue.entries.map(entry => entry.quest.title), ['潜入艾伦尼城', '艾伦尼士兵的奇袭', '单独潜入', '逃出艾伦尼城']);
   assert.equal(rescue.summary.journalVisible, 4);
+
+  const at = (id: string): number => catalog.findIndex(group => group.definition.id === id);
+  assert.ok(at('native-group-30') < at('native-group-7') && at('native-group-7') < at('native-group-16'),
+    '组位置取组内最早任务，不取 questIds[0]');
 });
 
 test('entries keep each group questIds order forward', () => {

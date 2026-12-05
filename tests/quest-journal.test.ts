@@ -49,6 +49,14 @@ test('main and side groups follow game progression rather than quest-group id or
   assert.deepEqual(groups.map(group => group.definition.id), ['native-group-12', 'native-group-103']);
 });
 
+test('side groups follow their unlock anchor instead of their data position', () => {
+  const groups = questJournal(campaign, states({
+    'quest-222': questProgress('active'),
+    'quest-356': questProgress('active'),
+  }));
+  assert.deepEqual(groups.map(group => group.definition.id), ['native-group-250', 'native-group-103']);
+});
+
 test('a talk quest describes its target without inventing a progress counter', () => {
   const quest = campaign.quests.find(entry => entry.id === 'quest-103')!;
   const text = questJournalText({ definition: campaign.questGroups[0], ready: false,
@@ -57,7 +65,7 @@ test('a talk quest describes its target without inventing a progress counter', (
   assert.doesNotMatch(text, /0\/1/);
 });
 
-test('groups appear once, main quests precede side quests, and unreached steps stay hidden', () => {
+test('groups appear once, follow story order, and unreached steps stay hidden', () => {
   const content: Campaign = structuredClone(campaign);
   content.questGroups.find(group=>group.questIds.includes('grafton-mission'))!.kind = 'side';
   const groups = questJournal(content, states({
@@ -66,10 +74,11 @@ test('groups appear once, main quests precede side quests, and unreached steps s
     'meet-portia': questProgress('ready'),
     'knight-uniform': questProgress('available'),
   }));
-  assert.deepEqual(groups.map(group => group.definition.id), ['native-group-4', 'native-group-2']);
-  assert.deepEqual(groups[0].entries.map(entry => entry.quest.id), ['meet-portia', 'cardinal-summons']);
-  assert.equal(groups[0].ready, true);
-  assert.equal(groups[1].ready, false);
+  assert.deepEqual(groups.map(group => group.definition.id), ['native-group-2', 'native-group-4']);
+  assert.deepEqual(groups[0].entries.map(entry => entry.quest.id), ['grafton-mission']);
+  assert.equal(groups[0].ready, false);
+  assert.deepEqual(groups[1].entries.map(entry => entry.quest.id), ['meet-portia', 'cardinal-summons']);
+  assert.equal(groups[1].ready, true);
   assert.deepEqual(questJournal(content, states(Object.fromEntries(content.quests.map(quest => [quest.id, questProgress('completed')])))), []);
 });
 

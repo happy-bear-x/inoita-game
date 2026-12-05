@@ -1,7 +1,7 @@
 import type { Campaign, CampaignQuest } from '../domain/campaign.ts';
 import type { QuestGroupDefinition, QuestStatus } from '../domain/content.ts';
 import type { QuestProgress } from '../domain/quest-book.ts';
-import { storyConditionReferences } from '../domain/story-condition.ts';
+import { orderQuestGroups } from '../domain/quest-groups.ts';
 
 /** 任务目录里的静态任务：内容定义加上 GM 面板要显示的日志外/内部标记。 */
 export interface QuestCatalogQuest {
@@ -17,7 +17,7 @@ export interface QuestCatalogIndexGroup {
   definition: QuestGroupDefinition;
   kind: QuestGroupDefinition['kind'];
   quests: readonly QuestCatalogQuest[];
-  /** 支线组：`availableWhen` 引用的剧情位置最靠后的主线组标题。 */
+  /** 支线组显示用的解锁锚点：真实主线依赖，或排序中最近的前一个主线组。 */
   anchorMainGroupTitle?: string;
 }
 
@@ -60,61 +60,23 @@ export interface QuestCatalogGroup {
   anchorMainGroupTitle?: string;
 }
 
-interface OrderedGroup {
-  definition: QuestGroupDefinition;
-  kind: QuestGroupDefinition['kind'];
-  quests: QuestCatalogQuest[];
-  storyPosition: number;
-  sourcePosition: number;
-  anchorMainGroupTitle?: string;
-}
-
 /**
  * 构建全量任务目录：包含所有任务组和任务，不按主线/支线分栏，也不隐藏日志外任务。
- * 组顺序取 `questIds[0]` 在 `campaign.quests` 里的位置，也就是故事顺序；同位置时保持原数组顺序。
+ * 组顺序和支线锚点统一来自 `orderQuestGroups`，与玩家任务日志使用同一套故事位置。
  */
 export function buildQuestCatalog(campaign: Campaign): QuestCatalogIndex {
   const quests = new Map(campaign.quests.map(quest => [quest.id, quest]));
-  const questPosition = new Map(campaign.quests.map((quest, position) => [quest.id, position]));
-  const groupByQuestId = new Map<string, QuestGroupDefinition>();
-  for (const group of campaign.questGroups) {
-    for (const questId of group.questIds) groupByQuestId.set(questId, group);
-  }
-
-  const ordered: OrderedGroup[] = campaign.questGroups.map((definition, sourcePosition) => ({
-    definition,
-    kind: definition.kind,
-    quests: definition.questIds.flatMap(questId => {
-      const quest = quests.get(questId);
-      return quest
-        ? [{ quest, hidden: quest.journal === false, internal: quest.completion === 'internal' }]
-        : [];
-    }),
-    storyPosition: questPosition.get(definition.questIds[0]) ?? Number.MAX_SAFE_INTEGER,
-    sourcePosition,
-  }));
-
-  for (const group of ordered) {
-    if (group.kind === 'side') {
-      group.anchorMainGroupTitle = sideGroupAnchorTitle(group, questPosition, groupByQuestId);
-    }
-  }
-
-  ordered.sort((left, right) =>
-    left.storyPosition - right.storyPosition || left.sourcePosition - right.sourcePosition);
-
-  let previousMainTitle: string | undefined;
-  for (const group of ordered) {
-    if (group.kind === 'main') previousMainTitle = group.definition.title;
-    else if (!group.anchorMainGroupTitle) group.anchorMainGroupTitle = previousMainTitle;
-  }
-
   return {
-    groups: ordered.map(group => ({
-      definition: group.definition,
-      kind: group.kind,
-      quests: group.quests,
-      anchorMainGroupTitle: group.anchorMainGroupTitle,
+    groups: orderQuestGroups(campaign).map(({ definition, kind, anchorMainGroupTitle }) => ({
+      definition,
+      kind,
+      quests: definition.questIds.flatMap(questId => {
+        const quest = quests.get(questId);
+        return quest
+          ? [{ quest, hidden: quest.journal === false, internal: quest.completion === 'internal' }]
+          : [];
+      }),
+      ...(anchorMainGroupTitle ? { anchorMainGroupTitle } : {}),
     })),
   };
 }
@@ -148,27 +110,6 @@ export function projectQuestCatalog(
       anchorMainGroupTitle: group.anchorMainGroupTitle,
     };
   });
-}
-
-function sideGroupAnchorTitle(
-  group: OrderedGroup,
-  questPosition: ReadonlyMap<string, number>,
-  groupByQuestId: ReadonlyMap<string, QuestGroupDefinition>,
-): string | undefined {
-  const ownQuestIds = new Set(group.definition.questIds);
-  let anchor: { position: number; title: string } | undefined;
-  for (const { quest } of group.quests) {
-    for (const referencedId of storyConditionReferences(quest.availableWhen).quests) {
-      if (ownQuestIds.has(referencedId)) continue;
-      const referencedGroup = groupByQuestId.get(referencedId);
-      const position = questPosition.get(referencedId);
-      if (!referencedGroup || referencedGroup.kind !== 'main' || position === undefined) continue;
-      if (!anchor || position > anchor.position) {
-        anchor = { position, title: referencedGroup.title };
-      }
-    }
-  }
-  return anchor?.title;
 }
 
 function lockedProgress(quest: CampaignQuest): QuestProgress {
