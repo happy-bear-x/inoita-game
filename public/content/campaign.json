@@ -304188,7 +304188,7 @@
     },
     {
       "id": "quest-137",
-      "title": "异教徒审问官_战斗",
+      "title": "异教徒审问官战斗",
       "description": "异教徒审问官_战斗",
       "guidance": {
         "available": "异教徒审问官_战斗",
@@ -304488,7 +304488,7 @@
     },
     {
       "id": "quest-141",
-      "title": "博鲁扎男爵_战斗",
+      "title": "博鲁扎男爵战斗",
       "description": "博鲁扎男爵_战斗",
       "guidance": {
         "available": "博鲁扎男爵_战斗",
@@ -305022,7 +305022,7 @@
     },
     {
       "id": "quest-145",
-      "title": "网络任务结束_EP6A",
+      "title": "网络任务结束 第6A章",
       "description": "网络任务结束_EP6A",
       "guidance": {
         "available": "网络任务结束_EP6A",
@@ -309223,7 +309223,7 @@
     },
     {
       "id": "quest-182",
-      "title": "黑帽盗贼团_战斗",
+      "title": "黑帽盗贼团战斗",
       "description": "黑帽盗贼团_战斗",
       "guidance": {
         "available": "黑帽盗贼团_战斗",
@@ -311822,7 +311822,7 @@
     },
     {
       "id": "quest-211",
-      "title": "盗贼团头领_战斗",
+      "title": "盗贼团头领战斗",
       "description": "盗贼团头领_战斗",
       "guidance": {
         "available": "盗贼团头领_战斗",
@@ -312570,7 +312570,7 @@
     },
     {
       "id": "quest-218",
-      "title": "眼球怪女王_战斗",
+      "title": "眼球怪女王战斗",
       "description": "眼球怪女王_战斗",
       "guidance": {
         "available": "眼球怪女王_战斗",
@@ -312695,7 +312695,7 @@
     },
     {
       "id": "quest-220",
-      "title": "网络任务结束_EP8",
+      "title": "网络任务结束 第8章",
       "interactionEvent": "event-259",
       "description": "网络任务结束_EP8",
       "guidance": {
@@ -312757,7 +312757,7 @@
     },
     {
       "id": "quest-221",
-      "title": "侦察队长_战斗",
+      "title": "侦察队长战斗",
       "description": "侦察队长_战斗",
       "guidance": {
         "available": "侦察队长_战斗",
@@ -316738,7 +316738,7 @@
     },
     {
       "id": "quest-256",
-      "title": "暗精灵副队长_战斗",
+      "title": "暗精灵副队长战斗",
       "description": "暗精灵副队长_战斗",
       "guidance": {
         "available": "暗精灵副队长_战斗",
@@ -316923,7 +316923,7 @@
     },
     {
       "id": "quest-259",
-      "title": "眼球怪_战斗",
+      "title": "眼球怪战斗",
       "description": "眼球怪_战斗",
       "guidance": {
         "available": "眼球怪_战斗",
@@ -317213,7 +317213,7 @@
     },
     {
       "id": "quest-263",
-      "title": "守护石魔_战斗",
+      "title": "守护石魔战斗",
       "description": "守护石魔_战斗",
       "guidance": {
         "available": "守护石魔_战斗",
@@ -320672,7 +320672,7 @@
     },
     {
       "id": "quest-296",
-      "title": "悬崖_战斗1",
+      "title": "悬崖战斗1",
       "description": "悬崖_战斗1",
       "guidance": {
         "available": "悬崖_战斗1",
@@ -320800,7 +320800,7 @@
     },
     {
       "id": "quest-297",
-      "title": "悬崖_战斗2",
+      "title": "悬崖战斗2",
       "description": "悬崖_战斗2",
       "guidance": {
         "available": "悬崖_战斗2",
@@ -323559,7 +323559,7 @@
     },
     {
       "id": "quest-326",
-      "title": "封印地下城_战斗1",
+      "title": "封印地下城战斗1",
       "description": "封印地下城_战斗1",
       "guidance": {
         "available": "封印地下城_战斗1",
@@ -324486,7 +324486,7 @@
     },
     {
       "id": "quest-338",
-      "title": "艾尔凡_战斗",
+      "title": "艾尔凡战斗",
       "description": "艾尔凡_战斗",
       "guidance": {
         "available": "艾尔凡_战斗",
@@ -325557,7 +325557,7 @@
     },
     {
       "id": "quest-345",
-      "title": "最后的封印_战斗",
+      "title": "最后的封印战斗",
       "description": "最后的封印_战斗",
       "guidance": {
         "available": "最后的封印_战斗",
@@ -325740,7 +325740,7 @@
     },
     {
       "id": "quest-347",
-      "title": "巴文迪猎人_哈怒恩丛林2",
+      "title": "巴文迪猎人：哈怒恩丛林2",
       "description": "去消灭$R爆走的树丛怪物$B、$R贝勒塞教团高级祭司$B、$R恶贼格尔克$B之后，回去找巴文迪猎人$S拉斯$B吧。",
       "guidance": {
         "available": "巴文迪猎人_哈怒恩丛林2",
@@ -325962,7 +325962,7 @@
     },
     {
       "id": "quest-349",
-      "title": "巴文迪猎人_罗尼恩",
+      "title": "巴文迪猎人：罗尼恩",
       "description": "去消灭$R黑帽盗贼团副头领$B、$R魅惑之眼球怪$B、$R狂暴的洞穴老鼠$B、$R猛毒丛林蜘蛛$B，然后回去找巴文迪猎人$S利岩$B。",
       "guidance": {
         "available": "巴文迪猎人_罗尼恩",
@@ -326073,7 +326073,7 @@
     },
     {
       "id": "quest-350",
-      "title": "巴文迪猎人_永恒之森",
+      "title": "巴文迪猎人：永恒之森",
       "description": "去消灭$R红花树丛怪$B、$R暴走的翅膀粘液怪$B、$R暗精灵精英之灵魂$B，之后回去找 $R永恒之森6$B里的巴文迪猎人$S贝拉$B吧。",
       "guidance": {
         "available": "巴文迪猎人_永恒之森",
@@ -326269,7 +326269,7 @@
     },
     {
       "id": "quest-352",
-      "title": "巴文迪猎人_浓雾村庄",
+      "title": "巴文迪猎人：浓雾村庄",
       "description": "去消灭$R食人雪花怪$B、$R精灵副队长的灵魂$B、$R暴走的日志$B，之后去找巴文迪猎人$S旬迪尼$B。",
       "guidance": {
         "available": "巴文迪猎人_浓雾村庄",
@@ -328423,7 +328423,7 @@
     },
     {
       "id": "quest-371",
-      "title": "网络任务结束_EP9",
+      "title": "网络任务结束 第9章",
       "interactionEvent": "event-443",
       "description": "网络任务结束_EP9",
       "guidance": {
@@ -330108,7 +330108,7 @@
     },
     {
       "id": "quest-381",
-      "title": "序幕_战斗任务",
+      "title": "序幕战斗任务",
       "description": "序幕_战斗任务",
       "guidance": {
         "available": "序幕_战斗任务",
@@ -330699,7 +330699,7 @@
     },
     {
       "id": "quest-386",
-      "title": "灵界_BOSS战",
+      "title": "灵界首领战",
       "description": "灵界_BOSS战",
       "guidance": {
         "available": "灵界_BOSS战",
@@ -330807,7 +330807,7 @@
     },
     {
       "id": "quest-387",
-      "title": "黑暗降临的丛林_BOSS战",
+      "title": "黑暗降临的丛林首领战",
       "description": "黑暗降临的丛林_BOSS战",
       "guidance": {
         "available": "黑暗降临的丛林_BOSS战",
@@ -330915,7 +330915,7 @@
     },
     {
       "id": "quest-388",
-      "title": "哥布林巢穴_BOSS战",
+      "title": "哥布林巢穴首领战",
       "description": "哥布林巢穴_BOSS战",
       "guidance": {
         "available": "哥布林巢穴_BOSS战",
@@ -344086,7 +344086,7 @@
   "questGroups": [
     {
       "id": "native-group-100",
-      "title": "眼球怪女王_战斗",
+      "title": "眼球怪女王战斗",
       "kind": "main",
       "questIds": [
         "quest-218"
@@ -344094,7 +344094,7 @@
     },
     {
       "id": "native-group-101",
-      "title": "网络任务结束_EP8",
+      "title": "网络任务结束 第8章",
       "kind": "main",
       "questIds": [
         "quest-220",
@@ -344103,7 +344103,7 @@
     },
     {
       "id": "native-group-102",
-      "title": "侦察队长_战斗",
+      "title": "侦察队长战斗",
       "kind": "main",
       "questIds": [
         "quest-221"
@@ -344274,7 +344274,7 @@
     },
     {
       "id": "native-group-121",
-      "title": "暗精灵副队长_战斗",
+      "title": "暗精灵副队长战斗",
       "kind": "main",
       "questIds": [
         "quest-256"
@@ -344290,7 +344290,7 @@
     },
     {
       "id": "native-group-123",
-      "title": "眼球怪_战斗",
+      "title": "眼球怪战斗",
       "kind": "main",
       "questIds": [
         "quest-259"
@@ -344322,7 +344322,7 @@
     },
     {
       "id": "native-group-127",
-      "title": "守护石魔_战斗",
+      "title": "守护石魔战斗",
       "kind": "main",
       "questIds": [
         "quest-263"
@@ -344346,7 +344346,7 @@
     },
     {
       "id": "native-group-13",
-      "title": "序幕_战斗任务",
+      "title": "序幕战斗任务",
       "kind": "side",
       "questIds": [
         "quest-21",
@@ -344505,7 +344505,7 @@
     },
     {
       "id": "native-group-147",
-      "title": "悬崖_战斗1",
+      "title": "悬崖战斗1",
       "kind": "main",
       "questIds": [
         "quest-296"
@@ -344513,7 +344513,7 @@
     },
     {
       "id": "native-group-148",
-      "title": "悬崖_战斗2",
+      "title": "悬崖战斗2",
       "kind": "main",
       "questIds": [
         "quest-297"
@@ -344674,7 +344674,7 @@
     },
     {
       "id": "native-group-165",
-      "title": "封印地下城_战斗1",
+      "title": "封印地下城战斗1",
       "kind": "main",
       "questIds": [
         "quest-326"
@@ -344755,7 +344755,7 @@
     },
     {
       "id": "native-group-173",
-      "title": "艾尔凡_战斗",
+      "title": "艾尔凡战斗",
       "kind": "main",
       "questIds": [
         "quest-338"
@@ -344779,7 +344779,7 @@
     },
     {
       "id": "native-group-176",
-      "title": "最后的封印_战斗",
+      "title": "最后的封印战斗",
       "kind": "main",
       "questIds": [
         "quest-341",
@@ -344834,7 +344834,7 @@
     },
     {
       "id": "native-group-182",
-      "title": "网络任务结束_EP9",
+      "title": "网络任务结束 第9章",
       "kind": "main",
       "questIds": [
         "quest-371"
@@ -344881,7 +344881,7 @@
     },
     {
       "id": "native-group-187",
-      "title": "灵界_BOSS战",
+      "title": "灵界首领战",
       "kind": "main",
       "questIds": [
         "quest-386"
@@ -344889,7 +344889,7 @@
     },
     {
       "id": "native-group-188",
-      "title": "黑暗降临的丛林_BOSS战",
+      "title": "黑暗降临的丛林首领战",
       "kind": "main",
       "questIds": [
         "quest-387"
@@ -344897,7 +344897,7 @@
     },
     {
       "id": "native-group-189",
-      "title": "哥布林巢穴_BOSS战",
+      "title": "哥布林巢穴首领战",
       "kind": "main",
       "questIds": [
         "quest-388"
@@ -345359,7 +345359,7 @@
     },
     {
       "id": "native-group-245",
-      "title": "에피소드7 히든퀘스트",
+      "title": "第7章隐藏任务",
       "kind": "main",
       "questIds": [
         "quest-194",
@@ -345432,7 +345432,7 @@
     },
     {
       "id": "native-group-252",
-      "title": "에피소드12히든퀘스트",
+      "title": "第12章隐藏任务",
       "kind": "main",
       "questIds": [
         "quest-291",
@@ -345691,7 +345691,7 @@
     },
     {
       "id": "native-group-46",
-      "title": "异教徒审问官_战斗",
+      "title": "异教徒审问官战斗",
       "kind": "main",
       "questIds": [
         "quest-137"
@@ -345709,7 +345709,7 @@
     },
     {
       "id": "native-group-48",
-      "title": "博鲁扎男爵_战斗",
+      "title": "博鲁扎男爵战斗",
       "kind": "main",
       "questIds": [
         "quest-141"
@@ -345742,7 +345742,7 @@
     },
     {
       "id": "native-group-51",
-      "title": "网络任务结束_EP6A",
+      "title": "网络任务结束 第6A章",
       "kind": "main",
       "questIds": [
         "quest-145"
@@ -346086,7 +346086,7 @@
     },
     {
       "id": "native-group-90",
-      "title": "黑帽盗贼团_战斗",
+      "title": "黑帽盗贼团战斗",
       "kind": "main",
       "questIds": [
         "quest-182"
@@ -346147,7 +346147,7 @@
     },
     {
       "id": "native-group-96",
-      "title": "盗贼团头领_战斗",
+      "title": "盗贼团头领战斗",
       "kind": "main",
       "questIds": [
         "quest-211"
