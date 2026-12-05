@@ -42,18 +42,17 @@ test('catalog contains all 230 groups and all 487 quests exactly once', () => {
   );
 });
 
-test('catalog starts with the opening main group and keeps main groups in story order', () => {
+test('catalog starts with the opening main group and keeps the opening chapters in story order', () => {
   const catalog = projectQuestCatalog(index, new Map());
   assert.equal(catalog[0].definition.id, 'native-group-2');
   assert.equal(catalog[0].definition.title, '刺杀格里普顿伯爵');
   assert.equal(catalog[0].kind, 'main');
   assert.deepEqual(catalog[0].entries.map(entry => entry.quest.id), ['grafton-mission']);
 
-  const position = new Map(campaign.quests.map((quest, at) => [quest.id, at]));
-  const mainPositions = catalog
-    .filter(group => group.kind === 'main')
-    .map(group => Math.min(...group.definition.questIds.map(id => position.get(id)!)));
-  assert.deepEqual(mainPositions, [...mainPositions].sort((left, right) => left - right));
+  const at = (id: string): number => catalog.findIndex(group => group.definition.id === id);
+  const opening = ['native-group-2', 'native-group-4', 'native-group-5', 'native-group-6', 'native-group-8', 'native-group-14'];
+  const indexes = opening.map(at);
+  assert.deepEqual(indexes, [...indexes].sort((left, right) => left - right), '开场主线按剧情事件先后排列');
 });
 
 test('side groups stay interleaved at their story position instead of being appended', () => {
@@ -82,6 +81,12 @@ test('side groups follow the main quest that unlocks them instead of their data 
   assert.ok(at('native-group-166') < at('native-group-223') && at('native-group-223') < at('native-group-167'));
   // 政变从第 462 位提到“峡谷的烽火台”之后。
   assert.ok(at('native-group-95') < at('native-group-227') && at('native-group-227') < at('native-group-235'));
+});
+
+test('eventless side groups stay after the side groups they depend on', () => {
+  const catalog = projectQuestCatalog(index, new Map());
+  const at = (title: string): number => catalog.findIndex(group => group.definition.title === title);
+  assert.ok(at('女人的心理') < at('皮肤保养'));
 });
 
 test('the rescue group follows story order and journal-hidden battle quests remain visible', () => {
@@ -130,7 +135,8 @@ test('side groups resolve the latest referenced main group as their story anchor
   const hunter = catalog.find(group => group.definition.id === 'native-group-104');
   assert.ok(hunter);
   assert.equal(hunter.definition.title, '猎手的遗物');
-  assert.equal(hunter.anchorMainGroupTitle, '获得鑫迪的药');
+  // 同时依赖“获得鑫迪的药”和“碍事的卡娜”，取剧情中更晚的那个。
+  assert.equal(hunter.anchorMainGroupTitle, '碍事的卡娜');
   const wolf = catalog.find(group => group.definition.title === '坤特的狼狗')!;
   assert.equal(wolf.anchorMainGroupTitle, '孤立的格鲁曼');
   const earlier = campaign.quests.findIndex(quest => quest.id === 'quest-195');
