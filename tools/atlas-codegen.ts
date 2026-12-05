@@ -19,7 +19,7 @@ export function encodeRuns(values: readonly number[]): string {
   return parts.join('.');
 }
 
-/** 生成文件里还原页号序列的函数源码，函数名为 `runs`。 */
+/** 生成文件里还原页号序列的函数源码。 */
 export const RUNS_DECODER = `const runs = (text: string): number[] => {
   const out: number[] = [];
   for (const part of text.split('.')) {
@@ -41,8 +41,7 @@ export const ROWS_DECODER = `const eachRow = (groups: readonly string[], visit: 
 };`;
 
 /**
- * 把 `[完整路径, 其余字段]` 按原顺序编码成路径表。连续同目录的条目合成一行，
- * 保证解码后对象的键顺序和输入完全一致。路径必须是 `目录/名字.png`。
+ * 路径必须是 `目录/名字.png`；连续同目录的条目合成一行，解码后键顺序与输入一致。
  */
 export function encodeRows(rows: readonly (readonly [string, readonly string[]])[]): string[] {
   const groups: string[] = [];

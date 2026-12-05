@@ -6,7 +6,6 @@ import {
   type CharacterAtlasPage
 } from '../generated/character-atlas.ts';
 
-
 /**
  * 角色动作图集的运行时查询。
  *
@@ -43,7 +42,6 @@ export function characterAtlasEntry(file: string | undefined): CharacterAtlasEnt
   return CHARACTER_ATLAS_BY_FILE[file];
 }
 
-/** 该文件的帧序号对应的图集纹理键和帧名；没有映射时返回 undefined。 */
 export function characterFrame(file: string | undefined, index: number): CharacterAtlasFrameRef | undefined {
   const entry = characterAtlasEntry(file);
   const pageIndex = entry?.pages[index];
@@ -52,7 +50,7 @@ export function characterFrame(file: string | undefined, index: number): Charact
   return { key: page.key, frame: `${entry.prefix}-${String(index).padStart(3, '0')}` };
 }
 
-/** 一个动作需要的前 count 帧；静态文件映射不足时由调用方明确失败，不回退单文件。 */
+/** 映射不足时由调用方明确失败，不回退单文件。 */
 export function characterFrameList(file: string | undefined, count: number): CharacterAtlasFrameRef[] {
   const entry = characterAtlasEntry(file);
   if (!entry) return [];
