@@ -315,14 +315,14 @@ export class GmPanel {
     const ownedKey = `gm-text-${this.textSerial}`; this.text(selected ? `持有 ${selected.owned}` : '', 786, 160, 150, 14);
     this.itemQuantityTextKey = `gm-text-${this.textSerial}`;
     this.text(`数量 ${this.itemQuantity}`, 786, 184, 150, 16);
-    this.button(body, '-10', 786, 210, 66, 34, () => this.stepQuantity(-10)).setData('label', '数量 -10');
-    this.button(body, '+10', 866, 210, 66, 34, () => this.stepQuantity(10)).setData('label', '数量 +10');
-    this.button(body, '-1', 786, 246, 66, 34, () => this.stepQuantity(-1)).setData('label', '数量 -1');
-    this.button(body, '+1', 866, 246, 66, 34, () => this.stepQuantity(1)).setData('label', '数量 +1');
-    this.button(body, '+100', 786, 282, 66, 34, () => this.stepQuantity(100)).setData('label', '数量 +100');
-    this.button(body, '归 1', 866, 282, 66, 34,
+    this.button(body, '-10', 786, 210, 78, 40, () => this.stepQuantity(-10)).setData('label', '数量 -10');
+    this.button(body, '+10', 872, 210, 78, 40, () => this.stepQuantity(10)).setData('label', '数量 +10');
+    this.button(body, '-1', 786, 254, 78, 40, () => this.stepQuantity(-1)).setData('label', '数量 -1');
+    this.button(body, '+1', 872, 254, 78, 40, () => this.stepQuantity(1)).setData('label', '数量 +1');
+    this.button(body, '+100', 786, 298, 78, 40, () => this.stepQuantity(100)).setData('label', '数量 +100');
+    this.button(body, '归 1', 872, 298, 78, 40,
       () => this.setQuantity(1)).setData('label', '数量归 1');
-    const give = this.button(body, '加入背包', 786, 324, 150, 44, () => this.onGiveItem(entries.find(entry => entry.id === this.itemSelected)),
+    const give = this.button(body, '加入背包', 786, 346, 150, 44, () => this.onGiveItem(entries.find(entry => entry.id === this.itemSelected)),
       { disabled: !selected }).setData('label', '加入背包');
     refreshSelection = () => {
       selectedId = this.itemSelected; firstSlot = -1; updateSlots();
@@ -347,7 +347,7 @@ export class GmPanel {
     this.text('滚轮或拖动列表查看更多', 610, 412, 340, 16);
     const filterButtons = new Map<GmItemFilter, UiNode>();
     ITEM_FILTERS.forEach((filter, index) => {
-      const button = this.button(body, INVENTORY_LABELS[filter], 60 + index * 110, 56, 104, 32,
+      const button = this.button(body, INVENTORY_LABELS[filter], 60 + index * 118, 56, 110, 40,
         () => {
           if (this.itemFilter === filter) return;
           this.itemFilter = filter; this.itemScroll = 0; this.itemSelected = undefined; this.itemDetail = undefined; this.result = '';
