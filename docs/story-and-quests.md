@@ -7,6 +7,7 @@ sources:
   - src/domain/campaign.ts
   - src/domain/story-scene.ts
   - src/domain/quest-book.ts
+  - src/domain/quest-groups.ts
   - src/domain/story-runtime.ts
   - src/domain/story-director.ts
   - src/domain/story-event-watcher.ts
@@ -103,6 +104,12 @@ StoryDirector.project → WorldScene.projectStoryWorld()（委托 world-story-pr
 - **角色摆放条件必填**：`campaign.json` 中角色摆放的 `condition` 不得省略，常驻显示显式写 `{"type":"always","value":true}`；`mapEntryPlacements` 在每次进图时采样，满足条件的实体以 `scope: "visit"` 加入本次访问（如 489 号露娜评价任务），离图清理。
 - **选择事件计数**：`choice` 事件按选择标识的**写入次数**（`choiceWriteRevision`）触发，同一选项再次选中仍产生新发生；一次选择只消费一条选择事件。
 - **待交付人缺席释放**：任务进入待交付时自动解除交付人在本次进图的临时缺席并推进 `visitorReleaseRevision`，导演在交还操作权后补做一次世界投影把人物重建回场景（拾取触发任务就绪与事务回滚同步联动）。
+
+### 任务组故事顺序与日志分栏
+
+`src/domain/quest-groups.ts` 的 `orderQuestGroups()` 是全战役任务组的唯一排序来源。主线组取组内最早任务在 `campaign.quests` 里的位置；支线组取解锁它的那条主线任务的位置（来自 `availableWhen` 的 `quest` 条件），没有直接主线依赖时退回组内最早位置。排序同位置时主线在前，再按组内最早位置和原始数组顺序兜底。玩家任务日志与 GM 任务目录都消费这份顺序，不再各自维护一套“剧情顺序”。
+
+玩家任务日志（`ui/panels/quest-panel.ts`）把进行中的任务组分成“主线 / 支线”两个页签，页签标题带组数，默认打开含待交付组的一栏；两栏内部都按上述故事顺序排列。GM 调试任务页（`ui/panels/gm-panel-quests.ts`）提供“全部 / 主线 / 支线”筛选和“当前”跳转，支线筛选下每行显示解锁锚点；搜索同时匹配任务名、任务组名、任务描述与发布者/交付人姓名。
 
 ## 3. 演员身份（`ActorRef`）、来源（`authority`）与舞台隔离
 

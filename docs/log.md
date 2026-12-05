@@ -4,6 +4,16 @@
 
 ---
 
+## [2026-12-05] refactor | 任务组按解锁位置统一排序，任务日志拆分主线/支线
+
+- **统一排序（`src/domain/quest-groups.ts`、`src/domain/quest-journal.ts`、`src/debug/quest-catalog.ts`）**：新增 `orderQuestGroups()`，主线取组内最早任务，支线取解锁它的主线任务；玩家任务日志与 GM 任务目录共用这份顺序，删除调试目录里重复的锚点与排序逻辑。
+- **玩家日志（`src/ui/panels/quest-panel.ts`）**：左栏拆成“主线 / 支线”两个页签，标题带组数，默认打开含待交付组的一栏，两栏各自保留滚动位置。
+- **GM 任务页（`src/ui/panels/gm-panel-quests.ts`）**：增加“全部 / 主线 / 支线”筛选与“当前”跳转；支线筛选下每行显示解锁锚点；搜索扩展到任务描述和发布者/交付人姓名。
+- **内容（`public/content/campaign.json`）**：清理 23 个任务组和 4 个任务标题里的 `_战斗`、`_EP*`、`_BOSS战` 与韩文隐藏任务标记。
+- 验证：`npm run typecheck`、`npm run validate:content`、`npm run lint:code` 通过；任务目录、任务日志、GM 任务面板、任务跳转相关单测通过。
+
+---
+
 ## [2026-12-05] fix | 自动存档不再在切后台或竖屏时写入
 
 - **挂起与回前台（`src/application/auto-save.ts`、`src/application/session-auto-save.ts`、`src/main.ts`）**：删除 `flushForBackground` 同步写盘；挂起时暂停自动存档器并取消待写与重试计时，回前台重新开始 5 分钟定时。切后台、切竖屏与 resize 不再写自动槽，也不再刷新 `savedAt`。
