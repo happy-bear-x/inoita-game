@@ -11,5 +11,5 @@ for (const row of BY_KEY_ROWS.split('|')) {
   byKey[key] = { key: PROP_ATLAS_PAGES[Number(page)]!.key, frame: `assets/props/${frame ?? key}.png` };
 }
 export const PROP_ATLAS_BY_KEY: Readonly<Record<string, { key: string; frame: string }>> = byKey;
-export const PROP_ATLAS_SOURCE_DIGEST = "49f2e4d9bbee2ad7f945ebe2e10bdf1423122422590c269f0d55d86f535fed0c";
+export const PROP_ATLAS_SOURCE_DIGEST = "a878257d9bc528e35d0f16832ca406d1e43d6251de196247071d271dc33e43e1";
 export const PROP_ATLAS_LAYOUT_DIGEST = "76d93199f79f4b09";

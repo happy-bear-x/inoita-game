@@ -87,7 +87,6 @@ export function validatePropReferences(): void {
 
 interface Entry {
   file: string;
-  hash: string;
   png: PNG;
   width: number;
   height: number;
@@ -107,7 +106,7 @@ export function packPropAtlas(): PropAtlas {
     hashes.set(prop.file, hash);
     if (!unique.has(hash)) {
       const png = PNG.sync.read(bytes);
-      unique.set(hash, { file: prop.file, hash, png, width: png.width, height: png.height });
+      unique.set(hash, { file: prop.file, png, width: png.width, height: png.height });
     } else {
       const existing = unique.get(hash)!;
       if (compareText(prop.file, existing.file) < 0) existing.file = prop.file;
