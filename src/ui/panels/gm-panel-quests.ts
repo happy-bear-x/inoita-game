@@ -42,6 +42,22 @@ export const readableStoryText = (value: string): string => {
 const plainQuestText = (value: string): string =>
   questTextParts(readableStoryText(value)).map(part => 'break' in part ? ' ' : part.text).join('');
 
+/** 任务目录里最后一个已完成主线之后，第一条可接的日志内主线。 */
+export function nextAvailableMainQuest(groups: readonly QuestCatalogGroup[]): QuestCatalogEntry | undefined {
+  const entries = groups.flatMap(group => group.entries.map(entry => ({ group, entry })));
+  let lastCompleted = -1;
+  for (let index = 0; index < entries.length; index++) {
+    const { group, entry } = entries[index]!;
+    if (!entry.hidden && !entry.internal && group.kind === 'main' && entry.status === 'completed') lastCompleted = index;
+  }
+  for (let index = lastCompleted + 1; index < entries.length; index++) {
+    const { group, entry } = entries[index]!;
+    if (!entry.hidden && !entry.internal && group.kind === 'main' && entry.status === 'available') return entry;
+  }
+  return entries.find(({ group, entry }) =>
+    !entry.hidden && !entry.internal && group.kind === 'main' && entry.status === 'available')?.entry;
+}
+
 const normalizeQuestQuery = (value: string): string => value.replace(/\s+/g, '').toLowerCase();
 const questTextMatches = (text: string, query: string): boolean =>
   text.replace(/\s+/g, '').toLowerCase().includes(query);

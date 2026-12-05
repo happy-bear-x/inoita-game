@@ -174,6 +174,7 @@ function fixture(options: { unsatisfied?: boolean; ready?: boolean; scrollGroups
     actions: () => [],
     isNoclip: () => false,
     isDoubleSpeed: () => false,
+    completeCurrentQuest: () => ({ ok: false, reason: '当前没有进行中的任务' }),
     questCatalog: () => groups,
     previewQuestDebug: (questId: string, mode: QuestStartPlan['mode']) => ({
       ok: true,
@@ -253,6 +254,16 @@ test('the GM quest tab opens on the current kind and switches between main and s
   assert.ok(f.button('任务组 格式组'));
   assert.equal(f.shown('任务组 主线甲'), undefined);
   assert.ok(f.texts().includes('支线'), '支线组有文字标签');
+});
+
+test('the status complete button jumps to the next available main quest when nothing is active', t => {
+  const f = fixture(); t.after(f.cleanup);
+  const mainA = f.groups.find(group => group.definition.id === 'group-main-a')!;
+  for (const entry of mainA.entries) entry.status = 'completed';
+  f.render();
+  assert.ok(f.texts().some(text => text.includes('跳到下一个任务')), '没有进行中任务时显示下一个任务');
+  f.click('立刻完成当前任务');
+  assert.deepEqual(f.jumpCalls, ['q-main-3']);
 });
 
 test('selecting a group shows its quests and selecting a quest shows the jump detail', t => {

@@ -5,7 +5,7 @@ import { INVENTORY_LABELS } from '../../domain/inventory.ts';
 import { GOLD, type ScrollArea, type UiSurface } from '../widgets.ts';
 import type { MenuTextClip, MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
 import type { UiNode } from '../dom/node.ts';
-import { GmQuestTabController, clipText, readableStoryText } from './gm-panel-quests.ts';
+import { GmQuestTabController, clipText, nextAvailableMainQuest, readableStoryText } from './gm-panel-quests.ts';
 
 interface GmPanelHooks {
   close(): void;
@@ -75,6 +75,7 @@ export class GmPanel {
   };
   private textSerial = 0;
   private resultTextKey?: string;
+  private nextQuestId?: string;
 
   private readonly gm: GmActions;
   private readonly campaign: Campaign;
@@ -185,7 +186,11 @@ export class GmPanel {
     const questKey = text(`任务 进行中 ${quests.active.length} · 待交付 ${quests.ready.length}`, 102, 20);
     const storyKey = text(`剧情 已完成 ${story.completedEvents} 个事件 · 在跑 ${story.runs.length} 段`, 134, 20);
     const currentId = quests.current ?? quests.active[0]?.id, current = currentId ? this.campaign.quests.find(q => q.id === currentId) : undefined;
-    const quest = button(current ? `完成任务：「${clipText(readableStoryText(current.title), 8)}」` : '立刻完成当前任务', 60, 180, 360, 48, () => this.onCompleteCurrentQuest(), { disabled: !current }); quest.button.setData('label', '立刻完成当前任务');
+    const next = nextAvailableMainQuest(this.gm.questCatalog());
+    this.nextQuestId = next?.quest.id;
+    const quest = button(current ? `完成任务：「${clipText(readableStoryText(current.title), 8)}」`
+      : next ? `跳到下一个任务：「${clipText(readableStoryText(next.quest.title), 8)}」` : '立刻完成当前任务',
+    60, 180, 360, 48, () => this.onCompleteCurrentQuest(), { disabled: !current && !next }); quest.button.setData('label', '立刻完成当前任务');
     const noclip = button(`穿墙：${this.gm.isNoclip() ? '开' : '关'}`, 440, 180, 220, 48, () => this.onToggleNoclip(), { selected: this.gm.isNoclip() }); noclip.button.setData('label', '穿墙');
     const speed = button(`2倍速度：${this.gm.isDoubleSpeed() ? '开' : '关'}`, 680, 180, 220, 48, () => this.onToggleDoubleSpeed(), { selected: this.gm.isDoubleSpeed() }); speed.button.setData('label', '2倍速度');
     const actionsKey = text(`最近操作：${this.gm.actions().slice(-3).map(entry => entry.call).join(' → ') || '（还没有）'}`, 252, 16, 900);
@@ -197,7 +202,11 @@ export class GmPanel {
       set(questKey, `任务 进行中 ${q.active.length} · 待交付 ${q.ready.length}`); set(storyKey, `剧情 已完成 ${storyState.completedEvents} 个事件 · 在跑 ${storyState.runs.length} 段`);
       set(actionsKey, `最近操作：${this.gm.actions().slice(-3).map(entry => entry.call).join(' → ') || '（还没有）'}`);
       const id = q.current ?? q.active[0]?.id, task = id ? this.campaign.quests.find(item => item.id === id) : undefined;
-      set(quest.key, task ? `完成任务：「${clipText(readableStoryText(task.title), 8)}」` : '立刻完成当前任务'); quest.button.getData('setEnabled')?.(!!task);
+      const next = nextAvailableMainQuest(this.gm.questCatalog());
+      this.nextQuestId = next?.quest.id;
+      set(quest.key, task ? `完成任务：「${clipText(readableStoryText(task.title), 8)}」`
+        : next ? `跳到下一个任务：「${clipText(readableStoryText(next.quest.title), 8)}」` : '立刻完成当前任务');
+      quest.button.getData('setEnabled')?.(!!task || !!next);
       const wall = this.gm.isNoclip(), fast = this.gm.isDoubleSpeed(); set(noclip.key, `穿墙：${wall ? '开' : '关'}`); set(speed.key, `2倍速度：${fast ? '开' : '关'}`);
       noclip.button.getData('setSelected')?.(wall); speed.button.getData('setSelected')?.(fast);
       if (this.resultTextKey) set(this.resultTextKey, this.result);
@@ -447,8 +456,12 @@ export class GmPanel {
 
   private onCompleteCurrentQuest(): void {
     const result = this.perform(() => this.gm.completeCurrentQuest());
-    this.result = result.reason ?? (result.ok ? '任务已完成' : '完成任务失败');
-    if (result.ok) { this.hooks.close(); return; }
+    if (result.ok) { this.result = result.reason ?? '任务已完成'; this.hooks.close(); return; }
+    if (result.reason === '当前没有进行中的任务' && this.nextQuestId && this.hooks.requestStoryJump) {
+      const preview = this.gm.previewQuestDebug(this.nextQuestId, 'available');
+      if (preview.ok && preview.plan) { this.hooks.requestStoryJump(preview.plan); return; }
+    }
+    this.result = result.reason ?? '完成任务失败';
     if (this.refreshStatusPage) this.refreshStatusPage(); else this.hooks.render();
   }
   private onToggleNoclip(): void {

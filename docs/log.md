@@ -4,6 +4,15 @@
 
 ---
 
+## [2026-12-06] fix | 调试完成任务覆盖区域结算事件并在无任务时跳到下一条主线
+
+- **GM 完成任务（`src/debug/gm-actions.ts`）**：按事件脚本反查会结算目标任务的事件（quest、region、near、choice 等来源都算）；先按当前任务状态找，找不到再把任务推进到正常剧情会到达的就绪状态。区域事件不再因为玩家不在触发地图而漏掉。
+- **状态页（`src/ui/panels/gm-panel.ts`）**：没有进行中任务但还有可接主线时，按钮改为“跳到下一个任务”，点击走现有剧情跳转流程，不再禁用后毫无反应。
+- **回归测试（`tests/gm-complete-current-quest.test.ts`）**：新增“消失的艾尔凡”区域结算事件场景。用旧提交 `7df37f76` 复现时 `event-388` 状态是 `idle`；修复后为 `completed`，`quest-339` 完成并接取下一任务 `quest-415`。`tests/gm-quest-panel.test.ts` 增加无进行中任务时跳下一主线的用例。
+- 验证：`npm run typecheck`、`npm run lint:code`、`npm run lint:wiki` 通过；GM 动作与面板相关测试通过。
+
+---
+
 ## [2026-12-06] fix | 调试完成任务走正常剧情的就绪事件
 
 - **GM 完成任务（`src/debug/gm-actions.ts`）**：不再直接 `script-complete`。没有等待中的剧情战斗时，先把任务推进到正常剧情会到达的就绪状态（`completion: 'all'` 补齐目标并置 ready，其他任务走 `script-ready`），再交给剧情导演播放就绪事件；事件里的 `world`/`travel`/`flag` 命令会同步地图、人物和下一任务。找不到可接的就绪事件时才回退直接结算。

@@ -11,6 +11,7 @@ import { buildQuestCatalog, projectQuestCatalog, type QuestCatalogGroup } from '
 import { applyQuestStartPlan, planQuestStart, type QuestAcceptCandidate, type QuestStartMode, type QuestStartPlan } from './quest-jump.ts';
 import { organizedDebugInventory } from '../domain/inventory.ts';
 import { storyConditionReferences } from '../domain/story-condition.ts';
+import { storyExitTargets, type StoryEvent, type StoryNode } from '../domain/story-graph.ts';
 import { encounterSpawnId } from '../domain/world-enemies.ts';
 import { buildStatusDigest, sendStatusReport } from '../application/status-report.ts';
 
@@ -197,8 +198,56 @@ function characterOf(ports: GmPorts, session: Session, id: string, member: NonNu
   };
 }
 
+const completionEventCache = new WeakMap<Campaign, Map<string, StoryEvent[]>>();
+
+/** 事件脚本里会结算某个任务的事件；区域、选择、近身等来源都算。 */
+function questCompletionEvents(campaign: Campaign): ReadonlyMap<string, StoryEvent[]> {
+  const cached = completionEventCache.get(campaign);
+  if (cached) return cached;
+  const nodes = new Map<string, StoryNode>();
+  for (const [scriptName, script] of Object.entries(campaign.scripts)) {
+    for (const node of script.nodes) nodes.set(`${scriptName}\u0000${node.id}`, node);
+  }
+  const result = new Map<string, StoryEvent[]>();
+  const add = (event: StoryEvent, questId: string): void => {
+    const list = result.get(questId);
+    if (list) {
+      if (!list.includes(event)) list.push(event);
+    } else result.set(questId, [event]);
+  };
+  for (const event of campaign.events) {
+    if (!campaign.scripts[event.script]) continue;
+    const seen = new Set<string>();
+    const stack = [{ script: event.script, node: campaign.scripts[event.script]!.entry }];
+    const completed = new Set<string>();
+    while (stack.length) {
+      const current = stack.pop()!;
+      const key = `${current.script}\u0000${current.node}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const node = nodes.get(key);
+      if (!node) continue;
+      for (const command of node.commands) {
+        if (command.type !== 'quest' || !('quest' in command.command)) continue;
+        const cmd = command.command;
+        if (cmd.type === 'script-complete' || cmd.type === 'complete') completed.add(cmd.quest);
+      }
+      for (const target of storyExitTargets(node.exit)) {
+        if (campaign.scripts[target.script]) stack.push(target);
+      }
+    }
+    for (const questId of completed) add(event, questId);
+  }
+  for (const quest of campaign.quests) {
+    const event = quest.interactionEvent ? campaign.events.find(candidate => candidate.id === quest.interactionEvent) : undefined;
+    if (event) add(event, quest.id);
+  }
+  completionEventCache.set(campaign, result);
+  return result;
+}
+
 /**
- * 把任务推到正常剧情会到达的“待结算”状态，并确认有就绪事件可接。
+ * 把任务推到正常剧情会到达的状态，并确认有结算事件可接。
  * 返回 true 表示不要直接 script-complete，交给剧情导演继续播放。
  */
 function armReadyStoryEvent(
@@ -207,8 +256,18 @@ function armReadyStoryEvent(
   if (quest.completion === 'internal') return false;
   const state = session.questBook.state(quest.id);
   if (!state) return false;
+  const map = session.storyWorld.currentLocation?.map;
+  const completedEvents = new Set(session.runtimeState.completedEvents);
+  const findCompletion = (): StoryEvent | undefined =>
+    (questCompletionEvents(campaign).get(quest.id) ?? []).find(candidate =>
+      storyConditionReferences(candidate.condition).quests.has(quest.id)
+      && (candidate.repeat || !completedEvents.has(candidate.id))
+      && (candidate.condition === undefined || session.evaluateCondition(candidate.condition))
+      && director.allowsAutomaticEvent(candidate));
+
   const wasReady = state.status === 'ready';
-  if (!wasReady) {
+  let completion = findCompletion();
+  if (!completion && !wasReady) {
     if (quest.completion === 'all') {
       const snapshot = session.questBook.captureState();
       const entry = snapshot.quests.find(([id]) => id === quest.id);
@@ -226,10 +285,15 @@ function armReadyStoryEvent(
       }]);
     }
     session.emit();
+    completion = findCompletion();
   }
 
-  const map = session.storyWorld.currentLocation?.map;
-  const completedEvents = new Set(session.runtimeState.completedEvents);
+  if (completion && (completion.source !== 'quest' || (completion.map && map && completion.map !== map))) {
+    void director.trigger({ id: completion.id, script: completion.script })
+      .catch(error => console.error('GM 完成任务剧情触发失败', error));
+    return true;
+  }
+
   const event = campaign.events.find(candidate =>
     candidate.source === 'quest'
     && storyConditionReferences(candidate.condition).quests.has(quest.id)
