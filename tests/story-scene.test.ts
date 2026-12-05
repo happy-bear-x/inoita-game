@@ -216,6 +216,16 @@ test('pose reduction preserves a held last frame and resumes idle for a non-held
   assert.deepEqual([player.clip,player.animationProgress,player.animationPlaying],['idle-south',0,true]);
 });
 
+test('resetting a cast actor to its declared idle clears the previous held pose',()=>{
+  const held=actor('entity:guard',{actor:'guard',characterId:'npc-guard',clip:'lie-down-south',
+    animationProgress:1,animationPlaying:false,storyPoseHold:true});
+  const snapshot=resolveStoryScene(stage([member('guard',{actor:'guard',characterId:'npc-guard',
+    binding:undefined,x:5,y:6,visible:true})]),source([held]));
+  const guard=boundSceneActor(snapshot,'guard')!;
+  assert.deepEqual([guard.clip,guard.animationProgress,guard.animationPlaying,guard.storyPoseHold],
+    ['idle-south',0,true,undefined],'重设演员时必须清掉旧的保持姿态，否则待机会被冻结在末帧');
+});
+
 test('a companion without a party instance binds the world entity of the same character',()=>{
   const snapshot=resolveStoryScene(stage([member('story-olaf',{actor:'story-olaf',characterId:'npc-249',
     memberId:'story-mercenary-olaf',x:456,y:136})]),source([

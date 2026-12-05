@@ -187,6 +187,7 @@ export function resolveStoryScene(declaration: StoryStage, source: SceneSnapshot
         unpositioned: member.unpositioned, clip: `idle-${member.facing}`, animationProgress: 0, animationPlaying: true
       });
       delete actor.alpha;
+      delete actor.storyPoseHold;
     }
     const memberId = partyMemberId(actor);
     if (memberId && memberId !== 'player') {
