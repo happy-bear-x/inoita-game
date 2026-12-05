@@ -302,7 +302,7 @@ test('the GM quest search box sits above the left column', t => {
   f.click('调试页 任务');
   const field = questSearchField();
   assert.ok(field, '打开任务页后出现搜索框');
-  assert.equal(field!.style.width, '500px');
+  assert.equal(field!.style.width, '258px');
   assert.equal(field!.style.height, '46px');
   assert.equal(field!.style.top, '8px');
   assert.equal(field!.style.left, '30px');
@@ -335,6 +335,44 @@ test('a group name brings out all quests in that group', t => {
   assert.equal(f.shown('搜索任务 支线乙01'), undefined, '无关任务不出现');
   typeQuestSearch('不存在');
   assert.ok(f.texts().includes('没有匹配的任务'), '无结果时给出提示');
+});
+
+test('kind filters narrow the left catalog to main or side groups', t => {
+  const f = fixture(); t.after(f.cleanup);
+  f.click('调试页 任务');
+  f.click('任务筛选 支线');
+  assert.ok(f.button('任务组 支线乙'));
+  assert.ok(f.button('任务组 格式组'));
+  assert.equal(f.shown('任务组 主线甲'), undefined);
+  assert.ok(f.texts().some(text => text.includes('解锁于主线甲')), '支线行显示解锁锚点');
+
+  f.click('任务筛选 主线');
+  assert.ok(f.button('任务组 主线甲'));
+  assert.ok(f.button('任务组 主线丙'));
+  assert.equal(f.shown('任务组 支线乙'), undefined);
+
+  f.click('任务筛选 全部');
+  assert.ok(f.button('任务组 主线甲'));
+  assert.ok(f.button('任务组 支线乙'));
+});
+
+test('the current button returns from a filtered catalog to the active group', t => {
+  const f = fixture(); t.after(f.cleanup);
+  f.click('调试页 任务');
+  f.click('任务筛选 支线');
+  assert.equal(f.shown('任务组 主线甲'), undefined);
+  f.click('回到当前任务');
+  assert.ok(f.button('任务组 主线甲'));
+  assert.equal(f.shown('任务组 支线乙'), undefined);
+});
+
+test('search also matches quest descriptions', t => {
+  const f = fixture(); t.after(f.cleanup);
+  f.campaign.quests.find(quest => quest.id === 'q-side-1')!.description = '需要寻找丢失的货物';
+  f.render();
+  f.click('调试页 任务');
+  typeQuestSearch('丢失的货物');
+  assert.ok(f.button('搜索任务 支线乙01'));
 });
 
 test('Enter opens the first result and Escape clears the search', t => {
@@ -391,7 +429,7 @@ test('the search box follows the menu frame after layout changes', t => {
   f.panel.layoutSearch(f.body);
   assert.equal(field.style.left, '100px');
   assert.equal(field.style.top, '46px');
-  assert.equal(field.style.width, '1000px');
+  assert.equal(field.style.width, '516px');
   assert.equal(field.style.height, '92px');
 });
 

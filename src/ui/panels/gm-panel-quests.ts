@@ -14,11 +14,14 @@ const QUEST_STATUS_LABELS: Record<QuestStatus, string> = {
 const QUEST_STATUS_COLORS: Record<QuestStatus, string> = {
   locked: '#8a7a62', available: '#8fd18a', active: '#ffd8a0', ready: '#ffb36b', completed: '#a9a294',
 };
+type QuestKindFilter = 'all' | 'main' | 'side';
+
 const QUEST_ROW_HEIGHT = 56;
 const QUEST_ENTRY_HEIGHT = 52;
 const QUEST_LEFT = { x: 30, y: 70, width: 504, height: 350 } as const;
 const QUEST_RIGHT = { x: 582, y: 70, width: 348, height: 350 } as const;
-const QUEST_SEARCH = { x: QUEST_LEFT.x, y: 8, width: 500, height: 46 } as const;
+const QUEST_SEARCH = { x: QUEST_LEFT.x, y: 8, width: 258, height: 46 } as const;
+const QUEST_FILTER = { x: QUEST_SEARCH.x + QUEST_SEARCH.width + 8, y: 8, width: 54, height: 46, gap: 6 } as const;
 const QUEST_CONTENT_Y = 70;
 const QUEST_DETAIL_HEIGHT = 282;
 const QUEST_ENTRIES_HEIGHT = QUEST_RIGHT.y + QUEST_RIGHT.height - QUEST_CONTENT_Y;
@@ -43,7 +46,11 @@ interface QuestSearchResult {
   entry: QuestCatalogEntry;
 }
 
-function collectQuestSearchResults(groups: readonly QuestCatalogGroup[], query: string): QuestSearchResult[] {
+function collectQuestSearchResults(
+  groups: readonly QuestCatalogGroup[],
+  query: string,
+  extraText: (entry: QuestCatalogEntry) => string,
+): QuestSearchResult[] {
   const results: QuestSearchResult[] = [];
   if (!query) return results;
   for (const group of groups) {
@@ -51,7 +58,8 @@ function collectQuestSearchResults(groups: readonly QuestCatalogGroup[], query: 
       || questTextMatches(readableStoryText(group.definition.title), query);
     for (const entry of group.entries) {
       if (groupMatches || questTextMatches(entry.quest.title, query)
-        || questTextMatches(readableStoryText(entry.quest.title), query)) results.push({ group, entry });
+        || questTextMatches(readableStoryText(entry.quest.title), query)
+        || questTextMatches(extraText(entry), query)) results.push({ group, entry });
     }
   }
   return results;
@@ -99,9 +107,16 @@ export class GmQuestTabController {
   private questSearchList?: ScrollArea;
   private questSearchOffset = 0;
   private questInitialized = false;
+  private kindFilter: QuestKindFilter = 'all';
+  private readonly placementNames: ReadonlyMap<string, string>;
 
   constructor(host: GmQuestTabHost) {
     this.host = host;
+    const placementNames = new Map<string, string>();
+    for (const placement of host.campaign.placements) {
+      if (placement.name) placementNames.set(placement.actor, placement.name);
+    }
+    this.placementNames = placementNames;
     this.questSearch = new QuestSearchInput({
       onInput: value => this.onQuestQuery(value),
       onSubmit: () => this.openFirstQuestSearchResult(),
@@ -140,20 +155,25 @@ export class GmQuestTabController {
 
   render(body: UiSurface): string {
     this.showQuestSearch(body);
-    const groups = this.host.gm.questCatalog();
+    const allGroups = this.host.gm.questCatalog();
     if (this.host.references.assets) {
       body.border(this.host.references.assets, 14, 56, 536, 378);
       body.border(this.host.references.assets, 566, 56, 380, 378);
     }
-    if (!groups.length) {
+    if (!allGroups.length) {
       this.host.text('任务目录为空。', 60, 84, 900, 20);
       return '';
     }
-    const group = this.questGroupFor(groups);
+    this.renderKindFilters(body);
+    const groups = allGroups.filter(group => this.kindFilter === 'all' || group.kind === this.kindFilter);
+    const group = groups.length ? this.questGroupFor(groups) : undefined;
     this.renderQuestGroupList(body, groups);
     const query = normalizeQuestQuery(this.questQuery);
     if (query) {
-      this.renderQuestSearchResults(body, groups, query);
+      this.renderQuestSearchResults(body, allGroups, query);
+    } else if (!group) {
+      this.questId = undefined; this.questPreview = undefined;
+      this.host.text('当前筛选下没有任务组。', QUEST_RIGHT.x, QUEST_CONTENT_Y + 8, QUEST_RIGHT.width, 16, '#c8bda6');
     } else {
       const entry = group.entries.find(value => value.quest.id === this.questId);
       if (this.questId && !entry) { this.questId = undefined; this.questPreview = undefined; }
@@ -163,7 +183,65 @@ export class GmQuestTabController {
       } else this.renderQuestGroupEntries(body, group);
     }
     const total = groups.reduce((count, value) => count + value.entries.length, 0);
-    return `共 ${groups.length} 个任务组 · ${total} 个任务；左栏按剧情顺序排列，点任务组查看组内任务。`;
+    const scope = this.kindFilter === 'all' ? '全部' : this.kindFilter === 'main' ? '主线' : '支线';
+    return `共 ${groups.length} 个任务组 · ${total} 个任务；当前显示${scope}任务，左栏按故事顺序排列。`;
+  }
+
+  private renderKindFilters(body: UiSurface): void {
+    const filters: readonly [QuestKindFilter, string][] = [['all', '全部'], ['main', '主线'], ['side', '支线']];
+    filters.forEach(([kind, label], index) => {
+      this.host.button(body, label,
+        QUEST_FILTER.x + index * (QUEST_FILTER.width + QUEST_FILTER.gap), QUEST_FILTER.y,
+        QUEST_FILTER.width, QUEST_FILTER.height, () => this.setKindFilter(kind),
+        { selected: this.kindFilter === kind, fontSize: 16 }, `任务筛选 ${label}`);
+    });
+    this.host.button(body, '当前',
+      QUEST_FILTER.x + filters.length * (QUEST_FILTER.width + QUEST_FILTER.gap), QUEST_FILTER.y,
+      QUEST_FILTER.width, QUEST_FILTER.height, () => this.jumpToCurrent(),
+      { fontSize: 16 }, '回到当前任务');
+  }
+
+  private setKindFilter(kind: QuestKindFilter): void {
+    if (this.kindFilter === kind) return;
+    this.kindFilter = kind;
+    this.questGroupId = undefined;
+    this.questId = undefined;
+    this.questPreview = undefined;
+    this.questEntryOffset = 0;
+    this.questDetailOffset = 0;
+    this.questListOffset = 0;
+    this.questListScrollTarget = undefined;
+    this.clearQuestSearchState();
+    this.host.setResult('');
+    this.host.hooks.render();
+  }
+
+  private jumpToCurrent(): void {
+    const allGroups = this.host.gm.questCatalog();
+    const current = allGroups.find(group => group.current);
+    if (!current) return;
+    this.kindFilter = current.kind;
+    this.questGroupId = current.definition.id;
+    this.questId = undefined;
+    this.questPreview = undefined;
+    this.questEntryOffset = 0;
+    this.questDetailOffset = 0;
+    this.clearQuestSearchState();
+    const index = allGroups
+      .filter(group => group.kind === current.kind)
+      .findIndex(group => group.definition.id === current.definition.id);
+    this.questListOffset = Math.max(0, index * QUEST_ROW_HEIGHT - QUEST_ROW_HEIGHT);
+    this.questListScrollTarget = this.questListOffset;
+    this.host.setResult('');
+    this.host.hooks.render();
+  }
+
+  private clearQuestSearchState(): void {
+    this.questQuery = '';
+    this.questSearch.setValue('');
+    this.questSearch.blur();
+    this.questSearchList = undefined;
+    this.questSearchOffset = 0;
   }
 
   private showQuestSearch(body: UiSurface): void {
@@ -189,9 +267,17 @@ export class GmQuestTabController {
   }
 
   private openFirstQuestSearchResult(): void {
-    const results = collectQuestSearchResults(this.host.gm.questCatalog(), normalizeQuestQuery(this.questQuery));
+    const results = collectQuestSearchResults(
+      this.host.gm.questCatalog(), normalizeQuestQuery(this.questQuery), entry => this.questSearchText(entry));
     const first = results[0];
     if (first) this.selectQuestSearchResult(first);
+  }
+
+  private questSearchText(entry: QuestCatalogEntry): string {
+    const quest = entry.quest;
+    const giver = quest.giver ? this.placementNames.get(quest.giver) ?? '' : '';
+    const delivery = quest.delivery ? this.placementNames.get(quest.delivery) ?? '' : '';
+    return `${quest.description ?? ''} ${giver} ${delivery}`;
   }
 
   private clearQuestSearch(): void {
@@ -226,7 +312,7 @@ export class GmQuestTabController {
   }
 
   private renderQuestSearchResults(body: UiSurface, groups: readonly QuestCatalogGroup[], query: string): void {
-    const results = collectQuestSearchResults(groups, query);
+    const results = collectQuestSearchResults(groups, query, entry => this.questSearchText(entry));
     const height = QUEST_ENTRIES_HEIGHT;
     const list = body.scroll(QUEST_RIGHT.x, QUEST_CONTENT_Y, QUEST_RIGHT.width, height);
     this.questSearchList = list;
@@ -265,7 +351,11 @@ export class GmQuestTabController {
           button.setPosition(0, y).setData('label', `搜索任务 ${readableStoryText(value.entry.quest.title)}`);
           const titleText = clipText(readableStoryText(value.entry.quest.title), 22);
           const kind = value.group.kind === 'main' ? '主线' : '支线';
-          const metaText = `${kind} · ${clipText(readableStoryText(value.group.definition.title), 16)} · ${QUEST_STATUS_LABELS[value.entry.status]}`;
+          const map = this.questMap(value.entry.quest);
+          const metaText = clipText(
+            `${kind} · ${readableStoryText(value.group.definition.title)} · ${QUEST_STATUS_LABELS[value.entry.status]}${map ? ` · ${map}` : ''}`,
+            30,
+          );
           if (this.host.references.moveText) {
             this.host.references.moveText(title, titleText, QUEST_CONTENT_Y + y + 7);
             this.host.references.moveText(meta, metaText, QUEST_CONTENT_Y + y + 29);
@@ -372,7 +462,9 @@ export class GmQuestTabController {
           const file = selected ? this.host.references.questRowSelected ?? this.host.references.questRow : this.host.references.questRow;
           if (face && file && faceFile !== file) { faceFile = file; face.load(file); }
           const titleText = clipText(readableStoryText(value.definition.title), 24);
-          const summaryText = this.questGroupSummary(value);
+          const anchorText = value.kind === 'side' && this.kindFilter === 'side' && value.anchorMainGroupTitle
+            ? ` · 解锁于${clipText(readableStoryText(value.anchorMainGroupTitle), 8)}` : '';
+          const summaryText = this.questGroupSummary(value) + anchorText;
           const tagText = value.kind === 'side' ? '支线' : '';
           if (this.host.references.moveText) {
             this.host.references.moveText(title, titleText, QUEST_LEFT.y + y + 7);
