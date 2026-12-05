@@ -448,17 +448,14 @@ test('world barrier classification, four-wall terrain symmetry, sub-epsilon ray 
   const world = JSON.parse(readFileSync(new URL('../public/content/world.json', import.meta.url), 'utf8')) as {
     actors: Record<string, { lineOfAttackBarrier?: boolean }>;
   };
-  // 剧情机关和实体大件保留阻挡
   for (const id of ['closed-door-6b754235', 'fence-d81a4024', 'barricade-4ae2c96a', 'boulder2-01484abb', 'story-boss-treasure-chest-59456ff6'])
     assert.equal(world.actors[id]?.lineOfAttackBarrier, true, `${id} 应显式标记为视线屏障`);
-  // 普通宝箱、优质宝箱、坟墓和平铺蜘蛛网不再阻挡
   for (const id of ['treasure-box-a0caef88', 'treasure-box-0b584b3d', 'treasure-box-5ea1dd1f', 'treasure-box-aa819e7d',
     'improved-treasure-box-85467c1c', 'grave-c98d613a', 'spider-web-6ea8390d',
     'collapsed-berkel-soldier-2c527b41', 'clear-springs-f6f095b4', 'switch-81c1a471', 'innkeeper-ad05fa66'])
     assert.notEqual(world.actors[id]?.lineOfAttackBarrier, true, `${id} 不应充当防弹掩体`);
   assert.equal(actorBlocksLineOfAttack({ lineOfAttackBarrier: true }), true);
   assert.equal(actorBlocksLineOfAttack({}), false);
-  // 实体级标记优先于演员定义：普通蜘蛛网放行，剧情控制的两张网保留
   assert.equal(placementBlocksLineOfAttack({}, { lineOfAttackBarrier: true }), true);
   assert.equal(placementBlocksLineOfAttack({ lineOfAttackBarrier: true }, {}), true);
   assert.equal(placementBlocksLineOfAttack({ lineOfAttackBarrier: true }, { lineOfAttackBarrier: false }), false);

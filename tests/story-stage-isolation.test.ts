@@ -726,8 +726,6 @@ test('a place flip mirrors a character that was already drawn on the stage', () 
   const lying: ActorDefinition = { id: 'lying', name: '躺床人物', description: '', portrait: null, clips: {
     'idle-south': lies(), 'idle-east': lies(), 'idle-west': lies(),
   } };
-  // 舞台开场先把躺床人物画出来（cast 里 unpositioned/visible:false），随后 place 才带 flip。
-  // ensureActors 保留旧画面时必须把新 flip 同步到精灵，否则镜像只停留在逻辑状态。
   const sprite = { scaleX: 1, setScale(x: number) { this.scaleX = x; return this; } };
   const visual = { entity: { id: 'entity:lying', actor: 'lying', x: 20, y: 30, flip: undefined },
     actor: lying, container: { addAt() {} }, layers: [sprite], clipName: 'idle-south', facing: 'south' } as unknown as CharacterVisual;

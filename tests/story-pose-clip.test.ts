@@ -111,9 +111,8 @@ test('a single-direction static actor still uses the placement flip as its mirro
   assert.equal(sprites.at(-1)!.scaleX, -1, '单向素材仍按摆放点镜像');
 });
 
-test('a place command flips an already drawn single-direction character without restarting its animation', () => {
+test('a place command flips an already drawn single-direction character', () => {
   const sprite = { scaleX: 1, setScale(x: number) { this.scaleX = x; return this; } };
-  // 躺床人物四个方向复用一张侧躺图；舞台开场已画出人物，随后 place 才声明 flip。
   const actor = { id: 'lying-kiyan', clips: {
     'idle-south': clip('lying-kiyan-idle-south'),
     'idle-east': clip('lying-kiyan-idle-south'),
@@ -141,8 +140,6 @@ test('a flipped placement also mirrors a lying sprite whose directions reuse one
       sprites.push(sprite); return sprite;
     } },
   } as unknown as Phaser.Scene;
-  // 躺在床上的人物只有一张侧躺图，四个“方向”只是复用同一张贴图；
-  // 这种素材必须让摆放点 flip 继续负责左右镜像。
   const actor = { id: 'eara-859b3729', clips: {
     'idle-south': clip('eara-859b3729-idle-south'),
     'idle-east': clip('eara-859b3729-idle-south'),

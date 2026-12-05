@@ -123,16 +123,6 @@ export function characterAnimationState(character: CharacterVisual): { progress?
   };
 }
 
-/**
- * 动作素材是否真的按左右两个朝向分开。
- *
- * 原版四向角色会为东西向各存一张图（`walk-east` 往往是朝西图镜像后的副本），
- * 这时朝向已经由 clip 的 `mirrorX` 表达，摆放点 `flip` 只表示「这个点朝东」，
- * 不能再当成第二次镜像，否则东西向会正负抵消，角色背对行进方向走。
- *
- * 但躺床人物、灯和火把这类素材只有一个朝向，东西南北只是复用了同一张贴图；
- * 它们没有独立的左右画面，摆放点 `flip` 仍要负责水平镜像。
- */
 const directionalArt = new WeakMap<ActorDefinition, boolean>();
 
 function sameClipArt(east: AnimationClip, west: AnimationClip): boolean {
@@ -158,13 +148,6 @@ export function clipMirrored(clip: AnimationClip, actor: ActorDefinition, entity
   return !!clip.mirrorX !== (hasDirectionalArt(actor) ? false : !!entity.flip);
 }
 
-/**
- * 把摆放点的 `flip` 同步到已经画出来的人物。
- *
- * `CharacterVisual.entity` 是创建时的快照，`replaceLayers` 只在换动作时读取它；
- * 舞台对已有人物执行 `world-object place` 时不会重建画面，所以这里单独更新镜像，
- * 不重启动画、不改变当前帧。
- */
 export function syncCharacterFlip(character: CharacterVisual, flip: boolean | undefined): void {
   if (character.entity.flip === flip) return;
   character.entity.flip = flip;

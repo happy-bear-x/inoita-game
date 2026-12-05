@@ -133,7 +133,6 @@ export function actorBlocksLineOfAttack(actor: { lineOfAttackBarrier?: boolean }
   return actor.lineOfAttackBarrier === true;
 }
 
-/** 某处摆放是否阻挡攻击视线：地图实体上的标记优先于演员定义。 */
 export function placementBlocksLineOfAttack(
   actor: { lineOfAttackBarrier?: boolean },
   placement: { lineOfAttackBarrier?: boolean },
