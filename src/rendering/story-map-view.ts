@@ -17,8 +17,7 @@ export function drawStoryCharacters(scene: Phaser.Scene, actors: readonly SceneA
     for (const actor of actors) {
       const appearance = appearances.get(actor.id);
       if (!appearance) throw new Error('角色资源缺失：' + actor.actor);
-      const visual = createCharacter(scene, appearance, { id: actor.id, actor: actor.actor,
-        characterId: actor.characterId, x: actor.x, y: actor.y, flip: actor.flip });
+      const visual = createCharacter(scene, appearance, actor);
       characters.set(actor.id, visual);
       setCharacterClip(scene, visual, actor.clip ?? `idle-${actor.facing}`);
       for (const layer of visual.layers) {

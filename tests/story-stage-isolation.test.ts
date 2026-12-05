@@ -723,7 +723,7 @@ test('a place flip mirrors a character that was already drawn on the stage', () 
     frameWidth: 8, frameHeight: 8, frames: 1, originX: 0, originY: 0, frameRate: 10,
     mirrorX: false, layers: [{ key: 'lying-body', file: '', blend: 'normal' as const }],
   });
-  const lying: ActorDefinition = { id: 'lying', name: '躺床人物', description: '', portrait: null, clips: {
+  const lying: ActorDefinition = { id: 'lying', name: '躺床人物', description: '', portrait: null, sharedFacingArt: true, clips: {
     'idle-south': lies(), 'idle-east': lies(), 'idle-west': lies(),
   } };
   const sprite = { scaleX: 1, setScale(x: number) { this.scaleX = x; return this; } };

@@ -4,6 +4,15 @@
 
 ---
 
+## [2026-12-05] refactor | 镜像朝向改为显式内容标记与实时演员状态
+
+- **内容字段（`src/domain/content.ts`、`src/application/validation-primitives.ts`、`src/application/world-campaign-validation.ts`）**：新增 `ActorDefinition.sharedFacingArt`，显式声明四个朝向复用同一张贴图；`parseWorld` 校验它与东西向 `idle`/`walk` clip 一致。`public/content/world.json` 的 73 个同图演员补上标记。
+- **渲染（`src/rendering/characters.ts`、`src/rendering/story-map-view.ts`、`src/scenes/story-stage-scene.ts`）**：`clipMirrored` 只读 `sharedFacingArt`，不再逐层比较素材；`CharacterVisual.entity` 直接引用舞台演员状态，`ensureActors` 复用旧人物时接管新放置并刷新镜像，删除 `syncCharacterFlip` 的副本同步路径。
+- **回归测试**：`tests/story-pose-clip.test.ts` 覆盖镜像刷新读取实时放置；`tests/story-stage-isolation.test.ts` 覆盖舞台复用已画人物时的镜像同步。
+- 同步更新 [story-and-quests.md](story-and-quests.md) 的镜像契约。
+
+---
+
 ## [2026-11-30] ingest | 按 Karpathy LLM Wiki 架构完成全仓文档与 AGENTS.md 编译重组
 
 - **清理过时草案与重复静态清单**：

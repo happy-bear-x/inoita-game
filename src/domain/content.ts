@@ -74,6 +74,8 @@ export interface ActorDefinition {
   portrait: string | null;
   collision?: CollisionBox;
   lineOfAttackBarrier?: boolean;
+  /** 四个朝向共用同一张贴图，摆放点 flip 负责水平镜像。 */
+  sharedFacingArt?: boolean;
   effectAnchor?: { x: number; y: number };
   headAnchor?: { x: number; y: number };
 }

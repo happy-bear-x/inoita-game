@@ -123,37 +123,21 @@ export function characterAnimationState(character: CharacterVisual): { progress?
   };
 }
 
-const directionalArt = new WeakMap<ActorDefinition, boolean>();
-
-function sameClipArt(east: AnimationClip, west: AnimationClip): boolean {
-  return east.mirrorX === west.mirrorX && east.layers.length === west.layers.length
-    && east.layers.every((layer, index) => layer.key === west.layers[index]!.key);
-}
-
-function hasDirectionalArt(actor: ActorDefinition): boolean {
-  const cached = directionalArt.get(actor);
-  if (cached !== undefined) return cached;
-  let directional = false;
-  for (const base of ['idle', 'walk'] as const) {
-    const east = actor.clips[`${base}-east`], west = actor.clips[`${base}-west`];
-    if (!east && !west) continue;
-    directional = !east || !west || !sameClipArt(east, west);
-    if (directional) break;
-  }
-  directionalArt.set(actor, directional);
-  return directional;
+function hasEastWestArt(actor: ActorDefinition): boolean {
+  return !!(actor.clips['idle-east'] || actor.clips['idle-west'] || actor.clips['walk-east'] || actor.clips['walk-west']);
 }
 
 export function clipMirrored(clip: AnimationClip, actor: ActorDefinition, entity: Pick<EntityPlacement, 'flip'>): boolean {
-  return !!clip.mirrorX !== (hasDirectionalArt(actor) ? false : !!entity.flip);
+  const directional = !actor.sharedFacingArt && hasEastWestArt(actor);
+  return !!clip.mirrorX !== (directional ? false : !!entity.flip);
 }
 
-export function syncCharacterFlip(character: CharacterVisual, flip: boolean | undefined): void {
-  if (character.entity.flip === flip) return;
-  character.entity.flip = flip;
+export function refreshCharacterMirror(character: CharacterVisual): void {
   const clip = character.clipName ? character.actor.clips[character.clipName] : undefined;
-  character.flipped = clip ? clipMirrored(clip, character.actor, character.entity) : false;
-  for (const layer of character.layers) layer.setScale(character.flipped ? -1 : 1, 1);
+  const flipped = clip ? clipMirrored(clip, character.actor, character.entity) : false;
+  if (character.flipped === flipped) return;
+  character.flipped = flipped;
+  for (const layer of character.layers) layer.setScale(flipped ? -1 : 1, 1);
 }
 
 export function createCharacter(scene: Phaser.Scene, actor: ActorDefinition, entity: EntityPlacement): CharacterVisual {

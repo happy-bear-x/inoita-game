@@ -3,7 +3,7 @@ import { BATTLE_BUFF_KEYS } from '../domain/battle-semantics.ts';
 import type { Campaign } from '../domain/campaign.ts';
 import { PRIMARY_STATS, type CharacterStatsCatalog } from '../domain/character-stats.ts';
 import type { CompanionGenerationRules } from '../domain/companion-progression.ts';
-import { STORY_POSE_NAMES, type DialogueAction, type MapWeatherPlacement, type PlacementAuthority, type WorldIndex, type WorldMap } from '../domain/content.ts';
+import { STORY_POSE_NAMES, type ActorDefinition, type AnimationClip, type DialogueAction, type MapWeatherPlacement, type PlacementAuthority, type WorldIndex, type WorldMap } from '../domain/content.ts';
 import { blockedNormalAcquisitionIds, EQUIPMENT_SLOTS, reservedAcquisitionIds, type ItemCatalog } from '../domain/items.ts';
 import { PARTY_SKILL_USES, type CompanionCatalog, type CompanionDefinition } from '../domain/party.ts';
 import type { QuestFact } from '../domain/quest-book.ts';
@@ -483,10 +483,34 @@ const campaignSchema = shape<Campaign>({
   exitRules: optional(array(object({ id: text, map: text, condition: storyCondition }))),
 });
 
+function sameFacingArt(east: AnimationClip, west: AnimationClip): boolean {
+  return east.frameWidth === west.frameWidth && east.frameHeight === west.frameHeight
+    && east.frames === west.frames && east.frameRate === west.frameRate
+    && east.originX === west.originX && east.originY === west.originY && east.mirrorX === west.mirrorX
+    && east.layers.length === west.layers.length
+    && east.layers.every((layer, index) => layer.key === west.layers[index]!.key
+      && layer.file === west.layers[index]!.file && layer.blend === west.layers[index]!.blend);
+}
+
+function usesSharedFacingArt(actor: ActorDefinition): boolean {
+  let found = false;
+  for (const base of ['idle', 'walk'] as const) {
+    const east = actor.clips[`${base}-east`], west = actor.clips[`${base}-west`];
+    if (!east && !west) continue;
+    if (!east || !west || !sameFacingArt(east, west)) return false;
+    found = true;
+  }
+  return found;
+}
+
 export function parseWorld(value: unknown): WorldIndex {
   worldSchema(value, 'world');
   const result = value as WorldIndex;
   unique(result.maps.map(m => m.id), 'world.maps');
+  for (const actor of Object.values(result.actors)) {
+    requireValue(!!actor.sharedFacingArt === usesSharedFacingArt(actor),
+      `world.actors.${actor.id}`, 'sharedFacingArt 与东西向动作素材不一致');
+  }
   return result;
 }
 

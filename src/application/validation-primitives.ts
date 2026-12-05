@@ -143,6 +143,7 @@ export const actor = shape<ActorDefinition>({
   portrait: nullable(text),
   collision: optional(object(box)),
   lineOfAttackBarrier: optional(boolean),
+  sharedFacingArt: optional(boolean),
   effectAnchor: optional(object({ x: number, y: number })),
   headAnchor: optional(object({ x: number, y: number })),
 });
