@@ -8,10 +8,14 @@ import {
   parseCompanions,
   parseItemCatalog,
   parseMenuPanels,
+  parseShops,
   parseStoryClasses,
   parseWardrobe,
   parseWorld,
 } from '../src/application/content-validation.ts';
+import { parseDrops } from '../src/domain/drops.ts';
+import { Session } from '../src/domain/session.ts';
+import { Storefront } from '../src/domain/shop.ts';
 import { resolveBasicAttack } from '../src/domain/basic-attack.ts';
 import { BattleCharacter } from '../src/domain/character-stats.ts';
 import { CombatActionDispatcher } from '../src/domain/combat-action-dispatcher.ts';
@@ -51,6 +55,25 @@ const campaign = parseCampaign(read('campaign.json'));
 const world = parseWorld(read('world.json'));
 const companions = parseCompanions(read('companions.json'));
 const menuPanels = parseMenuPanels(read('menu-panels.json'));
+const shops = parseShops(read('shops.json'));
+const drops = parseDrops(read('drops.json'), items, battle.enemies.map(enemy => enemy.id));
+
+const SPEAR_LADDER = [
+  { id: 'basic-spear', level: 1, standard: 10, min: 1, unique: 26, max: 35, crit: 35, hit: 30, uses: [1, 2], socketLimit: 4 },
+  { id: 'militia-spear', level: 5, standard: 16, min: 7, unique: 33, max: 42, crit: 38, hit: 32, uses: [1, 1], socketLimit: 4 },
+  { id: 'iron-spear', level: 10, standard: 29, min: 18, unique: 47, max: 58, crit: 41, hit: 35, uses: [1, 1], socketLimit: 4 },
+  { id: 'hunter-spear', level: 17, standard: 45, min: 32, unique: 67, max: 78, crit: 46, hit: 38, uses: [1, 1], socketLimit: 4 },
+  { id: 'steel-spear', level: 24, standard: 57, min: 44, unique: 80, max: 93, crit: 51, hit: 42, uses: [1, 2], socketLimit: 4 },
+  { id: 'serpent-spear', level: 28, standard: 66, min: 51, unique: 91, max: 105, crit: 54, hit: 44, uses: [4, 7], socketLimit: 4 },
+  { id: 'dragon-fang-spear', level: 30, standard: 66, min: 51, unique: 91, max: 105, crit: 55, hit: 45, uses: [1, 2], socketLimit: 1 },
+  { id: 'cavalry-spear', level: 38, standard: 87, min: 70, unique: 116, max: 132, crit: 56, hit: 46, uses: [1, 2], socketLimit: 4 },
+  { id: 'armor-piercer-spear', level: 47, standard: 105, min: 87, unique: 136, max: 154, crit: 58, hit: 48, uses: [1, 3], socketLimit: 4 },
+  { id: 'moonlight-spear', level: 61, standard: 136, min: 115, unique: 172, max: 194, crit: 60, hit: 50, uses: [1, 3], socketLimit: 4 },
+  { id: 'dragon-blood-spear', level: 70, standard: 153, min: 130, unique: 191, max: 216, crit: 62, hit: 52, uses: [1, 4], socketLimit: 4 },
+  { id: 'sky-piercer-spear', level: 80, standard: 174, min: 148, unique: 216, max: 243, crit: 64, hit: 54, uses: [1, 4], socketLimit: 1 },
+  { id: 'abyss-dragon-spear', level: 100, standard: 216, min: 187, unique: 264, max: 297, crit: 67, hit: 57, uses: [1, 5], socketLimit: 1 },
+  { id: 'sovereign-dragon-spear', level: 105, standard: 226, min: 195, unique: 275, max: 310, crit: 68, hit: 58, uses: [1, 6], socketLimit: 1 },
+] as const;
 
 const BOX = { x: -8, y: -8, width: 16, height: 16 } as const;
 
@@ -58,34 +81,123 @@ function actorAt(id: string, x: number, y: number, team = 'hostile', facing: Fac
   return { id, team, position: { x, y }, bounds: BOX, facing };
 }
 
-test('lancer class is hidden in normal mode and exposed only in debug mode without leaking into normal loot/shops', () => {
+test('lancer class is visible in normal mode and its current spear entries stay out of shops', () => {
   const normal = visibleStoryClasses(storyClasses, false);
   const debug = visibleStoryClasses(storyClasses, true);
 
   assert.deepEqual(
     normal.map(entry => entry.id),
-    ['dark-knight', 'assassin', 'warlock', 'priest', 'ranger', 'warrior'],
+    ['dark-knight', 'assassin', 'warlock', 'priest', 'ranger', 'warrior', 'lancer'],
   );
   assert.equal(debug.length, 7);
-  const lancer = debug.find(entry => entry.id === 'lancer');
+  const lancer = normal.find(entry => entry.id === 'lancer');
   assert.ok(lancer);
-  assert.equal(lancer.debugOnly, true);
+  assert.equal(lancer.debugOnly, undefined);
   assert.equal(lancer.name, '龙枪武士');
 
-  for (const spearId of ['basic-spear', 'dragon-fang-spear']) {
+  for (const spearId of ['basic-spear', 'dragon-fang-spear', 'sky-piercer-spear', 'abyss-dragon-spear', 'sovereign-dragon-spear']) {
     assert.equal(items.items[spearId]?.storeListed, false, spearId);
+  }
+  for (const spearId of ['militia-spear', 'iron-spear', 'hunter-spear', 'steel-spear', 'serpent-spear', 'cavalry-spear', 'armor-piercer-spear', 'moonlight-spear', 'dragon-blood-spear']) {
+    assert.equal(items.items[spearId]?.storeListed, true, spearId);
   }
   assert.equal(
     Object.values(companions.definitions).some(def => def.classId === 'lancer'),
     false,
-    '正式佣兵池不应刷出未开放的调试长枪佣兵',
+    '佣兵池当前没有龙枪佣兵',
   );
   assert.ok(menuPanels.classes.lancer);
   assert.ok(menuPanels.character.classPortraits.lancer);
   assert.ok(menuPanels.assets['party-class-lancer']);
 });
 
-test('starting a debug story as lancer equips basic-spear, applies 650‰ spear strength scaling and keeps story poses', () => {
+test('spear ladder keeps 1-105 weapons on the same 15-grade curve and reuses basic-spear visuals', () => {
+  const spearIds = Object.keys(items.items).filter(id => items.items[id]!.kind === 'spear');
+  assert.equal(spearIds.length, SPEAR_LADDER.length);
+
+  const references: Record<number, string> = {
+    5: 'greatsword',
+    10: 'bulova',
+    17: 'double-crescent-blade',
+    24: 'giant-destruction-sword',
+    28: 'dragon-tooth-2',
+    30: 'dragon-tooth-2',
+    38: 'great-sword',
+    47: 'giant-extreme-sword',
+    61: 'bloody-dragon',
+    70: 'giant-genocide-sword',
+    80: 'lance-of-longinus',
+    100: 'destruction-scepter',
+    105: 'giant-sword-of-truth',
+  };
+
+  for (const entry of SPEAR_LADDER) {
+    const item = items.items[entry.id]!;
+    const numbers = stats.equipment[entry.id]!;
+    assert.equal(item.level, entry.level, entry.id);
+    assert.equal(item.icon, 'assets/ui/items/spear-basic.png', entry.id);
+    assert.equal(item.groundSprite.file, 'assets/items/ground/spear.png', entry.id);
+    assert.deepEqual(item.equipment?.classes, ['lancer'], entry.id);
+    assert.equal(item.equipment?.twoHanded, true, entry.id);
+    assert.equal(numbers.gradeVariants?.length, 15, entry.id);
+    assert.equal(numbers.gradeVariants![0]!.attack, entry.min, entry.id);
+    assert.equal(numbers.gradeVariants![2]!.attack, entry.standard, entry.id);
+    assert.equal(numbers.gradeVariants![10]!.attack, entry.unique, entry.id);
+    assert.equal(numbers.gradeVariants![14]!.attack, entry.max, entry.id);
+    assert.equal(numbers.criticalRate, entry.crit, entry.id);
+    assert.equal(numbers.hitBonus, entry.hit, entry.id);
+    assert.deepEqual(numbers.enhancementUses, entry.uses, entry.id);
+    assert.equal(numbers.socketLimit, entry.socketLimit, entry.id);
+
+    const appearance = wardrobe.equipment[entry.id];
+    assert.ok(appearance, entry.id);
+    assert.deepEqual(appearance.main, { spear: 'spear-style-1' }, entry.id);
+    assert.ok(wardrobe.variants['spear-style-1']?.length, entry.id);
+
+    const reference = references[entry.level];
+    if (reference) {
+      const referenceStandard = stats.equipment[reference]!.gradeVariants![2]!.attack;
+      assert.equal(entry.standard, Math.round(referenceStandard * 0.866), `${entry.id} 应取同级双手武器的 86.6%`);
+    }
+  }
+
+  assert.equal(wardrobe.variants['spear-style-2'], undefined);
+  assert.equal(Object.keys(wardrobe.sprites).some(key => key.startsWith('spear-s2-')), false);
+  assert.equal(stats.equipment['sovereign-dragon-spear']!.gradeVariants![14]!.attack, 310);
+});
+
+test('spears join the two-handed shop tab and the weapon, unique and epic drop pools', () => {
+  for (const entry of SPEAR_LADDER) {
+    const shopEquipment = shops.equipment[entry.id];
+    assert.ok(shopEquipment, entry.id);
+    assert.equal(shopEquipment.variants.length, 15, entry.id);
+    assert.equal(shopEquipment.concealedPrices.length, 128, entry.id);
+    assert.equal(shopEquipment.dropLevel, entry.level, entry.id);
+    assert.equal(shopEquipment.randomListed, items.items[entry.id]!.storeListed, entry.id);
+  }
+
+  for (const id of ['dragon-fang-spear', 'sky-piercer-spear']) {
+    assert.equal(shops.equipment[id]!.uniqueListed, true, id);
+    assert.ok(drops.equipment.unique.some(choice => choice.item === id), id);
+  }
+  for (const id of ['abyss-dragon-spear', 'sovereign-dragon-spear']) {
+    assert.equal(shops.equipment[id]!.uniqueListed, false, id);
+    assert.ok(drops.equipment.epic.some(choice => choice.item === id), id);
+  }
+  for (const entry of SPEAR_LADDER) {
+    if (!items.items[entry.id]!.storeListed) continue;
+    assert.ok(drops.equipment.weapon.some(choice => choice.item === entry.id), entry.id);
+  }
+
+  const session = new Session(campaign, undefined, undefined, items);
+  const store = new Storefront(shops, items, stats, session, 'weapons-dealer-f31d78ce', 'shadow-camp');
+  assert.equal(store.shop.categories.includes('spear'), false);
+  store.selectCategory('two-handed');
+  assert.ok(store.offers.some(offer => items.items[offer.instance.item]!.kind === 'spear'), '双手武器页签应包含长枪');
+  assert.ok(store.offers.some(offer => offer.instance.item === 'serpent-spear'), '28 级常规长枪应在货架上');
+});
+
+test('starting a story as lancer equips basic-spear, applies 650‰ spear strength scaling and keeps story poses', () => {
   const hero = world.actors[campaign.start.actor]!;
   const lancer = storyClasses.classes.find(entry => entry.id === 'lancer')!;
   const session = newStorySession(campaign, hero, lancer, items, stats, battle, companions);
@@ -110,7 +222,7 @@ test('wardrobe composes spear combat carry, town back-slung carry and multi-styl
   assert.equal(townRecipe.poses['walk-north'], 'spear-town-walk-north');
 
   const dragonRecipe = costumeRecipe(wardrobe, items, { 'main-hand': 'dragon-fang-spear' }, 'lancer', undefined, undefined, false);
-  assert.equal(dragonRecipe.variants.spear, 'spear-style-2');
+  assert.equal(dragonRecipe.variants.spear, 'spear-style-1');
 
   // 原版职业在城镇仍保持徒手城镇姿态不变
   const warriorTown = costumeRecipe(wardrobe, items, { 'main-hand': 'basic-greatsword' }, 'warrior', undefined, undefined, true);

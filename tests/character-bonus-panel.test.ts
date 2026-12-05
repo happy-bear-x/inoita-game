@@ -499,7 +499,7 @@ test('every equipment definition contributes each scalar field exactly once to t
       assert.equal(panel.magicAttack, 0, id);
     }
   }
-  assert.equal(mainHands, 274);
+  assert.equal(mainHands, 286);
   assert.equal(offhandShields, 28);
   assert.equal(negativeHitBonus, 34, 'bows carry the native negative hit bonus');
   assert.equal(magicRateArmor, 36);
@@ -768,7 +768,7 @@ test('equipmentPower applies enhancement to every definition base for levels 0..
       checked += 1;
     }
   }
-  assert.equal(checked, 664 * 31);
+  assert.equal(checked, 676 * 31);
 });
 
 test('equipmentPower covers every distinct content enhancement rule at every level', () => {

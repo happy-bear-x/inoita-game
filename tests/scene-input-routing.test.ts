@@ -70,7 +70,7 @@ test('class selection plays live previews and retains the page when changing cla
   await scene.open(new AbortController().signal);
   const page=[...scene.surface.root.list],preview=scene.preview,first=containers[0];
   const visibleClasses=catalog.classes.filter((entry:any)=>!entry.debugOnly);
-  assert.equal(visibleClasses.length,6,'默认非调试模式只加载并展示六个正式职业');
+  assert.equal(visibleClasses.length,7,'默认非调试模式只加载并展示七个正式职业');
   const expectedPreviewTextures=new Set<string>();
   for(const entry of visibleClasses)for(const clip of Object.values(entry.previewActor.clips))
     for(const layer of (clip as any).layers){
@@ -89,7 +89,7 @@ test('class selection plays live previews and retains the page when changing cla
     assert.equal(scene.selections.filter((selection:any)=>selection.visible).length,1);
     const clip=entry.previewActor.clips['idle-south'];
     const layer=clip.layers[0];
-    assert.equal(containers.at(-1).scale,3*scene.surface.root.scaleX);
+    assert.ok(Math.abs(containers.at(-1).scale-3*scene.surface.root.scaleX)<1e-9,'角色预览跟随页面缩放');
     assert.ok(played.at(-1)!.startsWith(`${layer.file||layer.key}#`),'预览播放该职业动作图集');
     assert.ok(played.at(-1)!.includes(`#clip:${clip.frames}:${clip.frameRate}:`),'动画键保留动作帧数与帧率');
   }
@@ -97,22 +97,22 @@ test('class selection plays live previews and retains the page when changing cla
   app.suspended=true;scene.update();assert.equal(containers.at(-1).visible,false);
   app.suspended=false;scene.update();assert.equal(containers.at(-1).visible,true);
   Object.assign(menuFrame,{width:800,height:480});runtime.scale.width=800;runtime.scale.height=480;scene.layout();
-  assert.equal(containers.at(-1).scale,3*scene.surface.root.scaleX,'窗口变化时角色跟随页面缩放');
-  assert.equal(background.width,800*scene.surface.root.scaleX);
+  assert.ok(Math.abs(containers.at(-1).scale-3*scene.surface.root.scaleX)<1e-9,'窗口变化时角色跟随页面缩放');
+  assert.ok(Math.abs(background.width-800*scene.surface.root.scaleX)<1e-9,'画布背景跟随页面缩放');
   const cssScale=scene.surface.root.scaleX;
   runtime.scale.width=2400;runtime.scale.height=1440;scene.layout();
   assert.equal(scene.surface.root.scaleX,cssScale,'采样提高后 DOM 页面尺寸不变');
   assert.ok(Math.abs(containers.at(-1).scale-9*cssScale)<1e-6,'画布里的角色按采样倍率放大');
-  assert.equal(background.width,2400*cssScale,'画布背景与角色一起换算');
+  assert.ok(Math.abs(background.width-2400*cssScale)<1e-9,'画布背景与角色一起换算');
   scene.dispose();
   await new Promise(resolve=>setTimeout(resolve,0));
 });
 
-test('class selection aligns lancer to the right of warrior in debug mode without clipping narrow viewports',async t=>{
+test('class selection aligns lancer to the right of warrior without clipping narrow viewports',async t=>{
   const restore=installMenuDom();t.after(restore);
   t.mock.method(domAssets,'preloadFiles',async()=>({release(){}}));
   const catalog=JSON.parse(readFileSync(new URL('../public/content/story-classes.json',import.meta.url),'utf8'));
-  const app={storyClasses:catalog,debugMode:true,ui:{ready:true,loading(){},loaded(){},error(){}},suspended:false};
+  const app={storyClasses:catalog,ui:{ready:true,loading(){},loaded(){},error(){}},suspended:false};
   const runtime={} as any;
   const scene=new ClassSelectionPage(runtime,app as never,undefined,createPhaserClassSelectionCanvas(runtime)) as any;
   runtime.events=new EventEmitter();runtime.scale=Object.assign(new EventEmitter(),{width:1024,height:640});
@@ -130,7 +130,7 @@ test('class selection aligns lancer to the right of warrior in debug mode withou
   const buttons=scene.surface.root.list.filter((node:any)=>node.getData('uiAction'));
   const warrior=buttons.find((node:any)=>node.getData('label')==='狂战士');
   const lancer=buttons.find((node:any)=>node.getData('label')==='龙枪武士');
-  assert.ok(warrior&&lancer,'调试模式下狂战士与龙枪武士按钮同时存在');
+  assert.ok(warrior&&lancer,'正式选职页中狂战士与龙枪武士按钮同时存在');
   assert.equal(lancer.y,warrior.y,'龙枪武士与狂战士水平对齐');
   assert.equal(lancer.height,warrior.height);
   assert.equal(lancer.width,warrior.width);

@@ -21,7 +21,7 @@ function seeded(seed: number): () => number {
 
 test('a guaranteed equipment drop carries a grade snapshot that survives pickup', () => {
   const random = seeded(0x51ed);
-  const result = rollEnemyLoot(drops, stats, 'enemy-scorpion-1', 100, 100, random,
+  const result = rollEnemyLoot(drops, stats, 'enemy-scorpion-1', 100, random,
     {}, { equipmentBonus: 10_000 });
   const equipment = result.rewards.filter(reward => reward.kind === 'item' && reward.roll);
   assert.ok(equipment.length >= 1, '保底应至少有一件装备');
@@ -37,7 +37,7 @@ test('a guaranteed equipment drop carries a grade snapshot that survives pickup'
 test('a rarity floor applies to every guaranteed drop', () => {
   const random = seeded(0x1234);
   for (let index = 0; index < 50; index += 1) {
-    const result = rollEnemyLoot(drops, stats, 'enemy-scorpion-1', 100, 100, random,
+    const result = rollEnemyLoot(drops, stats, 'enemy-scorpion-1', 100, random,
       {}, { equipmentBonus: 10_000, minRarity: 2 });
     for (const reward of result.rewards)
       if (reward.kind === 'item' && reward.roll) assert.ok(reward.roll.rarity >= 2, `稀有度 ${reward.roll.rarity}`);

@@ -50,7 +50,6 @@ interface ChapterBand {
   id: string;
   minLevel: number;
   maxLevel: number;
-  maxItemLevel: number;
   rarityScale: number[];
   luck: number;
   profiles: Record<'normal' | 'elite' | 'boss', string>;
@@ -282,7 +281,7 @@ function validateDropCatalogV3(catalog: DropCatalog): void {
   }
   let nextLevel = 1;
   for (const band of catalog.chapterBands) {
-    if (band.minLevel !== nextLevel || band.maxLevel < band.minLevel || band.maxItemLevel < 1
+    if (band.minLevel !== nextLevel || band.maxLevel < band.minLevel
       || band.rarityScale.length !== 5 || band.rarityScale.some(value => !Number.isSafeInteger(value) || value < 0)
       || !Number.isSafeInteger(band.luck) || band.luck < 0) {
       throw new Error(`章节带无效：${band.id}`);
@@ -490,7 +489,7 @@ function pickEpic(catalog: DropCatalog, cap: number, random: () => number): stri
   return pickFromPool(catalog.equipment.epic, cap, random);
 }
 
-function itemLevelCap(level: number, _playerLevel: number, _maxItemLevel?: number): number {
+function itemLevelCap(level: number): number {
   return Math.max(1, Math.min(level, MAX_ITEM_LEVEL));
 }
 
@@ -558,9 +557,8 @@ export function rollReservedDrops(catalog: DropCatalog, stats: CharacterStatsCat
 
 interface SpecialDropEligibility { cap: number; withinWindow: boolean; unique: boolean; epic: boolean }
 
-export function specialDropEligibility(catalog: DropCatalog, playerLevel: number, contentLevel: number, chapterLevel: number): SpecialDropEligibility {
-  const band = chapterBand(catalog, chapterLevel);
-  const cap = itemLevelCap(contentLevel, playerLevel, band?.maxItemLevel);
+export function specialDropEligibility(catalog: DropCatalog, playerLevel: number, contentLevel: number): SpecialDropEligibility {
+  const cap = itemLevelCap(contentLevel);
   const withinWindow = !catalog.pity || contentLevel >= playerLevel - catalog.pity.levelWindow;
   const unique = catalog.equipment.unique.some(choice => choice.dropLevel >= Math.max(1, cap - 15) && choice.dropLevel <= cap);
   const epicDrops = catalog.epicDrops;
@@ -591,7 +589,7 @@ export function rollBreakableLoot(catalog: DropCatalog, stats: CharacterStatsCat
   const rule = catalog.breakables?.[selected];
   if (!rule) throw new Error('景物掉落规则缺失');
   const band = chapterBand(catalog, level);
-  const eligibility = specialDropEligibility(catalog, playerLevel, level, level);
+  const eligibility = specialDropEligibility(catalog, playerLevel, level);
   return rollDropRule(catalog, {
     ...rule, level, chances: {
       ...rule.chances,
@@ -599,7 +597,7 @@ export function rollBreakableLoot(catalog: DropCatalog, stats: CharacterStatsCat
     }
   }, containerScaleLevel(level, playerLevel), random, rule.spawn, modifiers,
     {
-      stats, profile: profileFor(catalog, band, 'normal', rule.minRarity, rule.rarityProfile), maxItemLevel: band?.maxItemLevel,
+      stats, profile: profileFor(catalog, band, 'normal', rule.minRarity, rule.rarityProfile),
       epic: selected === 'fortunate-box' && eligibility.epic && catalog.epicDrops ? { chance: catalog.epicDrops.chestChance } : undefined,
       epicCap: eligibility.cap
     });
@@ -613,7 +611,6 @@ export function firstBossGuarantee(pity: PityConfig | undefined, firstDefeat: bo
 interface LootContext {
   stats: CharacterStatsCatalog;
   profile: GradeProfile;
-  maxItemLevel?: number;
   equipmentBonus?: number;
   uniqueBonus?: number;
   uniqueGuarantee?: boolean;
@@ -649,7 +646,7 @@ function rollDropRule(catalog: DropCatalog, rule: EnemyDropRule, playerLevel: nu
     result.rewards.push({ kind: 'item', item, quantity: 1, ...(roll ? { roll } : {}) });
   };
   const level = rule.level, pool = catalog.pools[rule.pool];
-  const epicCap = loot?.epicCap ?? itemLevelCap(level, playerLevel, loot?.maxItemLevel);
+  const epicCap = loot?.epicCap ?? itemLevelCap(level);
   const uniqueCap = loot?.uniqueCap ?? Math.min(level, MAX_ITEM_LEVEL);
   const uniqueOnce = loot?.uniqueOncePerKill ?? false;
   for (let repeat = 0; repeat < rule.rolls; repeat++)for (const kind of chanceKinds) {
@@ -701,17 +698,17 @@ interface EnemyLootOptions {
   minRarity?: number;
   itemChance?: number;
 }
-export function rollEnemyLoot(catalog: DropCatalog, stats: CharacterStatsCatalog, enemyId: string, playerLevel: number, chapterLevel: number, random: () => number = Math.random, modifiers: DropModifiers = {}, options: EnemyLootOptions = {}): ChestOpenResult {
+export function rollEnemyLoot(catalog: DropCatalog, stats: CharacterStatsCatalog, enemyId: string, playerLevel: number, random: () => number = Math.random, modifiers: DropModifiers = {}, options: EnemyLootOptions = {}): ChestOpenResult {
   const original = catalog.enemies[enemyId]; if (!original || original.noNormalDrops) return { rewards: [], enemies: [] };
   const rule = { ...original, level: options.sourceLevel ?? original.level };
   const band = chapterBand(catalog, Math.min(rule.level, MAX_ITEM_LEVEL));
-  const eligibility = specialDropEligibility(catalog, playerLevel, rule.level, chapterLevel);
+  const eligibility = specialDropEligibility(catalog, playerLevel, rule.level);
   const epic = eligibility.epic && catalog.epicDrops
     ? { chance: catalog.epicDrops.enemyChance, bonus: options.epicBonus, guaranteed: options.epicGuarantee }
     : undefined;
   const result = rollDropRule(catalog, rule, playerLevel, random, undefined, modifiers,
     {
-      stats, profile: profileFor(catalog, band, rule.threat ?? 'normal', options.minRarity), maxItemLevel: band?.maxItemLevel,
+      stats, profile: profileFor(catalog, band, rule.threat ?? 'normal', options.minRarity),
       equipmentBonus: options.equipmentBonus,
       uniqueBonus: eligibility.unique ? options.uniqueBonus : undefined,
       uniqueGuarantee: eligibility.unique && options.uniqueGuarantee,
@@ -739,7 +736,7 @@ export function rollChestLoot(catalog: DropCatalog, stats: CharacterStatsCatalog
   const rule = catalog.chests[kind]; if (!rule) throw new Error(`宝箱掉落规则缺失：${kind}`);
   const band = chapterBand(catalog, level);
   const scaledPlayer = containerScaleLevel(level, playerLevel);
-  const eligibility = specialDropEligibility(catalog, scaledPlayer, level, level);
+  const eligibility = specialDropEligibility(catalog, scaledPlayer, level);
   return rollDropRule(catalog, {
     ...rule, level, chances: {
       ...rule.chances,
@@ -747,7 +744,7 @@ export function rollChestLoot(catalog: DropCatalog, stats: CharacterStatsCatalog
     }
   }, scaledPlayer, random, rule.spawn, modifiers,
     {
-      stats, profile: profileFor(catalog, band, 'normal', rule.minRarity, rule.rarityProfile), maxItemLevel: band?.maxItemLevel,
+      stats, profile: profileFor(catalog, band, 'normal', rule.minRarity, rule.rarityProfile),
       equipmentBonus: options.equipmentBonus,
       epic: eligibility.epic && catalog.epicDrops ? { chance: catalog.epicDrops.chestChance } : undefined,
       epicCap: eligibility.cap

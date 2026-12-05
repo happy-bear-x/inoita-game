@@ -14,7 +14,7 @@ const read=<T>(name:string):T=>JSON.parse(readFileSync(new URL(`../public/conten
 const campaign=read<Campaign>('campaign'),items=read<ItemCatalog>('items'),stats=read<CharacterStatsCatalog>('character-stats');
 const battle=read<BattleCatalog>('battle'),companions=read<CompanionCatalog>('companions'),shops=read<ShopCatalog>('shops');
 const enemyDrops=(data:DropCatalog,enemyId:string,playerLevel:number,random:()=>number,modifiers?:DropModifiers)=>
-  rollEnemyLoot(data,stats,enemyId,playerLevel,playerLevel,random,modifiers).rewards;
+  rollEnemyLoot(data,stats,enemyId,playerLevel,random,modifiers).rewards;
 function withGroups(effects:CompanionGroupEffect[]):Session {
   const hero=new BattleCharacter('dark-knight',stats,items),session=new Session(campaign,undefined,undefined,items,hero,battle,stats,companions);
   session.bag.add('mercenary-emblem-priest');

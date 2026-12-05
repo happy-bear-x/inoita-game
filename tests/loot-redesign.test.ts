@@ -23,7 +23,7 @@ test('equipment follows actual enemy level across all three rarity pools',()=>{
   const counts=new Set<number>();
   for(let index=0;index<10000;index++){
     const options=index%3===0?{uniqueGuarantee:true}:index%3===1?{epicGuarantee:true}:{};
-    for(const reward of rollEnemyLoot(catalog,stats,id,70,42,random,{}, {...options,sourceLevel:100}).rewards){
+    for(const reward of rollEnemyLoot(catalog,stats,id,70,random,{}, {...options,sourceLevel:100}).rewards){
       if(reward.kind!=='item'||!reward.roll)continue;
       const level=items.items[reward.item]!.level;
       assert.ok(level>=85&&level<=100,`${reward.item} has level ${level}`);
@@ -44,7 +44,7 @@ test('all eligible rarity pools obey the equipment window at each source level',
   catalog.epicDrops!.enemyChance=0;
   for(let level=1;level<=107;level++)for(const options of [{},{uniqueGuarantee:true},{epicGuarantee:true}]){
     const cap=Math.min(level,105);
-    const result=rollEnemyLoot(catalog,stats,id,105,1,()=>0.5,{}, {...options,sourceLevel:level});
+    const result=rollEnemyLoot(catalog,stats,id,105,()=>0.5,{}, {...options,sourceLevel:level});
     for(const reward of result.rewards){
       if(reward.kind!=='item'||!reward.roll)continue;
       const itemLevel=items.items[reward.item]!.level;
@@ -64,7 +64,7 @@ test('recent-five-level weighting keeps the sixth level below the cap at normal 
   catalog.equipment.weapon=[];
   catalog.equipment.special=[];
   catalog.equipment.armor=[{item:'soul-river',dropLevel:95},{item:'soul-ring',dropLevel:96}];
-  const result=rollEnemyLoot(catalog,stats,id,100,1,()=>0.3,{},{sourceLevel:100});
+  const result=rollEnemyLoot(catalog,stats,id,100,()=>0.3,{},{sourceLevel:100});
   const reward=result.rewards.find(entry=>entry.kind==='item');
   assert.ok(reward&&reward.kind==='item');
   assert.equal(reward.item,'soul-ring');
@@ -160,7 +160,7 @@ test('fixed drops keep the configured level-105 gear on a level-104 boss',()=>{
   rule.chances.fixed=10000;
   rule.rolls=1;
   catalog.epicDrops!.enemyChance=0;
-  const result=rollEnemyLoot(catalog,stats,id,104,1,()=>0,{},{sourceLevel:104});
+  const result=rollEnemyLoot(catalog,stats,id,104,()=>0,{},{sourceLevel:104});
   const itemsDropped=result.rewards.filter(reward=>reward.kind==='item');
   assert.deepEqual(itemsDropped.map(reward=>reward.kind==='item'?reward.item:''),['victory-gauntlet']);
 });

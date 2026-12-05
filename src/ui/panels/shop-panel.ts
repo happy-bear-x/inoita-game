@@ -24,7 +24,8 @@ import {
 } from './shop-trade-modal.ts';
 
 const SHELF_COLUMNS = 4;
-const SHELF_SLOTS = SHELF_COLUMNS * 4;
+const SHELF_ROWS = 4;
+const SHELF_SLOTS = SHELF_COLUMNS * SHELF_ROWS;
 const CLEANUP_RARITIES = [
   { name: '白装', color: '#ffffff' },
   { name: '绿装', color: '#4eff00' },
@@ -52,6 +53,7 @@ export class ShopPanel {
   private readonly batchSelection = new Set<string>();
   private batchError?: string;
   private bagScroll?: ScrollArea;
+  private shelfScroll?: ScrollArea;
   private categoryScroll?: ScrollArea;
   private pageText: MenuTextSpec[] = [];
   private modalText: MenuTextSpec[] = [];
@@ -63,6 +65,7 @@ export class ShopPanel {
   private selectionButtons = new Map<string, UiNode>();
   private categoryButtons = new Map<string, UiNode>();
   private bagSlots: UiImage[] = [];
+  private shelfSlots: UiImage[] = [];
   private filterHighlight?: UiNode;
   private selectionMarker?: UiImage;
   private batchControls: UiNode[] = [];
@@ -73,6 +76,7 @@ export class ShopPanel {
   private moneyIcons: UiImage[] = [];
   private incrementalDescription = false;
   private bagOffset = 0;
+  private shelfOffset = 0;
   private categoryOffset = 0;
   private filter: InventoryFilter = 'all';
   private layout: ShopLayout = shopLayout(false);
@@ -149,6 +153,7 @@ export class ShopPanel {
   captureScroll(): void {
     this.bagOffset = this.pendingBagOffset ?? this.bagScroll?.scrollTop ?? this.bagOffset;
     this.pendingBagOffset = undefined;
+    this.shelfOffset = this.shelfScroll?.scrollTop ?? this.shelfOffset;
     this.categoryOffset = this.categoryScroll?.scrollTop ?? this.categoryOffset;
   }
 
@@ -674,6 +679,7 @@ export class ShopPanel {
     if (previous) (this.categoryButtons.get(previous)?.getData('face') as UiImage | undefined)?.load(this.catalog.assets[previous]);
     (this.categoryButtons.get(name)?.getData('face') as UiImage | undefined)?.load(this.catalog.assets[`${name}-selected`]);
     if (this.selection?.kind === 'buy') { this.selection = undefined; this.refreshDescription(); }
+    this.shelfOffset = 0;
     const view = this.view;
     if (!view) { this.changed(); return; }
     this.renderShelf(view);
@@ -684,19 +690,34 @@ export class ShopPanel {
   }
 
   private renderShelf(v: UiSurface): void {
-    const { shelf, slot } = this.layout;
+    const scroll = this.shelfScroll;
+    if (!scroll) return;
+    const { slot } = this.layout;
+    const offers = this.store.offers;
+    const rows = Math.max(SHELF_ROWS, Math.ceil(offers.length / SHELF_COLUMNS));
+    const slots = rows * SHELF_COLUMNS;
+    while (this.shelfSlots.length < slots) {
+      const index = this.shelfSlots.length;
+      const x = index % SHELF_COLUMNS * slot.stride;
+      const y = Math.floor(index / SHELF_COLUMNS) * slot.stride;
+      const frame = v.image(this.catalog.assets.slot, x, y, slot.size, slot.size, scroll.content);
+      scroll.content.addAt(frame, index);
+      this.shelfSlots.push(frame);
+    }
+    while (this.shelfSlots.length > slots) this.shelfSlots.pop()!.destroy();
     const old = new Map([...this.selectionButtons].filter(([key]) => key.startsWith('buy:')));
-    for (let index = 0; index < SHELF_SLOTS; index++) {
-      const x = shelf.x + index % SHELF_COLUMNS * slot.stride;
-      const y = shelf.y + Math.floor(index / SHELF_COLUMNS) * slot.stride;
-      const offer = this.store.offers[index];
-      if (!offer || offer.sold) continue;
+    for (let index = 0; index < offers.length; index++) {
+      const offer = offers[index];
+      if (offer.sold) continue;
+      const x = index % SHELF_COLUMNS * slot.stride;
+      const y = Math.floor(index / SHELF_COLUMNS) * slot.stride;
       const item = this.session.bag.catalog.items[offer.instance.item];
       const key = `buy:${offer.id}`;
       let button = old.get(key);
       old.delete(key);
       if (!button) {
-        button = v.button('', x, y, slot.size, slot.size, () => this.select('buy', offer.id), { bare: true, disabled: this.cleaning })
+        button = v.button('', x, y, slot.size, slot.size, () => this.select('buy', offer.id),
+          { bare: true, disabled: this.cleaning, parent: scroll.content, guard: scroll.guard })
           .setData('label', `购买 ${item.name}`);
         v.image(item.icon, slot.icon.x, slot.icon.y, slot.icon.size, slot.icon.size, button);
         this.selectionButtons.set(key, button);
@@ -707,12 +728,15 @@ export class ShopPanel {
     }
     for (const [key, button] of old) { button.destroy(); this.selectionButtons.delete(key); }
     v.pruneDestroyed();
+    scroll.setHeight(rows * slot.stride);
+    scroll.scrollTop = this.shelfOffset;
   }
 
   private updateAfterTrade(): boolean {
     const v = this.view;
     const target = this.text;
     if (!v || !target?.updatePage || !target.updateModal || !this.refreshDescription()) return false;
+    this.shelfOffset = this.shelfScroll?.scrollTop ?? this.shelfOffset;
     this.renderShelf(v);
     this.renderBagCells(v);
     const wallet = splitMoney(this.session.money);
@@ -745,6 +769,7 @@ export class ShopPanel {
     this.filterButtons.clear();
     this.moneyIcons = [];
     this.bagSlots = [];
+    this.shelfSlots = [];
     this.filterHighlight = undefined;
     this.selectionMarker = undefined;
     this.batchControls = [];
@@ -765,11 +790,6 @@ export class ShopPanel {
         v.textPlate(catalog.assets['text-plate-left'], catalog.assets['text-plate-right'], category.plate.x, category.plate.y, category.plate.width, v.staticRoot);
       }
       v.textPlate(catalog.assets['text-plate-left'], catalog.assets['text-plate-right'], layout.money.plate.x, layout.money.plate.y, layout.money.plate.width, v.staticRoot);
-      for (let index = 0; index < SHELF_SLOTS; index++) {
-        const x = shelf.x + index % SHELF_COLUMNS * slot.stride;
-        const y = shelf.y + Math.floor(index / SHELF_COLUMNS) * slot.stride;
-        v.image(catalog.assets.slot, x, y, slot.size, slot.size, v.staticRoot);
-      }
     });
     this.addPage('shop-title', store.shop.name, layout.titleName.x, layout.titleName.y, 26, AREA_COLOR, .5, .5);
     if (classified) {
@@ -785,6 +805,9 @@ export class ShopPanel {
       this.categoryScroll.scrollTop = this.categoryOffset;
       this.addPage('shop-category-name', catalog.categories[store.category!].name, category.name.x, category.name.y, 22, AREA_COLOR, .5, .5);
     }
+    const shelfWidth = SHELF_COLUMNS * slot.stride - (slot.stride - slot.size);
+    const shelfHeight = SHELF_ROWS * slot.stride - (slot.stride - slot.size);
+    this.shelfScroll = this.scrollAt(v, 'shop-shelf', shelf.x, shelf.y, shelfWidth, shelfHeight);
     this.renderShelf(v);
     this.bagScroll = this.scrollAt(v, 'shop-bag', bag.x, bag.y, bag.width, bag.height);
     this.renderBagCells(v);

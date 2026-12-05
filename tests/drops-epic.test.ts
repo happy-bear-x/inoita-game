@@ -47,8 +47,8 @@ test('epic pool contains every non-story rarity-4 equipment at its own level', (
     })
     .map(([id]) => id);
   const pool = rawDrops.equipment.epic.map(entry => entry.item);
-  assert.equal(pool.length, 199);
-  assert.equal(new Set(pool).size, 199);
+  assert.equal(pool.length, 201);
+  assert.equal(new Set(pool).size, 201);
   assert.ok([...storyEquipment].every(id => !pool.includes(id)), '剧情人物装备不进入史诗池');
   assert.deepEqual([...pool].sort(), [...target].sort());
   assert.ok(rawDrops.equipment.epic.every(entry => entry.dropLevel === items.items[entry.item]!.level));
@@ -72,7 +72,7 @@ test('epic is rolled once per kill even when the enemy has three passes', () => 
   const rule = clearRule(data, id);
   rule.rolls = 3;
   data.epicDrops!.enemyChance = 10000;
-  const result = rollEnemyLoot(data, stats, id, rule.level, rule.level, () => .5);
+  const result = rollEnemyLoot(data, stats, id, rule.level, () => .5);
   const epics = epicRewards(result);
   assert.equal(epics.length, 1);
   assert.equal(epics[0]!.roll!.rarity, 4);
@@ -81,14 +81,14 @@ test('epic is rolled once per kill even when the enemy has three passes', () => 
 });
 
 test('epic item level follows the defeated enemy', () => {
-  assert.equal(specialDropEligibility(drops, 58, 100, 100).epic, true, '越级击杀可以掉高等级紫装');
-  assert.equal(specialDropEligibility(drops, 1, 1, 1).epic, true, '1 级有候选紫装');
-  assert.equal(specialDropEligibility(drops, 100, 58, 58).epic, false, '当前等级范围没有普通紫装候选');
-  const bandCap = specialDropEligibility(drops, 100, 100, 50);
-  assert.equal(bandCap.cap, 100, '地图等级不限制怪物掉落');
-  assert.equal(bandCap.epic, true);
-  assert.equal(specialDropEligibility(drops, 60, 100, 100).cap, 100);
-  assert.equal(specialDropEligibility(drops, 105, 105, 105).cap, 105);
+  assert.equal(specialDropEligibility(drops, 58, 100).epic, true, '越级击杀可以掉高等级紫装');
+  assert.equal(specialDropEligibility(drops, 1, 1).epic, true, '1 级有候选紫装');
+  assert.equal(specialDropEligibility(drops, 100, 58).epic, false, '当前等级范围没有普通紫装候选');
+  const cap = specialDropEligibility(drops, 100, 100);
+  assert.equal(cap.cap, 100, '来源等级决定上限');
+  assert.equal(cap.epic, true);
+  assert.equal(specialDropEligibility(drops, 60, 100).cap, 100);
+  assert.equal(specialDropEligibility(drops, 105, 105).cap, 105);
 });
 
 test('low-level enemies can drop epic equipment and an empty pool is skipped', () => {
@@ -96,14 +96,14 @@ test('low-level enemies can drop epic equipment and an empty pool is skipped', (
   const low = structuredClone(drops);
   const lowRule = clearRule(low, lowLevelId);
   low.epicDrops!.enemyChance = 10000;
-  const lowResult = rollEnemyLoot(low, stats, lowLevelId, lowRule.level, lowRule.level, () => 0);
+  const lowResult = rollEnemyLoot(low, stats, lowLevelId, lowRule.level, () => 0);
   assert.equal(epicRewards(lowResult)[0]?.item, 'cloak-of-devotion');
 
   const empty = structuredClone(drops);
   empty.equipment.epic = [];
   const highLevelId = enemyId(rule => rule.level >= 59 && !rule.noNormalDrops);
   const highRule = clearRule(empty, highLevelId);
-  const emptyResult = rollEnemyLoot(empty, stats, highLevelId, highRule.level, highRule.level, () => 0, {},
+  const emptyResult = rollEnemyLoot(empty, stats, highLevelId, highRule.level, () => 0, {},
     { epicGuarantee: true });
   assert.equal(epicRewards(emptyResult).length, 0, '空池不判定、不报错');
 });
@@ -113,10 +113,10 @@ test('epic hard guarantee forces a purple even against a failing random stream',
   const id = enemyId(rule => rule.level >= 59 && !rule.noNormalDrops);
   const rule = clearRule(data, id);
   data.epicDrops!.enemyChance = 0;
-  const forced = rollEnemyLoot(data, stats, id, rule.level, rule.level, () => .9999, {},
+  const forced = rollEnemyLoot(data, stats, id, rule.level, () => .9999, {},
     { epicGuarantee: true });
   assert.equal(epicRewards(forced).length, 1);
-  const none = rollEnemyLoot(data, stats, id, rule.level, rule.level, () => .9999, {},
+  const none = rollEnemyLoot(data, stats, id, rule.level, () => .9999, {},
     { epicGuarantee: false });
   assert.equal(epicRewards(none).length, 0);
 });
@@ -143,7 +143,7 @@ test('unique slot rolls once per kill even with three passes', () => {
   const rule = clearRule(data, id);
   rule.rolls = 3;
   rule.chances.unique = 10000;
-  assert.equal(uniqueRewards(rollEnemyLoot(data, stats, id, rule.level, rule.level, () => .5)).length, 1);
+  assert.equal(uniqueRewards(rollEnemyLoot(data, stats, id, rule.level, () => .5)).length, 1);
 
   const legacy = structuredClone(drops);
   delete legacy.pity;
@@ -151,7 +151,7 @@ test('unique slot rolls once per kill even with three passes', () => {
   const legacyRule = clearRule(legacy, id);
   legacyRule.rolls = 3;
   legacyRule.chances.unique = 10000;
-  assert.equal(uniqueRewards(rollEnemyLoot(legacy, stats, id, legacyRule.level, legacyRule.level, () => .5)).length, 1);
+  assert.equal(uniqueRewards(rollEnemyLoot(legacy, stats, id, legacyRule.level, () => .5)).length, 1);
 });
 
 test('unique guarantee forces one yellow; an empty unique pool is skipped', () => {
@@ -159,7 +159,7 @@ test('unique guarantee forces one yellow; an empty unique pool is skipped', () =
   const id = enemyId(rule => rule.level >= 59 && !rule.noNormalDrops);
   const rule = clearRule(data, id);
   rule.rolls = 1;
-  const forced = rollEnemyLoot(data, stats, id, rule.level, rule.level, () => .9999, {},
+  const forced = rollEnemyLoot(data, stats, id, rule.level, () => .9999, {},
     { uniqueGuarantee: true });
   assert.equal(uniqueRewards(forced).length, 1);
 
@@ -167,7 +167,7 @@ test('unique guarantee forces one yellow; an empty unique pool is skipped', () =
   empty.equipment.unique = [];
   const emptyRule = clearRule(empty, id);
   emptyRule.rolls = 1;
-  const skipped = rollEnemyLoot(empty, stats, id, emptyRule.level, emptyRule.level, () => .9999, {},
+  const skipped = rollEnemyLoot(empty, stats, id, emptyRule.level, () => .9999, {},
     { uniqueGuarantee: true });
   assert.equal(uniqueRewards(skipped).length, 0);
 });

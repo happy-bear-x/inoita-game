@@ -22,6 +22,25 @@
 
 ---
 
+## [2026-12-05] update | 龙枪武士取消 debugOnly 并补齐长枪武器线
+
+- `public/content/story-classes.json` 移除龙枪武士的 `debugOnly`，普通模式选职页现在显示 7 个正式职业。
+- `tools/build-spear-class.ts` 同步移除生成条目里的 `debugOnly`，避免 `npm run spear:build` 重新写回。
+- 长枪武器线补齐到 14 把，覆盖 1 到 105 级；标准档取同等级双手武器的 86.6%，9 把进商店，龙牙与破天走唯一掉落，深渊与苍龙走史诗掉落。龙牙长枪品级修正为 51 到 105，外观统一复用 `spear-style-1`。
+- 选职页在 7 个职业时启用原本的对称扩宽留白，常量从 `DEBUG_SIDE_PADDING` 改为 `WIDE_SIDE_PADDING`；`parseStoryClasses` 的正式职业数量校验从“恰好 6 个”放宽为“至少 6 个”，保留未来调试职业的扩展口。
+- 同步重建长枪图标与衣柜部件，更新商店、掉落、`tests/spear-class-integration.test.ts`、`tests/scene-input-routing.test.ts`、`tests/story-class.test.ts`、`tests/content-build-smoke.mjs` 与角色数值文档。
+
+---
+
+## [2026-12-05] update | 新增龙枪武士数值审计与输出定位
+
+- 新增 [lancer-balance.md](lancer-balance.md)，把龙枪武士的初始五维、自由加点、长枪折算、普攻三段、6 个输出主动、3 个自增益、6 个被动、技能点阶梯与 105 级推演汇总到一页。
+- 核对出两个内容级问题：长枪只有 `basic-spear` 与 `dragon-fang-spear` 两把且均未进入商店/掉落/剧情获取；龙牙长枪的 15 档品级攻击比例与 1 级红缨铁枪逐项相同，30 级武器的品级区间应为约 59 到 121，而不是 9 到 332。
+- 核对出两个数值级问题：5 个输出主动冷却在 5.4 秒以上，缺 3.6 到 4.0 秒单体填充；穿甲枪劲满级每次命中 17.9% 触发 3.66 秒全破防，覆盖率约 75% 到 90%，且与狂龙穿心破共用 `armor-break` 键，后者面板破甲会被前者的高优先级覆盖。
+- 更新 [index.md](index.md) 的任务路由与子系统总表。
+
+---
+
 ## [2026-11-30] ingest | 按 Karpathy LLM Wiki 架构完成全仓文档与 AGENTS.md 编译重组
 
 - **清理过时草案与重复静态清单**：
@@ -238,3 +257,11 @@
 - **视线判定（`src/domain/navigation.ts`、`src/domain/content.ts`、`src/application/world-campaign-validation.ts`、`src/rendering/movement-world.ts`）**：新增地图实体级 `lineOfAttackBarrier`，设置后覆盖演员定义；`placementBlocksLineOfAttack` 统一处理优先级。
 - **内容（`public/content/world.json`、`public/content/maps/eternal-forest-4-b171b16c.json`）**：移除普通宝箱（4 种）、优质宝箱、坟墓和蜘蛛网的演员级遮挡标记；永恒之森4 中被剧情控制的两张蜘蛛网在实体级保留遮挡。BOSS宝箱、剧情旧箱子、小石块、坑、箱子等剧情物件继续阻挡。
 - **测试**：`tests/combat-line-of-attack.test.ts` 覆盖普通宝箱/坟墓/蜘蛛网放行、剧情蜘蛛网实体级保留和覆盖优先级。
+
+---
+
+## [2026-12-05] docs | 写明掉落池空位与寻宝猎人的实际范围
+
+- **文档（`docs/items-and-economy.md`、`docs/progression-and-economy-numbers.md`）**：写明 `pools` 权重总和小于 10000 时差值为空位；写明 `chest-quality` 只升级可破坏木箱，地图宝箱不受影响；补记紫装通道按来源等级和 15 级窗口判定，每个配置的紫装条目至少有一个来源等级能掉落。
+- **清理（`src/domain/drops.ts`、`public/content/drops.json`）**：删除未参与计算的 `ChapterBand.maxItemLevel` 及 `specialDropEligibility` / `rollEnemyLoot` 的多余参数，来源等级仍决定掉落上限。
+- **测试（`tests/drops-reachability.test.ts`、`tests/drops-epic.test.ts` 等）**：新增紫装可达性回归，确认普通池和保留池的每个紫装条目都有来源等级；同步更新删除参数后的调用和当前 201 条紫装池基线。

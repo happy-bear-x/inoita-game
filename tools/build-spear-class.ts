@@ -2,7 +2,7 @@
  * 将角色查看器定稿的长枪样板（`tools/warrior-viewer/prototypes/spear/`）构建为正式游戏资源与内容配置：
  *
  * 1. 生成换装部件图集页 `asset-source/assets/wardrobe/parts-2.png` 与 `public/assets/wardrobe/parts-2.png`
- *    （含 `spear-style-1` 红缨铁枪、`spear-style-2` 龙牙长枪两套 30 切片样式，页宽 <= 1024）；
+ *    （只含 `spear-style-1` 红缨铁枪一套 30 切片样式，页宽 <= 1024）；
  * 2. 生成 14 套战斗特效源网格图至 `asset-source/assets/battle-effects/spear/<id>/<dir>-base|add.png`；
  * 3. 生成武器图标、15 枚技能图标、选职徽章、状态栏增益小图标、队伍/状态立绘与地面掉落贴图至 `asset-source/assets/`；
  * 4. 离线合成 `story-preview-lancer` 与 `battle-lancer` 角色长条图至 `asset-source/assets/characters/`；
@@ -76,24 +76,6 @@ const PADDING = 2;
 const EFFECT_FPS = 50 / 3;
 const FACINGS: readonly Facing[] = ['south', 'west', 'north', 'east'];
 
-const DRAGON_SPEAR_PALETTE: RgbaPalette = {
-  '.': [0, 0, 0, 0],
-  K: [0x10, 0x14, 0x20, 255],
-  D: [0x24, 0x32, 0x48, 255],
-  S: [0x4c, 0x6e, 0x96, 255],
-  M: [0x82, 0xb2, 0xdc, 255],
-  L: [0xc2, 0xe6, 0xff, 255],
-  H: [0xf6, 0xfd, 0xff, 255],
-  w: [0x22, 0x1c, 0x28, 255],
-  W: [0x3d, 0x34, 0x4a, 255],
-  u: [0x64, 0x58, 0x78, 255],
-  g: [0xa6, 0x74, 0x1e, 255],
-  G: [0xff, 0xda, 0x66, 255],
-  r: [0x14, 0x58, 0x7c, 255],
-  R: [0x26, 0xa8, 0xd8, 255],
-  P: [0x8c, 0xf0, 0xff, 255],
-};
-
 const ACTIVE_SPEAR_EFFECT_IDS = new Set([
   'spear-basic-thrust',
   'spear-basic-flick',
@@ -147,7 +129,6 @@ function buildWardrobePartsSheet(): {
 } {
   const styleDefs: { styleId: string; prefix: string; palette: RgbaPalette }[] = [
     { styleId: 'spear-style-1', prefix: 'spear-s1', palette: SPEAR_PALETTE },
-    { styleId: 'spear-style-2', prefix: 'spear-s2', palette: DRAGON_SPEAR_PALETTE },
   ];
 
   interface PlacedSlice {
@@ -991,7 +972,6 @@ function buildWeaponIcons(): void {
   };
 
   writePng(path.join(ASSET_SOURCE, 'assets/ui/items/spear-basic.png'), drawSpearItemIcon(SPEAR_PALETTE));
-  writePng(path.join(ASSET_SOURCE, 'assets/ui/items/spear-dragon-fang.png'), drawSpearItemIcon(DRAGON_SPEAR_PALETTE));
 
   const ground = new PNG({ width: 14, height: 14 });
   ground.data.fill(0);
@@ -2095,39 +2075,105 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
   return { skillIds, definitions, autoUses, skillSounds };
 }
 
-function buildWeaponItemsAndStats(statsTemplate: EquipmentNumbers): {
+function buildWeaponItemsAndStats(statsCatalog: CharacterStatsCatalog): {
   items: Record<string, ItemDefinition>;
   stats: Record<string, EquipmentNumbers>;
 } {
-  const mkStats = (baseAttack: number, crit: number, hit: number, uses: [number, number], optRange: number): EquipmentNumbers => ({
-    attack: baseAttack,
-    defense: 0,
-    gradeVariants: statsTemplate.gradeVariants?.map(v => ({
-      ...v,
-      attack: Math.max(1, Math.round((v.attack / Math.max(1, statsTemplate.attack)) * baseAttack)),
-      defense: 0,
-    })),
-    defaultRarity: 0,
-    gradeName: '',
-    defaultGrade: 2,
-    magicPercent: [80, 85],
-    criticalRate: crit,
-    hitBonus: hit,
-    magicAttackRate: 0,
-    shieldBlock: 0,
-    fixedOptions: [],
-    randomOptions: [
-      { stat: 'strength', min: 1, max: optRange },
-      { stat: 'dexterity', min: 1, max: optRange },
-      { stat: 'vitality', min: 1, max: optRange },
-      { stat: 'criticalRate', min: 10, max: 18 + optRange * 4 },
-      { stat: 'hitBonus', min: 8, max: 16 + optRange * 3 },
-    ],
-    optionCount: 0,
-    socketLimit: 4,
-    fixedEnhancementUses: null,
-    enhancementUses: uses,
-  });
+  interface SpearPlan {
+    id: string;
+    level: number;
+    name: string;
+    description: string;
+    reference: string;
+    defaultGrade: number;
+    defaultRarity: number;
+    storeListed: boolean;
+    socketCapacity: number;
+    socketLimit: number;
+    enhancementUses?: [number, number];
+    fixedOptions?: boolean;
+  }
+
+  const plans: SpearPlan[] = [
+    {
+      id: 'militia-spear', level: 5, name: '民兵长枪',
+      description: '守备队配发的白蜡木长枪，枪头包铁，适合初学者练习突刺与格挡。',
+      reference: 'greatsword', defaultGrade: 2, defaultRarity: 0,
+      storeListed: true, socketCapacity: 3, socketLimit: 4,
+    },
+    {
+      id: 'iron-spear', level: 10, name: '精铁长枪',
+      description: '精铁锻造的枪头配硬木枪杆，在边境佣兵中很常见。',
+      reference: 'bulova', defaultGrade: 2, defaultRarity: 0,
+      storeListed: true, socketCapacity: 3, socketLimit: 4,
+    },
+    {
+      id: 'hunter-spear', level: 17, name: '猎手长枪',
+      description: '猎手用于对付野兽的长枪，枪身轻便，适合在林地间快速出手。',
+      reference: 'double-crescent-blade', defaultGrade: 2, defaultRarity: 0,
+      storeListed: true, socketCapacity: 3, socketLimit: 4,
+    },
+    {
+      id: 'steel-spear', level: 24, name: '精钢长枪',
+      description: '经过反复锻打的精钢长枪，枪锋坚韧，能刺穿普通皮甲。',
+      reference: 'giant-destruction-sword', defaultGrade: 2, defaultRarity: 0,
+      storeListed: true, socketCapacity: 3, socketLimit: 4,
+    },
+    {
+      id: 'serpent-spear', level: 28, name: '蛇形长枪',
+      description: '枪头弯折如蛇信的长枪，挥动时枪路难测，是 28 级佣兵常用的过渡武器。',
+      reference: 'dragon-tooth-2', defaultGrade: 2, defaultRarity: 0,
+      storeListed: true, socketCapacity: 4, socketLimit: 4, enhancementUses: [4, 7],
+    },
+    {
+      id: 'dragon-fang-spear', level: 30, name: '龙牙长枪',
+      description: '以北境古龙獠牙与寒星秘银锻造的名枪，枪出如苍龙破渊。（调试模式测试武器）',
+      reference: 'dragon-tooth-2', defaultGrade: 10, defaultRarity: 3,
+      storeListed: false, socketCapacity: 3, socketLimit: 1, fixedOptions: true,
+    },
+    {
+      id: 'cavalry-spear', level: 38, name: '骑兵长枪',
+      description: '骑兵冲锋用的加长长枪，枪杆以硬木拼接，冲刺时威力惊人。',
+      reference: 'great-sword', defaultGrade: 2, defaultRarity: 0,
+      storeListed: true, socketCapacity: 3, socketLimit: 4,
+    },
+    {
+      id: 'armor-piercer-spear', level: 47, name: '破甲长枪',
+      description: '枪头做成窄棱破甲锥，专门对付重甲目标。',
+      reference: 'giant-extreme-sword', defaultGrade: 2, defaultRarity: 0,
+      storeListed: true, socketCapacity: 3, socketLimit: 4,
+    },
+    {
+      id: 'moonlight-spear', level: 61, name: '银月长枪',
+      description: '枪刃淬入银月矿粉，挥动时会留下淡淡寒光。',
+      reference: 'bloody-dragon', defaultGrade: 2, defaultRarity: 0,
+      storeListed: true, socketCapacity: 3, socketLimit: 4,
+    },
+    {
+      id: 'dragon-blood-spear', level: 70, name: '龙血长枪',
+      description: '以龙血浸泡枪杆的北境名枪，枪势沉重而炽烈。',
+      reference: 'giant-genocide-sword', defaultGrade: 2, defaultRarity: 0,
+      storeListed: true, socketCapacity: 3, socketLimit: 4,
+    },
+    {
+      id: 'sky-piercer-spear', level: 80, name: '破天长枪',
+      description: '传说能刺穿云层的长枪，枪尖凝聚着高原的风。',
+      reference: 'lance-of-longinus', defaultGrade: 10, defaultRarity: 3,
+      storeListed: false, socketCapacity: 3, socketLimit: 1, fixedOptions: true,
+    },
+    {
+      id: 'abyss-dragon-spear', level: 100, name: '深渊龙枪',
+      description: '从深渊裂隙中取回的龙骨打造，枪身缠绕着幽暗气息。',
+      reference: 'destruction-scepter', defaultGrade: 12, defaultRarity: 4,
+      storeListed: false, socketCapacity: 3, socketLimit: 1, fixedOptions: true,
+    },
+    {
+      id: 'sovereign-dragon-spear', level: 105, name: '苍龙破渊枪',
+      description: '龙枪武士的传世之枪，枪出如苍龙破渊，万军辟易。',
+      reference: 'giant-sword-of-truth', defaultGrade: 14, defaultRarity: 4,
+      storeListed: false, socketCapacity: 3, socketLimit: 1, fixedOptions: true,
+    },
+  ];
 
   const groundSprite = {
     file: 'assets/items/ground/spear.png',
@@ -2136,6 +2182,13 @@ function buildWeaponItemsAndStats(statsTemplate: EquipmentNumbers): {
     anchorX: 7,
     anchorY: 7,
   };
+
+  const critAt = (level: number) => level <= 30
+    ? Math.round(35 + 20 * (level - 1) / 29)
+    : Math.round(55 + 13 * (level - 30) / 75);
+  const hitAt = (level: number) => level <= 30
+    ? Math.round(30 + 15 * (level - 1) / 29)
+    : Math.round(45 + 13 * (level - 30) / 75);
 
   const items: Record<string, ItemDefinition> = {
     'basic-spear': {
@@ -2167,44 +2220,114 @@ function buildWeaponItemsAndStats(statsTemplate: EquipmentNumbers): {
         description: { showEnhancementUses: true, classAttributes: [], attackSpeed: '普通' },
       },
     },
-    'dragon-fang-spear': {
-      name: '龙牙长枪',
-      description: '以北境古龙獠牙与寒星秘银锻造的名枪，枪出如苍龙破渊。（调试模式测试武器）',
+  };
+
+  const stats: Record<string, EquipmentNumbers> = {
+    'basic-spear': {
+      attack: 10,
+      defense: 0,
+      gradeVariants: [
+        { attack: 1, defense: 0, name: '生锈的', rarity: 0, optionCount: 0, socketLimit: 4 },
+        { attack: 6, defense: 0, name: '陈旧的', rarity: 0, optionCount: 0, socketLimit: 4 },
+        { attack: 10, defense: 0, name: '', rarity: 0, optionCount: 0, socketLimit: 4 },
+        { attack: 10, defense: 0, name: '太古的', rarity: 0, optionCount: 0, socketLimit: 4 },
+        { attack: 15, defense: 0, name: '锐利的', rarity: 1, optionCount: 1, socketLimit: 3 },
+        { attack: 16, defense: 0, name: '打磨的', rarity: 1, optionCount: 1, socketLimit: 3 },
+        { attack: 19, defense: 0, name: '工匠的', rarity: 1, optionCount: 1, socketLimit: 3 },
+        { attack: 20, defense: 0, name: '钢铁', rarity: 2, optionCount: 2, socketLimit: 2 },
+        { attack: 22, defense: 0, name: '钛金', rarity: 2, optionCount: 2, socketLimit: 2 },
+        { attack: 24, defense: 0, name: '秘银', rarity: 2, optionCount: 2, socketLimit: 2 },
+        { attack: 26, defense: 0, name: '', rarity: 3, optionCount: 3, socketLimit: 1 },
+        { attack: 31, defense: 0, name: '', rarity: 4, optionCount: 4, socketLimit: 1 },
+        { attack: 27, defense: 0, name: '', rarity: 4, optionCount: 4, socketLimit: 1 },
+        { attack: 27, defense: 0, name: '', rarity: 4, optionCount: 4, socketLimit: 1 },
+        { attack: 35, defense: 0, name: '', rarity: 4, optionCount: 4, socketLimit: 1 },
+      ],
+      defaultRarity: 0,
+      gradeName: '',
+      defaultGrade: 2,
+      magicPercent: [80, 85],
+      criticalRate: 35,
+      hitBonus: 30,
+      magicAttackRate: 0,
+      shieldBlock: 0,
+      fixedOptions: [],
+      randomOptions: [
+        { stat: 'strength', min: 1, max: 1 },
+        { stat: 'dexterity', min: 1, max: 1 },
+        { stat: 'vitality', min: 1, max: 1 },
+        { stat: 'criticalRate', min: 10, max: 22 },
+        { stat: 'hitBonus', min: 8, max: 19 },
+      ],
+      optionCount: 0,
+      socketLimit: 4,
+      fixedEnhancementUses: null,
+      enhancementUses: [1, 2],
+    },
+  };
+
+  for (const plan of plans) {
+    const reference = statsCatalog.equipment[plan.reference];
+    if (!reference?.gradeVariants) throw new Error(`长枪参照武器缺失：${plan.reference}`);
+    const referenceStandard = reference.gradeVariants[2]!.attack;
+    const standard = Math.max(1, Math.round(referenceStandard * 0.866));
+    const gradeVariants = reference.gradeVariants.map(variant => ({
+      ...variant,
+      attack: Math.max(1, Math.round(standard * variant.attack / referenceStandard)),
+      defense: 0,
+    }));
+    const defaultVariant = gradeVariants[plan.defaultGrade]!;
+    items[plan.id] = {
+      name: plan.name,
+      description: plan.description,
       descriptionParts: [],
       category: 'equipment',
       kind: 'spear',
       typeName: '长枪',
-      icon: 'assets/ui/items/spear-dragon-fang.png',
+      icon: 'assets/ui/items/spear-basic.png',
       groundSprite,
       stackable: false,
       discardable: true,
       sellable: true,
       priceKind: 'weapon',
-      pricePremium: true,
+      pricePremium: false,
       shortcut: false,
-      level: 30,
-      basePrice: 12000,
-      storeListed: false,
+      level: plan.level,
+      basePrice: 0,
+      storeListed: plan.storeListed,
       equipment: {
         slot: 'main-hand',
         classes: [CLASS_ID],
         twoHanded: true,
         dualWield: false,
         locked: false,
-        socketCapacity: 4,
+        socketCapacity: plan.socketCapacity,
         enchantable: true,
         description: { showEnhancementUses: true, classAttributes: [], attackSpeed: '普通' },
       },
-    },
-  };
+    };
+    stats[plan.id] = {
+      attack: defaultVariant.attack,
+      defense: 0,
+      gradeVariants,
+      defaultRarity: plan.defaultRarity,
+      gradeName: '',
+      defaultGrade: plan.defaultGrade,
+      magicPercent: [80, 85],
+      criticalRate: critAt(plan.level),
+      hitBonus: hitAt(plan.level),
+      magicAttackRate: 0,
+      shieldBlock: 0,
+      fixedOptions: plan.fixedOptions ? structuredClone(reference.fixedOptions) : [],
+      randomOptions: structuredClone(reference.randomOptions),
+      optionCount: 0,
+      socketLimit: plan.socketLimit,
+      fixedEnhancementUses: null,
+      enhancementUses: plan.enhancementUses ?? reference.enhancementUses,
+    };
+  }
 
-  return {
-    items,
-    stats: {
-      'basic-spear': mkStats(10, 35, 30, [1, 2], 1),
-      'dragon-fang-spear': mkStats(96, 55, 45, [4, 7], 6),
-    },
-  };
+  return { items, stats };
 }
 
 
@@ -2225,10 +2348,11 @@ async function main(): Promise<void> {
   for (const key of Object.keys(wardrobe.sprites)) {
     if (key.startsWith('spear-s1-') || key.startsWith('spear-s2-')) delete wardrobe.sprites[key];
   }
+  for (const key of Object.keys(wardrobe.variants)) {
+    if (key.startsWith('spear-style-')) delete wardrobe.variants[key];
+  }
   Object.assign(wardrobe.sprites, spearSprites);
   Object.assign(wardrobe.variants, spearVariants);
-  wardrobe.equipment['basic-spear'] = { main: { spear: 'spear-style-1' }, offHand: {} };
-  wardrobe.equipment['dragon-fang-spear'] = { main: { spear: 'spear-style-2' }, offHand: {} };
 
   const { poses: spearPoses, weaponStance, skillPoses } = buildFormalSpearPoses(wardrobe);
   for (const key of Object.keys(wardrobe.poses)) {
@@ -2315,8 +2439,11 @@ async function main(): Promise<void> {
   });
 
   const formalSixIds = ['dark-knight', 'assassin', 'warlock', 'priest', 'ranger', 'warrior'];
-  const weaponData = buildWeaponItemsAndStats(stats.equipment['basic-greatsword']!);
+  const weaponData = buildWeaponItemsAndStats(stats);
   Object.assign(items.items, weaponData.items);
+  for (const id of Object.keys(weaponData.items)) {
+    wardrobe.equipment[id] = { main: { spear: 'spear-style-1' }, offHand: {} };
+  }
 
   for (const item of Object.values(items.items)) {
     if (!item.equipment || item.equipment.slot === 'main-hand') continue;
@@ -2349,7 +2476,6 @@ async function main(): Promise<void> {
     name: CLASS_NAME,
     description: CLASS_DESCRIPTION,
     icon: 'assets/ui/story-classes/lancer.png',
-    debugOnly: true,
     attributes: classAttributes,
     previewActor,
     playerActor,

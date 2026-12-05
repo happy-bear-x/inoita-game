@@ -39,10 +39,6 @@ export const diceFace: Check = (v, p) => {
   count(v, p);
   requireValue((v as number) <= MAX_DICE_FACE, p, `骰面不能超过 ${MAX_DICE_FACE}`);
 };
-export const offsetInteger: Check = (v, p) => {
-  number(v, p);
-  requireValue(Number.isInteger(v), p, '需要整数');
-};
 export const nonnegative: Check = (v, p) => {
   number(v, p);
   requireValue((v as number) >= 0, p, '需要非负数');

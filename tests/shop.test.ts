@@ -54,9 +54,17 @@ test('native weapon and armor categories are exact, independent of equipment slo
   assert.equal(weapons.shop.categories.length,9);assert.equal(armors.shop.categories.length,9);
   assert.deepEqual(armors.shop.categories,['cloth','leather','plate','hat','helmet','gloves','boots','shield','circlet']);
   for(const store of [weapons,armors])for(const category of store.shop.categories){
-    store.selectCategory(category);assert.ok(store.offers.length<=16);
-    assert.ok(store.offers.every(offer=>items.items[offer.instance.item].kind===category));
+    store.selectCategory(category);assert.ok(store.offers.length<=48);
+    assert.ok(store.offers.every(offer=>{
+      const kind=items.items[offer.instance.item].kind;
+      return kind===category||(category==='two-handed'&&kind==='spear');
+    }));
   }
+  weapons.selectCategory('two-handed');
+  assert.ok(weapons.offers.some(offer=>items.items[offer.instance.item].kind==='spear'),'双手武器页签应包含长枪');
+  assert.ok(weapons.offers.length>16,'双手武器页签超过 16 条时仍全部保留');
+  for(const id of ['armor-piercer-spear','moonlight-spear','dragon-blood-spear'])
+    assert.ok(weapons.offers.some(offer=>offer.instance.item===id),`货架应包含 ${id}`);
   assert.equal(open(s).shop.categories.length,0);assert.throws(()=>weapons.selectCategory('necklace'));
   assert.equal(Object.keys(shops.shops).length,18);
 });

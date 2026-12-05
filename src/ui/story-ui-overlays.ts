@@ -513,5 +513,4 @@ export function placeModalSurface(surface: UiSurface | undefined, modal: UiSurfa
   if (surface && modal) centerModal(modal, surface, width, height);
 }
 
-export const DEFAULT_MODAL_BOX = { width: tradeLayout.quantity.width, height: tradeLayout.quantity.height } as const;
 export type { DomLabel };

@@ -10,7 +10,7 @@ import { Bag } from '../src/domain/bag.ts';
 const items={items:{scale:{category:'material',level:1},cloak:{category:'equipment',level:20},amulet:{category:'equipment',level:25},potion:{category:'consumable',level:1}}} as unknown as ItemCatalog;
 const stats={equipment:{}} as unknown as CharacterStatsCatalog;
 const enemyDrops=(data:DropCatalog,enemyId:string,playerLevel:number,random:()=>number)=>
-  rollEnemyLoot(data,stats,enemyId,playerLevel,playerLevel,random).rewards;
+  rollEnemyLoot(data,stats,enemyId,playerLevel,random).rewards;
 const chances=()=>({money:0,equipment:0,consumable:0,upgrade:0,crafting:0,misc:0,unique:0,fixed:0});
 const chests=():DropCatalog['chests']=>({
   ordinary:{pool:'ordinary',rolls:1,chances:chances(),fixed:[],uniqueChance:{numerator:0,levelOffset:100}},

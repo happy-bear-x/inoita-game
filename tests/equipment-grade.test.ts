@@ -77,16 +77,16 @@ test('unique equipment keeps its static grade and never rolls sockets', () => {
 test('enemy equipment follows the enemy level even in an earlier chapter', () => {
   const band = chapterBand(drops, 10);
   assert.ok(band);
-  assert.equal(band!.maxItemLevel, 15);
+  assert.equal(band!.maxLevel, 15);
   const high = chapterBand(drops, 100);
   assert.ok(high);
-  assert.equal(high!.maxItemLevel, 105);
+  assert.equal(high!.maxLevel, 105);
   const levelById = new Map<string, number>();
   for (const rows of Object.values(drops.equipment)) for (const row of rows) levelById.set(row.item, row.dropLevel);
   const random = seeded(0x1234567);
   let equipmentCount = 0;
   for (let index = 0; index < 5000; index += 1) {
-    const result = rollEnemyLoot(drops, stats, 'enemy-scorpion-1', 100, 10, random);
+    const result = rollEnemyLoot(drops, stats, 'enemy-scorpion-1', 100, random);
     for (const reward of result.rewards) {
       if (reward.kind !== 'item') continue;
       const level = levelById.get(reward.item);

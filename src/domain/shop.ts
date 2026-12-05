@@ -47,9 +47,8 @@ export interface EquipmentSaleQuote { entries: { entry: ItemInstance; price: num
 interface ShopOffer { id: string; instance: ItemInstance; limited: boolean; concealed: boolean; sold: boolean }
 export interface ShopVisitsState { mapId?: string; stock: [string, ShopOffer[]][]; serial: number }
 const whole = (value: number) => Math.max(0, Math.trunc(value));
-/** 原版货架最多 48 格，界面只显示前 16 格；售出的格子留在原位。 */
+/** 原版货架最多 48 格；界面用滚动区展示全部商品，售出的格子留在原位。 */
 const SHELF_CAPACITY = 48;
-const VISIBLE_SHELF_SLOTS = 16;
 const MAX_ITEM_LEVEL_INDEX = 127;
 /** 商店概率表按万分数存放（10000 = 100%）。 */
 const CHANCE_SCALE = 10000;
@@ -131,8 +130,8 @@ export class Storefront {
       this.stock = this.stock.slice(0, SHELF_CAPACITY);
     }
   }
-  /** Sold slots stay in place; the native shelf displays its first sixteen positions. */
-  get offers(): readonly ShopOffer[] { return this.stock.slice(0, VISIBLE_SHELF_SLOTS); }
+  /** 售出的格子留在原位、继续列出；界面按滚动展示全部库存。 */
+  get offers(): readonly ShopOffer[] { return this.stock; }
   /** 说明面板要按同一份装备数值算出攻击／防御，报价与详情因此不会各算一套。 */
   get characterStats(): CharacterStatsCatalog { return this.stats; }
   selectCategory(category: string): void {
@@ -141,7 +140,8 @@ export class Storefront {
     this.category = category; this.stock = [];
     for (const rule of this.shop.stockRules) if (rule.kind === 'level-range') {
       for (const [id, item] of Object.entries(this.items.items)) {
-        if (!this.blocked.has(id) && item.kind === category && item.storeListed && item.level >= rule.minimumLevel && item.level <= rule.maximumLevel)
+        const matchesCategory = item.kind === category || (category === 'two-handed' && item.kind === 'spear');
+        if (!this.blocked.has(id) && matchesCategory && item.storeListed && item.level >= rule.minimumLevel && item.level <= rule.maximumLevel)
           this.stock.push(this.createOffer(id, false));
         if (this.stock.length >= SHELF_CAPACITY) break;
       }

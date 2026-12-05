@@ -221,7 +221,7 @@ test('shop panel draws money, slots and badges at the native coordinates',()=>{
   const titleText=textSpecs(texts,'杂货商人')[0]!;
   assert.deepEqual([titleText.x,titleText.y], [282,6]);
   const slots=surface.images.filter(call=>String(call.file).includes('/slot.png'));
-  assert.equal(slots.length,32);assert.deepEqual([slots[0].x,slots[0].y,slots[0].width,slots[0].height],[121,80,74,74]);
+  assert.equal(slots.length,32);assert.deepEqual([slots[0].x,slots[0].y,slots[0].width,slots[0].height],[0,0,74,74],'货架槽位在滚动内容内使用局部坐标');
   const icons=surface.images.filter(call=>String(call.file).includes('/items/'));
   assert.ok(icons.every(call=>call.width===64&&call.height===64));
   assert.deepEqual([icons[0].x,icons[0].y],[5,5]);
@@ -231,7 +231,7 @@ test('shop panel draws money, slots and badges at the native coordinates',()=>{
   assert.deepEqual(digits.map(spec=>[spec.x,spec.y]),[[562,371],[665,371],[768,371]]);
   assert.deepEqual([surface.calls.find(call=>call.kind==='textPlate')!.x,surface.calls.find(call=>call.kind==='textPlate')!.y], [518,368]);
   const scrolls=surface.calls.filter(call=>call.kind==='scroll');
-  assert.deepEqual(scrolls.map(call=>[call.x,call.y,call.width,call.height]),[[518,27,323,323]]);
+  assert.deepEqual(scrolls.map(call=>[call.x,call.y,call.width,call.height]),[[121,80,323,323],[518,27,323,323]]);
   const badge=texts.page.find(spec=>spec.text==='5')! as {x:number;y:number;style:{color?:string;anchorX?:number;anchorY?:number}};
   assert.equal(badge.style.color,'#ffffff');assert.deepEqual([badge.style.anchorX,badge.style.anchorY],[1,0]);
   assert.deepEqual([badge.x,badge.y],[518+67,27+47]);
@@ -252,10 +252,22 @@ test('classified shops draw the native category column and name plate',()=>{
   assert.deepEqual([category.x,category.y],[296,58]);
   assert.deepEqual([category.style.anchorX,category.style.anchorY],[.5,.5],'分类名居中于底板');
   const scrolls=surface.calls.filter(call=>call.kind==='scroll');
-  assert.deepEqual(scrolls.map(call=>[call.x,call.y,call.width,call.height]),[[28,10,88,412],[518,27,323,323]]);
+  assert.deepEqual(scrolls.map(call=>[call.x,call.y,call.width,call.height]),[[28,10,88,412],[135,86,323,323],[518,27,323,323]]);
   const decorations=surface.calls.filter(call=>call.kind==='image'&&/category-(cap|divider)/.test(String(call.file)));
   assert.deepEqual(decorations.map(call=>[String(call.file).split('/').pop(),call.x,call.y,call.width,call.height]),
     [['category-cap-top.png',18,0,103,24],['category-cap-bottom.png',18,407,103,24],['category-divider.png',111,10,14,411]]);
+});
+
+test('the two-handed shelf scrolls to every listed weapon',()=>{
+  const {surface,store}=open('weapons-dealer-f31d78ce');
+  press(surface,'双手武器');
+  const offers=store.offers.filter(offer=>!offer.sold);
+  assert.ok(offers.length>16,'双手页签超过 16 条');
+  const labels=surface.buttons.map(call=>String(call.node?.label??call.label));
+  for(const offer of offers){
+    const name=items.items[offer.instance.item]!.name;
+    assert.ok(labels.includes(`购买 ${name}`),`货架按钮应包含 ${name}`);
+  }
 });
 
 test('both shops keep the bag category column on the right of the bag frame',()=>{

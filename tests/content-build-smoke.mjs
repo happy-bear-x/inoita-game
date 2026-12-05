@@ -60,7 +60,8 @@ try {
       }
   }
   const storyClasses = JSON.parse(await fs.readFile(path.join(contentDir, 'story-classes.json'), 'utf8'));
-  assert.equal(storyClasses.classes.filter(entry => !entry.debugOnly).length, 6);
+  const formalClasses = storyClasses.classes.filter(entry => !entry.debugOnly);
+  assert.equal(formalClasses.length, 7);
   assert.equal(battle.classes.length, storyClasses.classes.length);
   const darkness = world.actors['enemy-dark-forces-of-evil-1'];
   const dialogue = new Set(characterAssets(darkness, characterSceneClips(darkness)).map(asset => asset.key));
@@ -79,7 +80,7 @@ try {
       const header = await headerFor(asset.file); avoidedBytes += header.readUInt32BE(16) * header.readUInt32BE(20) * 4;
     }
   }
-  console.log(`Six classes: files and atlas frames verified; dark-space dialogue avoids ${(avoidedBytes / 1048576).toFixed(2)} MiB meteor textures`);
+  console.log(`${formalClasses.length} formal classes: files and atlas frames verified; dark-space dialogue avoids ${(avoidedBytes / 1048576).toFixed(2)} MiB meteor textures`);
 
   const manifest = await buildContentManifest(contentDir, hashTree(contentDir));
   assert.deepEqual(manifest.required['content/campaign.json'], ['version', 'start', 'scripts', 'quests']);

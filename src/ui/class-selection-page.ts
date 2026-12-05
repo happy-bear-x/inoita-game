@@ -40,8 +40,8 @@ interface ClassDomText {
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 640;
-/** 调试模式展示超过 6 个职业时左右对称扩宽的安全留白，确保狂战士右侧的龙枪武士在任意屏幕比例下均不被裁切。 */
-const DEBUG_SIDE_PADDING = 104;
+/** 正式职业超过 6 个时左右对称扩宽的安全留白，确保龙枪武士在任意屏幕比例下均不被裁切。 */
+const WIDE_SIDE_PADDING = 104;
 const CLASS_BUTTON_WIDTH = 116;
 const CLASS_BUTTON_HEIGHT = 114;
 const DESCRIPTION = { x: 80, y: 485, width: 622, height: 132 } as const;
@@ -137,7 +137,7 @@ export class ClassSelectionPage {
     signal.throwIfAborted();
     loaded.applyFilters();
     this.background = canvas.createBackground(`class-background:${catalog.background}`);
-    this.pageOffsetX = classes.length > 6 ? DEBUG_SIDE_PADDING : 0;
+    this.pageOffsetX = classes.length > 6 ? WIDE_SIDE_PADDING : 0;
     this.surface = new UiSurface(this.scene, BASE_WIDTH + this.pageOffsetX * 2, BASE_HEIGHT);
     this.preview = canvas.createPreview();
     this.buildPage(); this.choose(classes.find(entry => entry.id === catalog.defaultClass) ?? classes[0]!);

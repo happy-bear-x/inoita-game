@@ -157,7 +157,7 @@ export function parseStoryClasses(value: unknown): StoryClassCatalog {
   storyClasses(value, 'storyClasses');
   const result = value as StoryClassCatalog;
   const formalClasses = result.classes.filter(c => !c.debugOnly);
-  requireValue(formalClasses.length === 6 && new Set(result.classes.map(c => c.id)).size === result.classes.length, 'storyClasses', '需要六个不同正式职业且职业标识不能重复');
+  requireValue(formalClasses.length >= 6 && new Set(result.classes.map(c => c.id)).size === result.classes.length, 'storyClasses', '至少需要六个正式职业且职业标识不能重复');
   requireValue(formalClasses.some(c => c.id === result.defaultClass), 'storyClasses.defaultClass', '默认职业不存在或不能是仅调试职业');
   for (const entry of result.classes) {
     requireValue(entry.playerActor.headAnchor, entry.id, '头顶状态条需要人物头部锚点');

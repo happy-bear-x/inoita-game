@@ -125,7 +125,7 @@ const panelValue = (panel: CharacterPanel, stat: string): number => {
 };
 
 test('content exposes the complete equipment, gem, scroll and modifier tables', () => {
-  assert.equal(EQUIPMENT_IDS.length, 664, '装备数量');
+  assert.equal(EQUIPMENT_IDS.length, 676, '装备数量');
   assert.equal(GEM_IDS.length, 5, '宝石种类');
   assert.equal(SCROLL_IDS.length, 12, '强化卷轴数量');
   assert.equal(ATTRIBUTE_IDS.length, 36, '词条属性名数量');
@@ -165,7 +165,7 @@ test('content exposes the complete equipment, gem, scroll and modifier tables', 
   }
 });
 
-test('all 664 equipment entries expose their class, slot and dual-wield rules', () => {
+test('all 676 equipment entries expose their class, slot and dual-wield rules', () => {
   const hero = heroAt('dark-knight', MAX_LEVEL);
   for (const id of EQUIPMENT_IDS) if(!items.items[id]!.equipment!.locked)hero.bag.add(id);
   const instanceIds = new Map(hero.bag.entries.map(entry => [entry.item, entry.id]));
@@ -183,10 +183,10 @@ test('all 664 equipment entries expose their class, slot and dual-wield rules', 
       checks++;
     }
   }
-  assert.equal(checks, 664 * 7);
+  assert.equal(checks, 676 * 7);
 });
 
-test('all 664 equipment entries honor the level gate resolved from item level and chaos offset', () => {
+test('all 676 equipment entries honor the level gate resolved from item level and chaos offset', () => {
   const heroes = new Map(CLASS_IDS.map(classId => [classId, heroAt(classId, 1)]));
   for (const id of EQUIPMENT_IDS) {
     const definition = items.items[id]!;
@@ -215,11 +215,11 @@ test('all 664 equipment entries honor the level gate resolved from item level an
       allowed++;
     }
   }
-  assert.equal(blocked + allowed, 664 - 26);
+  assert.equal(blocked + allowed, 676 - 26);
   assert.ok(blocked > 0 && allowed > 0);
 });
 
-test('all 638 player-equippable equipment pieces keep every rolled value across equip and unequip', () => {
+test('all 650 player-equippable equipment pieces keep every rolled value across equip and unequip', () => {
   const heroes = new Map(CLASS_IDS.map(classId => [classId, heroAt(classId, MAX_LEVEL)]));
   for (const id of EQUIPMENT_IDS) {
     const definition = items.items[id]!;
@@ -248,7 +248,7 @@ test('all 638 player-equippable equipment pieces keep every rolled value across 
     assert.deepEqual(equipmentPower(catalog.equipment[id]!, worn), equipmentPower(catalog.equipment[id]!, original));
     checked++;
   }
-  assert.equal(checked, 664 - 26);
+  assert.equal(checked, 676 - 26);
 });
 
 test('story equipment keeps its rolls while worn and leaves with the scripted removal', () => {
