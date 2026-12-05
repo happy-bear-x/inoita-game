@@ -158,6 +158,21 @@ export function clipMirrored(clip: AnimationClip, actor: ActorDefinition, entity
   return !!clip.mirrorX !== (hasDirectionalArt(actor) ? false : !!entity.flip);
 }
 
+/**
+ * 把摆放点的 `flip` 同步到已经画出来的人物。
+ *
+ * `CharacterVisual.entity` 是创建时的快照，`replaceLayers` 只在换动作时读取它；
+ * 舞台对已有人物执行 `world-object place` 时不会重建画面，所以这里单独更新镜像，
+ * 不重启动画、不改变当前帧。
+ */
+export function syncCharacterFlip(character: CharacterVisual, flip: boolean | undefined): void {
+  if (character.entity.flip === flip) return;
+  character.entity.flip = flip;
+  const clip = character.clipName ? character.actor.clips[character.clipName] : undefined;
+  character.flipped = clip ? clipMirrored(clip, character.actor, character.entity) : false;
+  for (const layer of character.layers) layer.setScale(character.flipped ? -1 : 1, 1);
+}
+
 export function createCharacter(scene: Phaser.Scene, actor: ActorDefinition, entity: EntityPlacement): CharacterVisual {
   const character: CharacterVisual = { entity, actor, container: scene.add.container(entity.x, entity.y).setDepth(entity.y + CHARACTER_FOOT_DEPTH_OFFSET), layers: [], clipName: null, facing: null };
   try { setCharacterClip(scene, character, 'idle-south'); return character; }

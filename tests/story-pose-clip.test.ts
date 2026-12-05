@@ -7,7 +7,7 @@ import type { CharacterVisual } from '../src/rendering/characters.ts';
 const hook = registerHooks({ resolve(specifier, context, next) { return specifier === 'phaser'
   ? { url: 'data:text/javascript,export default {BlendModes:{NORMAL:0,SCREEN:1,ADD:2,MULTIPLY:3}}', shortCircuit: true }
   : next(specifier, context); } });
-const { setCharacterClip } = await import('../src/rendering/characters.ts');
+const { setCharacterClip, syncCharacterFlip } = await import('../src/rendering/characters.ts');
 hook.deregister();
 
 const clip = (key: string, mirrorX = false) => ({ frameWidth: 1, frameHeight: 1, frames: 3, originX: 0, originY: 0,
@@ -109,6 +109,25 @@ test('a single-direction static actor still uses the placement flip as its mirro
     actor, container: { addAt() {} }, layers: [], clipName: null } as unknown as CharacterVisual;
   setCharacterClip(scene, visual, 'idle-south', true);
   assert.equal(sprites.at(-1)!.scaleX, -1, '单向素材仍按摆放点镜像');
+});
+
+test('a place command flips an already drawn single-direction character without restarting its animation', () => {
+  const sprite = { scaleX: 1, setScale(x: number) { this.scaleX = x; return this; } };
+  // 躺床人物四个方向复用一张侧躺图；舞台开场已画出人物，随后 place 才声明 flip。
+  const actor = { id: 'lying-kiyan', clips: {
+    'idle-south': clip('lying-kiyan-idle-south'),
+    'idle-east': clip('lying-kiyan-idle-south'),
+    'idle-west': clip('lying-kiyan-idle-south'),
+  } } as unknown as CharacterVisual['actor'];
+  const character = { entity: { id: 'lying-kiyan', actor: 'lying-kiyan', x: 0, y: 0 }, actor,
+    container: { addAt() {} }, layers: [sprite], clipName: 'idle-east', facing: 'east' } as unknown as CharacterVisual;
+  syncCharacterFlip(character, true);
+  assert.equal(character.entity.flip, true, '逻辑与画面共用同一份翻转标记');
+  assert.equal(character.flipped, true);
+  assert.equal(sprite.scaleX, -1, '已经画出来的人物也要按摆放点镜像');
+  syncCharacterFlip(character, false);
+  assert.equal(character.flipped, false);
+  assert.equal(sprite.scaleX, 1);
 });
 
 test('a flipped placement also mirrors a lying sprite whose directions reuse one texture', () => {

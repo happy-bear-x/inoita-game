@@ -11,7 +11,7 @@ import { NavigationWorld } from '../domain/navigation-world.ts';
 import { MovementWorld } from '../rendering/movement-world.ts';
 import { learnedSkillIds } from '../domain/skill-configuration.ts';
 import { mergeAppearances } from '../rendering/appearance-ownership.ts';
-import { characterAssets, type CharacterVisual } from '../rendering/characters.ts';
+import { characterAssets, syncCharacterFlip, type CharacterVisual } from '../rendering/characters.ts';
 import { effectAssets } from '../rendering/effects.ts';
 import { characterSceneClips } from '../rendering/combat-asset-descriptors.ts';
 import { loadSceneAssets, type PendingAsset } from '../rendering/scene-assets.ts';
@@ -328,7 +328,10 @@ export class StoryStageScene extends Phaser.Scene {
         const appearance = this.appearanceFor(actor, stage);
         const equipped = actor.id === 'player' || actor.ref.source === 'party';
         if (existing && existing.entity.actor === actor.actor && (equipped || !appearance
-          || existing.actor.id === appearance.id && JSON.stringify(existing.actor.clips) === JSON.stringify(appearance.clips))) continue;
+          || existing.actor.id === appearance.id && JSON.stringify(existing.actor.clips) === JSON.stringify(appearance.clips))) {
+          syncCharacterFlip(existing, actor.flip);
+          continue;
+        }
         if (!appearance) throw new Error('角色资源缺失：' + actor.actor);
         const visual = drawStoryCharacters(this, [actor], new Map([[actor.id, appearance]])).get(actor.id)!;
         created.set(actor.id, visual);

@@ -17,6 +17,7 @@ import {StoryWorldState} from '../src/domain/story-world.ts';
 import { stageSnapshot } from './helpers/story-stage.ts';
 import type { WorldScene } from '../src/scenes/world-scene.ts';
 import type { StoryStageScene as StageSceneType } from '../src/scenes/story-stage-scene.ts';
+import type { CharacterVisual } from '../src/rendering/characters.ts';
 
 const hook = registerHooks({ resolve(specifier, context, next) {
   return specifier === 'phaser' ? { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(`
@@ -715,6 +716,39 @@ test('on-demand object assets retain the original and override textures and disc
     load.emit('complete');await rejected;await new Promise(resolve=>setImmediate(resolve));
     assert.equal(frames.size,0);
   }
+});
+
+test('a place flip mirrors a character that was already drawn on the stage', () => {
+  const lies = () => ({
+    frameWidth: 8, frameHeight: 8, frames: 1, originX: 0, originY: 0, frameRate: 10,
+    mirrorX: false, layers: [{ key: 'lying-body', file: '', blend: 'normal' as const }],
+  });
+  const lying: ActorDefinition = { id: 'lying', name: '躺床人物', description: '', portrait: null, clips: {
+    'idle-south': lies(), 'idle-east': lies(), 'idle-west': lies(),
+  } };
+  // 舞台开场先把躺床人物画出来（cast 里 unpositioned/visible:false），随后 place 才带 flip。
+  // ensureActors 保留旧画面时必须把新 flip 同步到精灵，否则镜像只停留在逻辑状态。
+  const sprite = { scaleX: 1, setScale(x: number) { this.scaleX = x; return this; } };
+  const visual = { entity: { id: 'entity:lying', actor: 'lying', x: 20, y: 30, flip: undefined },
+    actor: lying, container: { addAt() {} }, layers: [sprite], clipName: 'idle-south', facing: 'south' } as unknown as CharacterVisual;
+  const scene = new StoryStageScene({} as StoryContext);
+  Object.assign(scene, {
+    map: { id: 'home' }, characters: new Map([['entity:lying', visual]]),
+    movement: { register() {}, setGhost() {}, setEnabled() {}, remove() {} },
+    appearanceFor: () => lying,
+  });
+  const stage = {
+    type: 'stage', map: 'home', x: 0, y: 0, facing: 'south', playerVisible: true,
+    cast: [{ id: 'lying', actor: 'lying', binding: 'world', x: 20, y: 30, facing: 'south', visible: true }],
+    scene: { map: 'home', actors: [{ id: 'entity:lying', ref: { source: 'world', map: 'home', entityId: 'lying' },
+      authority: 'world', actor: 'lying', characterId: 'npc-1', x: 20, y: 30, facing: 'south', visible: true, flip: true }] },
+    bindings: [['lying', 'entity:lying']],
+  } as unknown as StoryStageSnapshot;
+  scene.ensureActors(stage);
+  assert.equal(scene.characters.size, 1, '复用已画出的人物，不重建');
+  assert.equal(visual.entity.flip, true);
+  assert.equal(visual.flipped, true);
+  assert.equal(sprite.scaleX, -1, '躺床人物按摆放点水平镜像');
 });
 
 test('scene reconstruction restores held animation frames on every character layer',async()=>{
