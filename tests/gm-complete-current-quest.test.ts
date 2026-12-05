@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createGmActions } from '../src/debug/gm-actions.ts';
+import { playthrough } from './helpers/story-playthrough.ts';
+
+function gmFor(h: ReturnType<typeof playthrough>) {
+  return createGmActions({
+    session: h.session,
+    campaign: h.session.campaign,
+    director: h.director,
+    status: () => ({ mode: 'game', ready: true }),
+    report: async () => true,
+  });
+}
+
+test('GM complete current quest plays the ready event and applies its world and next-quest changes', async () => {
+  const h = playthrough();
+  try {
+    assert.equal(h.session.accept('quest-52'), true, '净化石的守护灵可接取');
+    const result = gmFor(h).completeCurrentQuest('quest-52');
+    assert.equal(result.ok, true, result.reason);
+    await h.idle();
+
+    assert.equal(h.director.runtime.eventStatus('event-66'), 'completed', '任务就绪事件完整播放');
+    assert.equal(h.session.status('quest-52'), 'completed');
+    assert.ok(['active', 'ready'].includes(h.session.status('quest-53')), '事件脚本接取下一任务');
+    assert.ok(h.session.storyWorld.entity('story-character-npc-58'), '事件把新人物放进地图');
+  } finally {
+    h.director.dispose();
+  }
+});

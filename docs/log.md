@@ -4,6 +4,15 @@
 
 ---
 
+## [2026-12-06] fix | 调试完成任务走正常剧情的就绪事件
+
+- **GM 完成任务（`src/debug/gm-actions.ts`）**：不再直接 `script-complete`。没有等待中的剧情战斗时，先把任务推进到正常剧情会到达的就绪状态（`completion: 'all'` 补齐目标并置 ready，其他任务走 `script-ready`），再交给剧情导演播放就绪事件；事件里的 `world`/`travel`/`flag` 命令会同步地图、人物和下一任务。找不到可接的就绪事件时才回退直接结算。
+- **回归测试（`tests/gm-complete-current-quest.test.ts`）**：覆盖就绪事件完整播放、任务完成、下一任务接取和地图人物落地。
+- 同步更新 [debugging-and-diagnostics.md](debugging-and-diagnostics.md) 的 `[完成任务]` 说明。
+- 验证：`npm run typecheck`、`npm run lint:code`、`npm run lint:wiki` 通过；GM 动作、剧情战斗结算、GM 任务面板相关 44 条单测通过。
+
+---
+
 ## [2026-12-06] fix | 玩家任务日志恢复原单列表
 
 - **玩家任务日志（`src/domain/quest-journal.ts`、`src/ui/panels/quest-panel.ts`）**：撤销主线/支线页签，恢复原来的单列表排序（主线在前、支线在后，各自按 `campaign.quests` 位置）；调试页的剧情事件顺序和主线/支线筛选保持不变。

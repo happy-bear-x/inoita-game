@@ -2,7 +2,7 @@
  * GM 动作层（面板、`globalThis.gm` 与无头测试共用）。
  * 硬约束：严禁依赖 Phaser 或 UI 模块；除编程错误外统一返回 `{ok, reason}`。
  */
-import type { Campaign } from '../domain/campaign.ts';
+import type { Campaign, CampaignQuest } from '../domain/campaign.ts';
 import type { Session, SessionState } from '../domain/session.ts';
 import type { StoryDirector } from '../domain/story-director.ts';
 import type { TravelDestination } from '../domain/content.ts';
@@ -10,6 +10,7 @@ import type { ItemCategory } from '../domain/story-interface.ts';
 import { buildQuestCatalog, projectQuestCatalog, type QuestCatalogGroup } from './quest-catalog.ts';
 import { applyQuestStartPlan, planQuestStart, type QuestAcceptCandidate, type QuestStartMode, type QuestStartPlan } from './quest-jump.ts';
 import { organizedDebugInventory } from '../domain/inventory.ts';
+import { storyConditionReferences } from '../domain/story-condition.ts';
 import { encounterSpawnId } from '../domain/world-enemies.ts';
 import { buildStatusDigest, sendStatusReport } from '../application/status-report.ts';
 
@@ -194,6 +195,53 @@ function characterOf(ports: GmPorts, session: Session, id: string, member: NonNu
     oneHitKill: ports.combat?.isOneHitKill(id) ?? false,
     noCooldown: session.cooldowns.isFree(id),
   };
+}
+
+/**
+ * 把任务推到正常剧情会到达的“待结算”状态，并确认有就绪事件可接。
+ * 返回 true 表示不要直接 script-complete，交给剧情导演继续播放。
+ */
+function armReadyStoryEvent(
+  session: Session, campaign: Campaign, director: StoryDirector, quest: CampaignQuest,
+): boolean {
+  if (quest.completion === 'internal') return false;
+  const state = session.questBook.state(quest.id);
+  if (!state) return false;
+  const wasReady = state.status === 'ready';
+  if (!wasReady) {
+    if (quest.completion === 'all') {
+      const snapshot = session.questBook.captureState();
+      const entry = snapshot.quests.find(([id]) => id === quest.id);
+      if (!entry) return false;
+      entry[1] = {
+        ...entry[1],
+        status: 'ready',
+        goals: Object.fromEntries(quest.goals.map(goal => [goal.id, goal.quantity])),
+      };
+      session.questBook.installTrustedState(snapshot);
+    } else {
+      session.applyStoryCommands([{
+        type: 'quest',
+        command: { type: 'script-ready', quest: quest.id, cycle: state.cycle },
+      }]);
+    }
+    session.emit();
+  }
+
+  const map = session.storyWorld.currentLocation?.map;
+  const completedEvents = new Set(session.runtimeState.completedEvents);
+  const event = campaign.events.find(candidate =>
+    candidate.source === 'quest'
+    && storyConditionReferences(candidate.condition).quests.has(quest.id)
+    && (candidate.repeat || !completedEvents.has(candidate.id))
+    && (!candidate.map || !map || candidate.map === map)
+    && (candidate.condition === undefined || session.evaluateCondition(candidate.condition))
+    && director.allowsAutomaticEvent(candidate));
+  if (!event) return false;
+  if (wasReady) {
+    void director.notify('quest', quest.id).catch(error => console.error('GM 完成任务剧情触发失败', error));
+  }
+  return true;
 }
 
 function waitingStoryCombatState(session: Session) {
@@ -517,17 +565,25 @@ function createQuestAndWorldGmActions(ctx: GmActionContext): Pick<
       const storyCombats = waitingStoryCombats(targetId);
       if (storyCombats.length && !director) return { ok: false, reason: '当前环境没有剧情导演，无法结算剧情战斗' };
       const settled = storyCombats.length ? settleStoryCombats(storyCombats) : { driven: new Set<string>(), count: 0 };
+      let storyReady = false;
       if (!settled.driven.has(targetId)) {
-        session.applyStoryCommands([{
-          type: 'quest',
-          command: { type: 'script-complete', quest: targetId, cycle: session.questBook.state(targetId)?.cycle },
-        }]);
+        storyReady = director ? armReadyStoryEvent(session, campaign, director, quest) : false;
+        if (!storyReady && settled.count === 0) {
+          session.applyStoryCommands([{
+            type: 'quest',
+            command: { type: 'script-complete', quest: targetId, cycle: session.questBook.state(targetId)?.cycle },
+          }]);
+        } else if (!storyReady) {
+          return { ok: true, reason: `已结算 ${settled.count} 场剧情战斗，任务「${quest.title}」等待剧情完成` };
+        }
       }
       return {
         ok: true,
         reason: settled.driven.has(targetId)
           ? `已结算 ${settled.count} 场剧情战斗，任务「${quest.title}」等待剧情完成`
-          : `已完成任务「${quest.title}」${settled.count ? `；已结算 ${settled.count} 场剧情战斗` : ''}`,
+          : storyReady
+            ? `任务「${quest.title}」已就绪，后续剧情继续播放${settled.count ? `；已结算 ${settled.count} 场剧情战斗` : ''}`
+            : `已完成任务「${quest.title}」${settled.count ? `；已结算 ${settled.count} 场剧情战斗` : ''}`,
       };
     }),
     questCatalog: () => {
