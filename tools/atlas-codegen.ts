@@ -22,6 +22,7 @@ export function encodeRuns(values: readonly number[]): string {
 /** 生成文件里还原页号序列的函数源码。 */
 export const RUNS_DECODER = `const runs = (text: string): number[] => {
   const out: number[] = [];
+  if (!text) return out;
   for (const part of text.split('.')) {
     const [value, count] = part.split('*');
     for (let left = count === undefined ? 1 : Number(count); left > 0; left--) out.push(Number(value));

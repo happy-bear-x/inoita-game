@@ -134,6 +134,7 @@ export const CHARACTER_ATLAS_PAGES: readonly CharacterAtlasPage[] = ([
 export interface CharacterAtlasEntry { pages: readonly number[]; prefix: string }
 const runs = (text: string): number[] => {
   const out: number[] = [];
+  if (!text) return out;
   for (const part of text.split('.')) {
     const [value, count] = part.split('*');
     for (let left = count === undefined ? 1 : Number(count); left > 0; left--) out.push(Number(value));
