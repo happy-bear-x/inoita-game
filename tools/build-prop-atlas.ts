@@ -95,17 +95,16 @@ interface Entry {
 
 interface Shelf { x: number; y: number; height: number }
 
-/**
- * 按内容去重后做货架装箱。所有 frame 保持原尺寸，不 trim、不旋转；
- * 2 px 透明间距避免相机缩放时采样到相邻 frame。
- */
+/** 所有 frame 保持原尺寸，不 trim、不旋转；2 px 透明间距避免相机缩放时采样到相邻 frame。 */
 export function packPropAtlas(): PropAtlas {
   validatePropReferences();
   const props = propFiles();
   const unique = new Map<string, Entry>();
+  const hashes = new Map<string, string>();
   for (const prop of props) {
     const bytes = fs.readFileSync(sourceAssetPath(prop.file));
     const hash = createHash('sha256').update(bytes).digest('hex');
+    hashes.set(prop.file, hash);
     if (!unique.has(hash)) {
       const png = PNG.sync.read(bytes);
       unique.set(hash, { file: prop.file, hash, png, width: png.width, height: png.height });
@@ -174,11 +173,9 @@ export function packPropAtlas(): PropAtlas {
     pages.push({ key, file, data, frame: sample, width, height, pixels: png.data, json, frames });
   }
   const byKey: Record<string, { key: string; frame: string }> = {};
-  const canonical = new Map<string, string>();
-  for (const entry of unique.values()) canonical.set(entry.hash, entry.file);
   for (const prop of props) {
-    const hash = createHash('sha256').update(fs.readFileSync(sourceAssetPath(prop.file))).digest('hex');
-    const frame = canonical.get(hash)!;
+    const hash = hashes.get(prop.file)!;
+    const frame = unique.get(hash)!.file;
     const page = framePage.get(frame)!;
     byKey[prop.key] = { key: pages[page.page]!.key, frame };
   }
