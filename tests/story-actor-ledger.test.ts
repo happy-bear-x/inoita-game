@@ -12,8 +12,6 @@ test('the story actor identity ledger is unchanged',()=>{
   assert.equal(report.identity.characterOnly,baseline.expected.characterOnly);
   assert.equal(report.identity.templates.length,baseline.expected.templates);
   assert.equal(report.identity.explicitWorldRefs,baseline.expected.explicitWorldRefs);
-  assert.equal(report.mapFromWorld.stages,baseline.expected.mapFromWorldStages);
-  assert.equal(report.mapFromWorld.casts,baseline.expected.mapFromWorldCasts);
   assert.equal(report.places.uniqueIds,baseline.expected.placeIds);
   assert.equal(report.places.duplicateAcrossMaps.length,baseline.expected.duplicatePlaceIdsAcrossMaps);
   assert.equal(report.places.duplicateCharacterIds.length,baseline.expected.duplicatePlaceCharacterIds);

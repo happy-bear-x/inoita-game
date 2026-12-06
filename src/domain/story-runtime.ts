@@ -30,8 +30,6 @@ interface StoryRun {
   occurrence: string;
   occurrenceSource?: StoryTriggerSource;
   occurrenceSequence?: number;
-  /** 手动触发时把 `mapFromWorld` 舞台解析到的具体地图；自然触发不填。 */
-  mapOverride?: string;
   cursor: StoryNodeRef;
   stack?: StoryNodeRef[];
   status: 'running' | 'waiting' | 'deferred' | 'completed';
@@ -54,7 +52,6 @@ export interface StoryPlaybackContext {
   signal: AbortSignal;
   epoch: number;
   runId: string;
-  mapOverride?: string;
   stage?: StoryStage | StoryStageSnapshot;
 }
 export interface StoryNodeCommit {
@@ -424,7 +421,7 @@ export class StoryRuntime {
     return played;
   }
   /** `node` 供测试从任意节点开演；正常触发始终从脚本 entry 开始。 */
-  start(script: string, eventId?: string, occurrence = `manual:${this.state.sequence + 1}`, node?: string, mapOverride?: string): Promise<boolean> {
+  start(script: string, eventId?: string, occurrence = `manual:${this.state.sequence + 1}`, node?: string): Promise<boolean> {
     const graph = this.graph.scripts[script];
     if (!graph) return Promise.reject(new Error(`未找到剧情：${script}`));
     if (node !== undefined && !graph.nodes.some(entry => entry.id === node))
@@ -436,7 +433,7 @@ export class StoryRuntime {
       if (recovering) { this.enterPlayback(); return this.execute(recovering.id, signal, epoch); }
       if (event && this.handled(event, { id: occurrence, source: event.source })) return false;
       this.enterPlayback();
-      return this.execute(this.createRun(script, eventId, occurrence, undefined, node, mapOverride).id, signal, epoch);
+      return this.execute(this.createRun(script, eventId, occurrence, undefined, node).id, signal, epoch);
     });
   }
   resume(): Promise<boolean> {
@@ -449,12 +446,11 @@ export class StoryRuntime {
       return played;
     });
   }
-  private createRun(script: string, eventId: string | undefined, occurrence: string, source?: StoryOccurrence, entryNode?: string, mapOverride?: string): StoryRun {
+  private createRun(script: string, eventId: string | undefined, occurrence: string, source?: StoryOccurrence, entryNode?: string): StoryRun {
     let sequence = this.state.sequence, id: string;
     do { id = `story:${++sequence}`; } while (this.state.runs.some(run => run.id === id));
     const run: StoryRun = {
       id, script, eventId, occurrence, occurrenceSource: source?.source, occurrenceSequence: source?.sequence,
-      ...(mapOverride ? { mapOverride } : {}),
       cursor: { script, node: entryNode ?? this.graph.scripts[script].entry }, status: 'running'
     };
     this.install({ ...this.state, sequence, runs: [...this.state.runs, run] }); return run;
@@ -495,7 +491,6 @@ export class StoryRuntime {
     const node = this.nodes.get(StoryRuntime.nodeKey(run.cursor))!;
     const context: StoryPlaybackContext = {
       signal, epoch, runId: run.id, stage: node.stage ?? run.stage,
-      ...(run.mapOverride ? { mapOverride: run.mapOverride } : {}),
     };
     await this.port.prepare(node, context); this.guard(epoch, signal);
     const baseline = this.port.capture(); this.active = { baseline, context };

@@ -250,7 +250,7 @@ export interface ContentSourceIndexes {
   staticReachableByMap: Map<string, ReadonlySet<string>>;
   /** 存在正式剧情 stage / travel 切图入口可达的地图集合（用于核验跨岛目标岛确有正式剧情桥接）。 */
   storyBridgeMaps: ReadonlySet<string>;
-  /** 正式剧情事件终态把主角落点放到某地图的坐标清单（仅限非 mapFromWorld 的正式剧情切图/传送，供已完成剧情桥接地图作为合法入口）。 */
+  /** 正式剧情事件终态把主角落点放到某地图的坐标清单（正式剧情切图/传送，供已完成剧情桥接地图作为合法入口）。 */
   storyEntryLandingsByMap: Map<string, StoryEntryLanding[]>;
   mapsByEnemy: Map<string, string[]>;
   mapsByQuestItemKey: Map<string, { mapId: string; spawn: QuestItemSpawn }[]>;
@@ -331,11 +331,11 @@ export function buildContentSourceIndexes(content: QuestHarnessContent): Content
   const storyBridgeMaps = new Set<string>([content.campaign.start.map]);
   for (const script of Object.values(content.campaign.scripts)) {
     for (const node of script.nodes) {
-      if (node.stage && !node.stage.mapFromWorld && content.maps.has(node.stage.map)) {
+      if (node.stage && content.maps.has(node.stage.map)) {
         storyBridgeMaps.add(node.stage.map);
       }
       for (const act of node.presentation) {
-        if (act.type === 'stage' && !act.mapFromWorld && content.maps.has(act.map)) {
+        if (act.type === 'stage' && content.maps.has(act.map)) {
           storyBridgeMaps.add(act.map);
         }
       }
@@ -404,11 +404,11 @@ export function buildContentSourceIndexes(content: QuestHarnessContent): Content
       const node = script?.nodes.find(n => n.id === frame.nodeId);
       if (!node) continue;
       let landing: Landing = frame.landing;
-      if (node.stage && !node.stage.mapFromWorld && content.maps.has(node.stage.map)) {
+      if (node.stage && content.maps.has(node.stage.map)) {
         landing = { map: node.stage.map, x: node.stage.x, y: node.stage.y };
       }
       for (const act of node.presentation) {
-        if (act.type === 'stage' && !act.mapFromWorld && content.maps.has(act.map)) {
+        if (act.type === 'stage' && content.maps.has(act.map)) {
           landing = { map: act.map, x: act.x, y: act.y };
         } else if (act.type === 'walk' && act.target === 'player' && landing) {
           landing = { map: landing.map, x: act.x, y: act.y };
@@ -533,9 +533,9 @@ export function buildContentSourceIndexes(content: QuestHarnessContent): Content
         }
         if (cmd.type === 'world' && cmd.command.kind === 'remove-character') {
           const stageMap =
-            node.stage && !node.stage.mapFromWorld
+            node.stage
               ? node.stage.map
-              : node.presentation.find((p): p is Extract<typeof p, { type: 'stage' }> => p.type === 'stage' && !p.mapFromWorld)?.map ??
+              : node.presentation.find((p): p is Extract<typeof p, { type: 'stage' }> => p.type === 'stage')?.map ??
                 ev.map;
           const remMap = cmd.command.mapFromStage ? stageMap ?? cmd.command.map : cmd.command.map;
           if (remMap) pushUnique(eventsHidingActorOnMap, `${remMap}\0${cmd.command.characterId}`, ev);
@@ -562,9 +562,9 @@ export function buildContentSourceIndexes(content: QuestHarnessContent): Content
       let pushbackTarget: Point | undefined;
       for (const n of script?.nodes ?? []) {
         if (n.exit.type === 'choice' || n.exit.type === 'waitEncounter') hasProgression = true;
-        if (n.stage && !n.stage.mapFromWorld && n.stage.map !== ev.map) hasProgression = true;
+        if (n.stage && n.stage.map !== ev.map) hasProgression = true;
         for (const p of n.presentation) {
-          if (p.type === 'stage' && !p.mapFromWorld && p.map !== ev.map) hasProgression = true;
+          if (p.type === 'stage' && p.map !== ev.map) hasProgression = true;
           if (p.type === 'walk' && p.target === 'player') pushbackTarget = { x: p.x, y: p.y };
         }
         for (const c of n.commands) {

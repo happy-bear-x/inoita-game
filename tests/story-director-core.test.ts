@@ -106,10 +106,10 @@ test('a failed world projection retries only the projection after travel was app
   assert.equal(projects,1);
 });
 
-test('a first stage inheriting the current map is drawn by execute instead of begin',async()=>{
+test('a first stage is drawn by execute instead of begin',async()=>{
   const play=node('play');
   play.presentation=[
-    {type:'stage',mapFromWorld:true,map:base.start.map,x:base.start.x,y:base.start.y,facing:'south',playerVisible:true,cast:[]},
+    {type:'stage',map:base.start.map,x:base.start.x,y:base.start.y,facing:'south',playerVisible:true,cast:[]},
     {type:'wait',durationMs:0}
   ];
   const order:string[]=[];

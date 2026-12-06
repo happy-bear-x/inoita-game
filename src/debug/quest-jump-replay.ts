@@ -173,7 +173,7 @@ export function replayScript(
     }
     for (const action of node.presentation) {
       if (action.type !== 'stage') continue;
-      if (!action.mapFromWorld) map = action.map;
+      map = action.map;
       landing = { map, x: action.x, y: action.y, facing: action.facing ?? 'south' };
       if (afterReady) readyLanding = landing;
     }

@@ -118,9 +118,9 @@ export async function runContinuousCampaignPlaythrough(
     const destMaps = new Set<string>();
     const chNodes: { choice: string; options: string[] }[] = [];
     for (const n of script?.nodes ?? []) {
-      if (n.stage && !n.stage.mapFromWorld) destMaps.add(n.stage.map);
+      if (n.stage) destMaps.add(n.stage.map);
       for (const p of n.presentation) {
-        if (p.type === 'stage' && !p.mapFromWorld) destMaps.add(p.map);
+        if (p.type === 'stage') destMaps.add(p.map);
       }
       for (const c of n.commands) {
         if (c.type === 'travel') destMaps.add(c.destination.map);
@@ -325,8 +325,8 @@ export async function runContinuousCampaignPlaythrough(
       const s = campaign.scripts[q.completeScript];
       const m: string[] = [];
       for (const n of s?.nodes ?? []) {
-        if (n.stage && !n.stage.mapFromWorld) m.push(n.stage.map);
-        for (const p of n.presentation) if (p.type === 'stage' && !p.mapFromWorld) m.push(p.map);
+        if (n.stage) m.push(n.stage.map);
+        for (const p of n.presentation) if (p.type === 'stage') m.push(p.map);
         for (const c of n.commands) {
           if (c.type === 'travel') m.push(c.destination.map);
           else if (c.type === 'world' && c.command.kind === 'travel') m.push(c.command.destination.map);

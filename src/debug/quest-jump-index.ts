@@ -257,9 +257,9 @@ function buildIndex(campaign: Campaign): ContentIndex {
     recordMainMap(info.event.map, info.index);
     if (info.event.place?.type === 'fixed') recordMainMap(info.event.place.map, info.index);
     for (const node of reachableNodes(campaign.scripts, nodes, info.event.script)) {
-      if (node.stage && !node.stage.mapFromWorld) recordMainMap(node.stage.map, info.index);
+      if (node.stage) recordMainMap(node.stage.map, info.index);
       for (const act of node.presentation) {
-        if (act.type === 'stage' && !act.mapFromWorld) recordMainMap(act.map, info.index);
+        if (act.type === 'stage') recordMainMap(act.map, info.index);
       }
       for (const cmd of node.commands) {
         if (cmd.type === 'travel') recordMainMap(cmd.destination.map, info.index);

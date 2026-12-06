@@ -32,7 +32,7 @@ export function storyReachableMaps(
         && (event.map === undefined || event.map === map)) enqueueScript(event.script);
   };
   const addAction = (action: StoryNode['presentation'][number]): void => {
-    if (action.type === 'stage') { if (!action.mapFromWorld) addMap(action.map); }
+    if (action.type === 'stage') addMap(action.map);
     else if (action.type === 'parallel') action.actions.forEach(addAction);
   };
   for (const name of scripts) enqueueScript(name);
@@ -43,7 +43,7 @@ export function storyReachableMaps(
     visited.add(key);
     const node = campaign.scripts[reference.script]?.nodes.find(candidate => candidate.id === reference.node);
     if (!node) continue;
-    if (node.stage && !node.stage.mapFromWorld) addMap(node.stage.map);
+    if (node.stage) addMap(node.stage.map);
     for (const action of node.presentation) addAction(action);
     for (const command of node.commands) {
       if (command.type === 'travel') addMap(command.destination.map);

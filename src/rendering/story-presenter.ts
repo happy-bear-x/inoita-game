@@ -42,7 +42,6 @@ export class StoryPresenter implements StoryPresentationPort {
   private scenes = new Map<string, SceneSnapshot>();
   private committedScenes = new Map<string, SceneSnapshot>();
   private epoch = 0;
-  private dynamicStage = true;
   private walkTerrain?: { map: string; navigation: NavigationWorld };
   private closing?: Promise<void>;
   private opening?: Promise<void>;
@@ -350,7 +349,7 @@ export class StoryPresenter implements StoryPresentationPort {
     signal.throwIfAborted();
     const from = visual ? scene.movement!.position(visual)
       : navigation.storyWalkOrigin(shape, { x: actor.x, y: actor.y });
-    const destination = navigation.storyWalkDestination(shape, from, action, this.dynamicStage);
+    const destination = navigation.storyWalkDestination(shape, from, action, true);
     if (!destination) throw new Error(`剧情道路不可达：${action.target} → (${action.x}, ${action.y})`);
     if (destination.x === action.x && destination.y === action.y) return action;
     globalThis.storyDiagnostics?.record('story-walk-fallback', { map: stage.map, target: action.target, from,
@@ -359,11 +358,9 @@ export class StoryPresenter implements StoryPresentationPort {
   }
 
   private async resolveStage(declaration: StoryStage | StoryStageSnapshot, signal: AbortSignal, pendingEntrances?: readonly string[], skipPrefetch = false): Promise<StoryStageSnapshot> {
-    if (!('scene' in declaration)) this.dynamicStage = declaration.mapFromWorld === true;
-    else if (this.state?.map !== declaration.map) this.dynamicStage = true;
     const current = this.captureStage() ?? this.baseline;
     if (current) this.scenes.set(current.map, structuredClone(current.scene));
-    const map = declaration.mapFromWorld ? current?.map ?? this.requireWorld().map!.id : declaration.map;
+    const map = declaration.map;
     if (!skipPrefetch && map !== this.requireWorld().map?.id) this.prefetchMap(map);
     let snapshot: StoryStageSnapshot;
     if ('scene' in declaration) {
@@ -543,8 +540,6 @@ export class StoryPresenter implements StoryPresentationPort {
         scene.events.on(Phaser.Scenes.Events.POST_UPDATE, update); update();
         return () => scene.events.off(Phaser.Scenes.Events.POST_UPDATE, update);
       }, () => {
-        if (route.state === 'failed' && !this.dynamicStage)
-          throw new Error(`剧情${route.error?.message ?? '道路不可达'}：${action.target} → (${action.x}, ${action.y})`);
         land();
       });
     } finally {
@@ -769,7 +764,7 @@ export class StoryPresenter implements StoryPresentationPort {
     this.epoch++;
     this.resetActors(); this.opacity = 0; this.finalStage = undefined; this.baseline = undefined;
     this.worldOrigin = undefined; this.worldOriginRevision = undefined;
-    this.state = undefined; this.walkTerrain = undefined; this.dynamicStage = true;
+    this.state = undefined; this.walkTerrain = undefined;
     this.scenes.clear(); this.committedScenes.clear();
     this.groundEffects = undefined; this.topEffects = undefined; this.toneFilter = undefined; this.mapEffect = false;
     const scene = this.scene();

@@ -214,7 +214,9 @@ test('剧情临时角色只活到本次访问，登记过的圣女跨访问保�
   assert.deepEqual(ghosts,[],'出洞再进洞不应留下任何剧情角色');
 
   const declaration=firstStage(4);
-  assert.equal(declaration.retainPlayerPosition,true,'原版这一段从没摆过主角，他接着自己走进来的位置');
+  assert.equal(declaration.map,'silent-cave-depths');
+  assert.equal(declaration.retainPlayerPosition,true,'保留主角位的舞台仍然沿用正式世界位置');
+  assert.ok(declaration.x>=0&&declaration.x<map.width&&declaration.y>=0&&declaration.y<map.height,'舞台必须写死本图的具体地图和落点');
 });
 
 test('party followers follow the player visibility unless the script controls them',()=>{

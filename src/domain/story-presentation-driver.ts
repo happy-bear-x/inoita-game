@@ -28,21 +28,6 @@ export type StorySkipPhase =
   | 'outfit-ready'
   | 'objects-ready';
 
-/** 手动触发时把“沿用当前地图”的舞台改成明确地图；自然触发传 undefined，保持原行为。 */
-function withMapOverride(action: PerformanceAction, map: string): PerformanceAction {
-  if (action.type === 'stage' && action.mapFromWorld) return { ...action, mapFromWorld: false, map };
-  if (action.type === 'parallel') {
-    let changed = false;
-    const actions = action.actions.map(child => {
-      const next = withMapOverride(child, map);
-      if (next !== child) changed = true;
-      return next;
-    });
-    return changed ? { ...action, actions } : action;
-  }
-  return action;
-}
-
 export interface StoryPresentationHost {
   readonly session: Session;
   readonly ui: StoryUI;
@@ -62,9 +47,6 @@ export class StoryPresentationDriver {
   private presentationStarted = false;
   private rollbackPresentation = false;
   private skipRequest = new AbortController();
-  /** 手动触发的地图覆盖只作用于这次运行的第一张动态舞台，之后跟随真实切图。 */
-  private mapOverrideRun?: string;
-
   constructor(host: StoryPresentationHost) {
     this.host = host;
   }
@@ -78,7 +60,6 @@ export class StoryPresentationDriver {
   resetPlayback(): void {
     this.skipping = false;
     this.skipRequest = new AbortController();
-    this.mapOverrideRun = undefined;
   }
 
   resetStarted(): void {
@@ -278,7 +259,7 @@ export class StoryPresentationDriver {
     let drawingFirstStage = false;
     if (!this.presenting && action.type !== 'sound' && action.type !== 'music') {
       const firstStage = action.type === 'stage';
-      const declaredStage = firstStage && !action.mapFromWorld ? action : undefined;
+      const declaredStage = firstStage ? action : undefined;
       await presentation.begin(
         signal,
         declaredStage,
@@ -304,17 +285,7 @@ export class StoryPresentationDriver {
 
   async present(node: StoryNode, context: StoryPlaybackContext): Promise<{ choice?: string; stage?: StoryStageSnapshot }> {
     let value: string | undefined;
-    if (context.mapOverride && this.mapOverrideRun !== context.runId) this.mapOverrideRun = context.runId;
-    let appliedMapOverride = false;
-    const actions = context.mapOverride && this.mapOverrideRun === context.runId
-      ? node.presentation.map(action => {
-        if (action.type === 'dialogue' || action.type === 'choice' || action.type === 'quest-popup') return action;
-        const next = withMapOverride(action, context.mapOverride!);
-        if (next !== action) appliedMapOverride = true;
-        return next;
-      })
-      : node.presentation;
-    if (appliedMapOverride) this.mapOverrideRun = undefined;
+    const actions = node.presentation;
     for (let index = 0; index < actions.length; index++) {
       const action = actions[index]!;
       context.signal.throwIfAborted();

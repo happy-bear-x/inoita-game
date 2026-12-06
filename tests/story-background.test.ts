@@ -56,7 +56,7 @@ test('Lehman events 47→48→49 retain each map portal through consecutive stag
   for(const event of [47,48,49])for(const node of campaign.scripts['event-'+event].nodes)for(const action of node.presentation){
     if(action.type==='dialogue'||action.type==='choice'||action.type==='quest-popup')continue;
     if(action.type==='stage'){
-      const target=action.mapFromWorld?snapshot.map:action.map;
+      const target=action.map;
       snapshot=resolveStoryScene(action,target===snapshot.map&&!action.resetActors?snapshot.scene:fresh(target));
     }else snapshot=applyStorySceneAction(snapshot,action);
     const portal=snapshot.scene.actors.filter(actor=>actor.characterId==='npc-111');

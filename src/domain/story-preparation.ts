@@ -15,10 +15,10 @@ export function nextStoryMap(graph: StoryGraph, cursor: StoryPreparationCursor, 
     visited.add(key);
     const node = graph.scripts[ref.script]?.nodes.find(node => node.id === ref.node);
     if (!node) return;
-    if (node.stage && !node.stage.mapFromWorld && node.stage.map !== currentMap) return node.stage.map;
+    if (node.stage && node.stage.map !== currentMap) return node.stage.map;
     for (const action of node.presentation) {
       if (action.type === 'choice' || action.type === 'quest-popup') return;
-      if (action.type === 'stage' && !action.mapFromWorld && action.map !== currentMap) return action.map;
+      if (action.type === 'stage' && action.map !== currentMap) return action.map;
     }
     for (const command of node.commands) {
       const destination = command.type === 'travel' ? command.destination

@@ -73,7 +73,7 @@ interface MapVisualOptions {
 function stageActorsForMap(campaign: Pick<Campaign, 'scripts'>, mapId: string, scriptNames: readonly string[]): string[] {
   const actors = new Set<string>();
   const addStage = (stage: StoryStage | undefined) => {
-    if (!stage || stage.mapFromWorld || stage.map !== mapId) return;
+    if (!stage || stage.map !== mapId) return;
     for (const member of stage.cast) actors.add(member.actor);
   };
   const addActions = (actions: readonly StoryNode['presentation'][number][]) => {

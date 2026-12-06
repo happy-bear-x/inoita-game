@@ -320,7 +320,6 @@ const performanceChecks: Record<string, Check> = {
   'instant-message': object({ type: oneOf('instant-message'), text }),
   stage: object({
     type: oneOf('stage'),
-    mapFromWorld: optional(boolean),
     resetActors: optional(boolean),
     map: text,
     x: number,

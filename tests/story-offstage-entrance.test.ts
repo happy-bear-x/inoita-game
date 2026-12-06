@@ -258,75 +258,46 @@ test('前往神圣骑士团（event-182/scene-3）：主角直接从底部入口
   assert.deepEqual([inFormation.playerVisible, inFormation.x, inFormation.y, inFormation.facing], [true, 216, 328, 'north']);
 });
 
-test('全战役所有静态舞台与动态舞台不再残留原版地图外哨兵坐标', () => {
+test('全战役所有舞台都落在写明的具体地图内', () => {
   const sentinelHits: string[] = [];
-  const isDynamicSentinel = (x: number, y: number): boolean =>
-    x >= 800 || y >= 800
-    || (x === 648 && y === 648)
-    || (x === 760 && y === 648)
-    || (x === 8 && y >= 480);
-
-  const checkStage = (scriptId: string, nodeId: string, stage: StoryStage): { map: WorldMap | undefined; dynamic: boolean } => {
+  const checkStage = (scriptId: string, nodeId: string, stage: StoryStage): WorldMap | undefined => {
     const map = maps.get(stage.map);
-    const dynamic = stage.mapFromWorld === true;
-    if (!dynamic && map) {
-      if (stage.x < 0 || stage.x >= map.width || stage.y < 0 || stage.y >= map.height) {
-        sentinelHits.push(`${scriptId}/${nodeId} static stage player (${stage.x},${stage.y}) 超出 ${map.id}`);
-      }
-      for (const member of stage.cast) {
-        if (!member.unpositioned && (member.x < 0 || member.x >= map.width || member.y < 0 || member.y >= map.height)) {
-          sentinelHits.push(`${scriptId}/${nodeId} static stage cast ${member.id} (${member.x},${member.y}) 超出 ${map.id}`);
-        }
-      }
-    } else if (dynamic) {
-      if (isDynamicSentinel(stage.x, stage.y)) {
-        sentinelHits.push(`${scriptId}/${nodeId} dynamic stage player (${stage.x},${stage.y})`);
-      }
-      for (const member of stage.cast) {
-        if (!member.unpositioned && isDynamicSentinel(member.x, member.y)) {
-          sentinelHits.push(`${scriptId}/${nodeId} dynamic stage cast ${member.id} (${member.x},${member.y})`);
-        }
+    if (!map) { sentinelHits.push(`${scriptId}/${nodeId} 地图缺失 ${stage.map}`); return undefined; }
+    if (stage.x < 0 || stage.x >= map.width || stage.y < 0 || stage.y >= map.height) {
+      sentinelHits.push(`${scriptId}/${nodeId} player (${stage.x},${stage.y}) 超出 ${map.id}`);
+    }
+    for (const member of stage.cast) {
+      if (member.unpositioned) continue;
+      if (member.x < 0 || member.x >= map.width || member.y < 0 || member.y >= map.height) {
+        sentinelHits.push(`${scriptId}/${nodeId} cast ${member.id} (${member.x},${member.y}) 超出 ${map.id}`);
       }
     }
-    return { map, dynamic };
+    return map;
   };
-
-  const checkAction = (scriptId: string, nodeId: string, map: WorldMap | undefined, dynamic: boolean, action: PerformanceAction): void => {
+  const checkAction = (scriptId: string, nodeId: string, map: WorldMap | undefined, action: PerformanceAction): void => {
     if (action.type === 'parallel') {
-      for (const child of action.actions) checkAction(scriptId, nodeId, map, dynamic, child);
+      for (const child of action.actions) checkAction(scriptId, nodeId, map, child);
       return;
     }
-    if (action.type !== 'appear') return;
-    if (!dynamic && map) {
-      if (action.x < 0 || action.x >= map.width || action.y < 0 || action.y >= map.height) {
-        sentinelHits.push(`${scriptId}/${nodeId} appear ${action.target} (${action.x},${action.y}) 超出 ${map.id}`);
-      }
-    } else if (isDynamicSentinel(action.x, action.y)) {
-      sentinelHits.push(`${scriptId}/${nodeId} dynamic appear ${action.target} (${action.x},${action.y})`);
+    if (action.type !== 'appear' || !map) return;
+    if (action.x < 0 || action.x >= map.width || action.y < 0 || action.y >= map.height) {
+      sentinelHits.push(`${scriptId}/${nodeId} appear ${action.target} (${action.x},${action.y}) 超出 ${map.id}`);
     }
   };
 
   for (const [scriptId, script] of Object.entries(campaign.scripts)) {
     let currentMap: WorldMap | undefined;
-    let dynamic = false;
     for (const node of script.nodes) {
-      if (node.stage) {
-        const next = checkStage(scriptId, node.id, node.stage);
-        currentMap = next.map;
-        dynamic = next.dynamic;
-      }
+      if (node.stage) currentMap = checkStage(scriptId, node.id, node.stage);
       for (const action of node.presentation) {
-        if (action.type === 'stage') {
-          const next = checkStage(scriptId, node.id, action);
-          currentMap = next.map;
-          dynamic = next.dynamic;
-        } else if (action.type !== 'dialogue' && action.type !== 'choice' && action.type !== 'quest-popup') {
-          checkAction(scriptId, node.id, currentMap, dynamic, action);
+        if (action.type === 'stage') currentMap = checkStage(scriptId, node.id, action);
+        else if (action.type !== 'dialogue' && action.type !== 'choice' && action.type !== 'quest-popup') {
+          checkAction(scriptId, node.id, currentMap, action);
         }
       }
     }
   }
-  assert.deepEqual(sentinelHits, [], `发现残留场外哨兵坐标：\n${sentinelHits.join('\n')}`);
+  assert.deepEqual(sentinelHits, [], `发现越界舞台坐标：\n${sentinelHits.join('\n')}`);
 });
 
 test('validateStoryPerformance rejects out-of-bounds static stage and appear coordinates (direct and parallel)', () => {

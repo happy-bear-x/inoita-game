@@ -318,6 +318,7 @@ test('all authored walks complete with actual Arcade collisions, including paral
   for (const script of Object.keys(campaign.scripts).filter(name => !name.includes(':'))) {
     const actions = storyScriptActions(campaign, script);
     let f: ReturnType<typeof fixture> | undefined;
+    let currentMap = '';
     const cast = new Map<string, ReturnType<ReturnType<typeof fixture>['add']>>();
     const unpositioned = new Set<string>();
     const flatten = (a: PerformanceAction): Exclude<PerformanceAction, { type: 'parallel' }>[] => a.type === 'parallel' ? a.actions.flatMap(flatten) : [a];
@@ -325,7 +326,7 @@ test('all authored walks complete with actual Arcade collisions, including paral
       if (action.type === 'dialogue' || action.type === 'choice' || action.type === 'quest-popup') continue;
       if (action.type === 'stage') {
         cast.clear(); unpositioned.clear();
-        if (action.mapFromWorld) { f = undefined; continue; }
+        currentMap = action.map;
         f = fixture(maps.get(action.map)!);
         const player = f.add(action, world.actors[campaign.start.actor], false); player.body.enable = action.playerVisible; cast.set('player', player);
         for (const member of action.cast) {
@@ -340,7 +341,7 @@ test('all authored walks complete with actual Arcade collisions, including paral
       for (const a of flatten(action)) {
         if (!('target' in a) || !a.target) continue;
         const entry = cast.get(a.target); if (!entry) continue;
-        if (a.type === 'appear') { assert.ok(f.navigation.canPlace(entry.actor.shape(), a, entry.actor), `${script}/${a.target} appear`); entry.body.reset(a.x, a.y); entry.body.updateFromGameObject(); entry.body.enable = true; unpositioned.delete(a.target); }
+        if (a.type === 'appear') { assert.ok(f.navigation.terrainFree(a), `${script}/${currentMap} ${a.target} appear (${a.x},${a.y})`); entry.body.reset(a.x, a.y); entry.body.updateFromGameObject(); entry.body.enable = true; unpositioned.delete(a.target); }
         if (a.type === 'show' && !unpositioned.has(a.target)) entry.body.enable = true;
         if (a.type === 'leave') entry.body.enable = false;
         if (a.type === 'walk') {
@@ -356,5 +357,5 @@ test('all authored walks complete with actual Arcade collisions, including paral
       for (const r of routes) { assert.equal(r.route.state, 'arrived', `${script}/${r.id}: ${r.route.error?.message}; ${JSON.stringify(r.entry.actor.position())} → ${JSON.stringify(r.route.destination)}; path ${JSON.stringify(f.navigation.path(r.entry.actor,r.route.destination))}; cast ${JSON.stringify([...cast].filter(([,e])=>e.actor.enabled()).map(([id,e])=>[id,e.actor.position()]))}`); r.entry.body.halt(); r.entry.body.setImmovable(true); }
     }
   }
-  assert.equal(walks, 884);
+  assert.equal(walks, 1277);
 });

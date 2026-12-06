@@ -1,0 +1,53 @@
+#!/usr/bin/env node
+/**
+ * 舞台地图审计：逐个剧本核对舞台是否写死具体地图，并收集全部静态走位错误。
+ * 迁移期间用它拿到全量清单，不再靠 validate:content 每次只报第一条。
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import type { WorldMap } from '../src/domain/content.ts';
+import type { PerformanceAction } from '../src/domain/story-performance.ts';
+import { parseCampaign, parseMap, parseWorld } from '../src/application/content-validation.ts';
+import { validateStoryPerformance } from '../src/application/story-performance-validation.ts';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (relative: string): unknown =>
+  JSON.parse(fs.readFileSync(path.join(ROOT, 'public', relative), 'utf8'));
+
+const campaign = parseCampaign(read('content/campaign.json'));
+const world = parseWorld(read('content/world.json'));
+const maps = new Map<string, WorldMap>();
+for (const reference of world.maps) {
+  const map = parseMap(read(reference.file));
+  maps.set(map.id, map);
+}
+
+const errors: Error[] = [];
+validateStoryPerformance(world, campaign, maps, undefined, error => errors.push(error));
+
+let stages = 0, missingMap = 0;
+for (const script of Object.values(campaign.scripts)) {
+  for (const node of script.nodes) {
+    const actions: { map?: string }[] = [
+      ...(node.stage ? [node.stage] : []),
+      ...node.presentation.filter((action): action is Extract<PerformanceAction, { type: 'stage' }> => action.type === 'stage'),
+    ];
+    for (const action of actions) {
+      stages++;
+      if (!action.map) missingMap++;
+    }
+  }
+}
+
+const raw = fs.readFileSync(path.join(ROOT, 'public', 'content', 'campaign.json'), 'utf8');
+const dynamicMarkers = (raw.match(/"mapFromWorld"/g) ?? []).length;
+console.log(`舞台动作 ${stages} 个，缺地图 ${missingMap} 个，残留 mapFromWorld ${dynamicMarkers} 处`);
+if (!errors.length && !missingMap && !dynamicMarkers) {
+  console.log('舞台地图审计通过');
+  process.exitCode = 0;
+} else {
+  for (const error of errors) console.error(`- ${error.message}`);
+  process.exitCode = 1;
+}

@@ -20,8 +20,7 @@ export function createStoryPresentationPorts(params: {
     let fastStage: StoryStageSnapshot | undefined;
     const makeFastStage = (declaration: StoryStage): StoryStageSnapshot => {
       const loc = session.storyWorld.currentLocation;
-      const fallbackMap = fastStage?.map ?? loc?.map ?? content.campaign.start.map;
-      const map = declaration.mapFromWorld ? fallbackMap : declaration.map;
+      const map = declaration.map;
       const inheritSource = fastStage?.map === map ? fastStage : loc?.map === map ? loc : undefined;
       const x = declaration.retainPlayerPosition && inheritSource ? inheritSource.x : declaration.x;
       const y = declaration.retainPlayerPosition && inheritSource ? inheritSource.y : declaration.y;
@@ -146,7 +145,7 @@ export function createStoryPresentationPorts(params: {
 
   const captureScene = (declaration?: StoryStage): SceneSnapshot => {
     const location = session.storyWorld.currentLocation ?? { ...content.campaign.start, facing: 'south' as const };
-    const mapId = declaration && !declaration.mapFromWorld ? declaration.map : location.map;
+    const mapId = declaration ? declaration.map : location.map;
     const map = content.maps.get(mapId);
     assert.ok(map, `舞台地图不存在：${mapId}`);
     const player = mapId === location.map ? location : declaration!;
@@ -160,8 +159,8 @@ export function createStoryPresentationPorts(params: {
 
   const resolveStage = (declaration: StoryStage): StoryStageSnapshot => {
     remember();
-    const sameMap = stage && (declaration.mapFromWorld || declaration.map === stage.map) && !declaration.resetActors;
-    const mapId = declaration.mapFromWorld ? stage?.map ?? session.storyWorld.currentLocation?.map ?? content.campaign.start.map : declaration.map;
+    const sameMap = stage && declaration.map === stage.map && !declaration.resetActors;
+    const mapId = declaration.map;
     const scene = sameMap
       ? stage!.scene
       : !declaration.resetActors && scenes.has(mapId)

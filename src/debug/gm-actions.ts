@@ -259,34 +259,9 @@ function installQuestReady(session: Session, quest: CampaignQuest): void {
   session.questBook.installTrustedState(snapshot);
 }
 
-/** 事件脚本里第一张舞台的明确地图；只用于手动触发时给动态舞台兜底。 */
-function firstStageMap(campaign: Campaign, scriptName: string): string | undefined {
-  const nodes = new Map<string, StoryNode>();
-  for (const [name, script] of Object.entries(campaign.scripts)) {
-    for (const node of script.nodes) nodes.set(`${name}\u0000${node.id}`, node);
-  }
-  const seen = new Set<string>();
-  const stack = [{ script: scriptName, node: campaign.scripts[scriptName]!.entry }];
-  while (stack.length) {
-    const current = stack.pop()!;
-    const key = `${current.script}\u0000${current.node}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const node = nodes.get(key);
-    if (!node) continue;
-    if (node.stage?.map) return node.stage.map;
-    for (const action of node.presentation) if (action.type === 'stage') return action.map;
-    for (const target of storyExitTargets(node.exit)) {
-      if (campaign.scripts[target.script]) stack.push(target);
-    }
-  }
-  return undefined;
-}
-
 /**
  * 把任务推到正常剧情会到达的状态，并显式播放它的事件。
- * 事件地图优先用事件本身的触发地图，其次用脚本第一张舞台写明的具体地图；
- * 这样手动触发不会把依赖“当前地图”的演出留在地下城/旧图。
+ * 每张舞台都写明具体地图，手动触发与自然触发播放同一张图。
  */
 function armReadyStoryEvent(
   session: Session, campaign: Campaign, director: StoryDirector, quest: CampaignQuest,
@@ -312,8 +287,7 @@ function armReadyStoryEvent(
     event = findCompletion() ?? findReadyEvent();
   }
   if (!event) return false;
-  const mapOverride = event.map ?? firstStageMap(campaign, event.script);
-  void director.trigger({ id: event.id, script: event.script }, mapOverride)
+  void director.trigger({ id: event.id, script: event.script })
     .catch(error => console.error('GM 完成任务剧情触发失败', error));
   return true;
 }

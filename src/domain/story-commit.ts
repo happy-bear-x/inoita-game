@@ -65,7 +65,7 @@ export function storyCommitCommands(commit: StoryNodeCommit, world: StoryWorldSt
     });
   }
   commands.unshift(...bindings);
-  // 从主角真实站位起步不阻止收尾写回；演出动过位置时仍要把最终帧写回。
+  // 保留主角位的演出只借用舞台画面，不把正式世界的主角传送到演出地图。
   const startsAtPlayerPosition = stage?.retainPlayerPosition === true;
   const performed = commit.stage;
   const referenceLocation = options?.baselineLocation ?? world.currentLocation;
@@ -73,7 +73,8 @@ export function storyCommitCommands(commit: StoryNodeCommit, world: StoryWorldSt
     performed.x !== referenceLocation.x || performed.y !== referenceLocation.y ||
     performed.facing !== referenceLocation.facing);
   const handingBack = run?.status === 'completed' || run?.status === 'waiting';
-  if (handingBack && stage && !explicitTravel && (!startsAtPlayerPosition || moved))
+  const sameMapAsWorld = !referenceLocation || !stage || stage.map === referenceLocation.map;
+  if (handingBack && stage && !explicitTravel && moved && (!startsAtPlayerPosition || sameMapAsWorld))
     commands.push({ type: 'travel', destination: { map: stage.map, x: stage.x, y: stage.y, facing: stage.facing } });
   // 原版 `EVTSYSTEM_SetState` 在常规剧情演出中将受控人归还主角（主角倒地时先以 10% 生命复苏）。
   if (handingBack && stage && options?.controlledMemberId && options.controlledMemberId !== 'player'

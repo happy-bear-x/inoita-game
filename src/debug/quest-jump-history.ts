@@ -1,5 +1,4 @@
 import type { Campaign } from '../domain/campaign.ts';
-import type { TravelDestination } from '../domain/content.ts';
 import { deriveQuestJumpHistory, type DerivedHistory, type QuestJumpMode } from './quest-jump-derivation.ts';
 
 /**
@@ -13,8 +12,7 @@ export function questJumpHistory(campaign: Campaign, id: string, mode: QuestJump
 }
 
 /** 接取演出可能先把镜头切到另一张图。按那一幕的出场名单找角色在该图的正式摆放。 */
-export function prepareIntakeCast(campaign: Campaign, script: string, destination: TravelDestination | undefined,
-  history: DerivedHistory): void {
+export function prepareIntakeCast(campaign: Campaign, script: string, history: DerivedHistory): void {
   const sources = [...history.world, ...history.intakeCommands].reverse();
   const placed = new Set<string>();
   for (const node of campaign.scripts[script].nodes) {
@@ -22,7 +20,7 @@ export function prepareIntakeCast(campaign: Campaign, script: string, destinatio
     if (node.stage) stages.unshift(node.stage);
     for (const stage of stages) for (const actor of stage.cast) {
       if (actor.memberId || actor.enemyId) continue;
-      const map = stage.mapFromWorld ? destination?.map : stage.map;
+      const map = stage.map;
       const source = sources.find(action => action.type === 'world' && action.command.kind === 'place'
         && action.command.entity.map === map && (actor.worldEntityId ? action.command.entity.id === actor.worldEntityId
           : actor.characterId && action.command.entity.characterId === actor.characterId));

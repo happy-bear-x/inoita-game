@@ -52,7 +52,7 @@ export function playthrough(saved?:SessionState){
   };
   const capture=(declaration?:StoryStage):SceneSnapshot=>{
     const location=session.storyWorld.currentLocation!;
-    const map=declaration&&!declaration.mapFromWorld?declaration.map:location.map;
+    const map=declaration?declaration.map:location.map;
     const player=map===location.map?location:declaration!;
     return prepareSceneVisit({session,campaign,world,battleCatalog:battle,drops,springs},maps.get(map)!,
       {id:'player',ref:{source:'party',memberId:'player'},actor:campaign.start.actor,x:player.x,y:player.y,facing:player.facing,visible:true},()=>0.5);
@@ -60,8 +60,8 @@ export function playthrough(saved?:SessionState){
   const stageMaps: string[]=[];
   const resolve=(declaration:StoryStage):StoryStageSnapshot=>{
     remember();
-    const sameMap=stage&&(declaration.mapFromWorld||declaration.map===stage.map)&&!declaration.resetActors;
-    const map=declaration.mapFromWorld?stage?.map??session.storyWorld.currentLocation!.map:declaration.map;
+    const sameMap=stage&&declaration.map===stage.map&&!declaration.resetActors;
+    const map=declaration.map;
     stageMaps.push(map);
     const scene=sameMap?stage!.scene:!declaration.resetActors&&scenes.has(map)?scenes.get(map)!:capture(declaration);
     if(!committedScenes.has(map)||declaration.resetActors)committedScenes.set(map,structuredClone(scene));

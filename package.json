@@ -52,7 +52,8 @@
     "update:key": "node tools/update-key.ts",
     "verify:update": "node tools/verify-update.ts",
     "test:standalone": "node tests/standalone.mjs",
-    "test:content-build": "node tests/content-build-smoke.mjs"
+    "test:content-build": "node tests/content-build-smoke.mjs",
+    "audit:stage-maps": "node tools/audit-stage-maps.ts"
   },
   "engines": {
     "node": ">=24"

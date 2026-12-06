@@ -495,11 +495,11 @@ test('parallel walks settle as one placement group after every actor arrives', a
   assert.deepEqual([position('saint').x, position('saint').y], [120, 130]);
 });
 
-test('a deferred mapFromWorld first stage draws its map only once', async () => {
+test('a deferred first stage draws its map only once', async () => {
   const run = harness(), signal = new AbortController().signal;
   await run.presenter.begin(signal, undefined, undefined, true);
   assert.equal(run.rendered(), 0, '延后的首幕不在 begin 里建图');
-  await run.presenter.execute({ type: 'stage', mapFromWorld: true, map: 'home', x: 10, y: 20,
+  await run.presenter.execute({ type: 'stage', map: 'home', x: 10, y: 20,
     facing: 'south', playerVisible: true, cast: [] }, { signal, skipSignal: signal });
   assert.equal(run.rendered(), 1);
   assert.deepEqual(run.audioMaps(), ['home'], '同一张图只切一次音乐');
@@ -644,16 +644,6 @@ test('an off-stage actor is not pointed at: camera and pose do nothing when the 
   assert.deepEqual([camera.scrollX, camera.scrollY], [before.x, before.y], '镜头停在原处，没有摇到场外');
 });
 
-test('a current-map performance never loads its preview map or restarts the formal world',async()=>{
-  const run=harness(),signal=new AbortController().signal;
-  await run.presenter.begin(signal);
-  await run.presenter.execute({type:'stage',map:'preview',mapFromWorld:true,x:70,y:90,facing:'east',playerVisible:true,cast:[]},
-    {signal,skipSignal:signal});
-  assert.equal(run.stage.map!.id,'home');
-  assert.deepEqual([run.stage.player!.container.x,run.stage.player!.container.y],[70,90]);
-  assert.equal(run.world.map!.id,'home');
-  assert.equal(run.presenter.getStageState()!.mapFromWorld,undefined);
-});
 
 test('an emote is not drawn for a character that is not on screen', async () => {
   const run = harness(), signal = new AbortController().signal;
@@ -939,14 +929,14 @@ for(const skip of [false,true]){
   });
 }
 
-test('a dynamic stage keeps its walk fallback after rebuilding from a snapshot', async () => {
+test('a stage keeps its walk fallback after rebuilding from a snapshot', async () => {
   const map = openStageMap('home');
   map.blocked[5 * map.columns + 5] = true;
   const hero = { ...appearance, collision: { x: -8, y: -8, width: 16, height: 16 } };
   const run = harness(map, hero);
   const signal = new AbortController().signal, playback = { signal, skipSignal: signal };
   await run.presenter.begin(signal);
-  await run.presenter.execute({ type: 'stage', mapFromWorld: true, map: 'home', x: 10, y: 20,
+  await run.presenter.execute({ type: 'stage', map: 'home', x: 10, y: 20,
     facing: 'south', playerVisible: true, cast: [] }, playback);
   const checkpoint = run.presenter.captureStage()!;
   await run.presenter.execute(checkpoint, playback);
@@ -970,7 +960,7 @@ test('appear repaired out of a blocked cell resolves the same walk destination w
   map.blocked[2 * map.columns + 2] = true;
   for (let row = 0; row < map.rows; row++) map.blocked[row * map.columns + 10] = true;
   const hero = { ...appearance, collision: { x: -8, y: -8, width: 16, height: 16 } };
-  const stage: StoryStage = { type: 'stage', mapFromWorld: true, map: 'home', x: 10, y: 20,
+  const stage: StoryStage = { type: 'stage', map: 'home', x: 10, y: 20,
     facing: 'south', playerVisible: true, cast: [] };
   const appear = { type: 'appear' as const, target: 'player', x: 40, y: 40, facing: 'south' as const };
   const walk = { type: 'walk' as const, target: 'player', x: 200, y: 40, speedPxPerSecond: 100 };
@@ -1238,7 +1228,7 @@ test('normal and skipped town pose commands persist across scenes and reset on t
     assert.equal(run.presenter.captureStage()!.scene.actors.find(actor => actor.id === 'player')!.townPose, true);
     assert.equal(run.rendered(), renderedBefore, '切换姿态不重建整张舞台');
     assert.equal(run.refreshed(), refreshedBefore + (skipped ? 0 : 1), skipped ? '跳过只改逻辑状态' : '正常播放只刷新主角外观');
-    await run.presenter.execute({ type: 'stage', map: 'home', mapFromWorld: true, x: 10, y: 20,
+    await run.presenter.execute({ type: 'stage', map: 'home', x: 10, y: 20,
       facing: 'south', playerVisible: true, cast: [] }, playback);
     assert.equal(run.presenter.captureStage()!.scene.actors.find(actor => actor.id === 'player')!.townPose, true);
     await run.presenter.execute({ type: 'town-pose', enabled: false }, playback);

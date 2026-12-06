@@ -391,7 +391,7 @@ export function planQuestStart(campaign: Campaign, session: Session, questId: st
   const accept = mode === 'available' ? intake : undefined;
   const destination = history.destination
     ?? resolveDestination(campaign, session, quest, accept, mode, history.stageMap, history.placements);
-  if (accept) prepareIntakeCast(campaign, accept.script, destination, history);
+  if (accept) prepareIntakeCast(campaign, accept.script, history);
   const conditionPatch = emptyPatch();
   conditionPatch.completedQuests = [...history.completedQuests];
   conditionPatch.completedEvents = [...history.completedEvents];

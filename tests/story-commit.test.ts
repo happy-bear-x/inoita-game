@@ -233,7 +233,7 @@ test('explicit create and a re-registered actor on another map preserve unrelate
 });
 
 for (const [scriptId, nodeId, entityId, expected] of [
-  ['event-145', 'scene-1', 'story-character-145-8', [488, 328]],
+  ['event-145', 'scene-1', 'story-character-145-8', [396, 300]],
   ['event-141', 'scene-5', 'story-character-npc-69', [136, 296]],
   ['event-141', 'scene-5', 'story-character-npc-70', [168, 296]],
 ] as const) test(`${scriptId}/${nodeId} commits each instance at its performed final position`, () => {

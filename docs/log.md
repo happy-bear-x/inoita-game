@@ -4,12 +4,14 @@
 
 ---
 
-## [2026-12-06] fix | 手动触发剧情把“当前地图”解析成具体地图
+## [2026-12-06] fix | 演出舞台全部写明具体地图
 
-- **剧情运行时与演出（`src/domain/story-runtime.ts`、`src/domain/story-director.ts`、`src/domain/story-presentation-driver.ts`）**：`StoryRun` 与 `StoryPlaybackContext` 增加 `mapOverride`，`StoryDirector.trigger` 可携带；演出驱动把本次运行第一张 `mapFromWorld` 舞台改写成具体地图，之后的真实切图仍跟随剧情命令。
-- **GM 完成任务（`src/debug/gm-actions.ts`）**：结算事件的地图优先取事件触发地图，其次取脚本第一张舞台声明的 `map`，然后显式触发事件；不再让动态舞台沿用玩家当前旧图。
-- **回归测试（`tests/gm-complete-current-quest.test.ts`）**：新增“从非目标地图完成净化石的守护灵”用例。修复前实际舞台是 `shadow-camp, shadow-camp`，修复后是 `mines-lowest-floor-22a46945`。`tests/helpers/story-playthrough.ts` 增加 `stageMaps` 记录。
-- 验证：`npm run typecheck`、`npm run lint:code`、`npm run lint:wiki` 通过；GM 相关 47 条、剧情/存档 136 条中 134 条通过，2 条既有失败在 `473dd34b` 同样存在，与本次无关。
+- **内容（`public/content/campaign.json`）**：710 张舞台都写死 `map`；删除 379 处 `mapFromWorld`，逐张核对并修正主角起点、演员落位和走位终点。`npm run audit:stage-maps` 统计为 0 缺失地图、0 残留旧标记、0 静态落位错误。
+- **运行时（`src/domain/story-runtime.ts`、`story-director.ts`、`story-presentation-driver.ts`、`src/rendering/story-presenter.ts`）**：删除 `mapOverride` 与动态舞台分支；舞台一律从声明地图准备，走位仍保留运行时可达点兜底。
+- **GM 完成任务（`src/debug/gm-actions.ts`）**：不再做地图覆盖，结算事件按自己写明的舞台播放；`firstStageMap` 兜底删除。
+- **审计工具（`tools/audit-stage-maps.ts`、`tools/audit-stage-context.ts`）**：按剧本逐张输出缺失地图、越界/阻挡落位、不可达走位和事件候选地图，供迁移与回归核对。
+- **测试与文档**：更新舞台、移动、提交、演员台账与任务跳转测试基线；同步 [story-and-quests.md](story-and-quests.md)、[debugging-and-diagnostics.md](debugging-and-diagnostics.md) 与 [audio-and-assets.md](audio-and-assets.md)。
+- 验证：`npm run validate:content`、`npm run audit:stage-maps`、`npm run typecheck`、`npm run lint:code` 通过；剧情/GM/跳转/存档批量单测 770 条中 767 条通过，3 条为既有或环境失败（2 条 `story-director-core` 在 `473dd34b` 同样失败，1 条特效图集缺 `flash.png` 需先跑 `npm run atlas:effects`）。487 单任务 E2E 231 组中 224 组通过，仍有 7 组剧情链路失败：`native-group-101`（希恩迪交互资格）、`129/132/149`（雪原北十字路到西十字路的路障连通）、`158/175`（封印石房间往返）。这些是剧情连通与交互资格问题，不是舞台地图静态校验错误；后续按剧情顺序单独处理。
 
 ---
 

@@ -218,7 +218,7 @@ export function resolveStoryScene(declaration: StoryStage, source: SceneSnapshot
     const player = scene.actors.find(actor => actor.id === 'player');
     if (player) delete player.townPose;
   }
-  const { mapFromWorld: _dynamic, resetActors: _reset, ...stage } = declaration;
+  const { resetActors: _reset, ...stage } = declaration;
   return syncStoryScene({ ...stage, map: scene.map, scene, bindings });
 }
 

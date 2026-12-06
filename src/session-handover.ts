@@ -143,7 +143,7 @@ export function installSessionRuntime(
       stepSignal.throwIfAborted();
       if (scene?.map) {
         const target = cursor ? nextStoryMap(campaign, cursor, scene.map.id)
-          : stage && !stage.mapFromWorld ? stage.map : undefined;
+          : stage ? stage.map : undefined;
         void scene.prefetchStoryEntry(target ?? scene.map.id, script, stepSignal);
       }
     },

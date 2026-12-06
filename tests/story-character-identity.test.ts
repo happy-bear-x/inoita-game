@@ -67,6 +67,6 @@ test('a stage inherits the position of the named character rather than the first
     {id:'north',characterId:'north',actor:'guard',x:40,y:24,facing:'south',visible:true},
     {id:'south',characterId:'south',actor:'guard',x:40,y:72,facing:'north',visible:true},
   ]};
-  const declaration:StoryStage={...current,mapFromWorld:true,cast:[{...current.cast[1],x:8,y:8,inheritPosition:true}]};
+  const declaration:StoryStage={...current,cast:[{...current.cast[1],x:8,y:8,inheritPosition:true}]};
   assert.equal(resolveStoryScene(declaration,stageSnapshot(current).scene).cast[0].y,72);
 });

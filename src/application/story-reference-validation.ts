@@ -140,7 +140,7 @@ export function validateStoryReferences(campaign: Campaign, world: WorldIndex, b
       encounter(node.exit.encounter);
     }
     const nodeStage = node.stage ?? node.presentation.find(action => action.type === 'stage');
-    const nodeStageMap = nodeStage && !nodeStage.mapFromWorld ? nodeStage.map : undefined;
+    const nodeStageMap = nodeStage?.map;
     if (nodeStageMap) for (const action of node.presentation) {
       if (action.type === 'appear' && action.worldEntityId) {
         checkEntityMap(action.worldEntityId, nodeStageMap, '出场实体跨越地图');

@@ -170,22 +170,21 @@ test('resource validation returns a called script cast to its caller', () => {
 });
 
 
-test('a current-scene declaration resolves to the live map and actor positions before saving',()=>{
+test('a concrete stage keeps its declared map while inheritPosition follows the live actor',()=>{
   const current={type:'stage' as const,map:'actual-battlefield',x:120,y:88,facing:'east' as const,playerVisible:true,
     cast:[{id:'world-elder',actor:'elder',x:60,y:40,facing:'west' as const,visible:true}]};
-  const declaration={type:'stage' as const,map:'preview-only',mapFromWorld:true,x:8,y:8,facing:'south' as const,
+  const declaration={type:'stage' as const,map:'actual-battlefield',x:8,y:8,facing:'south' as const,
     playerVisible:true,retainPlayerPosition:true,cast:[
       {id:'elder',actor:'elder',x:8,y:8,facing:'south' as const,visible:true,inheritPosition:true},
       {id:'absent',actor:'absent',x:8,y:8,facing:'south' as const,visible:true,inheritPosition:true},
       {id:'arrival',actor:'guard',x:200,y:72,facing:'north' as const,visible:true},
     ]};
   const stage=resolveStoryScene(declaration,stageSnapshot(current).scene);
-  assert.equal(stage.map,'actual-battlefield');assert.equal(stage.mapFromWorld,undefined);
+  assert.equal(stage.map,'actual-battlefield');
   assert.deepEqual([stage.x,stage.y,stage.facing],[120,88,'east']);
   assert.deepEqual([stage.cast[0].x,stage.cast[0].y,stage.cast[0].facing],[60,40,'west']);
   assert.equal(stage.cast[1].visible,false);
   assert.deepEqual([stage.cast[2].x,stage.cast[2].y],[200,72]);
-  assert.equal(declaration.mapFromWorld,true,'解析不能改变内容声明');
 });
 
 test('pending entrances flatten parallels and stop at the next stage', () => {

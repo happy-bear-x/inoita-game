@@ -15,7 +15,7 @@ type CastMember = {
   visible?: boolean;
   [key: string]: unknown;
 };
-type Stage = { map: string; mapFromWorld?: boolean; cast?: CastMember[] };
+type Stage = { map: string; cast?: CastMember[] };
 type CommandRecord = {
   type?: string;
   command?: { kind?: string; entity?: { id?: string; map?: string; characterId?: string } };
@@ -86,7 +86,6 @@ export function auditStoryActors(root = DEFAULT_ROOT) {
   const characterOnly: Row[] = [];
   const templates: Row[] = [];
   const explicitWorldRefs: Row[] = [];
-  const mapFromWorld = { stages: 0, casts: 0 };
   const ambiguous: Row[] = [];
 
   for (const row of castRows) {
@@ -102,8 +101,6 @@ export function auditStoryActors(root = DEFAULT_ROOT) {
       const homes = entityMaps.get(member.worldEntityId);
       if (homes && homes.size > 1 && !homes.has(stage.map)) ambiguous.push({ kind: 'world-ref-cross-map', script, node, map: stage.map, alias: member.id, worldEntityId: member.worldEntityId, homes: [...homes] });
     }
-    if (stage.mapFromWorld === true) { mapFromWorld.casts++; }
-    if (stage.mapFromWorld === true) continue;
     const map = maps.get(stage.map);
     if (!map) continue;
     if (member.memberId || member.enemyId) continue;
@@ -115,8 +112,6 @@ export function auditStoryActors(root = DEFAULT_ROOT) {
         : candidates.filter(entity => entity.actor === member.actor);
     if (matches.length > 1) ambiguous.push({ kind: 'cast-ambiguous', script, node, map: stage.map, alias: member.id, selector: member.characterId ?? member.actor, candidates: matches.map(entity => entity.id) });
   }
-  for (const row of stages) if (row.stage.mapFromWorld === true) mapFromWorld.stages++;
-
   const duplicatePlaceIds = [...placeMaps].filter(([, mapsForId]) => mapsForId.size > 1).map(([id, mapsForId]) => ({ id, maps: [...mapsForId] }));
   const duplicatePlaceCharacters = [...placeCharacters].filter(([, ids]) => ids.size > 1).map(([id, ids]) => ({ id, characterIds: [...ids] }));
   const prefix = (value: string) => value.startsWith('story-character-') ? 'story-character'
@@ -139,7 +134,6 @@ export function auditStoryActors(root = DEFAULT_ROOT) {
     },
     summary,
     selectors: selectorCounts,
-    mapFromWorld,
     identity: {
       multipleSelectors,
       characterOnly: characterOnly.length,
@@ -154,7 +148,7 @@ export function auditStoryActors(root = DEFAULT_ROOT) {
     },
     ambiguous,
   };
-  const identityBody = { schema: body.schema, summary: body.summary, selectors: body.selectors, mapFromWorld: body.mapFromWorld, identity: body.identity, places: body.places, ambiguous: body.ambiguous };
+  const identityBody = { schema: body.schema, summary: body.summary, selectors: body.selectors, identity: body.identity, places: body.places, ambiguous: body.ambiguous };
   return { ...body, reportHash: createHash('sha256').update(JSON.stringify(identityBody)).digest('hex') };
 }
 

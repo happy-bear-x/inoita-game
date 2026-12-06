@@ -21,7 +21,7 @@ interface ScriptValidationMember {
 }
 
 interface ScriptStageState {
-  dynamicMap: boolean;
+  retainPlayerPosition: boolean;
   map: string;
   camera?: { x: number; y: number };
   members: [string, ScriptValidationMember][];
@@ -34,7 +34,7 @@ interface ScriptValidationContext {
   readonly maps?: ReadonlyMap<string, WorldMap>;
   readonly audio?: Pick<AudioCatalog, 'music' | 'effects'>;
   mapId: string;
-  dynamicMap: boolean;
+  retainPlayerPosition: boolean;
   readonly cast: Map<string, ScriptValidationMember>;
   cameraFocus?: { x: number; y: number };
   readonly freshAppears: Map<string, { x: number; y: number; camera: { x: number; y: number } }>;
@@ -76,6 +76,7 @@ function validateCastPositions(ctx: ScriptValidationContext): void {
   }));
   for (const [id, actor] of ctx.participants) {
     const member = ctx.cast.get(id)!;
+    if (id === 'player' && ctx.retainPlayerPosition) continue;
     ensureScript(ctx, member.scenery || !member.visible || ctx.navigation.canPlace(actor.shape(), member, actor, placements),
       `人物落位被地形或其他人物阻挡 ${id} (${member.x},${member.y})`);
   }
@@ -105,7 +106,7 @@ function validateStageAction(ctx: ScriptValidationContext, action: Extract<Perfo
       && Number.isSafeInteger(action.curtain.color) && action.curtain.color >= 0 && action.curtain.color <= 0xffffff, '幕布状态无效');
   }
   ensureScript(ctx, ctx.world.maps.some(m => m.id === action.map), `地图缺失 ${action.map}`);
-  ctx.dynamicMap = action.mapFromWorld === true;
+  ctx.retainPlayerPosition = action.retainPlayerPosition === true;
   ctx.navigation = undefined;
   ctx.mapId = action.map;
   ctx.cast.clear();
@@ -123,7 +124,7 @@ function validateStageAction(ctx: ScriptValidationContext, action: Extract<Perfo
       ensureScript(ctx, ctx.world.actors[member.actor]?.clips[`idle-${facing}` as ClipName], `待机动画缺失 ${member.actor}/${facing}`);
     }
   }
-  if (!ctx.maps || ctx.dynamicMap) return;
+  if (!ctx.maps) return;
   const map = ctx.maps.get(ctx.mapId);
   ensureScript(ctx, map, `地图未载入 ${ctx.mapId}`);
   ensureScript(ctx, action.x >= 0 && action.x < map!.width && action.y >= 0 && action.y < map!.height,
@@ -199,7 +200,7 @@ function applyActionPosition(ctx: ScriptValidationContext, action: Exclude<Perfo
       unpositioned: action.type === 'appear' ? false : target.unpositioned,
     });
   }
-  if (action.type === 'appear' && !ctx.dynamicMap && ctx.cameraFocus) {
+  if (action.type === 'appear' && ctx.cameraFocus) {
     ctx.freshAppears.set(action.target, { x: action.x, y: action.y, camera: { ...ctx.cameraFocus } });
   }
   if (action.type === 'walk') {
@@ -260,12 +261,12 @@ function visitPerformanceAction(ctx: ScriptValidationContext, action: Performanc
       ensureScript(ctx, ctx.world.actors[target.actor].clips[`${pose}-${facing}` as ClipName], `动作缺失 ${target.actor}/${pose}-${facing}`);
     }
   }
-  if (action.type === 'appear' && ctx.maps && !ctx.dynamicMap) {
+  if (action.type === 'appear' && ctx.maps) {
     const map = ctx.maps.get(ctx.mapId)!;
     ensureScript(ctx, action.x >= 0 && action.x < map.width && action.y >= 0 && action.y < map.height,
       `人物出场坐标越界 ${action.target} (${action.x},${action.y})，地图 ${ctx.mapId} (${map.width}×${map.height})`);
   }
-  if (action.type === 'walk' && ctx.maps && !ctx.dynamicMap && !target.unpositioned) {
+  if (action.type === 'walk' && ctx.maps && !target.unpositioned) {
     const path = ctx.navigation!.path(ctx.participants.get(action.target)!, action);
     ensureScript(ctx, path, `道路不可达 ${action.target} (${target.x},${target.y}) → (${action.x},${action.y})`);
     const fresh = ctx.freshAppears.get(action.target);
@@ -283,7 +284,7 @@ function visitPerformanceAction(ctx: ScriptValidationContext, action: Performanc
 
 function captureScriptState(ctx: ScriptValidationContext): ScriptStageState {
   return {
-    dynamicMap: ctx.dynamicMap,
+    retainPlayerPosition: ctx.retainPlayerPosition,
     map: ctx.mapId,
     ...(ctx.cameraFocus ? { camera: { ...ctx.cameraFocus } } : {}),
     members: [...ctx.cast].map(([id, member]) => [id, { ...member }]),
@@ -291,7 +292,7 @@ function captureScriptState(ctx: ScriptValidationContext): ScriptStageState {
 }
 
 function restoreScriptState(ctx: ScriptValidationContext, state: ScriptStageState): void {
-  ctx.dynamicMap = state.dynamicMap;
+  ctx.retainPlayerPosition = state.retainPlayerPosition;
   ctx.mapId = state.map;
   ctx.cameraFocus = state.camera ? { ...state.camera } : undefined;
   ctx.freshAppears.clear();
@@ -299,7 +300,7 @@ function restoreScriptState(ctx: ScriptValidationContext, state: ScriptStageStat
   ctx.participants.clear();
   ctx.navigation = undefined;
   for (const [id, member] of state.members) ctx.cast.set(id, { ...member });
-  if (ctx.maps && ctx.cast.size && !ctx.dynamicMap) {
+  if (ctx.maps && ctx.cast.size) {
     const map = ctx.maps.get(ctx.mapId);
     ensureScript(ctx, map, `地图未载入 ${ctx.mapId}`);
     registerScriptParticipants(ctx, map!);
@@ -339,7 +340,7 @@ function validateScriptPerformance(
   maps?: ReadonlyMap<string, WorldMap>, audio?: Pick<AudioCatalog, 'music' | 'effects'>,
 ): void {
   const ctx: ScriptValidationContext = {
-    name, world, campaign, maps, audio, mapId: campaign.start.map, dynamicMap: false,
+    name, world, campaign, maps, audio, mapId: campaign.start.map, retainPlayerPosition: false,
     cast: new Map(), freshAppears: new Map(), participants: new Map(),
   };
   const pending: { reference: StoryNodeRef; state: ScriptStageState; stack: StoryNodeRef[] }[] = [
@@ -370,13 +371,22 @@ function validateScriptPerformance(
   }
 }
 
-/** 核对剧本引用与静态走位合法性。 */
-export function validateStoryPerformance(world: WorldIndex, campaign: Campaign, maps?: ReadonlyMap<string, WorldMap>, audio?: Pick<AudioCatalog, 'music' | 'effects'>): void {
+/** 核对剧本引用与静态走位合法性；传入 report 时收集全部剧本错误后继续。 */
+export function validateStoryPerformance(
+  world: WorldIndex, campaign: Campaign,
+  maps?: ReadonlyMap<string, WorldMap>, audio?: Pick<AudioCatalog, 'music' | 'effects'>,
+  report?: (error: Error) => void,
+): void {
   for (const event of campaign.events) {
     if (event.map && !world.maps.some(map => map.id === event.map)) throw new Error(`剧情事件地图缺失 ${event.map}`);
   }
   validateQuestTextMarkup(campaign.quests);
   for (const name of Object.keys(campaign.scripts)) {
-    validateScriptPerformance(name, world, campaign, maps, audio);
+    try {
+      validateScriptPerformance(name, world, campaign, maps, audio);
+    } catch (error) {
+      if (!report) throw error;
+      report(error instanceof Error ? error : new Error(String(error)));
+    }
   }
 }

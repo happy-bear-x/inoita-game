@@ -27,8 +27,6 @@ export interface StoryCastMember {
 
 export interface StoryStage extends TravelDestination {
   type: 'stage';
-  /** 未声明切图时沿用触发现场；map 仅供内容预览和资源检查。 */
-  mapFromWorld?: boolean;
   /** 原版切图重新加载本图角色，继承来源改用到达地图的世界投影。 */
   resetActors?: boolean;
   playerVisible: boolean;
