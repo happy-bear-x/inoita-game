@@ -233425,7 +233425,7 @@
           "presentation": [
             {
               "type": "stage",
-              "map": "sealed-room-east-eeb848fc",
+              "map": "sealed-room-south-52aee6b4",
               "x": 24,
               "y": 152,
               "facing": "south",
@@ -233538,7 +233538,7 @@
           "presentation": [
             {
               "type": "stage",
-              "map": "sealed-room-east-eeb848fc",
+              "map": "sealed-room-west-a0be4dae",
               "x": 24,
               "y": 152,
               "facing": "south",
@@ -233651,7 +233651,7 @@
           "presentation": [
             {
               "type": "stage",
-              "map": "sealed-room-east-eeb848fc",
+              "map": "sealed-room-north-83f01435",
               "x": 24,
               "y": 152,
               "facing": "south",
