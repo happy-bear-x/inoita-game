@@ -547,11 +547,11 @@ export class StoryDirector {
     return Promise.resolve(true);
   }
 
-  trigger(trigger: Pick<StoryTrigger, 'id' | 'script'> & Partial<StoryTrigger>): Promise<boolean> {
+  trigger(trigger: Pick<StoryTrigger, 'id' | 'script'> & Partial<StoryTrigger>, mapOverride?: string): Promise<boolean> {
     if (this.triggersHeld || this.busy || this.session.flags.has(trigger.id)) return Promise.resolve(false);
     const event = this.campaign.events.find(candidate => candidate.id === trigger.id);
-    if (event) return this.request(this.runtime.start(event.script, event.id));
-    return this.request(this.runtime.start(trigger.script)).then(played => {
+    if (event) return this.request(this.runtime.start(event.script, event.id, undefined, undefined, mapOverride));
+    return this.request(this.runtime.start(trigger.script, undefined, undefined, undefined, mapOverride)).then(played => {
       if (played) this.session.mark(trigger.id);
       return played;
     });

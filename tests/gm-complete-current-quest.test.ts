@@ -13,6 +13,22 @@ function gmFor(h: ReturnType<typeof playthrough>) {
   });
 }
 
+test('GM complete current quest resolves a world-relative stage to its declared map', async () => {
+  const h = playthrough();
+  try {
+    assert.equal(h.session.accept('quest-52'), true, '净化石的守护灵可接取');
+    assert.notEqual(h.session.storyWorld.currentLocation?.map, 'mines-lowest-floor-22a46945',
+      '玩家不在矿井，演出不能沿用当前地图');
+    const result = gmFor(h).completeCurrentQuest('quest-52');
+    assert.equal(result.ok, true, result.reason);
+    await h.idle();
+    assert.ok(h.stageMaps.includes('mines-lowest-floor-22a46945'),
+      `舞台应落在事件声明的矿井，实际：${h.stageMaps.join(', ')}`);
+  } finally {
+    h.director.dispose();
+  }
+});
+
 test('GM complete current quest triggers a completion event sourced from a region', async () => {
   const h = playthrough();
   try {

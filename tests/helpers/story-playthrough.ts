@@ -57,10 +57,12 @@ export function playthrough(saved?:SessionState){
     return prepareSceneVisit({session,campaign,world,battleCatalog:battle,drops,springs},maps.get(map)!,
       {id:'player',ref:{source:'party',memberId:'player'},actor:campaign.start.actor,x:player.x,y:player.y,facing:player.facing,visible:true},()=>0.5);
   };
+  const stageMaps: string[]=[];
   const resolve=(declaration:StoryStage):StoryStageSnapshot=>{
     remember();
     const sameMap=stage&&(declaration.mapFromWorld||declaration.map===stage.map)&&!declaration.resetActors;
     const map=declaration.mapFromWorld?stage?.map??session.storyWorld.currentLocation!.map:declaration.map;
+    stageMaps.push(map);
     const scene=sameMap?stage!.scene:!declaration.resetActors&&scenes.has(map)?scenes.get(map)!:capture(declaration);
     if(!committedScenes.has(map)||declaration.resetActors)committedScenes.set(map,structuredClone(scene));
     return resolveStoryScene(declaration,scene);
@@ -510,6 +512,6 @@ export function playthrough(saved?:SessionState){
     const handled=director.healthChanged(enemyId,snapshot.health,after,snapshot.maxHealth,{id:placed.key,map:map.id,x:placed.spawn.x,y:placed.spawn.y});
     roster.setEnemyHealth(placed.key,handled?Math.max(1,after):after,definition);await idle();return handled;
   };
-  return {session,director,region,travel,approach,talk,defeat,damage,wait,pickup,idle,landPlayer,entities,lines,popups,actions,frame:afterMovement,updateWorld,
+  return {session,director,region,travel,approach,talk,defeat,damage,wait,pickup,idle,landPlayer,entities,lines,popups,actions,stageMaps,frame:afterMovement,updateWorld,
     choices:(values:string[])=>{choiceQueue=values;}};
 }

@@ -246,9 +246,47 @@ function questCompletionEvents(campaign: Campaign): ReadonlyMap<string, StoryEve
   return result;
 }
 
+/** 把任务直接置为正常剧情会到达的就绪状态，不触发自动剧情；调用方负责显式播放结算事件。 */
+function installQuestReady(session: Session, quest: CampaignQuest): void {
+  const snapshot = session.questBook.captureState();
+  const entry = snapshot.quests.find(([id]) => id === quest.id);
+  if (!entry) return;
+  entry[1] = {
+    ...entry[1],
+    status: 'ready',
+    goals: Object.fromEntries(quest.goals.map(goal => [goal.id, goal.quantity])),
+  };
+  session.questBook.installTrustedState(snapshot);
+}
+
+/** 事件脚本里第一张舞台的明确地图；只用于手动触发时给动态舞台兜底。 */
+function firstStageMap(campaign: Campaign, scriptName: string): string | undefined {
+  const nodes = new Map<string, StoryNode>();
+  for (const [name, script] of Object.entries(campaign.scripts)) {
+    for (const node of script.nodes) nodes.set(`${name}\u0000${node.id}`, node);
+  }
+  const seen = new Set<string>();
+  const stack = [{ script: scriptName, node: campaign.scripts[scriptName]!.entry }];
+  while (stack.length) {
+    const current = stack.pop()!;
+    const key = `${current.script}\u0000${current.node}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const node = nodes.get(key);
+    if (!node) continue;
+    if (node.stage?.map) return node.stage.map;
+    for (const action of node.presentation) if (action.type === 'stage') return action.map;
+    for (const target of storyExitTargets(node.exit)) {
+      if (campaign.scripts[target.script]) stack.push(target);
+    }
+  }
+  return undefined;
+}
+
 /**
- * 把任务推到正常剧情会到达的状态，并确认有结算事件可接。
- * 返回 true 表示不要直接 script-complete，交给剧情导演继续播放。
+ * 把任务推到正常剧情会到达的状态，并显式播放它的事件。
+ * 事件地图优先用事件本身的触发地图，其次用脚本第一张舞台写明的具体地图；
+ * 这样手动触发不会把依赖“当前地图”的演出留在地下城/旧图。
  */
 function armReadyStoryEvent(
   session: Session, campaign: Campaign, director: StoryDirector, quest: CampaignQuest,
@@ -256,55 +294,27 @@ function armReadyStoryEvent(
   if (quest.completion === 'internal') return false;
   const state = session.questBook.state(quest.id);
   if (!state) return false;
-  const map = session.storyWorld.currentLocation?.map;
   const completedEvents = new Set(session.runtimeState.completedEvents);
-  const findCompletion = (): StoryEvent | undefined =>
-    (questCompletionEvents(campaign).get(quest.id) ?? []).find(candidate =>
-      storyConditionReferences(candidate.condition).quests.has(quest.id)
-      && (candidate.repeat || !completedEvents.has(candidate.id))
-      && (candidate.condition === undefined || session.evaluateCondition(candidate.condition))
-      && director.allowsAutomaticEvent(candidate));
-
-  const wasReady = state.status === 'ready';
-  let completion = findCompletion();
-  if (!completion && !wasReady) {
-    if (quest.completion === 'all') {
-      const snapshot = session.questBook.captureState();
-      const entry = snapshot.quests.find(([id]) => id === quest.id);
-      if (!entry) return false;
-      entry[1] = {
-        ...entry[1],
-        status: 'ready',
-        goals: Object.fromEntries(quest.goals.map(goal => [goal.id, goal.quantity])),
-      };
-      session.questBook.installTrustedState(snapshot);
-    } else {
-      session.applyStoryCommands([{
-        type: 'quest',
-        command: { type: 'script-ready', quest: quest.id, cycle: state.cycle },
-      }]);
-    }
-    session.emit();
-    completion = findCompletion();
-  }
-
-  if (completion && (completion.source !== 'quest' || (completion.map && map && completion.map !== map))) {
-    void director.trigger({ id: completion.id, script: completion.script })
-      .catch(error => console.error('GM 完成任务剧情触发失败', error));
-    return true;
-  }
-
-  const event = campaign.events.find(candidate =>
-    candidate.source === 'quest'
-    && storyConditionReferences(candidate.condition).quests.has(quest.id)
+  const eligible = (candidate: StoryEvent): boolean =>
+    storyConditionReferences(candidate.condition).quests.has(quest.id)
+    && !session.flags.has(candidate.id)
     && (candidate.repeat || !completedEvents.has(candidate.id))
-    && (!candidate.map || !map || candidate.map === map)
     && (candidate.condition === undefined || session.evaluateCondition(candidate.condition))
-    && director.allowsAutomaticEvent(candidate));
-  if (!event) return false;
-  if (wasReady) {
-    void director.notify('quest', quest.id).catch(error => console.error('GM 完成任务剧情触发失败', error));
+    && director.allowsAutomaticEvent(candidate);
+  const findCompletion = (): StoryEvent | undefined =>
+    (questCompletionEvents(campaign).get(quest.id) ?? []).find(eligible);
+  const findReadyEvent = (): StoryEvent | undefined =>
+    campaign.events.find(candidate => candidate.source === 'quest' && eligible(candidate));
+
+  let event = findCompletion() ?? findReadyEvent();
+  if (!event && state.status !== 'ready') {
+    installQuestReady(session, quest);
+    event = findCompletion() ?? findReadyEvent();
   }
+  if (!event) return false;
+  const mapOverride = event.map ?? firstStageMap(campaign, event.script);
+  void director.trigger({ id: event.id, script: event.script }, mapOverride)
+    .catch(error => console.error('GM 完成任务剧情触发失败', error));
   return true;
 }
 

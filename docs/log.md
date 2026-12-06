@@ -4,6 +4,15 @@
 
 ---
 
+## [2026-12-06] fix | 手动触发剧情把“当前地图”解析成具体地图
+
+- **剧情运行时与演出（`src/domain/story-runtime.ts`、`src/domain/story-director.ts`、`src/domain/story-presentation-driver.ts`）**：`StoryRun` 与 `StoryPlaybackContext` 增加 `mapOverride`，`StoryDirector.trigger` 可携带；演出驱动把本次运行第一张 `mapFromWorld` 舞台改写成具体地图，之后的真实切图仍跟随剧情命令。
+- **GM 完成任务（`src/debug/gm-actions.ts`）**：结算事件的地图优先取事件触发地图，其次取脚本第一张舞台声明的 `map`，然后显式触发事件；不再让动态舞台沿用玩家当前旧图。
+- **回归测试（`tests/gm-complete-current-quest.test.ts`）**：新增“从非目标地图完成净化石的守护灵”用例。修复前实际舞台是 `shadow-camp, shadow-camp`，修复后是 `mines-lowest-floor-22a46945`。`tests/helpers/story-playthrough.ts` 增加 `stageMaps` 记录。
+- 验证：`npm run typecheck`、`npm run lint:code`、`npm run lint:wiki` 通过；GM 相关 47 条、剧情/存档 136 条中 134 条通过，2 条既有失败在 `473dd34b` 同样存在，与本次无关。
+
+---
+
 ## [2026-12-06] fix | 调试完成任务覆盖区域结算事件并在无任务时跳到下一条主线
 
 - **GM 完成任务（`src/debug/gm-actions.ts`）**：按事件脚本反查会结算目标任务的事件（quest、region、near、choice 等来源都算）；先按当前任务状态找，找不到再把任务推进到正常剧情会到达的就绪状态。区域事件不再因为玩家不在触发地图而漏掉。
