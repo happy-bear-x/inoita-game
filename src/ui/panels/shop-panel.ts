@@ -9,7 +9,6 @@ import { INVENTORY_LABELS, INVENTORY_SIDE_FILTERS, matchesFilter, type Inventory
 import { cleanupLayout, shopLayout, type ShopLayout } from '../shop-layout.ts';
 import { TEXT_COLORS } from '../text-style.ts';
 import { BAG_DESCRIPTION_WIDTH, descriptionPanel, SIDE_FILTER_TEXT_SIZE } from '../bag-layout.ts';
-import { MENU_BODY_EXTRA_HEIGHT } from '../menu-layout.ts';
 import type { PlaceModal } from './modal-placement.ts';
 import type { MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
 import type { UiSurface, ScrollArea } from '../widgets.ts';
@@ -27,6 +26,7 @@ import {
 const SHELF_COLUMNS = 4;
 const SHELF_ROWS = 4;
 const SHELF_SLOTS = SHELF_COLUMNS * SHELF_ROWS;
+const BATCH_BAR = { offsetY: -44, height: 40, toggleWidth: 150, actionOffsetX: 158, cleanupWidth: 200 } as const;
 const CLEANUP_RARITIES = [
   { name: '白装', color: '#ffffff' },
   { name: '绿装', color: '#4eff00' },
@@ -450,7 +450,9 @@ export class ShopPanel {
     const toggleText = this.pageText.find(spec => spec.key === 'shop-batch-toggle');
     if (toggleText) toggleText.text = label;
     const bar = this.layout.bagFrame;
-    const width = bar.width - 158;
+    const barY = bar.y + BATCH_BAR.offsetY;
+    const actionX = bar.x + BATCH_BAR.actionOffsetX;
+    const width = bar.width - BATCH_BAR.actionOffsetX;
     this.pageText = this.pageText.filter(spec =>
       !spec.key.startsWith('shop-money-') && spec.key !== 'shop-batch-label'
       && spec.key !== 'shop-batch-sell' && spec.key !== 'cleanup-entry');
@@ -458,21 +460,21 @@ export class ShopPanel {
       this.cleanupEntryButton?.setVisible(false);
       this.moneyIcons.forEach(icon => icon.setVisible(false));
       if (!this.batchSellButton) {
-        this.batchSellButton = v.button('', bar.x + 158, bar.y - 44, width, 40, () => this.sellBatch(), { fontSize: 16, disabled: true }).setData('label', '出售选中');
+        this.batchSellButton = v.button('', actionX, barY, width, BATCH_BAR.height, () => this.sellBatch(), { fontSize: 16, disabled: true }).setData('label', '出售选中');
       }
       this.batchSellButton.setVisible(true);
       const plate = this.layout.money.plate;
       this.addPage('shop-batch-label', `合计 ${moneyText(0)}`, plate.x + plate.width / 2, plate.y + 2, 20, this.layout.money.color, .5, 0, { width: plate.width, align: 'center', wrap: 'word' });
-      this.buttonText('shop-batch-sell', '出售选中（0）', bar.x + 158, bar.y - 44, width, 40, 16);
+      this.buttonText('shop-batch-sell', '出售选中（0）', actionX, barY, width, BATCH_BAR.height, 16);
       this.updateBatchStats();
     } else {
       this.batchSellButton?.setVisible(false);
       if (!this.cleanupEntryButton) {
-        this.cleanupEntryButton = v.button('', bar.x + 158, bar.y - 44, 200, 40, () => this.enterCleanup(), {}).setData('label', '清理装备');
+        this.cleanupEntryButton = v.button('', actionX, barY, BATCH_BAR.cleanupWidth, BATCH_BAR.height, () => this.enterCleanup(), {}).setData('label', '清理装备');
         this.batchControls.push(this.cleanupEntryButton);
       }
       this.cleanupEntryButton.setVisible(true);
-      this.buttonText('cleanup-entry', '清理装备', bar.x + 158, bar.y - 44, 200, 40);
+      this.buttonText('cleanup-entry', '清理装备', actionX, barY, BATCH_BAR.cleanupWidth, BATCH_BAR.height);
       if (!this.moneyIcons.length) {
         this.moneyIcons = drawMoneyCounters(v, this.catalog.assets, this.layout.money, this.session.money, this.layout.money.x, this.layout.money.y, 'shop-money', this.pageText);
       } else {
@@ -807,7 +809,7 @@ export class ShopPanel {
       this.addPage('shop-category-name', catalog.categories[store.category!].name, category.name.x, category.name.y, 22, AREA_COLOR, .5, .5);
     }
     const shelfWidth = SHELF_COLUMNS * slot.stride - (slot.stride - slot.size);
-    const shelfHeight = SHELF_ROWS * slot.stride - (slot.stride - slot.size) + MENU_BODY_EXTRA_HEIGHT;
+    const shelfHeight = bag.height;
     this.shelfScroll = this.scrollAt(v, 'shop-shelf', shelf.x, shelf.y, shelfWidth, shelfHeight);
     this.renderShelf(v);
     this.bagScroll = this.scrollAt(v, 'shop-bag', bag.x, bag.y, bag.width, bag.height);
@@ -854,22 +856,24 @@ export class ShopPanel {
       this.cleanupNodes = v.root.list.filter(node => !before.has(node));
     }
     const batchBar = this.layout.bagFrame;
+    const barY = batchBar.y + BATCH_BAR.offsetY;
+    const actionX = batchBar.x + BATCH_BAR.actionOffsetX;
     const batchLabel = this.batch ? '退出批量' : '批量出售';
-    this.batchToggleButton = v.button('', batchBar.x, batchBar.y - 44, 150, 40, () => this.toggleBatch(), { fontSize: 16, selected: this.batch })
+    this.batchToggleButton = v.button('', batchBar.x, barY, BATCH_BAR.toggleWidth, BATCH_BAR.height, () => this.toggleBatch(), { fontSize: 16, selected: this.batch })
       .setData('label', batchLabel).setVisible(!this.selection && !this.cleaning);
     this.batchControls.push(this.batchToggleButton);
-    this.buttonText('shop-batch-toggle', batchLabel, batchBar.x, batchBar.y - 44, 150, 40, 16);
+    this.buttonText('shop-batch-toggle', batchLabel, batchBar.x, barY, BATCH_BAR.toggleWidth, BATCH_BAR.height, 16);
     if (!this.batch) {
-      this.cleanupEntryButton = v.button('', batchBar.x + 158, batchBar.y - 44, 200, 40, () => this.enterCleanup(), {})
+      this.cleanupEntryButton = v.button('', actionX, barY, BATCH_BAR.cleanupWidth, BATCH_BAR.height, () => this.enterCleanup(), {})
         .setData('label', '清理装备').setVisible(!this.selection && !this.cleaning);
       this.batchControls.push(this.cleanupEntryButton);
-      this.buttonText('cleanup-entry', '清理装备', batchBar.x + 158, batchBar.y - 44, 200, 40);
+      this.buttonText('cleanup-entry', '清理装备', actionX, barY, BATCH_BAR.cleanupWidth, BATCH_BAR.height);
     } else {
       const pickLabel = `出售选中（${batchItems.length}）`;
-      const width = batchBar.width - 158;
-      this.batchSellButton = v.button('', batchBar.x + 158, batchBar.y - 44, width, 40, () => this.sellBatch(), { fontSize: 16, disabled: !batchItems.length })
+      const width = batchBar.width - BATCH_BAR.actionOffsetX;
+      this.batchSellButton = v.button('', actionX, barY, width, BATCH_BAR.height, () => this.sellBatch(), { fontSize: 16, disabled: !batchItems.length })
         .setData('label', '出售选中').setVisible(!this.selection && !this.cleaning);
-      this.buttonText('shop-batch-sell', pickLabel, batchBar.x + 158, batchBar.y - 44, width, 40, 16);
+      this.buttonText('shop-batch-sell', pickLabel, actionX, barY, width, BATCH_BAR.height, 16);
     }
     if (this.selection) {
       if (this.selection.step === 'description') this.tradeModal.renderDescription(description ?? v, this.selection);

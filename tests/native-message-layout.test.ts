@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test, {after} from 'node:test';
+import { MENU_CANVAS_HEIGHT } from '../src/ui/menu-layout.ts';
 import { drawNativeMessage } from '../src/ui/panels/native-message.ts';
 import type { UiSurface } from '../src/ui/widgets.ts';
 import type { UiNode } from '../src/ui/dom/node.ts';
@@ -102,19 +103,19 @@ test('changing the frame and modal transform only repositions the band verticall
   assert.equal(coverage.width,1200/.9,'返回的覆盖范围按新画框宽度换算');
 });
 
-test('confirmation messages center and cap against a 624px in-game menu surface without overflowing',()=>{
-  const short=surface(70.4,40,48,624);
+test('confirmation messages center and cap against the in-game menu surface without overflowing',()=>{
+  const short=surface(70.4,40,48,MENU_CANVAS_HEIGHT);
   const shortBand=drawNativeMessage(short.view as unknown as UiSurface,{},'保存成功',()=>{});
   assert.equal(shortBand.height,48+150);
-  assert.equal(shortBand.top,(624-(48+150))/2,'624 高度菜单表面按 624 居中');
-  assert.ok(short.buttons.every(button=>button.y>0&&button.y+50<=624));
+  assert.equal(shortBand.top,(MENU_CANVAS_HEIGHT-(48+150))/2,'菜单表面按 MENU_CANVAS_HEIGHT 居中');
+  assert.ok(short.buttons.every(button=>button.y>0&&button.y+50<=MENU_CANVAS_HEIGHT));
 
-  const tall=surface(70.4,40,600,624);
+  const tall=surface(70.4,40,600,MENU_CANVAS_HEIGHT);
   const scrollService={scroll:(_name:string,x:number,y:number,width:number,height:number)=>tall.view.scroll(x,y,width,height)} as unknown as Parameters<typeof drawNativeMessage>[6];
   const tallBand=drawNativeMessage(tall.view as unknown as UiSurface,{},'很长的确认提示',()=>{},undefined,undefined,scrollService);
-  assert.equal(tallBand.height,624-120,'长提示按 624 表面高度减 120 封顶');
+  assert.equal(tallBand.height,MENU_CANVAS_HEIGHT-120,'长提示按菜单表面高度减 120 封顶');
   assert.equal(tallBand.top,60);
-  assert.ok(tallBand.top>=0&&tallBand.top+tallBand.height<=624);
+  assert.ok(tallBand.top>=0&&tallBand.top+tallBand.height<=MENU_CANVAS_HEIGHT);
   assert.equal(tall.scrolls.length,1);
-  assert.ok(tall.buttons.every(button=>button.y>0&&button.y+50<=624));
+  assert.ok(tall.buttons.every(button=>button.y>0&&button.y+50<=MENU_CANVAS_HEIGHT));
 });

@@ -1,7 +1,9 @@
 import { bagLayout } from './bag-layout.ts';
 import { MONEY, SLOT, SLOT_STRIDE } from './item-layout.ts';
-import { MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT } from './menu-layout.ts';
+import { MENU_BODY_HEIGHT } from './menu-layout.ts';
 import { TEXT_COLORS } from './text-style.ts';
+
+export const SHOP_DESCRIPTION_PRICE_RESERVE = 44;
 
 interface ShopRect { x: number; y: number; width: number; height: number }
 export interface ShopLayout {
@@ -104,7 +106,7 @@ export function shopLayout(classified: boolean): ShopLayout {
       plate: { x: leftFrame.x + 117, y: leftFrame.y + 41, width: 323, height: 34 },
       name: { x: leftFrame.x + 278, y: leftFrame.y + 58 },
     },
-    bag: { x: bagFrame.x + 34, y: bagFrame.y + 27, width: 323, height: 323 + MENU_BODY_EXTRA_HEIGHT, stride: SLOT_STRIDE, columns: 4 },
+    bag: { x: bagFrame.x + 34, y: bagFrame.y + 27, width: 323, height: bag.grid.height, stride: SLOT_STRIDE, columns: 4 },
     slot: { ...SLOT, stride: SLOT_STRIDE },
     badge: { x: 67, y: 47, color: TEXT_COLORS.white },
     money: {
@@ -116,10 +118,10 @@ export function shopLayout(classified: boolean): ShopLayout {
 }
 
 export const cleanupLayout = {
-  back: { x: 85, y: -102, width: 130, height: 44 }, sell: { x: 700, y: -102, width: 179, height: 44 },
-  summary: { x: 315, y: -80, width: 190 },
-  level: { x: 418, y: -102, width: 280, height: 44 },
-  minus: { x: 546, y: -102, width: 48, height: 44 }, plus: { x: 642, y: -102, width: 48, height: 44 },
-  levelValue: { x: 618, y: -80 },
+  back: { x: 85, y: -102, width: 112, height: 44 }, sell: { x: 710, y: -102, width: 169, height: 44 },
+  summary: { x: 306, y: -80, width: 210 },
+  level: { x: 416, y: -102, width: 284, height: 44 },
+  minus: { x: 544, y: -102, width: 52, height: 44 }, plus: { x: 648, y: -102, width: 52, height: 44 },
+  levelValue: { x: 622, y: -80 },
   qualities: { x: 484, y: -48, width: 73, height: 40, gap: 7 },
 };

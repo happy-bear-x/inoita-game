@@ -40,8 +40,6 @@ export const MENU_TABS: readonly [StoryMenuPage, string][] = [
   ['system', '系统'],
 ];
 
-export { CONTENT_ORIGIN };
-
 export interface StoryUiOverlayHost {
   readonly app: StoryUIContext;
   readonly page: StoryMenuPage;
@@ -119,7 +117,11 @@ export class StoryUiOverlayController {
       pages.settingsPage?.renderText(writer);
       this.renderNoticeText(writer);
     });
-    menuText.register('system', writer => this.renderSystemText(writer));
+    menuText.register('system', writer => {
+      this.renderTabsText(writer);
+      pages.systemPage?.renderText(writer);
+      this.renderNoticeText(writer);
+    });
     menuText.register('save', writer => this.renderSaveText(writer));
     menuText.register('load', writer => this.renderSaveText(writer));
     menuText.register('status', writer => {
@@ -227,7 +229,7 @@ export class StoryUiOverlayController {
   }
 
   menuTextPoint(x: number, y: number): { x: number; y: number; scale: number } {
-    const fullPage = this.host.page === 'system' || this.host.page === 'save' || this.host.page === 'load';
+    const fullPage = this.host.page === 'save' || this.host.page === 'load';
     const target = fullPage ? this.host.surfaces.surface : this.host.surfaces.body;
     return target ? surfaceScreenPoint(target, x, y) : { x, y, scale: 1 };
   }
@@ -277,7 +279,7 @@ export class StoryUiOverlayController {
       text: this.notice,
       x: fullPage ? MENU_CANVAS_WIDTH / 2 : MENU_CANVAS_WIDTH / 2 - CONTENT_ORIGIN.x,
       y: fullPage ? MENU_CHROME.noticeY : MENU_CHROME.noticeY - CONTENT_ORIGIN.y,
-      style: { size: 18, color: GOLD, anchorX: .5, anchorY: 0, width: 880, align: 'center' },
+      style: { size: 16, color: GOLD, anchorX: .5, anchorY: 0, width: 880, align: 'center' },
     });
   }
 
@@ -310,18 +312,6 @@ export class StoryUiOverlayController {
         wrap: spec.width ? 'word' : undefined,
       },
     };
-  }
-
-  renderSystemText(writer: MenuTextWriter): void {
-    MENU_TABS.forEach(([, label], index) => writer.add({
-      key: `tab-${index}`,
-      text: label,
-      x: MENU_CHROME.tabStartX + index * MENU_CHROME.tabStrideX + MENU_CHROME.tabWidth / 2,
-      y: MENU_CHROME.tabY + MENU_CHROME.tabLabelOffsetY,
-      style: { size: MENU_CHROME.tabLabelSize, color: GOLD, anchorX: .5, anchorY: 0 },
-    }));
-    this.host.pages.systemPage?.renderText(writer);
-    this.renderNoticeText(writer, true);
   }
 
   renderSaveText(writer: MenuTextWriter): void {
@@ -387,7 +377,7 @@ export class StoryUiOverlayController {
     const h = this.host;
     this.beginModal(MENU_CANVAS_WIDTH, MENU_CANVAS_HEIGHT);
     this.noticeTextSpecs = [];
-    const fullPage = h.page === 'system' || h.page === 'save' || h.page === 'load';
+    const fullPage = h.page === 'save' || h.page === 'load';
     const writer: MenuTextWriter = {
       add: spec => this.noticeTextSpecs.push(fullPage ? this.modalSurfaceTextSpec(spec) : this.modalTextSpec(spec)),
     };

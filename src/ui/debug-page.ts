@@ -4,7 +4,7 @@ import type { QuestStartPlan } from '../debug/quest-jump.ts';
 import type { ItemInstance } from '../domain/items.ts';
 import { DEFAULT_EQUIPMENT_GRADE } from '../domain/item-stats.ts';
 import type { Session } from '../domain/session.ts';
-import { BAG_DESCRIPTION_WIDTH, descriptionActionLayout, descriptionPanel } from './bag-layout.ts';
+import { BAG_DESCRIPTION_WIDTH, descriptionPanel } from './bag-layout.ts';
 import type { MenuTextLayer, MenuTextSpec, MenuTextWriter } from './dom/menu-text.ts';
 import { itemDescriptionBody } from './item-detail-lines.ts';
 import {
@@ -14,11 +14,11 @@ import {
   drawDescriptionRows,
   drawDescriptionTitle,
 } from './panels/description-panel.ts';
-import { GmPanel } from './panels/gm-panel.ts';
+import { GM_MONEY_BAR_Y, GmPanel } from './panels/gm-panel.ts';
 import type { StoryMenuPage } from './story-ui-signature.ts';
 import type { ScrollArea, UiSurface } from './widgets.ts';
 
-const GM_ITEM_DETAIL_HEIGHT = 446;
+const GM_ITEM_DETAIL_HEIGHT = GM_MONEY_BAR_Y;
 
 type DescriptionMember = Parameters<typeof itemDescriptionBody>[0]['member'];
 
@@ -214,10 +214,7 @@ export class DebugPage {
       gemNames: entry.gems.map(id => catalog.items[id]?.name),
       skill: entry.skill ? catalog.skillDescriptions?.[entry.skill] : undefined,
     });
-    const baseScrollHeight = Math.min(
-      descriptionActionLayout(panel.width, 0).scrollHeight,
-      panelHeight - panel.scroll.y - 16,
-    );
+    const baseScrollHeight = panelHeight - panel.scroll.y - 16;
     const titleOverflow = descriptionTitleOverflow(v, body.title, panel.width, panel.title.y, panel.scroll.y, baseScrollHeight);
     const scrollX = left + panel.scroll.x;
     const scrollY = top + panel.scroll.y + titleOverflow;

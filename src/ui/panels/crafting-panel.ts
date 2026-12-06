@@ -11,7 +11,7 @@ import type { ChaosTier } from '../../domain/chaos-equipment.ts';
 import type { MenuPanels } from '../../domain/menu-panels.ts';
 import { inventoryView, INVENTORY_SIDE_FILTERS, INVENTORY_LABELS, type InventoryView } from '../../domain/inventory.ts';
 import { bagLayout } from '../bag-layout.ts';
-import { MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT, MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from '../menu-layout.ts';
+import { MENU_BODY_HEIGHT, MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from '../menu-layout.ts';
 import { TEXT_COLORS } from '../text-style.ts';
 import { moneyText, splitMoney } from '../../domain/money.ts';
 import { drawNativeMessage, type NativeMessageBand } from './native-message.ts';
@@ -29,6 +29,9 @@ interface CraftingTextTarget {
 
 interface CraftingDrop { object: UiNode | UiImage; entry?: string; view?: InventoryView; cell?: number; craft?: boolean }
 type Confirmation = { kind: 'chaos'; quote: CraftingQuote } | { kind: 'recipe'; quote: RecipeQuote } | { kind: 'socket'; quote: SocketQuote };
+
+const CONFIRM_BUTTON_Y = MENU_BODY_HEIGHT - 95;
+const RECIPE_LIST_HEIGHT = MENU_BODY_HEIGHT - 84;
 
 export class CraftingPanel {
   readonly crafting: EquipmentCrafting; readonly panels: MenuPanels; private readonly grades: ShopCatalog['grades'];
@@ -200,9 +203,8 @@ export class CraftingPanel {
           { width: 380, align: 'center', wrap: 'word' });
         return;
       }
-      const recipeListHeight = 347 + MENU_BODY_EXTRA_HEIGHT;
-      const scroll = this.scrollAt('craft-recipes', 34, 26, 412, recipeListHeight); this.recipeScroll = scroll;
-      const clip = { top: 26, bottom: 26 + recipeListHeight };
+      const scroll = this.scrollAt('craft-recipes', 34, 26, 412, RECIPE_LIST_HEIGHT); this.recipeScroll = scroll;
+      const clip = { top: 26, bottom: 26 + RECIPE_LIST_HEIGHT };
       for (const [index, entry] of recipes.entries()) {
         const y = index * 44, definition = bag.catalog.items[entry.recipe.result];
         const button = v.button('', 0, y, 390, 40, () => this.selectRecipe(entry.id), { bare: true, parent: scroll.content, guard: scroll.guard }).setData('label', entry.recipe.name);
@@ -233,8 +235,8 @@ export class CraftingPanel {
     }
     this.addText('craft-recipe-cost', `合成费 ${moneyText(recipe.cost)}`, 241, 352, 18, TEXT_COLORS.white, .5, 0,
       { width: 300, align: 'center', wrap: 'word' });
-    v.button('', 139, 396, 205, 62, () => this.beginRecipe()).setData('label', '组合');
-    this.buttonText('craft-recipe-confirm', '组合', 139, 396, 205, 62);
+    v.button('', 139, CONFIRM_BUTTON_Y, 205, 62, () => this.beginRecipe()).setData('label', '组合');
+    this.buttonText('craft-recipe-confirm', '组合', 139, CONFIRM_BUTTON_Y, 205, 62);
   }
   private renderChaos(v: UiSurface): void {
     const { session, catalog } = this.crafting, bag = session.bag, assets = this.panels.assets, op = catalog.operations[this.tier];
@@ -265,8 +267,8 @@ export class CraftingPanel {
       const x = 82 + index * 103; v.image(assets[`craft-money-${unit}`], x, 326, 44, 40);
       this.addText(`craft-chaos-money-${unit}`, String(coins[unit]), x + 44, 332, 20, TEXT_COLORS.white);
     }
-    v.button('', 139, 396, 205, 62, () => this.begin()).setData('label', '组合');
-    this.buttonText('craft-chaos-confirm', '组合', 139, 396, 205, 62);
+    v.button('', 139, CONFIRM_BUTTON_Y, 205, 62, () => this.begin()).setData('label', '组合');
+    this.buttonText('craft-chaos-confirm', '组合', 139, CONFIRM_BUTTON_Y, 205, 62);
   }
 
   private renderSocket(v: UiSurface): void {
@@ -295,8 +297,8 @@ export class CraftingPanel {
       const x = 82 + index * 103; v.image(assets[`craft-money-${unit}`], x, 330, 44, 40);
       this.addText(`craft-socket-money-${unit}`, String(coins[unit]), x + 44, 336, 20, TEXT_COLORS.white);
     }
-    v.button('', 139, 396, 205, 62, () => this.begin(), { disabled: atLimit }).setData('label', '开孔');
-    this.buttonText('craft-socket-confirm', '开孔', 139, 396, 205, 62);
+    v.button('', 139, CONFIRM_BUTTON_Y, 205, 62, () => this.begin(), { disabled: atLimit }).setData('label', '开孔');
+    this.buttonText('craft-socket-confirm', '开孔', 139, CONFIRM_BUTTON_Y, 205, 62);
   }
   private renderBagCells(v: UiSurface, scroll: ScrollArea, startDrag: (pointer: UiPointer, entry: string, scroll: ScrollArea) => void): void {
     const bag = this.crafting.session.bag, assets = this.panels.assets, layout = bagLayout(), cells = layout.grid;

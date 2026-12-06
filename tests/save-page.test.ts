@@ -419,7 +419,7 @@ test('TitleMenuController 在场景暂停期间删除存档落盘完成不会造
         button: node,
         border() {},
         frame() {},
-        scroll() { return { scrollTop: 0, content: { list: [], add() {}, remove() {}, removeAll() {} }, setHeight() {}, layout() {}, destroy() {} }; },
+        scroll(x: number, y: number, width: number, height: number) { return { x, y, width, height, scrollTop: 0, content: { list: [], add() {}, remove() {}, removeAll() {} }, setHeight() {}, layout() {}, destroy() {} }; },
       };
     };
     controller = new TitleMenuController(

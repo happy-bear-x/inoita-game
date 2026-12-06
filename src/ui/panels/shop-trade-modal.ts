@@ -6,7 +6,7 @@ import type { ShopCatalog, Storefront } from '../../domain/shop.ts';
 import { moneyText, splitMoney } from '../../domain/money.ts';
 import { NumberPrompt } from '../number-prompt.ts';
 import { itemDescriptionBody } from '../item-detail-lines.ts';
-import { tradeLayout, tradeMessageLayout, tradeMessageScrollLayout, type ShopLayout } from '../shop-layout.ts';
+import { SHOP_DESCRIPTION_PRICE_RESERVE, tradeLayout, tradeMessageLayout, tradeMessageScrollLayout, type ShopLayout } from '../shop-layout.ts';
 import { TEXT_COLORS } from '../text-style.ts';
 import { BAG_DESCRIPTION_WIDTH, DESCRIPTION_PANEL, descriptionPanel, descriptionActionLayout } from '../bag-layout.ts';
 import type { PlaceModal } from './modal-placement.ts';
@@ -171,7 +171,7 @@ export class ShopTradeModalController {
         },
       });
     }
-    const actionLayout = descriptionActionLayout(panel.width, actions.length, { reserveBottom: 44 });
+    const actionLayout = descriptionActionLayout(panel.width, actions.length, { reserveBottom: SHOP_DESCRIPTION_PRICE_RESERVE });
     const titleOverflow = descriptionTitleOverflow(v, body.title, panel.width, panel.title.y, panel.scroll.y, actionLayout.scrollHeight);
     const scrollTop = top + panel.scroll.y + titleOverflow;
     const detailHeight = Math.max(60, actionLayout.scrollHeight - titleOverflow);

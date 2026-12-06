@@ -59,6 +59,12 @@ test('description actions use two rows when there are four buttons', () => {
   const shop = descriptionActionLayout(409, 2, { reserveBottom: 44 });
   assert.equal(shop.scrollHeight, 308);
   assert.ok(DESCRIPTION_PANEL.scroll.y + shop.scrollHeight + 2 + 40 <= DESCRIPTION_PANEL.menu.y, '商店价格行位于动作按钮上方');
+  const fourReserved = descriptionActionLayout(409, 4, { reserveBottom: 44 });
+  assert.deepEqual([fourReserved.columns, fourReserved.rows, fourReserved.scrollHeight], [2, 2, 246]);
+  assert.deepEqual(fourReserved.buttons.map(button => [button.x, button.y]),
+    [[15, 360], [191, 360], [15, 422], [191, 422]]);
+  assert.ok(DESCRIPTION_PANEL.scroll.y + fourReserved.scrollHeight + 2 + 40 <= fourReserved.buttons[0]!.y,
+    '两行按钮带底部预留时价格带位于首行按钮上方');
   const five = descriptionActionLayout(384, 5);
   assert.deepEqual([five.columns, five.rows, five.scrollHeight], [2, 3, 228]);
   assert.ok(five.buttons.every(button => button.x + button.width <= 384 && button.y + button.height <= 491));
@@ -72,7 +78,7 @@ test('description panel keeps the native panel, scroll, close and menu rects', (
   assert.deepEqual([leftFrame.x, bagFrame.x], [85, 496], '物品停在左栏，身上装备停在右栏');
   assert.deepEqual([description.inset, description.background, description.backgroundAlpha], [10, 0x000000, 1]);
   assert.deepEqual(description.title, { x:20, y:22, right:82, size:24 });
-  assert.deepEqual(description.scroll, { x:20, y:60, width:358, height:318 });
+  assert.deepEqual(description.scroll, { x:20, y:60, width:358 });
   assert.deepEqual(description.close, { x:381, y:-6, size:67 });
   assert.deepEqual([description.menu.x, description.menu.y, description.menu.width, description.menu.height],
     [15, 422, 377, 55]);
@@ -81,8 +87,9 @@ test('description panel keeps the native panel, scroll, close and menu rects', (
   assert.equal(description.menu.offsets[3] + 2 * description.menu.button.stride + description.menu.button.width,
     description.menu.width);
   assert.deepEqual([leftFrame.x, bagFrame.x], [85, 496]);
+  const defaultScrollHeight = descriptionActionLayout(description.width, 1).scrollHeight;
   for (const part of [
-    { x:description.scroll.x, y:description.scroll.y, width:description.scroll.width, height:description.scroll.height },
+    { x:description.scroll.x, y:description.scroll.y, width:description.scroll.width, height:defaultScrollHeight },
     { x:description.menu.x, y:description.menu.y, width:description.menu.width, height:description.menu.height },
   ]) {
     assert.ok(part.x >= 0 && part.x + part.width <= description.width, '件横向收在面板内');
@@ -96,7 +103,7 @@ test('description panel keeps the native panel, scroll, close and menu rects', (
   }
   assert.ok(description.width > bagFrame.width, '面板比右栏宽，关闭按钮正好落在右上角');
   for (const part of [
-    { name:'滚动区', y:description.y + description.scroll.y, height:description.scroll.height },
+    { name:'滚动区', y:description.y + description.scroll.y, height:defaultScrollHeight },
     { name:'操作行', y:description.y + description.menu.y, height:description.menu.height },
   ]) {
     assert.ok(part.y >= 0, `${part.name}不出内容区上沿`);

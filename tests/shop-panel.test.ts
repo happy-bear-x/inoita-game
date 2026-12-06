@@ -7,7 +7,7 @@ import type { ItemCatalog } from '../src/domain/items.ts';
 import type { CharacterStatsCatalog } from '../src/domain/character-stats.ts';
 import type { Campaign } from '../src/domain/campaign.ts';
 import { parseShops } from '../src/application/content-validation.ts';
-import { BAG_DESCRIPTION_WIDTH, DESCRIPTION_PANEL, descriptionActionLayout, descriptionPanel } from '../src/ui/bag-layout.ts';
+import { BAG_DESCRIPTION_WIDTH, DESCRIPTION_PANEL, descriptionPanel } from '../src/ui/bag-layout.ts';
 import { POPUP_FRAME, cleanupLayout, shopLayout, tradeLayout, tradeMessageLayout } from '../src/ui/shop-layout.ts';
 import { INVENTORY_LABELS, INVENTORY_SIDE_FILTERS } from '../src/domain/inventory.ts';
 import { splitMoney } from '../src/domain/money.ts';
@@ -158,7 +158,7 @@ test('shop layout keeps the native panel geometry',()=>{
   assert.equal(DESCRIPTION_PANEL.background,0x000000);
   assert.equal(DESCRIPTION_PANEL.backgroundAlpha,1);
   assert.deepEqual(DESCRIPTION_PANEL.title,{x:20,y:22,right:82,size:24});
-  assert.deepEqual(DESCRIPTION_PANEL.scroll,{x:20,y:60,width:358,height:318});
+  assert.deepEqual(DESCRIPTION_PANEL.scroll,{x:20,y:60,width:358});
   assert.deepEqual(DESCRIPTION_PANEL.close,{x:381,y:-6,size:67},'原版 349，本作右移到贴住右上角');
   assert.deepEqual(DESCRIPTION_PANEL.menu.offsets[1],126);
   const quantity=tradeLayout.quantity;
@@ -340,15 +340,14 @@ test('picking an item first opens the description panel on the opposite column',
   assert.equal((close.options as {pressed?:string}).pressed,'assets/ui/menus/close-pressed.png','按下时叠原版那张橙色圆环，不在圆钮上罩方块');
   assert.deepEqual([buy.x,buy.y],[left+panel.menu.x+panel.menu.offsets[1],panel.y+panel.menu.y]);
   const scroll=description.calls.filter(call=>call.kind==='scroll').at(-1)!;
-  const shopActionLayout=descriptionActionLayout(panel.width,1,{reserveBottom:44});
   assert.deepEqual([scroll.x,scroll.y,scroll.width,scroll.height],
-    [left+panel.scroll.x,panel.y+panel.scroll.y,panel.scroll.width,shopActionLayout.scrollHeight]);
+    [left+panel.scroll.x,panel.y+panel.scroll.y,panel.scroll.width,308]);
   assert.deepEqual([buy.width,buy.height],[panel.menu.button.width,panel.menu.button.height]);
   assert.equal(texts.page.some(spec=>String(spec.key).startsWith('shop-money-')),false,'被面板盖住的金币行不再输出');
   assert.equal(texts.page.some(spec=>String(spec.key).startsWith('shop-badge-')),false,'被面板盖住的角标不再输出');
   assert.equal(texts.page.some(spec=>spec.key==='shop-title'),true,'面板外的店名照常显示');
   assert.ok(texts.page.some(spec=>String(spec.key).startsWith('shop-filter-')),'面板外的分类按钮文字照常显示');
-  const priceY=panel.y+panel.scroll.y+shopActionLayout.scrollHeight+2,priceX=left+panel.scroll.x;
+  const priceY=panel.y+panel.scroll.y+308+2,priceX=left+panel.scroll.x;
   assert.ok(priceY+40<=panel.y+panel.menu.y,'价格行与底部操作按钮保持间距不重叠');
   const priceCoins=description.images.filter(call=>/(gold|silver|copper)\.png$/.test(String(call.file)));
   const offer=store.offers.find(value=>!value.sold&&session.bag.catalog.items[value.instance.item].name===potion.name)!;
@@ -545,6 +544,13 @@ test('cleanup controls sit above the grid, preview details and lock without sell
   const classifiedTitle=shopLayout(true).title;
   assert.ok(cleanupLayout.back.y+cleanupLayout.back.height<=classifiedTitle.y,'清理第 1 行不压商店标题牌');
   assert.ok(cleanupLayout.qualities.x>=classifiedTitle.x+classifiedTitle.width,'清理第 2 行品质钮避开商店标题牌');
+  const summaryLeft=cleanupLayout.summary.x-cleanupLayout.summary.width/2,summaryRight=cleanupLayout.summary.x+cleanupLayout.summary.width/2;
+  assert.ok(cleanupLayout.back.x+cleanupLayout.back.width<summaryLeft,'清理第 1 行返回钮与汇总文案留出间距');
+  assert.ok(summaryRight<cleanupLayout.level.x,'清理第 1 行汇总文案与等级区互不重叠');
+  assert.ok(cleanupLayout.level.x<cleanupLayout.minus.x&&cleanupLayout.minus.x+cleanupLayout.minus.width<cleanupLayout.levelValue.x
+    &&cleanupLayout.levelValue.x<cleanupLayout.plus.x&&cleanupLayout.plus.x+cleanupLayout.plus.width<=cleanupLayout.level.x+cleanupLayout.level.width,
+    '清理第 1 行等级控件横向有序不重叠');
+  assert.ok(cleanupLayout.level.x+cleanupLayout.level.width<cleanupLayout.sell.x,'清理第 1 行等级区与全部出售钮互不重叠');
   assert.equal((boxButton(surface,'白装').options as {selected:boolean}).selected,true);
   assert.equal((boxButton(surface,'绿装').options as {selected:boolean}).selected,false);
   assert.equal(textSpecs(texts,'白装').length,1);

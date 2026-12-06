@@ -14,13 +14,14 @@ import { drawSolidBorder } from './panels/solid-border.ts';
 import { MENU_FRAME_MODAL_HEIGHT, MENU_FRAME_MODAL_WIDTH } from './panels/modal-placement.ts';
 import { appendDescriptionTextSpecs, layoutDescriptionTextForSurface } from './panels/description-text.ts';
 import { DESCRIPTION_PANEL } from './bag-layout.ts';
-import { MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT } from './menu-layout.ts';
+import { MENU_BODY_HEIGHT } from './menu-layout.ts';
 import { SKILL_PREVIEW_COLORS, skillDescriptionParts, skillLearningParts, skillNextLevelPreview } from './skill-detail-lines.ts';
 import type { DescriptionTextPart } from '../domain/description-text.ts';
 import { TEXT_COLORS } from './text-style.ts';
 
 const AI_FREQUENCY_LABELS = ['不使用', '一般', '高'] as const;
 const AI_FREQUENCY_ASSETS = ['skill-level-none', 'skill-level-normal', 'skill-level-high'] as const;
+const SKILL_LIST_HEIGHT = MENU_BODY_HEIGHT - 64;
 interface SkillsPageHost {
   readonly selectedMemberId: string;
   readonly active: boolean;
@@ -105,11 +106,10 @@ export class SkillsPage {
   }
   private renderSkillDirectory(character: BattleClass, draft: SkillLoadout): void {
     const v = this.host.body!, panels = this.app.menuPanels;
-    const treeHeight = 367 + MENU_BODY_EXTRA_HEIGHT;
-    const tree = this.host.scroll('directory', 116, 24, 364, treeHeight, this.host.body!, 16);
+    const tree = this.host.scroll('directory', 116, 24, 364, SKILL_LIST_HEIGHT, this.host.body!, 16);
     panels.skillColumns.forEach((column, index) => this.skillTextSpecs.push({
       key: `skill-column-${index}`, text: column.label, x: 116 + 1 + index * 91 + 36, y: 24 + 8.5,
-      style: { size: 14, color: '#9a9a9a', anchorX: .5, anchorY: .5 }, scroll: 'directory', clip: { top: 24, bottom: 24 + treeHeight }
+      style: { size: 14, color: '#9a9a9a', anchorX: .5, anchorY: .5 }, scroll: 'directory', clip: { top: 24, bottom: 24 + SKILL_LIST_HEIGHT }
     }));
     character.skills.forEach((id, index) => {
       const entry = this.app.battleCatalog.skills[id], position = panels.skillPositions[index]!, level = draft.levels[id] ?? 0;
@@ -125,11 +125,10 @@ export class SkillsPage {
   }
   private renderSkillAi(character: BattleClass, draft: SkillLoadout): void {
     const v = this.host.body!, panels = this.app.menuPanels, party = this.session!.party!;
-    const listHeight = 367 + MENU_BODY_EXTRA_HEIGHT;
-    const list = this.host.scroll('ai', 116, 24, 364, listHeight, this.host.body!, 16);
+    const list = this.host.scroll('ai', 116, 24, 364, SKILL_LIST_HEIGHT, this.host.body!, 16);
     panels.skillColumns.slice(0, 2).forEach((column, index) => this.skillTextSpecs.push({
       key: `skill-ai-column-${index}`, text: column.label, x: 116 + 1 + index * 182 + 36, y: 24 + 8.5,
-      style: { size: 14, color: '#9a9a9a', anchorX: .5, anchorY: .5 }, scroll: 'ai', clip: { top: 24, bottom: 24 + listHeight }
+      style: { size: 14, color: '#9a9a9a', anchorX: .5, anchorY: .5 }, scroll: 'ai', clip: { top: 24, bottom: 24 + SKILL_LIST_HEIGHT }
     }));
     v.rect(19, 39, 37, 487, 0x6f6f6f, 30 / 255, list.content); v.rect(201, 39, 37, 397, 0x6f6f6f, 30 / 255, list.content);
     character.skills.slice(0, 9).forEach((id, index) => {
@@ -173,7 +172,7 @@ export class SkillsPage {
       unlocked = companion ? companion.skills.unlockedState()[skill.id] !== undefined : false,
       maximum = companion ? (mercenary ? companion.skills.normalMaximum(skill.id, this.app.battleCatalog) : unlocked ? skill.ranks.length : Math.max(naturalCap ?? 0, level)) : skill.normalMaxLevel;
     if (this.skillSection === 'ai' && level === 0) return;
-    const detailHeight = this.skillSection === 'ai' ? 342 + MENU_BODY_EXTRA_HEIGHT : 279 + MENU_BODY_EXTRA_HEIGHT;
+    const detailHeight = this.skillSection === 'ai' ? MENU_BODY_HEIGHT - 71 - 18 : DESCRIPTION_PANEL.menu.y - 71 - 12;
     const detail = this.host.scroll('description', 565, 71, 353, detailHeight);
     const clip = { top: 71, bottom: 71 + detailHeight };
     const descriptionParts = skillDescriptionParts(skill, level, mercenary ? (maximum ? skill.ranks.length : undefined) : companion ? maximum : undefined,

@@ -11,7 +11,7 @@ import { TEXT_COLORS } from '../text-style.ts';
 import { SLOT, SLOT_STRIDE } from '../item-layout.ts';
 import { ENHANCEMENT_ODDS_ROW_STRIDE, ENHANCEMENT_ODDS_ROW_TOP, ENHANCEMENT_ODDS_TOP, enhancementOddsView, type EnhancementOutcomeTone } from '../enhancement-odds-lines.ts';
 import { drawNativeMessage, type NativeMessageBand } from './native-message.ts';
-import { MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT, MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from '../menu-layout.ts';
+import { MENU_BODY_HEIGHT, MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from '../menu-layout.ts';
 import type { UiSurface, ScrollArea } from '../widgets.ts';
 import { GOLD } from '../widgets.ts';
 import type { MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
@@ -24,7 +24,7 @@ interface ForgeTextTarget {
 export type ForgeTab = 'enchant' | 'socket' | 'purify';
 type Confirmation = { kind: 'unsocket'; index: number } | { kind: 'swap'; index: number; gem: string };
 const OUTCOME_COLORS: Record<EnhancementOutcomeTone, string> = { loss: TEXT_COLORS.danger, single: TEXT_COLORS.secondary, double: '#ffd75e' };
-const CONFIRM_BUTTON_Y = 342 + MENU_BODY_EXTRA_HEIGHT;
+const CONFIRM_BUTTON_Y = MENU_BODY_HEIGHT - 89;
 
 export class ForgePanel {
   readonly bag: Bag; readonly panels: MenuPanels; readonly stats: CharacterStatsCatalog;

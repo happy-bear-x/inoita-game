@@ -40,12 +40,12 @@ const PAGES: readonly [GmPage, string][] = [
 ];
 const ITEM_FILTERS: readonly GmItemFilter[] = ['all', 'equipment', 'consumable', 'material', 'quest'];
 const ITEM_COLUMNS = 10;
-const ITEM_ROWS = 4;
 const ITEM_SLOT = 64;
 const ITEM_STRIDE = 72;
 const ITEM_GRID_X = 60;
 const ITEM_GRID_Y = 100;
-const ITEM_GRID_HEIGHT = ITEM_ROWS * ITEM_STRIDE + 54;
+export const GM_MONEY_BAR_Y = MENU_BODY_HEIGHT - 45;
+const ITEM_GRID_HEIGHT = GM_MONEY_BAR_Y - ITEM_GRID_Y - 4;
 const ITEM_POOL_ROWS = Math.ceil(ITEM_GRID_HEIGHT / ITEM_STRIDE) + 1;
 const ITEM_MAX = 999;
 
@@ -146,7 +146,7 @@ export class GmPanel {
         : this.page === 'quests' ? this.questTab.render(body)
           : this.renderStatus(body);
     this.resultTextKey = `gm-text-${this.textSerial}`;
-    this.text(this.result || hint, 60, MENU_BODY_HEIGHT + 4, 900, 17, this.result ? '#ffd8a0' : '#c8bda6');
+    this.text(this.result || hint, 60, MENU_BODY_HEIGHT + 2, 900, 15, this.result ? '#ffd8a0' : '#c8bda6');
     this.contentNodes = body.root.list.filter(node => !before.has(node));
     this.contentScrolls = body.scrolls.filter(scroll => !scrolls.has(scroll));
     this.writer = undefined;
@@ -346,7 +346,7 @@ export class GmPanel {
       this.references.setText?.(this.itemQuantityTextKey!, `数量 ${this.itemQuantity}`);
       (give.getData('setEnabled') as (enabled: boolean) => void)(!!current);
     };
-    const moneyKey = `gm-text-${this.textSerial}`; this.text(`金币 ${this.gm.money()}`, 60, 454, 200, 16);
+    const moneyKey = `gm-text-${this.textSerial}`; this.text(`金币 ${this.gm.money()}`, 60, GM_MONEY_BAR_Y + 8, 200, 16);
     this.refreshItemPage = () => {
       if (!this.references.setText) { this.hooks.render(); return; }
       entries = this.gm.items(this.itemFilter); refreshSelection();
@@ -355,9 +355,9 @@ export class GmPanel {
     };
     const moneyBands: readonly (readonly [string, number])[] = [['+1万', 10_000], ['+10万', 100_000], ['+100万', 1_000_000]];
     moneyBands.forEach(([label, amount], index) =>
-      this.button(body, label, 280 + index * 100, 446, index === 2 ? 100 : 90, 40,
+      this.button(body, label, 280 + index * 100, GM_MONEY_BAR_Y, index === 2 ? 100 : 90, 40,
         () => this.onGainMoney(amount)).setData('label', `金币 ${label}`));
-    this.text('滚轮或拖动列表查看更多', 610, 454, 340, 16);
+    this.text('滚轮或拖动列表查看更多', 610, GM_MONEY_BAR_Y + 8, 340, 16);
     const filterButtons = new Map<GmItemFilter, UiNode>();
     ITEM_FILTERS.forEach((filter, index) => {
       const button = this.button(body, INVENTORY_LABELS[filter], 60 + index * 118, 56, 110, 40,

@@ -108,23 +108,22 @@ export class StatusPage {
     const allocated = hero?.allocated;
     character.attributes.forEach((attribute, index) => {
       const stat = PRIMARY_STATS[index], adjusting = this.adjusting;
-      if (adjusting) drawRoundBand(v, 519, index * 69 + 78, 364, 48, 50);
-      else drawRoundBand(v, 513, index * 78 + 84, 190, 48, 50);
-      const nameX = adjusting ? 531 : 525, nameY = adjusting ? index * 69 + 88 : index * 78 + 94;
-      this.addStatusText(`attribute-${stat}-name`, attribute.name, nameX, nameY, 23);
-      this.addStatusText(`attribute-${stat}-value`, String(attributes[stat]), adjusting ? 751 : 684, adjusting ? index * 69 + 87 : index * 78 + 93, 23, GOLD, 1, 0);
+      const bandY = adjusting ? 78 + index * 69 : 84 + index * 78;
+      drawRoundBand(v, adjusting ? 519 : 513, bandY, adjusting ? 364 : 190, 48, 50);
+      this.addStatusText(`attribute-${stat}-name`, attribute.name, adjusting ? 531 : 525, bandY + 10, 23);
+      this.addStatusText(`attribute-${stat}-value`, String(attributes[stat]), adjusting ? 751 : 684, bandY + 9, 23, GOLD, 1, 0);
       const added = (allocated?.[stat] ?? 0) + (this.allocation?.pending[stat] ?? 0);
-      if (adjusting) this.addStatusText(`attribute-${stat}-added`, added >= 1 ? `+${added}` : '', 781, index * 69 + 87, 23, '#e1823b');
+      if (adjusting) this.addStatusText(`attribute-${stat}-added`, added >= 1 ? `+${added}` : '', 781, bandY + 9, 23, '#e1823b');
       if (adjusting && this.allocation) {
         for (const [delta, x, label, disabled] of [[-1, 630, '减少', this.allocation.pending[stat] === 0], [1, 822, '增加', statPoints < 1]] as const) {
-          const button = v.button('', x, index * 69 + 73, 51, 58, () => this.changeAllocation(stat, delta), {
+          const button = v.button('', x, bandY - 5, 51, 58, () => this.changeAllocation(stat, delta), {
             image: panels.assets['character-step'], pressed: panels.assets['character-step-pressed'], native: true, disabled, hold: { delayMs: 400, intervalMs: 90 },
           }).setData('label', `${label}${attribute.name}`);
           const pair = this.allocationButtons.get(stat) ?? {} as { minus: UiNode; plus: UiNode };
           if (delta === -1) pair.minus = button; else pair.plus = button; this.allocationButtons.set(stat, pair);
           if (delta === 1) for (const part of ['face', 'highlight']) (button.getData(part) as UiImage).setFlipX(true);
         }
-        v.button('', 690, index * 69 + 73, 125, 58, () => this.beginAllocationInput(stat), { bare: true })
+        v.button('', 690, bandY - 5, 125, 58, () => this.beginAllocationInput(stat), { bare: true })
           .setData('label', `输入${attribute.name}加点`);
       }
     });

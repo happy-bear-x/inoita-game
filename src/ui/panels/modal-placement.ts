@@ -4,7 +4,6 @@ import { frameRect } from '../viewport.ts';
 
 export type PlaceModal = (width:number, height:number) => void;
 
-export { MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from '../menu-layout.ts';
 export const MENU_FRAME_MODAL_WIDTH = 718;
 export const MENU_FRAME_MODAL_HEIGHT = 415;
 

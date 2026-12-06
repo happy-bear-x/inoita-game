@@ -21,17 +21,11 @@ export const SAVE_BOARD = {
   frameWidth: 668, frameHeight: 184
 } as const;
 
-export interface SaveBoardLayout {
-  readonly autoTop: number;
-  readonly listTop: number;
-  readonly listHeight: number;
-}
-
-export const SAVE_BOARD_LAYOUT: SaveBoardLayout = {
+export const SAVE_BOARD_LAYOUT = {
   autoTop: 56,
   listTop: 56 + SAVE_BOARD.rowStep,
-  listHeight: 386
-};
+  listHeight: 386,
+} as const;
 
 const EMPTY_WIDTH = 173, EMPTY_HEIGHT = 68;
 const PORTRAIT_HEIGHT = 126;
@@ -59,8 +53,8 @@ export interface SaveBoardTextSpec {
 }
 export interface SaveBoardTextSink { add(spec: SaveBoardTextSpec): void }
 
-export function saveBoardOrigin(width: number, layout: SaveBoardLayout = SAVE_BOARD_LAYOUT): { x: number; y: number } {
-  return { x: Math.round((width - SAVE_BOARD.panelWidth) / 2), y: layout.autoTop };
+export function saveBoardOrigin(width: number): { x: number; y: number } {
+  return { x: Math.round((width - SAVE_BOARD.panelWidth) / 2), y: SAVE_BOARD_LAYOUT.autoTop };
 }
 
 export function saveRowTitle(ref: SaveSlotRef, reading: SlotSummaryReading): string {
@@ -78,7 +72,7 @@ function formatSavedAt(savedAt?: number): string {
 
 export function drawSaveBoardRow(
   view: UiSurface, assets: SaveBoardAssets, origin: { x: number; y: number }, top: number,
-  row: SaveBoardRow, parent?: UiNode, sink?: SaveBoardTextSink, layout: SaveBoardLayout = SAVE_BOARD_LAYOUT
+  row: SaveBoardRow, parent?: UiNode, sink?: SaveBoardTextSink, scroll?: Pick<ScrollArea, 'x' | 'y' | 'height'>
 ): UiNode | undefined {
   view.image(assets.frame, origin.x, top, SAVE_BOARD.frameWidth, SAVE_BOARD.frameHeight, parent);
   const left = origin.x + SAVE_BOARD.rowInset, bottom = top + SAVE_BOARD.rowInset;
@@ -90,11 +84,13 @@ export function drawSaveBoardRow(
       if (anchorX || anchorY) result.setOrigin(anchorX, anchorY);
       return;
     }
-    const offset = parent ? saveBoardOrigin(view.width, layout) : { x: 0, y: 0 };
+    const list = parent
+      ? (scroll ?? { x: saveBoardOrigin(view.width).x, y: SAVE_BOARD_LAYOUT.listTop, height: SAVE_BOARD_LAYOUT.listHeight })
+      : undefined;
     sink.add({
-      key: `${key}-${part}`, text: value, x: offset.x + x, y: (parent ? layout.listTop : 0) + y, width: width || undefined,
+      key: `${key}-${part}`, text: value, x: (list?.x ?? 0) + x, y: (list?.y ?? 0) + y, width: width || undefined,
       size, color, anchorX, anchorY,
-      ...(parent ? { scroll: 'slots', clip: { top: layout.listTop, bottom: layout.listTop + layout.listHeight } } : {})
+      ...(list ? { scroll: 'slots', clip: { top: list.y, bottom: list.y + list.height } } : {})
     });
   };
   if (row.reading.kind === 'ok') {
@@ -132,14 +128,13 @@ export function drawSaveBoardRow(
 export class SaveBoardList {
   private readonly rows = new Map<number, { top: number; nodes: UiNode[]; texts: SaveBoardTextSpec[]; button?: UiNode }>();
   constructor(privateView: UiSurface, privateScroll: ScrollArea, privateAssets: SaveBoardAssets,
-    rowFor: (slot: number) => SaveBoardRow, layout: SaveBoardLayout = SAVE_BOARD_LAYOUT) {
-    this.view = privateView; this.scroll = privateScroll; this.assets = privateAssets; this.rowFor = rowFor; this.layout = layout;
+    rowFor: (slot: number) => SaveBoardRow) {
+    this.view = privateView; this.scroll = privateScroll; this.assets = privateAssets; this.rowFor = rowFor;
   }
   private readonly view: UiSurface;
   private readonly scroll: ScrollArea;
   private readonly assets: SaveBoardAssets;
   private readonly rowFor: (slot: number) => SaveBoardRow;
-  private readonly layout: SaveBoardLayout;
 
   render(order: readonly number[]): SaveBoardTextSpec[] {
     this.rows.clear(); order.forEach((slot, index) => this.paint(slot, index)); return this.texts(order);
@@ -169,7 +164,7 @@ export class SaveBoardList {
       add: spec => {
         spec.key = `save-slot-${slot}-${spec.key.replace(/^list-\d+-/, '')}`; texts.push(spec);
       }
-    }, this.layout);
+    }, this.scroll);
     const nodes = this.scroll.content.list.filter(node => !before.has(node));
     this.rows.set(slot, { top, nodes, texts, button });
   }

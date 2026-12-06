@@ -3,7 +3,7 @@ import type { MenuPanels } from '../../domain/menu-panels.ts';
 import { questJournal, questJournalText } from '../../domain/quest-journal.ts';
 import type { Session } from '../../domain/session.ts';
 import { QUEST_TEXT_COLORS, measureQuestText } from './quest-text.ts';
-import { MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT } from '../menu-layout.ts';
+import { MENU_BODY_HEIGHT } from '../menu-layout.ts';
 import { TEXT_COLORS } from '../text-style.ts';
 import { GOLD, UiSurface, type ScrollArea } from '../widgets.ts';
 import type { MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
@@ -93,7 +93,7 @@ export class QuestPanel {
     this.detail = undefined;
     view.border(assets, 14, 0, 556, MENU_BODY_HEIGHT);
     view.border(assets, 572, 0, 374, MENU_BODY_HEIGHT);
-    const listHeight = 376 + MENU_BODY_EXTRA_HEIGHT;
+    const listHeight = MENU_BODY_HEIGHT - 55;
     const list = this.list = this.scrollArea(view, 'quest-list', 35, 27, 514, listHeight);
     list.onScroll = () => { this.hideDetail(); this.refreshText(); };
     if (!groups.length) {
@@ -130,7 +130,7 @@ export class QuestPanel {
 
   private renderDetail(view: UiSurface, selected: ReturnType<typeof questJournal>[number]): void {
     this.textSpecs = this.textSpecs.filter(spec => !spec.key.startsWith('quest-detail-'));
-    const detailHeight = 390 + MENU_BODY_EXTRA_HEIGHT;
+    const detailHeight = MENU_BODY_HEIGHT - 41;
     const detail = this.detail ?? (this.detail = this.scrollArea(view, 'quest-detail', 594, 20, 330, detailHeight));
     detail.visible = true;
     detail.onScroll = () => this.refreshText();

@@ -27,8 +27,8 @@ import { drawPopupPanel } from './panels/popup-panel.ts';
 import { itemResultDetails } from './item-result-details.ts';
 import { itemDescriptionBody } from './item-detail-lines.ts';
 import { slotFrameImage, updateEquipmentLock } from './slot-frame.ts';
-import { bagLayout, BAG_DESCRIPTION_WIDTH, descriptionActionLayout, descriptionActionLabelSize, descriptionPanel, SIDE_FILTER_TEXT_SIZE } from './bag-layout.ts';
-import { BAG_EQUIPMENT_OFFSET_Y, MENU_BODY_HEIGHT, MENU_CANVAS_HEIGHT } from './menu-layout.ts';
+import { bagLayout, BAG_DESCRIPTION_WIDTH, descriptionActionLayout, descriptionActionLabelSize, descriptionPanel, EQUIPMENT_SLOTS_OFFSET_Y, SIDE_FILTER_TEXT_SIZE } from './bag-layout.ts';
+import { MENU_BODY_HEIGHT, MENU_CANVAS_HEIGHT } from './menu-layout.ts';
 
 import type { DescriptionTextPart } from '../domain/description-text.ts';
 import { POPUP_FRAME, quantityRowLayout, tradeLayout } from './shop-layout.ts';
@@ -171,11 +171,15 @@ export class BagPage {
     v.staticLayer('bag', () => {
       v.border(panels.assets, 85, 0, 409, MENU_BODY_HEIGHT, v.staticRoot);
       drawBagRail(v, panels.assets, 496, v.staticRoot);
+      const { preview } = bagLayout();
+      const top = preview.y, bottom = preview.y + preview.height;
+      const previewLeft = preview.x - 85, leftWidth = previewLeft - 24;
+      const rightX = previewLeft + preview.width, rightWidth = 385 - rightX;
       for (const [x, y, width, height] of [
-        [24, 24, 361, 86 + BAG_EQUIPMENT_OFFSET_Y],
-        [24, 110 + BAG_EQUIPMENT_OFFSET_Y, 105, 157],
-        [286, 110 + BAG_EQUIPMENT_OFFSET_Y, 99, 157],
-        [24, 267 + BAG_EQUIPMENT_OFFSET_Y, 361, MENU_BODY_HEIGHT - 24 - (267 + BAG_EQUIPMENT_OFFSET_Y)],
+        [24, 24, 361, top - 24],
+        [24, top, leftWidth, preview.height],
+        [rightX, top, rightWidth, preview.height],
+        [24, bottom, 361, MENU_BODY_HEIGHT - 24 - bottom],
       ])
         v.rect(85 + x, y, width, height, 0x000000, .6, v.staticRoot);
       for (const [corner, x, y] of [['nw', 83, -2], ['ne', 455, -2], ['sw', 83, MENU_BODY_HEIGHT - 39], ['se', 455, MENU_BODY_HEIGHT - 39]] as const)
@@ -708,7 +712,7 @@ export class BagPage {
     this.bagPreview = v.container(0, 0); this.renderBagPreview();
     for (const slot of panels.equipmentSlots) {
       const id = slot.id as EquipmentSlot, entry = equipment[id], instance = entry ? bag.get(entry) : undefined, item = instance ? bag.catalog.items[instance.item] : undefined;
-      const button = v.button('', 85 + slot.x, slot.y + BAG_EQUIPMENT_OFFSET_Y, 74, 74, () => { const current = bag.equipmentFor(this.host.selectedMemberId)[id]; if (current) this.selectItem(current, 'right'); }, { image: slotFrameImage(this.app, this.session!, instance) });
+      const button = v.button('', 85 + slot.x, slot.y + EQUIPMENT_SLOTS_OFFSET_Y, 74, 74, () => { const current = bag.equipmentFor(this.host.selectedMemberId)[id]; if (current) this.selectItem(current, 'right'); }, { image: slotFrameImage(this.app, this.session!, instance) });
       const icon = v.image(item?.icon ?? slot.emptyIcon, item ? 5 : 13, item ? 5 : 13, item ? 64 : 48, item ? 64 : 48, button); button.setData('label', slot.name);
       updateEquipmentLock(v, button, !!instance?.locked);
       const drop = { object: button, entry, slot: id }; this.host.view.drops.push(drop); this.bagEquipment.set(id, { button, icon, drop });

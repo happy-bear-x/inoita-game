@@ -1,5 +1,5 @@
 import type { StoryUIContext } from '../application/ports.ts';
-import { CONTENT_ORIGIN, MENU_BODY_HEIGHT, MENU_BODY_WIDTH } from './menu-layout.ts';
+import { MENU_BODY_HEIGHT, MENU_BODY_WIDTH } from './menu-layout.ts';
 import type { StoryMenuPage } from './story-ui-signature.ts';
 import { GOLD, type UiSurface, type ScrollArea } from './widgets.ts';
 import type { MenuTextWriter } from './dom/menu-text.ts';
@@ -78,11 +78,11 @@ export class SystemPage {
       writer.add({
         key: `system-action-${index}`,
         text: label,
-        x: CONTENT_ORIGIN.x + BUTTON_X + BUTTON_WIDTH / 2,
-        y: CONTENT_ORIGIN.y + BUTTON_START_Y + BUTTON_HEIGHT / 2 + index * BUTTON_GAP,
+        x: BUTTON_X + BUTTON_WIDTH / 2,
+        y: BUTTON_START_Y + BUTTON_HEIGHT / 2 + index * BUTTON_GAP,
         style: { size: 22, color: GOLD, anchorX: .5, anchorY: .5 },
         scroll: 'system',
-        clip: { top: CONTENT_ORIGIN.y, bottom: CONTENT_ORIGIN.y + MENU_BODY_HEIGHT },
+        clip: { top: 0, bottom: MENU_BODY_HEIGHT },
       }));
   }
 }

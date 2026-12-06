@@ -1,6 +1,8 @@
 import { MONEY, SLOT, SLOT_STRIDE } from './item-layout.ts';
-import { BAG_EQUIPMENT_OFFSET_Y, MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT } from './menu-layout.ts';
+import { MENU_BODY_HEIGHT } from './menu-layout.ts';
 import { TEXT_COLORS } from './text-style.ts';
+
+export const EQUIPMENT_SLOTS_OFFSET_Y = 26;
 
 export const DESCRIPTION_TEXT = TEXT_COLORS.white;
 
@@ -26,7 +28,7 @@ export const DESCRIPTION_PANEL = {
   y: 0, width: 442, height: MENU_BODY_HEIGHT,
   inset: 10, background: 0x000000, backgroundAlpha: 1,
   title: { x: 20, y: 22, right: 82, size: 24 },
-  scroll: { x: 20, y: 60, width: 358, height: 258 + MENU_BODY_EXTRA_HEIGHT },
+  scroll: { x: 20, y: 60, width: 358 },
   close: { x: 381, y: -6, size: 67 },
   menu: { x: 15, y: MENU_BODY_HEIGHT - 69, width: 377, height: 55, button: { width: 125, height: 55, stride: DESCRIPTION_MENU_BUTTON_STRIDE },
     offsets: { 1: DESCRIPTION_MENU_BUTTON_STRIDE, 2: 64, 3: 0 } as Record<number, number> },
@@ -56,9 +58,10 @@ export function descriptionActionLayout(
 ): DescriptionActionLayout {
   const panel = descriptionPanel(panelWidth), menu = panel.menu;
   const reserveBottom = options?.reserveBottom ?? 0;
+  const bottom = panel.height - 14;
   if (count <= 0) {
     return {
-      scrollHeight: panel.height - 14 - reserveBottom - panel.scroll.y,
+      scrollHeight: bottom - reserveBottom - panel.scroll.y,
       columns: 0,
       rows: 0,
       buttons: [],
@@ -73,16 +76,16 @@ export function descriptionActionLayout(
   };
   const columns = 2, gap = 8, rowGap = 7;
   const width = Math.floor((menu.width - gap * (columns - 1)) / columns);
-  const rows = Math.ceil(count / columns), bottom = panel.height - 14 - reserveBottom;
+  const rows = Math.ceil(count / columns);
   const rowHeight = Math.min(menu.button.height,
-    Math.floor((bottom - panel.scroll.y - 20 - rowGap * (rows - 1)) / rows));
+    Math.floor((bottom - panel.scroll.y - reserveBottom - 20 - rowGap * (rows - 1)) / rows));
   const firstY = bottom - rows * rowHeight - rowGap * (rows - 1);
   return {
-    scrollHeight: firstY - panel.scroll.y - 10, columns, rows,
+    scrollHeight: firstY - reserveBottom - panel.scroll.y - 10, columns, rows,
     buttons: Array.from({ length: count }, (_, index) => ({
       x: menu.x + (index % columns) * (width + gap),
       y: firstY + Math.floor(index / columns) * (rowHeight + rowGap),
-      width, height: rowHeight, fontSize: columns === 2 ? 18 : 14,
+      width, height: rowHeight, fontSize: 18,
     })),
   };
 }
@@ -105,9 +108,9 @@ export function bagLayout():BagLayout {
   const bagFrame = { x:496, y:0, width:395, height:MENU_BODY_HEIGHT };
   return {
     leftFrame:{ x:85, y:0, width:409, height:MENU_BODY_HEIGHT },
-    preview:{ x:85+129, y:110 + BAG_EQUIPMENT_OFFSET_Y, width:157, height:157 },
+    preview:{ x:85+129, y:110 + EQUIPMENT_SLOTS_OFFSET_Y, width:157, height:157 },
     bagFrame,
-    grid:{ x:bagFrame.x+34, y:bagFrame.y+27, width:323, height:323 + MENU_BODY_EXTRA_HEIGHT, stride:SLOT_STRIDE, columns:4 },
+    grid:{ x:bagFrame.x+34, y:bagFrame.y+27, width:323, height:MENU_BODY_HEIGHT - 108, stride:SLOT_STRIDE, columns:4 },
     slot:SLOT,
     sideButtons:{ x:BAG_RAIL.x, y:BAG_RAIL.rowTop, width:BAG_RAIL.width, height:BAG_RAIL.rowHeight,
       offsets:Array.from({length:6},(_,index)=>index*BAG_RAIL.rowStep) },
