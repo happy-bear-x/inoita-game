@@ -13,12 +13,12 @@ function gmFor(h: ReturnType<typeof playthrough>) {
   });
 }
 
-test('GM complete current quest resolves a world-relative stage to its declared map', async () => {
+test('GM complete current quest plays the event on its declared map', async () => {
   const h = playthrough();
   try {
     assert.equal(h.session.accept('quest-52'), true, '净化石的守护灵可接取');
     assert.notEqual(h.session.storyWorld.currentLocation?.map, 'mines-lowest-floor-22a46945',
-      '玩家不在矿井，演出不能沿用当前地图');
+      '玩家不在矿井，演出要落在事件写明的舞台');
     const result = gmFor(h).completeCurrentQuest('quest-52');
     assert.equal(result.ok, true, result.reason);
     await h.idle();
@@ -41,6 +41,48 @@ test('GM complete current quest triggers a completion event sourced from a regio
     assert.equal(h.session.status('quest-339'), 'completed');
     assert.ok(['active', 'ready'].includes(h.session.status('quest-415')), '事件脚本接取下一任务');
     assert.ok(h.session.storyWorld.entity('story-character-npc-58'), '事件把新人物放进地图');
+  } finally {
+    h.director.dispose();
+  }
+});
+
+test('GM complete current quest keeps an unaccepted ready quest in the running pool', async () => {
+  const h = playthrough();
+  try {
+    assert.equal(h.session.status('quest-302'), 'locked');
+    const result = gmFor(h).completeCurrentQuest('quest-302');
+    assert.equal(result.ok, true, result.reason);
+    assert.equal(h.session.status('quest-302'), 'ready');
+    assert.ok(h.session.questBook.runningQuestIds.includes('quest-302'), '待交付任务必须进入运行池');
+    const state = h.session.captureState();
+    assert.doesNotThrow(() => h.session.restoreState(state), '完成后的状态必须能正常读回');
+  } finally {
+    h.director.dispose();
+  }
+});
+
+test('GM complete current quest reports a blocked trigger and refreshes the ready state', async () => {
+  const h = playthrough();
+  try {
+    assert.equal(h.session.accept('quest-52'), true, '净化石的守护灵可接取');
+    h.director.holdTriggers();
+    let notifications = 0;
+    const unsubscribe = h.session.subscribe(() => { notifications += 1; });
+    const result = gmFor(h).completeCurrentQuest('quest-52');
+    unsubscribe();
+
+    assert.equal(result.ok, false, '剧情起不来时不能报告成功');
+    assert.match(result.reason ?? '', /暂不可触发/);
+    assert.equal(h.session.status('quest-52'), 'ready', '任务照常推进到待交付，便于稍后重试');
+    assert.equal(notifications, 1, '就绪状态变化要通知会话刷新待交付人');
+    assert.equal(h.director.runtime.eventStatus('event-66'), 'idle', '挂起期间不播放事件');
+
+    h.director.releaseTriggers();
+    const retry = gmFor(h).completeCurrentQuest('quest-52');
+    assert.equal(retry.ok, true, retry.reason);
+    await h.idle();
+    assert.equal(h.director.runtime.eventStatus('event-66'), 'completed', '解除挂起后再次点击即可播放');
+    assert.equal(h.session.status('quest-52'), 'completed');
   } finally {
     h.director.dispose();
   }

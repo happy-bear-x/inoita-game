@@ -246,7 +246,7 @@ function questCompletionEvents(campaign: Campaign): ReadonlyMap<string, StoryEve
   return result;
 }
 
-/** 把任务直接置为正常剧情会到达的就绪状态，不触发自动剧情；调用方负责显式播放结算事件。 */
+/** 把任务直接置为正常剧情会到达的就绪状态，并通知会话刷新待交付人。 */
 function installQuestReady(session: Session, quest: CampaignQuest): void {
   const snapshot = session.questBook.captureState();
   const entry = snapshot.quests.find(([id]) => id === quest.id);
@@ -256,19 +256,23 @@ function installQuestReady(session: Session, quest: CampaignQuest): void {
     status: 'ready',
     goals: Object.fromEntries(quest.goals.map(goal => [goal.id, goal.quantity])),
   };
+  // 待交付任务必须在运行池里；显式完成未接取任务时也要补进去，否则存档快照无法读回。
+  if (!snapshot.runningQuestIds.includes(quest.id)) snapshot.runningQuestIds.push(quest.id);
   session.questBook.installTrustedState(snapshot);
+  session.emit();
 }
 
 /**
  * 把任务推到正常剧情会到达的状态，并显式播放它的事件。
  * 每张舞台都写明具体地图，手动触发与自然触发播放同一张图。
+ * `blocked` 表示事件找到了但导演当前不接受触发（剧情播放中或触发器挂起）。
  */
 function armReadyStoryEvent(
   session: Session, campaign: Campaign, director: StoryDirector, quest: CampaignQuest,
-): boolean {
-  if (quest.completion === 'internal') return false;
+): 'started' | 'blocked' | 'none' {
+  if (quest.completion === 'internal') return 'none';
   const state = session.questBook.state(quest.id);
-  if (!state) return false;
+  if (!state) return 'none';
   const completedEvents = new Set(session.runtimeState.completedEvents);
   const eligible = (candidate: StoryEvent): boolean =>
     storyConditionReferences(candidate.condition).quests.has(quest.id)
@@ -286,10 +290,11 @@ function armReadyStoryEvent(
     installQuestReady(session, quest);
     event = findCompletion() ?? findReadyEvent();
   }
-  if (!event) return false;
+  if (!event) return 'none';
+  if (!director.canTrigger(event.id)) return 'blocked';
   void director.trigger({ id: event.id, script: event.script })
     .catch(error => console.error('GM 完成任务剧情触发失败', error));
-  return true;
+  return 'started';
 }
 
 function waitingStoryCombatState(session: Session) {
@@ -615,7 +620,11 @@ function createQuestAndWorldGmActions(ctx: GmActionContext): Pick<
       const settled = storyCombats.length ? settleStoryCombats(storyCombats) : { driven: new Set<string>(), count: 0 };
       let storyReady = false;
       if (!settled.driven.has(targetId)) {
-        storyReady = director ? armReadyStoryEvent(session, campaign, director, quest) : false;
+        const armed = director ? armReadyStoryEvent(session, campaign, director, quest) : 'none';
+        if (armed === 'blocked') {
+          return { ok: false, reason: `任务「${quest.title}」的结算剧情暂不可触发（剧情播放中或触发器挂起），请稍后再点一次完成任务` };
+        }
+        storyReady = armed === 'started';
         if (!storyReady && settled.count === 0) {
           session.applyStoryCommands([{
             type: 'quest',

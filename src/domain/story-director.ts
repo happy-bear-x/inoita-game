@@ -547,8 +547,13 @@ export class StoryDirector {
     return Promise.resolve(true);
   }
 
+  /** 手动触发一个事件是否会被接受；`trigger` 用同一判断，调用方可以先问再给结果。 */
+  canTrigger(id: string): boolean {
+    return !this.triggersHeld && !this.busy && !this.session.flags.has(id);
+  }
+
   trigger(trigger: Pick<StoryTrigger, 'id' | 'script'> & Partial<StoryTrigger>): Promise<boolean> {
-    if (this.triggersHeld || this.busy || this.session.flags.has(trigger.id)) return Promise.resolve(false);
+    if (!this.canTrigger(trigger.id)) return Promise.resolve(false);
     const event = this.campaign.events.find(candidate => candidate.id === trigger.id);
     if (event) return this.request(this.runtime.start(event.script, event.id));
     return this.request(this.runtime.start(trigger.script)).then(played => {
