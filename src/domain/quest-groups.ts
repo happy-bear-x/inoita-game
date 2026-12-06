@@ -1,5 +1,6 @@
 import type { Campaign, CampaignQuest } from './campaign.ts';
 import type { QuestGroupDefinition } from './content.ts';
+import { questInJournal } from './quest-book.ts';
 import { storyConditionReferences } from './story-condition.ts';
 import { storyExitTargets, type StoryNode } from './story-graph.ts';
 
@@ -32,10 +33,6 @@ interface MainAnchor {
 
 const LAST_POSITION = Number.MAX_SAFE_INTEGER;
 const orderCache = new WeakMap<Campaign, OrderedQuestGroup[]>();
-
-function isJournalVisible(quest: CampaignQuest): boolean {
-  return quest.journal !== false && quest.completion !== 'internal';
-}
 
 function questEventPosition(questId: string, events: QuestStoryEvents): number | undefined {
   return events.accept.get(questId) ?? events.reference.get(questId);
@@ -106,7 +103,7 @@ function groupEventPosition(
     const quest = questById.get(id);
     return quest ? [quest] : [];
   });
-  for (const pool of [quests.filter(isJournalVisible), quests]) {
+  for (const pool of [quests.filter(questInJournal), quests]) {
     let earliest: number | undefined;
     for (const quest of pool) {
       const position = questEventPosition(quest.id, events);

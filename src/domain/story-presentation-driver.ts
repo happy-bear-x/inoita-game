@@ -285,9 +285,8 @@ export class StoryPresentationDriver {
 
   async present(node: StoryNode, context: StoryPlaybackContext): Promise<{ choice?: string; stage?: StoryStageSnapshot }> {
     let value: string | undefined;
-    const actions = node.presentation;
-    for (let index = 0; index < actions.length; index++) {
-      const action = actions[index]!;
+    for (let index = 0; index < node.presentation.length; index++) {
+      const action = node.presentation[index]!;
       context.signal.throwIfAborted();
       if (action.type === 'dialogue') {
         this.markPresentationStarted();

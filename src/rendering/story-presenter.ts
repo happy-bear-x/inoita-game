@@ -349,7 +349,7 @@ export class StoryPresenter implements StoryPresentationPort {
     signal.throwIfAborted();
     const from = visual ? scene.movement!.position(visual)
       : navigation.storyWalkOrigin(shape, { x: actor.x, y: actor.y });
-    const destination = navigation.storyWalkDestination(shape, from, action, true);
+    const destination = navigation.storyWalkDestination(shape, from, action);
     if (!destination) throw new Error(`剧情道路不可达：${action.target} → (${action.x}, ${action.y})`);
     if (destination.x === action.x && destination.y === action.y) return action;
     globalThis.storyDiagnostics?.record('story-walk-fallback', { map: stage.map, target: action.target, from,

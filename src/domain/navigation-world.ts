@@ -366,12 +366,11 @@ export class NavigationWorld {
     if (!best) throw new Error(`地图没有可通行区域：${this.name}`);
     return best;
   }
-  /** 演出开始走位前选定终点，正常播放和跳过都使用它。 */
-  storyWalkDestination(shape: NavigationShape, from: Point, target: Point, dynamicMap: boolean): Point | undefined {
+  /** 演出开始走位前选定终点；目标不可达时就近找一个可落脚的点，正常播放和跳过都使用它。 */
+  storyWalkDestination(shape: NavigationShape, from: Point, target: Point): Point | undefined {
     const free = (point: Point) => this.terrainFree(point);
     const fromIsFree = free(from);
     if (fromIsFree && free(target) && (canTraverse(from, target, free) || this.terrainRoute(from, target))) return target;
-    if (!dynamicMap) return undefined;
     const canLand = (point: Point) => free(point) && this.bodyTerrainFree(shape, point);
     if (fromIsFree) {
       const reachable = this.scanNearest(point => canLand(point) && this.sameTerrainRegion(from, point), target);

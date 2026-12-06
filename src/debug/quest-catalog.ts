@@ -62,7 +62,7 @@ export interface QuestCatalogGroup {
 
 /**
  * 构建全量任务目录：包含所有任务组和任务，不按主线/支线分栏，也不隐藏日志外任务。
- * 组顺序和支线锚点统一来自 `orderQuestGroups`，与玩家任务日志使用同一套故事位置。
+ * 组顺序和支线锚点统一来自 `orderQuestGroups`；玩家任务日志按 `campaign.quests` 位置单独排序。
  */
 export function buildQuestCatalog(campaign: Campaign): QuestCatalogIndex {
   const quests = new Map(campaign.quests.map(quest => [quest.id, quest]));

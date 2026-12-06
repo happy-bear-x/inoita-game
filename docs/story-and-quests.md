@@ -106,7 +106,7 @@ StoryDirector.project → WorldScene.projectStoryWorld()（委托 world-story-pr
 - **选择事件计数**：`choice` 事件按选择标识的**写入次数**（`choiceWriteRevision`）触发，同一选项再次选中仍产生新发生；一次选择只消费一条选择事件。
 - **待交付人缺席释放**：任务进入待交付时自动解除交付人在本次进图的临时缺席并推进 `visitorReleaseRevision`，导演在交还操作权后补做一次世界投影把人物重建回场景（拾取触发任务就绪与事务回滚同步联动）。
 
-### 任务组故事顺序与日志分栏
+### 任务组故事顺序与任务日志/筛选
 
 `src/domain/quest-groups.ts` 的 `orderQuestGroups()` 是 GM 任务目录的故事顺序来源。它按任务第一次出现的剧情事件排序：遍历 `campaign.events` 与 `scripts`，优先取日志内任务第一次被 `accept` 的事件下标；支线没有自己的接取事件时，退到 `availableWhen` 里剧情位置最晚的那条主线任务的接取位置；再没有就按 `campaign.quests` 顺序找前一个主线组兜底。没有事件证据的任务排到所有事件之后。排序同位置时主线在前，再按组内最早任务位置和原始数组顺序兜底；结果按 `campaign` 对象缓存。
 
