@@ -262,7 +262,14 @@ test('directional line, sector and front-circle hitboxes match spear reach acros
     const lineHits = resolveCueTargets(flurryFinisherCue.cues[0]!, caster, undefined, pool).map(a => a.id);
     assert.deepEqual(lineHits, ['near-front', 'mid-front'], `line facing ${facing}`);
 
-    const sweepUnits = battle.skills['whirl-sweep']!.action!.events.filter(e => e.kind === 'units');
+    const whirlEvents = battle.skills['whirl-sweep']!.action!.events;
+    const sweepUnits = whirlEvents.filter(e => e.kind === 'units');
+    assert.deepEqual(sweepUnits.map(e => e.frame), [2, 4, 10]);
+    assert.ok(whirlEvents.some(e => e.kind === 'swing' && e.frame === 0 && e.effects.some(fx => fx.effect === 'spear-flower-spin')));
+    assert.ok(whirlEvents.some(e => e.kind === 'swing' && e.frame === 9 && e.effects.some(fx => fx.effect === 'spear-gale-sweep')));
+    const lancerClassForSweep = battle.classes.find(c => c.id === 'lancer')!;
+    assert.equal(lancerClassForSweep.actor.clips[`skill-whirl-sweep-${facing}`]?.frames, 18, facing);
+    assert.equal(wardrobe.poses[`spear-skill-whirl-sweep-${facing}`]?.frames.length, 18, facing);
     const galeSweepCue = sweepUnits[2]!;
     assert.equal(galeSweepCue.kind, 'units');
     const sweepHits = resolveCueTargets(galeSweepCue.cues[0]!, caster, undefined, pool).map(a => a.id);

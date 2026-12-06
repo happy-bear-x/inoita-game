@@ -346,7 +346,7 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
     'attack-2': 7,
     'attack-3': 8,
     'skill-dragon-pierce': 12,
-    'skill-whirl-sweep': 16,
+    'skill-whirl-sweep': 18,
     'skill-spin-storm': 18,
     'skill-flurry-thrust': 17,
     'skill-dragon-slam': 11,
@@ -488,13 +488,30 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
       assert.ok(pierceTl.effects.some(e => e.effect === 'impact-burst' && e.onTarget));
 
       const whirlTl = actionTimeline(mergedCatalog, mergedItems, mergedBattle, spearEquipment, 'skill-whirl-sweep', facing, audio, proto.actionTimelines);
-      assert.equal(whirlTl.markers.filter(m => m.kind === 'strike').length, 3);
+      assert.deepEqual(
+        whirlTl.markers.filter(m => m.kind === 'strike').map(m => m.frame),
+        [2, 4, 10],
+        `skill-whirl-sweep-${facing} 应保留 F2/F4 枪花双段命中与 F10 狂风大扫终结命中`,
+      );
       assert.deepEqual(whirlTl.shakeFrames, []);
       assert.ok(whirlTl.effects.some(e => e.effect === 'spear-flower-spin' && e.variant === facing && e.startFrame === 0));
-      assert.ok(whirlTl.effects.some(e => e.effect === 'spear-gale-sweep' && e.variant === facing));
+      assert.ok(whirlTl.effects.some(e => e.effect === 'spear-gale-sweep' && e.variant === facing && e.startFrame === 9));
       const whirlPose = mergedCatalog.poses[proto.stancePoses[`skill-whirl-sweep-${facing}`]];
       const whirlF2Spear = whirlPose.frames[2].find(p => p.part === 'spear');
       assert.equal(whirlF2Spear?.alpha, 1, 'whirl flower keeps solid opaque spear');
+      const spearSig = (fi: number): string => {
+        const sp = whirlPose.frames[fi].find(p => p.part === 'spear');
+        assert.ok(sp, `skill-whirl-sweep-${facing} F${fi} missing spear`);
+        return `${sp.piece}:${sp.scaleX}:${sp.x}:${sp.y}`;
+      };
+      const transitionSigs = [spearSig(6), spearSig(7), spearSig(8)];
+      assert.equal(
+        new Set(transitionSigs).size,
+        3,
+        `skill-whirl-sweep-${facing} F6..F8 应提供 3 帧递进不重复的收花抽把蓄势过渡（实际 ${transitionSigs.join(' -> ')}）`,
+      );
+      assert.notEqual(transitionSigs[0], spearSig(5), `skill-whirl-sweep-${facing} F6 应脱离 F5 枪花姿态`);
+      assert.notEqual(transitionSigs[2], spearSig(9), `skill-whirl-sweep-${facing} F8 应与 F9 出招帧形成蓄势-爆发递进`);
 
       const spinTl = actionTimeline(mergedCatalog, mergedItems, mergedBattle, spearEquipment, 'skill-spin-storm', facing, audio, proto.actionTimelines);
       assert.equal(spinTl.markers.filter(m => m.kind === 'strike').length, 4);
@@ -1221,6 +1238,25 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
               `${actionKey}-${facing} F${fi} 手掌前移过近枪头/吞口箍（pct=${h.pct.toFixed(1)}%，应 <= 52%）`,
             );
           }
+        }
+      }
+    }
+
+    for (const facing of directions) {
+      const poseId = proto.stancePoses[`skill-whirl-sweep-${facing}`];
+      const pose = mergedCatalog.poses[poseId];
+      for (let fi = 6; fi < pose.frames.length; fi++) {
+        const projs = getHandProjections(poseId, fi);
+        assert.equal(projs.length, 2, `${poseId} F${fi} should have 2 hands`);
+        assert.ok(
+          projs[0].pct >= -2,
+          `skill-whirl-sweep-${facing} F${fi} 抽把/横扫段后手脱出枪尾（pct=${projs[0].pct.toFixed(1)}%，应 >= -2%）`,
+        );
+        for (const h of projs) {
+          assert.ok(
+            h.pct <= 52,
+            `skill-whirl-sweep-${facing} F${fi} 抽把/横扫段手掌前移过近枪头（pct=${h.pct.toFixed(1)}%，应 <= 52%）`,
+          );
         }
       }
     }

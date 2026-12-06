@@ -762,17 +762,17 @@ function run(): void {
         sounds: ['Wa_Anger_Rush', 'Weapon_TwoHand_Sword_Critical'],
       },
       'skill-whirl-sweep': {
-        cycleFrames: 16,
+        cycleFrames: 18,
         cues: [
           { effect: 'spear-flower-spin', startFrame: 0, variant: 'facing', placement: 'above-characters', source: '真 3D 透视双侧枪花' },
-          { effect: 'spear-gale-sweep', startFrame: 7, variant: 'facing', placement: 'above-characters', source: '180° 青白狂风枪芒' },
+          { effect: 'spear-gale-sweep', startFrame: 9, variant: 'facing', placement: 'above-characters', source: '180° 青白狂风枪芒' },
         ],
         markers: [
           { frame: 0, kind: 'swing', label: '双侧 3D 透视舞花' },
           { frame: 2, kind: 'strike', label: '枪花第一段命中（左右双侧）' },
           { frame: 4, kind: 'strike', label: '枪花第二段命中（左右互换）' },
-          { frame: 7, kind: 'swing', label: '顺势抽把 · 180° 狂风大扫' },
-          { frame: 8, kind: 'strike', label: '半圈大扫终结 + 推退硬直' },
+          { frame: 9, kind: 'swing', label: '顺势抽把 · 180° 狂风大扫' },
+          { frame: 10, kind: 'strike', label: '半圈大扫终结 + 推退硬直' },
         ],
         sounds: ['Wa_Wheel_Wind', 'Weapon_Dagger_Attack', 'Weapon_TwoHand_Sword_Attack'],
       },

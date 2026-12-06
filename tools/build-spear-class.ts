@@ -1362,10 +1362,10 @@ function buildSpearSkills(): { skillIds: string[]; definitions: Record<string, S
           cues: [{ target: 'area', targetRangePx: 46, maxTargets: 4, targetSelection: 'search', effects: [], sound: 'Weapon_Dagger_Attack' }],
           dispatch: { breaksStealth: true },
         },
-        { kind: 'swing', frame: 7, effects: [{ effect: 'spear-gale-sweep', recipient: 'caster', placement: 'above-characters' }] },
+        { kind: 'swing', frame: 9, effects: [{ effect: 'spear-gale-sweep', recipient: 'caster', placement: 'above-characters' }] },
         {
           kind: 'units',
-          frame: 8,
+          frame: 10,
           cues: [{
             target: 'area',
             targetRangePx: 68,
