@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { bagLayout, DESCRIPTION_PANEL, descriptionActionLayout, descriptionPanel } from '../src/ui/bag-layout.ts';
+import { bagLayout, BAG_DESCRIPTION_WIDTH, BAG_OUTER_FRAME, DESCRIPTION_PANEL, descriptionActionLayout, descriptionPanel } from '../src/ui/bag-layout.ts';
 import { EQUIPMENT_SLOT_ORDER } from '../src/domain/items.ts';
 import { sourceAssetPath } from '../tools/asset-source.ts';
 
@@ -109,6 +109,11 @@ test('description panel keeps the native panel, scroll, close and menu rects', (
     assert.ok(part.y >= 0, `${part.name}不出内容区上沿`);
     assert.ok(part.y + part.height <= leftFrame.height, `${part.name}不出内容区下沿`);
   }
+  assert.equal(BAG_DESCRIPTION_WIDTH, BAG_OUTER_FRAME.width);
+  assert.equal(BAG_DESCRIPTION_WIDTH, 456);
+  const bagDescription = descriptionPanel(BAG_DESCRIPTION_WIDTH);
+  assert.equal(bagDescription.scroll.width, 372);
+  assert.equal(bagDescription.close.x + 67, 456 + 6);
   assert.equal(description.y + description.close.y, -6);
   assert.equal(description.close.x + description.close.size, description.width + 6, '关闭按钮右缘探出面板右缘 6 像素');
 });

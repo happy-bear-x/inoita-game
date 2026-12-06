@@ -7,7 +7,7 @@ import type { ItemCatalog } from '../src/domain/items.ts';
 import type { CharacterStatsCatalog } from '../src/domain/character-stats.ts';
 import type { Campaign } from '../src/domain/campaign.ts';
 import { parseShops } from '../src/application/content-validation.ts';
-import { BAG_DESCRIPTION_WIDTH, DESCRIPTION_PANEL, descriptionPanel } from '../src/ui/bag-layout.ts';
+import { BAG_DESCRIPTION_WIDTH, BAG_OUTER_FRAME, DESCRIPTION_PANEL, descriptionPanel } from '../src/ui/bag-layout.ts';
 import { POPUP_FRAME, cleanupLayout, shopLayout, tradeLayout, tradeMessageLayout } from '../src/ui/shop-layout.ts';
 import { INVENTORY_LABELS, INVENTORY_SIDE_FILTERS } from '../src/domain/inventory.ts';
 import { splitMoney } from '../src/domain/money.ts';
@@ -54,7 +54,7 @@ class Surface {
   text(value:string,x:number,y:number,width=0,size=0,color?:string){
     const node=new Node();node.text=value;this.calls.push({kind:'text',value,x,y,width,size,color,node});return node;
   }
-  rect(x:number,y:number,width:number,height:number,color:number,alpha:number){this.calls.push({kind:'rect',x,y,width,height,color,alpha});return new Node();}
+  rect(x:number,y:number,width:number,height:number,color:number,alpha:number){const node=new Node();this.calls.push({kind:'rect',x,y,width,height,color,alpha,node});return node;}
   textPlate(left:string,right:string,x:number,y:number,width:number){this.calls.push({kind:'textPlate',left,right,x,y,width});}
   button(label:string,x:number,y:number,width:number,height:number,action:()=>void,options:Record<string,unknown>){
     const node=new Node();
@@ -329,8 +329,8 @@ test('picking an item first opens the description panel on the opposite column',
   const panel=descriptionPanel(BAG_DESCRIPTION_WIDTH),left=general.bagFrame.x,close=boxButton(description,'关闭'),buy=boxButton(description,'购买');
   assert.deepEqual(description.descriptionBorders.map(call=>[call.x,call.y,call.width,call.height]),
     [[left,panel.y,panel.width,panel.height]]);
-  assert.equal(panel.width,BAG_DESCRIPTION_WIDTH,'盖背包栏时面板收窄到分类列之前');
-  assert.equal(panel.close.x+panel.close.size,panel.width+6,'收窄后关闭钮仍贴在面板右缘（探出 6）');
+  assert.equal(panel.width,BAG_OUTER_FRAME.width,'盖背包栏时面板铺满整个右框宽度并覆盖分类列');
+  assert.equal(panel.close.x+panel.close.size,panel.width+6,'铺满右框后关闭钮仍贴在面板右缘（探出 6）');
   assert.deepEqual(description.descriptionFills.map(call=>[call.x,call.y,call.width,call.height]),
     [[left+panel.inset,panel.y+panel.inset,panel.width-panel.inset*2,panel.height-panel.inset*2]]);
   assert.deepEqual(textSpecs(texts,potion.name).map(spec=>[spec.x,spec.y,(spec.style as {width?:number}).width,(spec.style as {size:number}).size]),
@@ -346,7 +346,12 @@ test('picking an item first opens the description panel on the opposite column',
   assert.equal(texts.page.some(spec=>String(spec.key).startsWith('shop-money-')),false,'被面板盖住的金币行不再输出');
   assert.equal(texts.page.some(spec=>String(spec.key).startsWith('shop-badge-')),false,'被面板盖住的角标不再输出');
   assert.equal(texts.page.some(spec=>spec.key==='shop-title'),true,'面板外的店名照常显示');
-  assert.ok(texts.page.some(spec=>String(spec.key).startsWith('shop-filter-')),'面板外的分类按钮文字照常显示');
+  const filterLabels=INVENTORY_SIDE_FILTERS.map(filter=>INVENTORY_LABELS[filter]);
+  const visibleFilterButtons=()=>surface.calls.filter(call=>call.kind==='button'&&filterLabels.includes(String(call.node?.label??''))&&call.node?.visible);
+  const visibleFilterHighlight=()=>surface.calls.some(call=>call.kind==='rect'&&call.color===0xe2c88d&&call.alpha===.10&&call.node?.visible);
+  assert.equal(texts.page.some(spec=>String(spec.key).startsWith('shop-filter-')),false,'被面板盖住的分类按钮文字不再输出');
+  assert.equal(visibleFilterButtons().length,0,'被面板盖住的分类按钮同步隐藏');
+  assert.equal(visibleFilterHighlight(),false,'被面板盖住的分类高亮同步隐藏');
   const priceY=panel.y+panel.scroll.y+308+2,priceX=left+panel.scroll.x;
   assert.ok(priceY+40<=panel.y+panel.menu.y,'价格行与底部操作按钮保持间距不重叠');
   const priceCoins=description.images.filter(call=>/(gold|silver|copper)\.png$/.test(String(call.file)));
@@ -364,6 +369,9 @@ test('picking an item first opens the description panel on the opposite column',
   (close.action as ()=>void)();draw();
   assert.equal(textSpecs(texts,potion.description).length,0);
   assert.equal(texts.page.some(spec=>String(spec.key).startsWith('shop-money-')),true,'关闭面板后金币行恢复');
+  assert.equal(texts.page.filter(spec=>String(spec.key).startsWith('shop-filter-')).length,filterLabels.length,'关闭面板后分类按钮文字恢复');
+  assert.equal(visibleFilterButtons().length,filterLabels.length,'关闭面板后分类按钮恢复显示');
+  assert.equal(visibleFilterHighlight(),true,'关闭面板后分类高亮恢复显示');
   press(surface,'出售 恢复药水（小）');draw();
   const sell=boxButton(description,'出售');
   const shelfPanel=descriptionPanel(general.leftFrame.width);

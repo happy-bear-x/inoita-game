@@ -4,6 +4,14 @@
 
 ---
 
+## [2026-12-06] update | 背包与商店格子保底 5 行并拓宽右侧详情框覆盖分类栏
+
+- **格子最低行数（`src/domain/inventory.ts`、`src/ui/panels/shop-panel.ts`）**：导出 `INVENTORY_COLUMNS = 4` 与 `INVENTORY_MIN_ROWS = 5`，将背包、合成、商店货架、商店背包与清理装备页的最低展示格数从 16 提升至 20，填满增高后的 383px 网格视口。
+- **右侧详情面板（`src/ui/bag-layout.ts`、`src/ui/bag-page.ts`、`src/ui/panels/shop-panel.ts`）**：将 `BAG_DESCRIPTION_WIDTH` 由 `371` 拓宽至 `BAG_OUTER_FRAME.width`（`456`）覆盖右侧分类栏；面板打开时同步隐藏分类按钮、高亮与文字，关闭或切换队员时恢复。
+- **文档与测试**：同步 [ui-and-rendering.md](ui-and-rendering.md)，更新并新增布局、商店与菜单交互回归测试。
+
+---
+
 ## [2026-12-06] update | 收紧游戏内菜单垂直留白并统一增高正文外框至 491
 
 - **菜单壳与视口（`src/ui/menu-layout.ts`、`src/ui/dom/surface.ts`、`src/ui/story-ui*.ts`、`src/ui/panels/native-message.ts`、`src/ui/save-page.ts`）**：新增 `menu-layout.ts` 统一定义 `1024×624` 菜单画布、`960×491` 正文外框、`CONTENT_ORIGIN = { x: 32, y: 108 }` 与 `{ x: 8, y: 2 }` 独立横纵视口边距；`drawNativeMessage` 按表面实际高度居中，标题页（`1200×640`）与 `SAVE_BOARD_LAYOUT` 保持不变。

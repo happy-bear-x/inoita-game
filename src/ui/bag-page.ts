@@ -93,7 +93,7 @@ export class BagPage {
   private itemResult?: ItemResult; private filter: InventoryView = 'all'; private selectedItem?: string; private descSide: 'left' | 'right' = 'left';
   private operation?: Operation; private busy = false; private request = new AbortController(); private bagPageCached = false;
   private bagTextSpecs: MenuTextSpec[] = []; private operationTextSpecs: MenuTextSpec[] = []; private bagDetailTextSpecs: MenuTextSpec[] = []; private bagDetailOpen = false;
-  private bagPreview?: UiNode; private bagSelection?: UiImage; private bagFilterHighlight?: UiNode;
+  private bagPreview?: UiNode; private bagSelection?: UiImage; private bagFilterHighlight?: UiNode; private bagFilterButtons: UiNode[] = [];
   private bagEquipment = new Map<EquipmentSlot, { button: UiNode; icon: UiImage; drop: { object: UiNode; entry?: string; slot: EquipmentSlot } }>();
   private bagSlots: BagSlotView[] = []; private bagGrid?: ScrollArea; private bagMemberId = 'player'; private bagFilterView: InventoryView = 'all'; private bagPartyNodes: UiNode[] = []; private bagPartyKey = '';
   private lastSignature = ''; private pendingSignature = '';
@@ -108,7 +108,7 @@ export class BagPage {
   get operationTexts(): readonly MenuTextSpec[] { return this.operationTextSpecs; }
   refresh(signature: string, force = false): void { if (this.busy) { this.pendingSignature = signature; return; } if (!force && this.lastSignature === signature) return; this.host.render(); this.lastSignature = signature; this.pendingSignature = ''; }
   rememberSignature(signature: string): void { this.lastSignature = signature; this.pendingSignature = ''; }
-  resetView(): void { this.bagPageCached = false; this.bagSlots = []; this.bagGrid = undefined; this.bagEquipment.clear(); this.bagPreview = undefined; this.bagSelection = undefined; this.bagPartyNodes = []; }
+  resetView(): void { this.bagPageCached = false; this.bagSlots = []; this.bagGrid = undefined; this.bagEquipment.clear(); this.bagPreview = undefined; this.bagSelection = undefined; this.bagFilterHighlight = undefined; this.bagFilterButtons = []; this.bagPartyNodes = []; }
   markCached(): void { this.bagPageCached = true; }
   cancel(): void { this.request.abort(); this.request = new AbortController(); this.busy = false; this.operation = undefined; this.pendingSignature = ''; }
   prepareChild(entry?: string): void { this.cancel(); this.selectedItem = entry; this.itemResult = undefined; }
@@ -166,7 +166,7 @@ export class BagPage {
   }
   renderBag(): void {
     this.bagTextSpecs = []; this.bagDetailTextSpecs = []; this.bagDetailOpen = false; this.bagEquipment.clear(); this.bagSelection = undefined;
-    this.bagSlots = []; this.bagGrid = undefined; this.bagPreview = undefined; this.bagPartyNodes = [];
+    this.bagSlots = []; this.bagGrid = undefined; this.bagPreview = undefined; this.bagFilterHighlight = undefined; this.bagFilterButtons = []; this.bagPartyNodes = [];
     const v = this.host.view.body!, bag = this.session!.bag, panels = this.app.menuPanels;
     v.staticLayer('bag', () => {
       v.border(panels.assets, 85, 0, 409, MENU_BODY_HEIGHT, v.staticRoot);
@@ -227,7 +227,13 @@ export class BagPage {
         style: { size: SIDE_FILTER_TEXT_SIZE, anchorX: .5, anchorY: .5, width: side.width - 6, align: 'center', wrap: 'word' }
       });
       button.setData('label', INVENTORY_LABELS[filter]);
+      this.bagFilterButtons.push(button);
     });
+    this.syncBagFilterVisibility(panelCoversBag);
+  }
+  private syncBagFilterVisibility(panelCoversBag: boolean): void {
+    this.bagFilterHighlight?.setVisible(!panelCoversBag);
+    for (const button of this.bagFilterButtons) button.setVisible(!panelCoversBag);
   }
   private bagPartyState(): string { return (this.session!.party?.activeIds ?? ['player']).join('|'); }
   private createBagSlotView(slot: BagDataSlot, index: number, panelCoversBag: boolean): BagSlotView {
@@ -350,6 +356,7 @@ export class BagPage {
     this.host.view.body!.pruneDestroyed();
     this.bagSlots = next;
     this.addBagMoneyTexts(panelCoversBag);
+    this.syncBagFilterVisibility(panelCoversBag);
     this.updateBagSelection();
     if (showingResult || describing) {
       this.bagDetailTextSpecs = []; this.host.view.description!.clear(); this.host.view.removeDescriptionScrolls();
@@ -731,6 +738,7 @@ export class BagPage {
       this.bagTextSpecs = this.bagTextSpecs.filter(spec => spec.key !== 'bag-level');
       this.clearBagEquipment(); this.renderBagEquipment(); return;
     }
+    this.syncBagFilterVisibility(false);
     const bag = this.session!.bag, layout = bagLayout(), cells = layout.grid, clip = { top: cells.y, bottom: cells.y + cells.height };
     const { slots } = inventoryView({ all: bag.allCells, ...bag.pouchCells }, this.filter);
     slots.forEach((slot, index) => {

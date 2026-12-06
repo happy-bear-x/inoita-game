@@ -5,30 +5,14 @@ import type { Session } from '../../domain/session.ts';
 import type { ItemInstance } from '../../domain/items.ts';
 import type { ShopCatalog, Storefront, EquipmentSaleQuote } from '../../domain/shop.ts';
 import { moneyText, splitMoney } from '../../domain/money.ts';
-import {
-  INVENTORY_COLUMNS,
-  INVENTORY_LABELS,
-  INVENTORY_MIN_ROWS,
-  INVENTORY_SIDE_FILTERS,
-  matchesFilter,
-  type InventoryFilter,
-} from '../../domain/inventory.ts';
+import { INVENTORY_COLUMNS, INVENTORY_LABELS, INVENTORY_MIN_ROWS, INVENTORY_SIDE_FILTERS, matchesFilter, type InventoryFilter } from '../../domain/inventory.ts';
 import { cleanupLayout, shopLayout, type ShopLayout } from '../shop-layout.ts';
 import { TEXT_COLORS } from '../text-style.ts';
 import { BAG_DESCRIPTION_WIDTH, descriptionPanel, SIDE_FILTER_TEXT_SIZE } from '../bag-layout.ts';
 import type { PlaceModal } from './modal-placement.ts';
 import type { MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
 import type { UiSurface, ScrollArea } from '../widgets.ts';
-import {
-  AREA_COLOR,
-  MONEY_UNITS,
-  QUANTITY_HOLD,
-  ShopTradeModalController,
-  addShopTextSpec,
-  drawMoneyCounters,
-  type ShopTextTarget,
-  type ShopTradeSelection,
-} from './shop-trade-modal.ts';
+import { AREA_COLOR, MONEY_UNITS, QUANTITY_HOLD, ShopTradeModalController, addShopTextSpec, drawMoneyCounters, type ShopTextTarget, type ShopTradeSelection } from './shop-trade-modal.ts';
 
 const SHELF_COLUMNS = INVENTORY_COLUMNS;
 const SHELF_ROWS = INVENTORY_MIN_ROWS;
@@ -223,6 +207,12 @@ export class ShopPanel {
     this.changed();
   }
 
+  private syncFilterVisibility(): void {
+    const visible = !this.cleaning && !(this.selection?.step === 'description' && this.selection.kind === 'buy');
+    this.filterHighlight?.setVisible(visible);
+    for (const button of this.filterButtons.values()) button.setVisible(visible);
+  }
+
   private refreshDescription(): boolean {
     const view = this.view;
     const description = this.description;
@@ -240,6 +230,7 @@ export class ShopPanel {
     }
     for (const control of this.batchControls) control.setVisible(!selection && !this.cleaning);
     this.batchSellButton?.setVisible(!selection && !this.cleaning);
+    this.syncFilterVisibility();
     target.updateDescription(() => {
       this.detailText = [];
       if (selection?.step === 'description') this.tradeModal.renderDescription(description, selection);
@@ -258,6 +249,7 @@ export class ShopPanel {
     const modal = this.modal;
     const target = this.text;
     if (!modal || !target?.updateModal) return false;
+    this.syncFilterVisibility();
     target.updateModal(() => this.tradeModal.renderModal(modal));
     return true;
   }
@@ -307,8 +299,7 @@ export class ShopPanel {
     target.updateDescription?.(() => { this.detailText = []; });
     for (const [key, button] of this.selectionButtons) if (key.startsWith('buy:')) button.getData('setEnabled')?.(!this.cleaning);
     for (const button of this.categoryButtons.values()) button.getData('setEnabled')?.(!this.cleaning);
-    for (const button of this.filterButtons.values()) button.setVisible(!this.cleaning);
-    this.filterHighlight?.setVisible(!this.cleaning);
+    this.syncFilterVisibility();
     for (const button of this.batchControls) button.setVisible(!this.cleaning);
     if (this.cleaning) {
       this.cleanupQuote = this.store.previewCleanup(this.cleanupSettings());
@@ -833,7 +824,7 @@ export class ShopPanel {
     const side = layout.sideButtons;
     INVENTORY_SIDE_FILTERS.forEach((filter, index) => {
       if (this.filter === filter) {
-        this.filterHighlight = v.rect(side.x, side.y + side.offsets[index], side.width, side.height, 0xe2c88d, .10).setVisible(!this.cleaning);
+        this.filterHighlight = v.rect(side.x, side.y + side.offsets[index], side.width, side.height, 0xe2c88d, .10);
       }
       const button = v.button('', side.x, side.y + side.offsets[index], side.width, side.height, () => {
         if (this.filter === filter) return;
@@ -853,9 +844,10 @@ export class ShopPanel {
       this.addPage(`shop-filter-${filter}`, INVENTORY_LABELS[filter], side.x + side.width / 2,
         side.y + side.offsets[index] + side.height / 2, SIDE_FILTER_TEXT_SIZE, undefined, .5, .5,
         { width: side.width - 6, align: 'center', wrap: 'word' });
-      button.setData('label', INVENTORY_LABELS[filter]).setVisible(!this.cleaning);
+      button.setData('label', INVENTORY_LABELS[filter]);
       this.filterButtons.set(filter, button);
     });
+    this.syncFilterVisibility();
     if (this.cleaning) {
       const before = new Set(v.root.list);
       this.renderCleanupControls(v);

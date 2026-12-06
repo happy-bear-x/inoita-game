@@ -6,7 +6,7 @@ import { UI_ICON_FRAMES } from '../src/generated/icon-atlas.ts';
 import { UI_EVENTS } from '../src/application/ui-events.ts';
 import { displaySettings } from '../src/application/display-settings.ts';
 import {parseCrafting} from '../src/domain/crafting.ts';
-import {organizedInventory} from '../src/domain/inventory.ts';
+import {INVENTORY_LABELS,INVENTORY_SIDE_FILTERS,organizedInventory} from '../src/domain/inventory.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test, {after} from 'node:test';
@@ -33,6 +33,7 @@ import { controlViewport } from '../src/ui/viewport.ts';
 import { GameUI } from '../src/ui/game-ui.ts';
 import type { ScrollArea, UiSurface } from '../src/ui/widgets.ts';
 import { COMMON_BUTTON, COMMON_BUTTON_IMAGES } from '../src/ui/common-button.ts';
+import { BAG_OUTER_FRAME, bagLayout } from '../src/ui/bag-layout.ts';
 import { MENU_BODY_HEIGHT, MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from '../src/ui/menu-layout.ts';
 import { createGmActions } from '../src/debug/gm-actions.ts';
 import type { ForgePanel } from '../src/ui/panels/forge-panel.ts';
@@ -907,10 +908,78 @@ test('equipment description keeps the character column and restores on close', t
   f.scene.click(f.scene.button('主手'));
   assert(visibleDomLabels(f).some(label=>label.text===name),'装备说明标题可见');
   assert(visibleDomLabels(f).some(label=>label.text.startsWith('Lv. ')),'没被面板盖住的等级文字仍然可见');
-  assert(visibleDomLabels(f).some(label=>label.text==='全部'),'分类侧栏在面板外，仍然可见');
+  assert(!visibleDomLabels(f).some(label=>label.text==='全部'),'右侧装备说明覆盖分类侧栏');
   f.scene.click(f.scene.button('主手'));
   assert(!visibleDomLabels(f).some(label=>label.text===name),'关闭说明后说明文字撤掉');
   assert(visibleDomLabels(f).some(label=>label.text.startsWith('Lv. ')),'关闭后等级文字保持可见');
+  assert(visibleDomLabels(f).some(label=>label.text==='全部'),'关闭说明后分类侧栏恢复可见');
+});
+
+test('worn equipment description covers the full right frame and toggles category rail visibility', t => {
+  const f = fixture(); t.after(f.cleanup);
+  const member = f.recruit('warlock');
+  f.menu.show('bag');
+  const side = bagLayout().sideButtons;
+  const filterLabels = INVENTORY_SIDE_FILTERS.map(filter => INVENTORY_LABELS[filter]);
+  const filterButtons = () => f.internals.body.root.list.filter(
+    node => node.getData('uiAction') && node.x === side.x && filterLabels.includes(String(node.getData('label') ?? '')),
+  );
+  const filterHighlight = () => f.internals.body.root.list.find(
+    node => !node.getData('uiAction') && node.x === side.x && node.width === side.width && node.height === side.height,
+  )!;
+  const visibleSideLabels = () => visibleDomLabels(f).filter(
+    label => filterLabels.includes(label.text) && Math.abs(labelPagePoint(f, label).x - (side.x + side.width / 2)) < 1,
+  );
+  assert.equal(filterButtons().length, filterLabels.length);
+  assert.equal(filterButtons().filter(node => node.shown).length, filterLabels.length);
+  assert.equal(filterHighlight().visible, true);
+  assert.equal(visibleSideLabels().length, filterLabels.length);
+
+  f.scene.click(f.scene.button('主手'));
+  const backdrop = f.internals.description.root.list.find(node => node.input?.enabled && !node.getData('uiAction'))!;
+  assert.equal(backdrop.x, BAG_OUTER_FRAME.x);
+  assert.equal(backdrop.width, BAG_OUTER_FRAME.width);
+  assert.equal(filterButtons().filter(node => node.shown).length, 0);
+  assert.equal(filterHighlight().visible, false);
+  assert.equal(visibleSideLabels().length, 0);
+
+  f.scene.click(f.scene.button('关闭'));
+  assert.equal(filterButtons().filter(node => node.shown).length, filterLabels.length);
+  assert.equal(filterHighlight().visible, true);
+  assert.equal(visibleSideLabels().length, filterLabels.length);
+
+  f.scene.click(f.scene.button('主手'));
+  assert.equal(filterButtons().filter(node => node.shown).length, 0);
+  f.scene.click(f.scene.button(member.definition.name));
+  assert.equal(filterButtons().filter(node => node.shown).length, filterLabels.length);
+  assert.equal(filterHighlight().visible, true);
+  assert.equal(visibleSideLabels().length, filterLabels.length);
+});
+
+test('shop buy description incrementally hides and restores the right category rail', t => {
+  const f = fixture(); t.after(f.cleanup);
+  f.menu.openShop('merchandise-dealer-b09d9585', '');
+  const filterLabels = INVENTORY_SIDE_FILTERS.map(filter => INVENTORY_LABELS[filter]);
+  const sideX = 857;
+  const filterButtons = () => f.internals.body.root.list.filter(
+    node => node.getData('uiAction') && node.x === sideX && filterLabels.includes(String(node.getData('label') ?? '')),
+  );
+  const visibleSideLabels = () => visibleDomLabels(f).filter(
+    label => filterLabels.includes(label.text) && Math.abs(labelPagePoint(f, label).x - (sideX + 57 / 2)) < 1,
+  );
+  assert.equal(filterButtons().filter(node => node.shown).length, filterLabels.length);
+  assert.equal(visibleSideLabels().length, filterLabels.length);
+
+  f.scene.click(f.scene.button('购买 恢复药水（小）'));
+  const backdrop = f.internals.description.root.list.find(node => node.input?.enabled && !node.getData('uiAction'))!;
+  assert.equal(backdrop.x, 484);
+  assert.equal(backdrop.width, BAG_OUTER_FRAME.width);
+  assert.equal(filterButtons().filter(node => node.shown).length, 0);
+  assert.equal(visibleSideLabels().length, 0);
+
+  f.scene.click(f.scene.button('关闭'));
+  assert.equal(filterButtons().filter(node => node.shown).length, filterLabels.length);
+  assert.equal(visibleSideLabels().length, filterLabels.length);
 });
 
 test('custom menu buttons share native art and keep labels above their pressed layer', t => {

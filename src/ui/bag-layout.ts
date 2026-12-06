@@ -102,7 +102,7 @@ export const BAG_RAIL = {
   x:869, y:24, width:57, height:MENU_BODY_HEIGHT - 48, dividerX:867, rowTop:36, rowStep:69, rowHeight:67
 } as const;
 
-export const BAG_DESCRIPTION_WIDTH = 371;
+export const BAG_DESCRIPTION_WIDTH = BAG_OUTER_FRAME.width;
 
 export function bagLayout():BagLayout {
   const bagFrame = { x:496, y:0, width:395, height:MENU_BODY_HEIGHT };
