@@ -10,8 +10,13 @@ import type { DomLabel } from './dom/dom-ui.ts';
 import { MenuTextLayer, type MenuTextOcclude, type MenuTextSpec, type MenuTextWriter } from './dom/menu-text.ts';
 import { UiNode } from './dom/node.ts';
 import {
+  CONTENT_ORIGIN,
+  MENU_BODY_HEIGHT,
   MENU_CANVAS_HEIGHT,
   MENU_CANVAS_WIDTH,
+  MENU_CHROME,
+} from './menu-layout.ts';
+import {
   bandOcclusionRect,
   centerModal,
   modalOcclusionRect,
@@ -35,7 +40,7 @@ export const MENU_TABS: readonly [StoryMenuPage, string][] = [
   ['system', '系统'],
 ];
 
-export const CONTENT_ORIGIN = { x: 32, y: 172 } as const;
+export { CONTENT_ORIGIN };
 
 export interface StoryUiOverlayHost {
   readonly app: StoryUIContext;
@@ -152,8 +157,8 @@ export class StoryUiOverlayController {
       writer.add({
         key: 'learn-title',
         text: pages.skillBook?.title ?? '使用技能书',
-        x: 512 - CONTENT_ORIGIN.x,
-        y: 25 - CONTENT_ORIGIN.y,
+        x: MENU_CANVAS_WIDTH / 2 - CONTENT_ORIGIN.x,
+        y: MENU_CHROME.subpageTitleY - CONTENT_ORIGIN.y,
         style: { size: 28, color: GOLD, anchorX: .5, anchorY: 0 },
       });
       pages.skillBook?.renderText(writer);
@@ -174,8 +179,8 @@ export class StoryUiOverlayController {
         page.add({
           key: 'crafting-title',
           text: actor.name,
-          x: 512 - CONTENT_ORIGIN.x,
-          y: 25 - CONTENT_ORIGIN.y,
+          x: MENU_CANVAS_WIDTH / 2 - CONTENT_ORIGIN.x,
+          y: MENU_CHROME.craftingTitleY - CONTENT_ORIGIN.y,
           style: { size: 28, color: GOLD, anchorX: .5, anchorY: 0 },
         });
       }
@@ -190,8 +195,8 @@ export class StoryUiOverlayController {
       page.add({
         key: 'forge-title',
         text: '装备强化',
-        x: 512 - CONTENT_ORIGIN.x,
-        y: 25 - CONTENT_ORIGIN.y,
+        x: MENU_CANVAS_WIDTH / 2 - CONTENT_ORIGIN.x,
+        y: MENU_CHROME.subpageTitleY - CONTENT_ORIGIN.y,
         style: { size: 28, color: GOLD, anchorX: .5, anchorY: 0 },
       });
       if (!panel) return;
@@ -231,9 +236,9 @@ export class StoryUiOverlayController {
     MENU_TABS.forEach(([, label], index) => writer.add({
       key: `tab-${index}`,
       text: label,
-      x: 35 + index * 149 + 51 - CONTENT_ORIGIN.x,
-      y: 25 + 85 - CONTENT_ORIGIN.y,
-      style: { size: 20, color: GOLD, anchorX: .5, anchorY: 0, width: 90, align: 'center' },
+      x: MENU_CHROME.tabStartX + index * MENU_CHROME.tabStrideX + MENU_CHROME.tabWidth / 2 - CONTENT_ORIGIN.x,
+      y: MENU_CHROME.tabY + MENU_CHROME.tabLabelOffsetY - CONTENT_ORIGIN.y,
+      style: { size: MENU_CHROME.tabLabelSize, color: GOLD, anchorX: .5, anchorY: 0, width: 90, align: 'center' },
     }));
   }
 
@@ -270,8 +275,8 @@ export class StoryUiOverlayController {
     writer.add({
       key: 'notice',
       text: this.notice,
-      x: fullPage ? 512 : 512 - CONTENT_ORIGIN.x,
-      y: fullPage ? 614 : 614 - CONTENT_ORIGIN.y,
+      x: fullPage ? MENU_CANVAS_WIDTH / 2 : MENU_CANVAS_WIDTH / 2 - CONTENT_ORIGIN.x,
+      y: fullPage ? MENU_CHROME.noticeY : MENU_CHROME.noticeY - CONTENT_ORIGIN.y,
       style: { size: 18, color: GOLD, anchorX: .5, anchorY: 0, width: 880, align: 'center' },
     });
   }
@@ -311,9 +316,9 @@ export class StoryUiOverlayController {
     MENU_TABS.forEach(([, label], index) => writer.add({
       key: `tab-${index}`,
       text: label,
-      x: 35 + index * 149 + 51,
-      y: 25 + 85,
-      style: { size: 20, color: GOLD, anchorX: .5, anchorY: 0 },
+      x: MENU_CHROME.tabStartX + index * MENU_CHROME.tabStrideX + MENU_CHROME.tabWidth / 2,
+      y: MENU_CHROME.tabY + MENU_CHROME.tabLabelOffsetY,
+      style: { size: MENU_CHROME.tabLabelSize, color: GOLD, anchorX: .5, anchorY: 0 },
     }));
     this.host.pages.systemPage?.renderText(writer);
     this.renderNoticeText(writer, true);
@@ -422,7 +427,7 @@ export class StoryUiOverlayController {
     const ids = party?.activeIds ?? ['player'];
     for (let index = 0; index < ACTIVE_PARTY_SLOT_COUNT; index++) {
       const id = ids[index];
-      const top = 49 + index * 113;
+      const top = Math.round((MENU_BODY_HEIGHT - 340) / 2) + index * 113;
       nodes?.push(v.image(panels.assets['character-party-frame'], 8, top, 104, 114));
       if (!id) continue;
       const name = id === 'player'

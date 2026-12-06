@@ -30,8 +30,9 @@ import { SettingsPage } from './settings-page.ts';
 import { ShortcutEditor } from './shortcut-editor.ts';
 import { SkillsPage } from './skills-page.ts';
 import { StatusPage } from './status-page.ts';
+import { CONTENT_ORIGIN, MENU_CHROME } from './menu-layout.ts';
 import type { StoryMenuSceneInputHost } from './story-ui-input.ts';
-import { CONTENT_ORIGIN, MENU_TABS, type StoryUiOverlayController } from './story-ui-overlays.ts';
+import { MENU_TABS, type StoryUiOverlayController } from './story-ui-overlays.ts';
 import type { StoryUiPageRegistry, StoryUiSurfaces } from './story-ui-registry.ts';
 import type { StoryMenuPage, StoryMenuViewModelSource } from './story-ui-signature.ts';
 import { SystemPage } from './system-page.ts';
@@ -327,16 +328,38 @@ export function renderMenuNow(h: StoryUiPagesHost, overlays: StoryUiOverlayContr
   v.staticLayer(chromeKey, () => {
     if (commonTabs) {
       MENU_TABS.forEach(([page, label], index) => {
-        const button = v.button('', 35 + index * 149, 25, 102, 116, () => h.show(page), { bare: true, parent: v.staticRoot })
-          .setData('label', label).setData('menuTab', page);
-        v.image(h.content!.assets[`tab-${page}`], 12, 0, 78, 78, button);
+        const button = v.button(
+          '',
+          MENU_CHROME.tabStartX + index * MENU_CHROME.tabStrideX,
+          MENU_CHROME.tabY,
+          MENU_CHROME.tabWidth,
+          MENU_CHROME.tabHeight,
+          () => h.show(page),
+          { bare: true, parent: v.staticRoot },
+        ).setData('label', label).setData('menuTab', page);
+        v.image(
+          h.content!.assets[`tab-${page}`],
+          MENU_CHROME.tabIconOffsetX,
+          0,
+          MENU_CHROME.tabIconSize,
+          MENU_CHROME.tabIconSize,
+          button,
+        );
       });
     }
-    v.button('', 947, 24, 51, 51, () => h.page === 'forge' ? h.closeForge() : h.page === 'learn' ? h.closeSkillBook() : h.close(), {
-      image: h.content!.assets.close,
-      pressed: h.content!.assets['close-pressed'],
-      parent: v.staticRoot,
-    }).setData('label', h.page === 'forge' ? '关闭强化' : h.page === 'learn' ? '关闭技能书' : '关闭菜单');
+    v.button(
+      '',
+      MENU_CHROME.close.x,
+      MENU_CHROME.close.y,
+      MENU_CHROME.close.size,
+      MENU_CHROME.close.size,
+      () => h.page === 'forge' ? h.closeForge() : h.page === 'learn' ? h.closeSkillBook() : h.close(),
+      {
+        image: h.content!.assets.close,
+        pressed: h.content!.assets['close-pressed'],
+        parent: v.staticRoot,
+      },
+    ).setData('label', h.page === 'forge' ? '关闭强化' : h.page === 'learn' ? '关闭技能书' : '关闭菜单');
   });
   if (commonTabs) {
     for (const button of v.staticRoot.list) {

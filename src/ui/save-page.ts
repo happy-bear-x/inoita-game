@@ -7,12 +7,18 @@ import type { WorldIndex } from '../domain/content.ts';
 import type { StoryUIContext } from '../application/ports.ts';
 import { captureSessionSave } from '../application/saved-game.ts';
 import type { SaveWorldReason, StoryWorldViewSnapshot } from '../application/world-snapshot.ts';
-import { SAVE_BOARD, SAVE_BOARD_LAYOUT, SaveBoardList, drawSaveBoardRow, newestFirstSlots, saveBoardOrigin, saveRowTitle, type SaveBoardRow, type SaveBoardTextSink, type SaveBoardTextSpec } from './panels/save-board.ts';
+import { SAVE_BOARD, SaveBoardList, drawSaveBoardRow, newestFirstSlots, saveBoardOrigin, saveRowTitle, type SaveBoardLayout, type SaveBoardRow, type SaveBoardTextSink, type SaveBoardTextSpec } from './panels/save-board.ts';
 import { drawNativeMessage, type NativeMessageBand } from './panels/native-message.ts';
-import { MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from './panels/modal-placement.ts';
+import { MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from './menu-layout.ts';
 import { GOLD, UiSurface, type ScrollArea } from './widgets.ts';
 import type { MenuTextWriter } from './dom/menu-text.ts';
 import { SaveSlotRename } from './save-slot-rename.ts';
+
+const IN_GAME_SAVE_BOARD_LAYOUT: SaveBoardLayout = {
+  autoTop: 44,
+  listTop: 44 + SAVE_BOARD.rowStep,
+  listHeight: 384,
+};
 
 const SAVE_DONE = '保存成功', SAVE_FAILED = '保存失败', SAVE_UNAVAILABLE = '在当前的地图中无法进行存档。';
 const SAVE_UNAVAILABLE_PRESSURE = '压测模式不能存档。';
@@ -104,14 +110,14 @@ export class SavePage {
   render(view: UiSurface, loading: boolean, sink?: SaveBoardTextSink): void {
     const app = this.host.app;
     const title = loading ? '读取存档' : '存档槽';
-    if (sink) sink.add({ key: 'title', text: title, x: 512, y: 16, size: 28, color: GOLD, anchorX: 0.5, anchorY: 0 });
-    else view.text(title, 512, 16, 0, 28).setOrigin(.5, 0);
+    if (sink) sink.add({ key: 'title', text: title, x: MENU_CANVAS_WIDTH / 2, y: 10, size: 28, color: GOLD, anchorX: 0.5, anchorY: 0 });
+    else view.text(title, MENU_CANVAS_WIDTH / 2, 10, 0, 28).setOrigin(.5, 0);
     const content = this.host.contentAssets();
     const assets = { frame: content['save-slot'], empty: content['save-empty'] };
-    const origin = saveBoardOrigin(view.width);
-    drawSaveBoardRow(view, assets, origin, SAVE_BOARD_LAYOUT.autoTop, this.saveRow(AUTO_SAVE_SLOT, loading), undefined, sink);
-    const scroll = this.host.scroll('slots', origin.x, SAVE_BOARD_LAYOUT.listTop, SAVE_BOARD.panelWidth, SAVE_BOARD_LAYOUT.listHeight, view);
-    this.board = new SaveBoardList(view, scroll, assets, slot => this.saveRow(slot, loading));
+    const origin = saveBoardOrigin(view.width, IN_GAME_SAVE_BOARD_LAYOUT);
+    drawSaveBoardRow(view, assets, origin, IN_GAME_SAVE_BOARD_LAYOUT.autoTop, this.saveRow(AUTO_SAVE_SLOT, loading), undefined, sink, IN_GAME_SAVE_BOARD_LAYOUT);
+    const scroll = this.host.scroll('slots', origin.x, IN_GAME_SAVE_BOARD_LAYOUT.listTop, SAVE_BOARD.panelWidth, IN_GAME_SAVE_BOARD_LAYOUT.listHeight, view);
+    this.board = new SaveBoardList(view, scroll, assets, slot => this.saveRow(slot, loading), IN_GAME_SAVE_BOARD_LAYOUT);
     const specs = this.board.render(newestFirstSlots(slot => app.saves.peek(slot)));
     if (sink) for (const spec of specs) sink.add(spec);
     this.host.finishScroll('slots', scroll, (MANUAL_SAVE_SLOT_COUNT - 1) * SAVE_BOARD.rowStep + SAVE_BOARD.frameHeight);

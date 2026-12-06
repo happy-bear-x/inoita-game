@@ -21,7 +21,7 @@ export interface NativeMessageBand { top: number; height: number; left: number; 
 
 export function drawNativeMessage(v: UiSurface, assets: Record<string, string>, message: string, accept: () => void, cancel?: () => void,
   writer?: MenuTextWriter, scroll?: NativeMessageScroll): NativeMessageBand {
-  const width = MENU_CANVAS_WIDTH, height = MENU_CANVAS_HEIGHT, center = width / 2;
+  const width = v.width || MENU_CANVAS_WIDTH, height = v.height || MENU_CANVAS_HEIGHT, center = width / 2;
   const cover = new UiNode(v.scene, v.mount).setDepth(v.depth - 1).fillParent();
   new UiNode(v.scene, cover).setFillStyle(0xaa966e, .13).fillParent();
   const band = new UiNode(v.scene, cover).setFillStyle(0x000000, 1).fillWidth();

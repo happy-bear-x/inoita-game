@@ -12,7 +12,7 @@ interface ButtonCall { x:number; y:number }
 interface ScrollCall { x:number; y:number; width:number; height:number; contentHeight:number }
 interface ScreenState { x:number; y:number; scale:number }
 
-function surface(originX=70.4,originY=64,textHeight=48) {
+function surface(originX=70.4,originY=64,textHeight=48,surfaceHeight=640) {
   const buttons:ButtonCall[]=[], scrolls:ScrollCall[]=[];
   const state:ScreenState={x:originX,y:originY,scale:.8};
   let overlay:UiNode|undefined, relayout:(()=>void)|undefined;
@@ -20,7 +20,7 @@ function surface(originX=70.4,originY=64,textHeight=48) {
     setOrigin(){return text;},setAlign(){return text;},setPosition(){return text;},destroy(){}};
   const image={setFlipY(){return image;}};
   const view={
-    width:1024,height:640,depth:400,
+    width:1024,height:surfaceHeight,depth:400,
     mount:new MenuElement(),
     root:{shown:true,x:originX,y:originY,scaleX:.8,scaleY:.8,
       getWorldTransformMatrix(){return {tx:state.x,ty:state.y,scaleX:state.scale,scaleY:state.scale,
@@ -100,4 +100,21 @@ test('changing the frame and modal transform only repositions the band verticall
   assert.equal(px(edges[1]!,'top'),80+(top+198-38+28)*.9,'下花纹跟着横带');
   assert.equal(coverage.left,-250/.9,'返回的覆盖范围按新原点换算');
   assert.equal(coverage.width,1200/.9,'返回的覆盖范围按新画框宽度换算');
+});
+
+test('confirmation messages center and cap against a 624px in-game menu surface without overflowing',()=>{
+  const short=surface(70.4,40,48,624);
+  const shortBand=drawNativeMessage(short.view as unknown as UiSurface,{},'保存成功',()=>{});
+  assert.equal(shortBand.height,48+150);
+  assert.equal(shortBand.top,(624-(48+150))/2,'624 高度菜单表面按 624 居中');
+  assert.ok(short.buttons.every(button=>button.y>0&&button.y+50<=624));
+
+  const tall=surface(70.4,40,600,624);
+  const scrollService={scroll:(_name:string,x:number,y:number,width:number,height:number)=>tall.view.scroll(x,y,width,height)} as unknown as Parameters<typeof drawNativeMessage>[6];
+  const tallBand=drawNativeMessage(tall.view as unknown as UiSurface,{},'很长的确认提示',()=>{},undefined,undefined,scrollService);
+  assert.equal(tallBand.height,624-120,'长提示按 624 表面高度减 120 封顶');
+  assert.equal(tallBand.top,60);
+  assert.ok(tallBand.top>=0&&tallBand.top+tallBand.height<=624);
+  assert.equal(tall.scrolls.length,1);
+  assert.ok(tall.buttons.every(button=>button.y>0&&button.y+50<=624));
 });

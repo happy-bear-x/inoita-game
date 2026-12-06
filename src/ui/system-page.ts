@@ -1,7 +1,15 @@
 import type { StoryUIContext } from '../application/ports.ts';
+import { CONTENT_ORIGIN, MENU_BODY_HEIGHT, MENU_BODY_WIDTH } from './menu-layout.ts';
 import type { StoryMenuPage } from './story-ui-signature.ts';
 import { GOLD, type UiSurface, type ScrollArea } from './widgets.ts';
 import type { MenuTextWriter } from './dom/menu-text.ts';
+
+const BUTTON_X = 320;
+const BUTTON_WIDTH = 300;
+const BUTTON_HEIGHT = 66;
+const BUTTON_START_Y = 16;
+const BUTTON_GAP = 80;
+const BUTTON_BOTTOM_PAD = 9;
 interface SystemPageHost {
   readonly body: UiSurface;
   navigate(page: StoryMenuPage): void;
@@ -59,13 +67,22 @@ export class SystemPage {
   }
   render(): void {
     const actions = this.actions();
-    const scroll = this.host.scroll('system', 0, 0, 960, 431), content = scroll.content, gap = 80;
-    actions.forEach(([label, action], index) => this.host.body.button('', 320, 70 + index * gap, 300, 66, action, { parent: content }).setData('label', label));
-    this.host.finishScroll('system', scroll, 70 + (actions.length - 1) * gap + 66 + 20);
+    const scroll = this.host.scroll('system', 0, 0, MENU_BODY_WIDTH, MENU_BODY_HEIGHT), content = scroll.content;
+    actions.forEach(([label, action], index) =>
+      this.host.body.button('', BUTTON_X, BUTTON_START_Y + index * BUTTON_GAP, BUTTON_WIDTH, BUTTON_HEIGHT, action, { parent: content }).setData('label', label));
+    this.host.finishScroll('system', scroll, BUTTON_START_Y + (actions.length - 1) * BUTTON_GAP + BUTTON_HEIGHT + BUTTON_BOTTOM_PAD);
     this.host.refresh();
   }
   renderText(writer: MenuTextWriter): void {
     this.actions().forEach(([label], index) =>
-      writer.add({ key: `system-action-${index}`, text: label, x: 502, y: 275 + index * 80, style: { size: 22, color: GOLD, anchorX: .5, anchorY: .5 }, scroll: 'system', clip: { top: 172, bottom: 603 } }));
+      writer.add({
+        key: `system-action-${index}`,
+        text: label,
+        x: CONTENT_ORIGIN.x + BUTTON_X + BUTTON_WIDTH / 2,
+        y: CONTENT_ORIGIN.y + BUTTON_START_Y + BUTTON_HEIGHT / 2 + index * BUTTON_GAP,
+        style: { size: 22, color: GOLD, anchorX: .5, anchorY: .5 },
+        scroll: 'system',
+        clip: { top: CONTENT_ORIGIN.y, bottom: CONTENT_ORIGIN.y + MENU_BODY_HEIGHT },
+      }));
   }
 }

@@ -12,7 +12,8 @@ import { characterAtlasPageKeys } from '../src/rendering/character-atlas.ts';
 import { domAssets } from '../src/ui/dom/assets.ts';
 import { SceneUiAssets } from '../src/ui/ui-asset-host.ts';
 import type { ActorDefinition } from '../src/domain/content.ts';
-import { installMenuDom, domEvent, domWindow, MenuElement } from './support/menu-dom.ts';
+import { installMenuDom, domEvent, domWindow, MenuElement, menuFrame } from './support/menu-dom.ts';
+import { MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH, MENU_VIEWPORT_PADDING } from '../src/ui/menu-layout.ts';
 
 after(installMenuDom());
 function fixture(density=1) {
@@ -317,4 +318,29 @@ test('framed popup surfaces inset their interior fill inside the rounded border'
   f.surface.frame({},40,30,400,260,.96);
   const fallback=f.surface.root.list.find(node=>node!==f.surface.staticRoot&&!(node instanceof UiImage))!;
   assert.deepEqual([fallback.x,fallback.y,fallback.width,fallback.height],[40,30,400,260],'无图框素材时按整框兜底');
+});
+
+test('UiSurface.layout supports independent horizontal/vertical padding and scales mobile landscape menus larger than legacy 640+12',t=>{
+  const f=fixture();
+  const prevFrame={...menuFrame};
+  t.after(()=>{Object.assign(menuFrame,prevFrame);f.cleanup();});
+  const compact=new UiSurface(f.scene,MENU_CANVAS_WIDTH,MENU_CANVAS_HEIGHT);
+  t.after(()=>compact.destroy());
+
+  for(const viewport of [{width:800,height:360},{width:844,height:390}]){
+    Object.assign(menuFrame,{left:0,top:0,width:viewport.width,height:viewport.height});
+    f.surface.layout(12);
+    compact.layout(MENU_VIEWPORT_PADDING);
+    const expectedScale=Math.min((viewport.width-MENU_VIEWPORT_PADDING.x*2)/MENU_CANVAS_WIDTH,(viewport.height-MENU_VIEWPORT_PADDING.y*2)/MENU_CANVAS_HEIGHT);
+    assert.ok(Math.abs(compact.root.scaleX-expectedScale)<1e-6);
+    assert.ok(compact.root.scaleX>f.surface.root.scaleX,'收紧垂直边距与画布高度后横屏手机缩放更大');
+    const expectedX=MENU_VIEWPORT_PADDING.x+(viewport.width-MENU_VIEWPORT_PADDING.x*2-MENU_CANVAS_WIDTH*expectedScale)/2;
+    const expectedY=MENU_VIEWPORT_PADDING.y+(viewport.height-MENU_VIEWPORT_PADDING.y*2-MENU_CANVAS_HEIGHT*expectedScale)/2;
+    assert.ok(Math.abs(compact.root.x-expectedX)<1e-6);
+    assert.ok(Math.abs(compact.root.y-expectedY)<1e-6);
+  }
+
+  Object.assign(menuFrame,{left:0,top:0,width:800,height:360});
+  compact.layout({y:0});
+  assert.ok(Math.abs(compact.root.scaleX-360/MENU_CANVAS_HEIGHT)<1e-6,'仅传 y=0 时横向保持默认 12px 边距且纵向贴边');
 });

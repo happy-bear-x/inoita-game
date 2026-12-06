@@ -14,11 +14,17 @@ import { ControlLayoutEditor } from './panels/control-layout-editor.ts';
 import { KeyBindingEditor } from './panels/key-binding-editor.ts';
 import { UiSurface, type ScrollArea } from './widgets.ts';
 import { MenuTextLayer } from './dom/menu-text.ts';
-import { MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from './panels/modal-placement.ts';
+import {
+  CONTENT_ORIGIN,
+  MENU_BODY_HEIGHT,
+  MENU_BODY_WIDTH,
+  MENU_CANVAS_HEIGHT,
+  MENU_CANVAS_WIDTH,
+} from './menu-layout.ts';
 import { tradeLayout } from './shop-layout.ts';
 import type { CharacterPreviewFactory, PreviewRect } from './character-preview-port.ts';
 import { storyMenuSignature, type StoryMenuPage } from './story-ui-signature.ts';
-import { CONTENT_ORIGIN, StoryUiOverlayController, type StoryUiOverlayHost } from './story-ui-overlays.ts';
+import { StoryUiOverlayController, type StoryUiOverlayHost } from './story-ui-overlays.ts';
 import { StoryUiPageRegistry, StoryUiSurfaces } from './story-ui-registry.ts';
 import {
   attachPersistentPages,
@@ -173,7 +179,7 @@ export class StoryUI {
     this.resizeViewport = JSON.stringify(controlViewport());
     this.scene = scene;
     s.surface = new UiSurface(scene, MENU_CANVAS_WIDTH, MENU_CANVAS_HEIGHT, 100);
-    s.body = new UiSurface(scene, 960, 431, 200);
+    s.body = new UiSurface(scene, MENU_BODY_WIDTH, MENU_BODY_HEIGHT, 200);
     s.surface.root.add(s.body.root);
     s.body.root.setPosition(CONTENT_ORIGIN.x, CONTENT_ORIGIN.y);
     s.modal = new UiSurface(scene, tradeLayout.quantity.width, tradeLayout.quantity.height, 400);
@@ -182,7 +188,7 @@ export class StoryUI {
       (MENU_CANVAS_HEIGHT - tradeLayout.quantity.height) / 2,
     );
     attachPersistentPages(this.hostBridge);
-    s.description = new UiSurface(scene, 960, 431, 300);
+    s.description = new UiSurface(scene, MENU_BODY_WIDTH, MENU_BODY_HEIGHT, 300);
     s.shortcutScreen = new UiSurface(scene, 960, 640, 150);
     s.backTab = new UiSurface(scene, 960, 640, 160);
     if (this.app.domUi) {

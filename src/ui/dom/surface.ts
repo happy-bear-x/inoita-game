@@ -64,9 +64,11 @@ export class UiSurface {
     this.mount = uiMount(scene, layer); this.root = new UiNode(scene, this.mount).setDepth(depth).setSize(width, height); this.staticRoot = new UiNode(scene, this.root);
     scene.game?.events?.on(UI_EVENTS.cancelInput, this.cancelInput);
   }
-  layout(padding = 12): void {
+  layout(padding: number | { x?: number; y?: number } = 12): void {
     const frame = frameRect(), safe = readSafeArea();
-    const left = safe.left + padding, right = safe.right + padding, top = safe.top + padding, bottom = safe.bottom + padding;
+    const padX = typeof padding === 'number' ? padding : (padding.x ?? 12);
+    const padY = typeof padding === 'number' ? padding : (padding.y ?? 12);
+    const left = safe.left + padX, right = safe.right + padX, top = safe.top + padY, bottom = safe.bottom + padY;
     const factor = Math.max(.01, Math.min((frame.width - left - right) / this.width, (frame.height - top - bottom) / this.height));
     this.root.setScale(factor).setPosition(left + (frame.width - left - right - this.width * factor) / 2, top + (frame.height - top - bottom - this.height * factor) / 2);
     this.scrolls.forEach(scroll => scroll.layout());
