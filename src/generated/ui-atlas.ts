@@ -44,4 +44,4 @@ eachRow(FRAME_ROWS, (file, [page, frame]) => {
   frames[file] = { key: UI_ATLAS_PAGES[Number(page)]!.key, frame: frame ?? file, page: Number(page) };
 });
 export const UI_ATLAS_FRAMES: Readonly<Record<string, { key: string; frame: string; page: number }>> = frames;
-export const UI_ATLAS_SOURCE_DIGEST = "179fa86154f1c80bd5f37c77a53d7317d2daf5a7d4c43393963b6b0f1fb8338d";
+export const UI_ATLAS_SOURCE_DIGEST = "eb5bd312f5230bb32a1aad1397c2629614c9ed21b51612689419bd664e921c59";

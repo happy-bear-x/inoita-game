@@ -1110,8 +1110,8 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
             assert.ok(span >= 48 && span <= 53, `${key}-${facing} F${fi} 东西向平提总长应在 48..53px，实际 ${span.toFixed(1)}px`);
           }
           assert.ok(
-            grip.pct >= 42 && grip.pct <= 53,
-            `${key}-${facing} F${fi} 单手握位偏离黄金重心（pct=${grip.pct.toFixed(1)}%，应在 42%..53% 以避免漏长杆或摸红缨）`,
+            grip.pct >= 28 && grip.pct <= 38,
+            `${key}-${facing} F${fi} 单手握位偏离中偏后段木杆重心（pct=${grip.pct.toFixed(1)}%，应在 28%..38% 以保持前段枪身舒展且不碰红缨）`,
           );
           assert.ok(grip.perp <= 2.0, `${key}-${facing} F${fi} 握枪单手未贴合枪杆（perp=${grip.perp.toFixed(1)}px）`);
           assert.ok(free.perp >= 3.0, `${key}-${facing} F${fi} 自由摆动空手与枪杆穿模或变成双手抱枪（free.perp=${free.perp.toFixed(1)}px）`);
@@ -1183,8 +1183,8 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
           assert.equal(projs.length, 2, `${poseId} F${fi} should have 2 hands`);
           for (const h of projs) {
             assert.ok(
-              h.pct >= -2 && h.pct <= 55,
-              `${actionKey}-${facing} F${fi} 手掌落在非法区（pct=${h.pct.toFixed(1)}%，合法不碰红缨纯木杆区为 0%..55%）`,
+              h.pct >= -2 && h.pct <= 46,
+              `${actionKey}-${facing} F${fi} 手掌落在非法区（pct=${h.pct.toFixed(1)}%，合法中偏后段纯木杆区为 0%..46%）`,
             );
           }
           if (facing === 'south') {
@@ -1198,6 +1198,28 @@ test('spear prototype integrates cleanly with existing wardrobe outfits across a
             for (const h of projs) {
               assert.ok(h.perp <= 4.0, `${actionKey}-${facing} F${fi} 立枪手掌脱杆过远（perp=${h.perp.toFixed(1)}px）`);
             }
+          }
+        }
+      }
+    }
+
+    const sweepLiftSlamActions = ['sweep', 'attack-2', 'attack-3', 'skill-dragon-slam'] as const;
+    for (const actionKey of sweepLiftSlamActions) {
+      for (const facing of directions) {
+        const poseId = proto.stancePoses[`${actionKey}-${facing}`];
+        const pose = mergedCatalog.poses[poseId];
+        for (let fi = 0; fi < pose.frames.length; fi++) {
+          const projs = getHandProjections(poseId, fi);
+          assert.equal(projs.length, 2, `${poseId} F${fi} should have 2 hands`);
+          assert.ok(
+            projs[0].pct >= -2,
+            `${actionKey}-${facing} F${fi} 后手脱出枪尾（pct=${projs[0].pct.toFixed(1)}%，应 >= -2%）`,
+          );
+          for (const h of projs) {
+            assert.ok(
+              h.pct <= 52,
+              `${actionKey}-${facing} F${fi} 手掌前移过近枪头/吞口箍（pct=${h.pct.toFixed(1)}%，应 <= 52%）`,
+            );
           }
         }
       }

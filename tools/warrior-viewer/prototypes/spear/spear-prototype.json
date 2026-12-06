@@ -15,8 +15,8 @@
       "y": 2,
       "width": 48,
       "height": 29,
-      "anchorX": 30,
-      "anchorY": 17
+      "anchorX": 35,
+      "anchorY": 20
     },
     "spear-diag-1": {
       "texture": "prototype-spear-parts",
@@ -24,8 +24,8 @@
       "y": 2,
       "width": 48,
       "height": 29,
-      "anchorX": 30,
-      "anchorY": 17
+      "anchorX": 35,
+      "anchorY": 20
     },
     "spear-side-0": {
       "texture": "prototype-spear-parts",
@@ -33,8 +33,8 @@
       "y": 2,
       "width": 53,
       "height": 22,
-      "anchorX": 29,
-      "anchorY": 10
+      "anchorX": 36,
+      "anchorY": 12
     },
     "spear-side-1": {
       "texture": "prototype-spear-parts",
@@ -42,8 +42,8 @@
       "y": 2,
       "width": 53,
       "height": 22,
-      "anchorX": 29,
-      "anchorY": 10
+      "anchorX": 36,
+      "anchorY": 12
     },
     "spear-upright-0": {
       "texture": "prototype-spear-parts",
@@ -69,7 +69,7 @@
       "y": 2,
       "width": 55,
       "height": 15,
-      "anchorX": 32,
+      "anchorX": 37,
       "anchorY": 7
     },
     "spear-thrust-south": {
@@ -96,8 +96,8 @@
       "y": 2,
       "width": 48,
       "height": 29,
-      "anchorX": 30,
-      "anchorY": 11
+      "anchorX": 34,
+      "anchorY": 9
     },
     "spear-sweep-flat": {
       "texture": "prototype-spear-parts",
@@ -105,7 +105,7 @@
       "y": 2,
       "width": 55,
       "height": 17,
-      "anchorX": 31,
+      "anchorX": 37,
       "anchorY": 7
     },
     "spear-sweep-high-diag": {
@@ -114,8 +114,8 @@
       "y": 2,
       "width": 45,
       "height": 39,
-      "anchorX": 28,
-      "anchorY": 24
+      "anchorX": 31,
+      "anchorY": 27
     },
     "spear-overhead-raise": {
       "texture": "prototype-spear-parts",
@@ -123,8 +123,8 @@
       "y": 2,
       "width": 54,
       "height": 24,
-      "anchorX": 25,
-      "anchorY": 11
+      "anchorX": 18,
+      "anchorY": 12
     },
     "spear-slam-low": {
       "texture": "prototype-spear-parts",
@@ -132,8 +132,8 @@
       "y": 2,
       "width": 54,
       "height": 24,
-      "anchorX": 33,
-      "anchorY": 14
+      "anchorX": 38,
+      "anchorY": 13
     },
     "spear-windmill-horiz": {
       "texture": "prototype-spear-parts",
@@ -141,7 +141,7 @@
       "y": 2,
       "width": 55,
       "height": 18,
-      "anchorX": 27,
+      "anchorX": 30,
       "anchorY": 9
     },
     "spear-windmill-diag-low": {
@@ -150,8 +150,8 @@
       "y": 2,
       "width": 52,
       "height": 26,
-      "anchorX": 26,
-      "anchorY": 13
+      "anchorX": 29,
+      "anchorY": 14
     },
     "spear-lift-south-scoop": {
       "texture": "prototype-spear-parts",
@@ -159,8 +159,8 @@
       "y": 2,
       "width": 24,
       "height": 50,
-      "anchorX": 11,
-      "anchorY": 18
+      "anchorX": 12,
+      "anchorY": 14
     },
     "spear-lift-steep-up": {
       "texture": "prototype-spear-parts",
@@ -168,8 +168,8 @@
       "y": 2,
       "width": 24,
       "height": 50,
-      "anchorX": 11,
-      "anchorY": 30
+      "anchorX": 10,
+      "anchorY": 34
     },
     "spear-carry-side-0": {
       "texture": "prototype-spear-parts",
@@ -177,8 +177,8 @@
       "y": 2,
       "width": 54,
       "height": 22,
-      "anchorX": 32,
-      "anchorY": 10
+      "anchorX": 37,
+      "anchorY": 11
     },
     "spear-carry-side-1": {
       "texture": "prototype-spear-parts",
@@ -186,8 +186,8 @@
       "y": 2,
       "width": 54,
       "height": 22,
-      "anchorX": 32,
-      "anchorY": 10
+      "anchorX": 37,
+      "anchorY": 11
     },
     "spear-carry-south-0": {
       "texture": "prototype-spear-parts",
@@ -195,8 +195,8 @@
       "y": 2,
       "width": 24,
       "height": 43,
-      "anchorX": 12,
-      "anchorY": 19
+      "anchorX": 14,
+      "anchorY": 14
     },
     "spear-carry-south-1": {
       "texture": "prototype-spear-parts",
@@ -204,8 +204,8 @@
       "y": 2,
       "width": 24,
       "height": 43,
-      "anchorX": 12,
-      "anchorY": 19
+      "anchorX": 14,
+      "anchorY": 14
     },
     "spear-carry-north-0": {
       "texture": "prototype-spear-parts",
@@ -213,8 +213,8 @@
       "y": 2,
       "width": 24,
       "height": 42,
-      "anchorX": 12,
-      "anchorY": 23
+      "anchorX": 11,
+      "anchorY": 28
     },
     "spear-carry-north-1": {
       "texture": "prototype-spear-parts",
@@ -222,8 +222,8 @@
       "y": 2,
       "width": 24,
       "height": 42,
-      "anchorX": 12,
-      "anchorY": 23
+      "anchorX": 11,
+      "anchorY": 28
     },
     "spear-back-diag-0": {
       "texture": "prototype-spear-parts",
@@ -267,8 +267,8 @@
       "y": 2,
       "width": 32,
       "height": 40,
-      "anchorX": 14,
-      "anchorY": 23
+      "anchorX": 11,
+      "anchorY": 27
     },
     "spear-windmill-diag-up": {
       "texture": "prototype-spear-parts",
@@ -276,8 +276,8 @@
       "y": 2,
       "width": 52,
       "height": 26,
-      "anchorX": 26,
-      "anchorY": 13
+      "anchorX": 29,
+      "anchorY": 12
     }
   },
   "variants": {
@@ -23960,7 +23960,7 @@
             "part": "spear",
             "piece": 7,
             "x": -5,
-            "y": -10,
+            "y": -7,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -24062,7 +24062,7 @@
             "part": "spear",
             "piece": 7,
             "x": -5,
-            "y": -12,
+            "y": -8,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -24572,7 +24572,7 @@
             "part": "spear",
             "piece": 7,
             "x": -4,
-            "y": -5,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -25972,7 +25972,7 @@
             "part": "spear",
             "piece": 8,
             "x": 10,
-            "y": -13,
+            "y": -15,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -26074,7 +26074,7 @@
             "part": "spear",
             "piece": 8,
             "x": 11,
-            "y": -12,
+            "y": -14,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -26584,7 +26584,7 @@
             "part": "spear",
             "piece": 8,
             "x": 10,
-            "y": -13,
+            "y": -15,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -28370,7 +28370,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -2,
+            "y": 1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -29405,8 +29405,8 @@
           {
             "part": "spear",
             "piece": 11,
-            "x": -6,
-            "y": -13,
+            "x": -5,
+            "y": -12,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -31865,8 +31865,8 @@
           {
             "part": "spear",
             "piece": 11,
-            "x": -6,
-            "y": -13,
+            "x": -5,
+            "y": -12,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -32984,7 +32984,7 @@
             "part": "spear",
             "piece": 7,
             "x": -5,
-            "y": -10,
+            "y": -7,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -33392,7 +33392,7 @@
             "part": "spear",
             "piece": 7,
             "x": -4,
-            "y": -5,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -34588,7 +34588,7 @@
             "part": "spear",
             "piece": 8,
             "x": 10,
-            "y": -13,
+            "y": -15,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -34996,7 +34996,7 @@
             "part": "spear",
             "piece": 8,
             "x": 10,
-            "y": -13,
+            "y": -15,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -36374,7 +36374,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -2,
+            "y": 1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -39385,7 +39385,7 @@
           {
             "part": "spear",
             "piece": 17,
-            "x": 2,
+            "x": 1,
             "y": -17,
             "scaleX": 1,
             "scaleY": 1,
@@ -39487,7 +39487,7 @@
           {
             "part": "spear",
             "piece": 17,
-            "x": 2,
+            "x": 1,
             "y": -19,
             "scaleX": 1,
             "scaleY": 1,
@@ -39589,7 +39589,7 @@
           {
             "part": "spear",
             "piece": 17,
-            "x": 2,
+            "x": 1,
             "y": -17,
             "scaleX": 1,
             "scaleY": 1,
@@ -40756,7 +40756,7 @@
             "part": "spear",
             "piece": 8,
             "x": 9,
-            "y": -10,
+            "y": -12,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -40959,7 +40959,7 @@
           {
             "part": "spear",
             "piece": 17,
-            "x": 2,
+            "x": 1,
             "y": -28,
             "scaleX": 1,
             "scaleY": 1,
@@ -41061,7 +41061,7 @@
           {
             "part": "spear",
             "piece": 17,
-            "x": 2,
+            "x": 1,
             "y": -31,
             "scaleX": 1,
             "scaleY": 1,
@@ -41163,7 +41163,7 @@
           {
             "part": "spear",
             "piece": 17,
-            "x": 2,
+            "x": 1,
             "y": -28,
             "scaleX": 1,
             "scaleY": 1,
@@ -42440,7 +42440,7 @@
             "part": "spear",
             "piece": 7,
             "x": -5,
-            "y": -9,
+            "y": -6,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -42542,7 +42542,7 @@
             "part": "spear",
             "piece": 7,
             "x": -5,
-            "y": -11,
+            "y": -7,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -42644,7 +42644,7 @@
             "part": "spear",
             "piece": 7,
             "x": -5,
-            "y": -12,
+            "y": -8,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -43154,7 +43154,7 @@
             "part": "spear",
             "piece": 7,
             "x": -4,
-            "y": -4,
+            "y": 0,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -44860,7 +44860,7 @@
             "part": "spear",
             "piece": 8,
             "x": 10,
-            "y": -13,
+            "y": -15,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -44962,7 +44962,7 @@
             "part": "spear",
             "piece": 8,
             "x": 11,
-            "y": -12,
+            "y": -14,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -45064,7 +45064,7 @@
             "part": "spear",
             "piece": 8,
             "x": 11,
-            "y": -11,
+            "y": -13,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -45574,7 +45574,7 @@
             "part": "spear",
             "piece": 8,
             "x": 10,
-            "y": -13,
+            "y": -15,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -45676,7 +45676,7 @@
             "part": "spear",
             "piece": 8,
             "x": 10,
-            "y": -12,
+            "y": -14,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -48074,7 +48074,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -2,
+            "y": 1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -49619,8 +49619,8 @@
           {
             "part": "spear",
             "piece": 11,
-            "x": -7,
-            "y": -13,
+            "x": -6,
+            "y": -12,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -52895,8 +52895,8 @@
           {
             "part": "spear",
             "piece": 11,
-            "x": -7,
-            "y": -13,
+            "x": -6,
+            "y": -12,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -54014,7 +54014,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -54452,7 +54452,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -54890,7 +54890,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -55328,7 +55328,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -56078,7 +56078,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -56516,7 +56516,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -56954,7 +56954,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -58112,7 +58112,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -58550,7 +58550,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -58988,7 +58988,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -59942,7 +59942,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -60380,7 +60380,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -60818,7 +60818,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -4,
+            "y": -1,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -62486,7 +62486,7 @@
             "part": "spear",
             "piece": 7,
             "x": -5,
-            "y": -10,
+            "y": -7,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -62588,7 +62588,7 @@
             "part": "spear",
             "piece": 7,
             "x": -5,
-            "y": -12,
+            "y": -8,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -65926,7 +65926,7 @@
             "part": "spear",
             "piece": 8,
             "x": 10,
-            "y": -13,
+            "y": -15,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -66028,7 +66028,7 @@
             "part": "spear",
             "piece": 8,
             "x": 11,
-            "y": -12,
+            "y": -14,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -66538,7 +66538,7 @@
             "part": "spear",
             "piece": 8,
             "x": 10,
-            "y": -13,
+            "y": -15,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -68834,7 +68834,7 @@
             "part": "spear",
             "piece": 7,
             "x": -1,
-            "y": -14,
+            "y": -8,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -69971,8 +69971,8 @@
           {
             "part": "spear",
             "piece": 11,
-            "x": -6,
-            "y": -15,
+            "x": -4,
+            "y": -13,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -71560,7 +71560,7 @@
             "part": "spear",
             "piece": 8,
             "x": 11,
-            "y": -11,
+            "y": -13,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
@@ -72227,8 +72227,8 @@
           {
             "part": "spear",
             "piece": 11,
-            "x": -6,
-            "y": -15,
+            "x": -4,
+            "y": -13,
             "scaleX": 1,
             "scaleY": 1,
             "angle": 0,
