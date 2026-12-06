@@ -106,6 +106,8 @@ export interface HistoryState {
   choices: Map<string, string>;
   flags: Map<string, boolean>;
   items: Map<string, number>;
+  equipment: Map<string, StoryCommand>;
+  inParty: Set<string>;
   world: StoryCommand[];
   currentMap: string;
   placements: Map<string, ReplayedPlacement>;
@@ -278,7 +280,8 @@ function buildIndex(campaign: Campaign): ContentIndex {
   }
 
   const questAutoEvents = eventOrder.filter(info =>
-    !info.event.repeat && info.event.source === 'quest' && positiveQuestRefs(info.event.condition).length > 0);
+    !info.event.repeat && info.event.source === 'quest'
+    && positiveQuestRefs(info.event.condition).length > 0 && !replaysQuestReset(info));
   const questWorldEvents = questAutoEvents.filter(info => !info.hasQuestCommands);
 
   return {
@@ -391,7 +394,13 @@ export function positiveQuestRefs(condition: StoryCondition | undefined, insideN
   }
 }
 
-export function eventTouchesTargetQuest(questId: string, info: EventInfo): boolean {
+function replaysQuestReset(info: EventInfo): boolean {
+  return info.hasQuestCommands && info.commands.some(
+    cmd => cmd.type === 'quest' && (cmd.command.type === 'reset' || cmd.command.type === 'reset-side-quests'),
+  );
+}
+
+export function eventTouchesQuest(info: EventInfo, questId: string): boolean {
   if (positiveQuestRefs(info.event.condition).some(ref => ref.quest === questId)) return true;
   return info.commands.some(cmd => cmd.type === 'quest' && 'quest' in cmd.command && cmd.command.quest === questId);
 }
@@ -456,6 +465,8 @@ export function cloneState(state: HistoryState): HistoryState {
     choices: new Map(state.choices),
     flags: new Map(state.flags),
     items: new Map(state.items),
+    equipment: new Map(state.equipment),
+    inParty: new Set(state.inParty),
     world: [...state.world],
     currentMap: state.currentMap,
     placements: new Map(state.placements),

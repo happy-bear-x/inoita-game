@@ -223,9 +223,12 @@ export class StoryDirector {
     const run = () => queueMicrotask(() => {
       if (this.disposed || this.triggersHeld || this.session.restorationVersion !== version) return;
       for (const change of changes) {
-        if (!this.eventWatcher.candidates(change.source, change.key).length) continue;
+        const candidates = this.eventWatcher.candidates(change.source, change.key);
+        if (!candidates.length) continue;
         this.triggerAfterManual(() => {
-          const map = change.source === 'choice' ? undefined : this.session.storyWorld.currentLocation?.map;
+          const map = candidates.some(event => event.map !== undefined)
+            ? this.session.storyWorld.currentLocation?.map
+            : undefined;
           void this.notify(change.source, change.key, map).catch(error => this.notifyError(error));
         });
       }

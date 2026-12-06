@@ -81,6 +81,48 @@ test('event-400 plays on the concrete stage of whichever sealed room finishes la
   }
 });
 
+test('cross-map GM completion still dispatches global quest follow-up events after final-node travel', async () => {
+  const sealed = playthrough();
+  try {
+    const gm = gmFor(sealed);
+    for (const questId of ['quest-341', 'quest-342', 'quest-343', 'quest-344'] as const) {
+      assert.equal(sealed.session.accept(questId), true, `可接取 ${questId}`);
+    }
+    for (const questId of ['quest-341', 'quest-342', 'quest-343', 'quest-344'] as const) {
+      const result = gm.completeCurrentQuest(questId);
+      assert.equal(result.ok, true, result.reason);
+      await sealed.idle();
+    }
+    assert.equal(sealed.director.runtime.eventStatus('event-400'), 'completed',
+      '跨图依次完成四间封印室后，event-399 尾节点 travel 不应冲掉排队的 event-400');
+    assert.equal(sealed.session.storyWorld.currentLocation?.map, 'sealed-room-north-83f01435');
+  } finally {
+    sealed.director.dispose();
+  }
+
+  const snow = playthrough();
+  try {
+    const gm = gmFor(snow);
+    for (const questId of ['quest-269', 'quest-270', 'quest-271', 'quest-272'] as const) {
+      assert.equal(snow.session.accept(questId), true, `可接取 ${questId}`);
+    }
+    snow.session.applyStoryCommands([
+      { type: 'quest', command: { type: 'script-complete', quest: 'quest-270' } },
+      { type: 'quest', command: { type: 'script-complete', quest: 'quest-271' } },
+    ]);
+    await snow.idle();
+    const result = gm.completeCurrentQuest('quest-272');
+    assert.equal(result.ok, true, result.reason);
+    await snow.idle();
+    assert.equal(snow.director.runtime.eventStatus('event-299'), 'completed',
+      '跨图完成 quest-272 后，event-298 尾节点 travel 不应冲掉后续总控事件 event-299');
+    assert.equal(snow.session.status('quest-269'), 'completed');
+    assert.ok(['active', 'ready'].includes(snow.session.status('quest-273')));
+  } finally {
+    snow.director.dispose();
+  }
+});
+
 test('GM complete current quest triggers a completion event sourced from a region', async () => {
   const h = playthrough();
   try {

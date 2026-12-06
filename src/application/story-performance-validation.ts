@@ -4,7 +4,7 @@ import type { AudioCatalog } from './game-audio.ts';
 import { MAX_STORY_CALL_DEPTH, storyExitTargets, type StoryNodeRef } from '../domain/story-graph.ts';
 import type { PerformanceAction } from '../domain/story-performance.ts';
 import { mapPlacementCandidates } from '../domain/map-placement.ts';
-import { NavigationWorld, type NavigationActor } from '../domain/navigation-world.ts';
+import { NavigationWorld } from '../domain/navigation-world.ts';
 import { findUnexpectedMarkup } from '../domain/text-markup.ts';
 
 const MAX_BRANCH_VISITS = 100_000;
@@ -37,7 +37,6 @@ interface ScriptValidationContext {
   cameraFocus?: { x: number; y: number };
   readonly freshAppears: Map<string, { x: number; y: number; camera: { x: number; y: number } }>;
   navigation?: NavigationWorld;
-  readonly participants: Map<string, NavigationActor>;
 }
 
 function ensureScript(ctx: ScriptValidationContext, condition: unknown, message: string): void {
@@ -67,22 +66,9 @@ function validateQuestTextMarkup(quests: Campaign['quests']): void {
 
 function validateCastPositions(ctx: ScriptValidationContext): void {
   if (!ctx.navigation) return;
-  for (const [id, actor] of ctx.participants) {
-    const member = ctx.cast.get(id)!;
-    ensureScript(ctx, member.scenery || !member.visible || ctx.navigation.canPlace(actor.shape(), member, actor),
-      `人物落位被地形或其他人物阻挡 ${id} (${member.x},${member.y})`);
-  }
-}
-
-function registerTerrainOnlyStageActors(ctx: ScriptValidationContext, map: WorldMap): void {
-  ctx.navigation = new NavigationWorld(map);
-  for (const id of ctx.cast.keys()) {
-    ctx.participants.set(id, {
-      shape: () => ctx.world.actors[ctx.cast.get(id)!.actor],
-      position: () => ctx.cast.get(id)!,
-      enabled: () => ctx.cast.get(id)!.visible && !ctx.cast.get(id)!.scenery,
-      ghost: () => true,
-    });
+  for (const [id, member] of ctx.cast) {
+    ensureScript(ctx, member.scenery || !member.visible || ctx.navigation.canPlace(ctx.world.actors[member.actor], member),
+      `人物落位被地形阻挡 ${id} (${member.x},${member.y})`);
   }
 }
 
@@ -100,7 +86,6 @@ function validateStageAction(ctx: ScriptValidationContext, action: Extract<Perfo
   ctx.navigation = undefined;
   ctx.mapId = action.map;
   ctx.cast.clear();
-  ctx.participants.clear();
   ctx.cameraFocus = action.camera ? { x: action.camera.x, y: action.camera.y } : { x: action.x, y: action.y };
   ctx.freshAppears.clear();
   ctx.cast.set('player', { actor: ctx.campaign.start.actor, x: action.x, y: action.y, visible: action.playerVisible });
@@ -142,10 +127,10 @@ function validateStageAction(ctx: ScriptValidationContext, action: Extract<Perfo
       bound.set(matches[0].id, member.id);
     }
   }
-  registerTerrainOnlyStageActors(ctx, map!);
-  if (action.retainPlayerPosition) {
-    ensureScript(ctx, ctx.navigation!.terrainFree(action),
-      `人物落位被地形或其他人物阻挡 player (${action.x},${action.y})`);
+  ctx.navigation = new NavigationWorld(map!);
+  if (action.retainPlayerPosition && !action.playerVisible) {
+    ensureScript(ctx, ctx.navigation.terrainFree(action),
+      `人物落位被地形阻挡 player (${action.x},${action.y})`);
   }
   validateCastPositions(ctx);
 }
@@ -261,7 +246,12 @@ function visitPerformanceAction(ctx: ScriptValidationContext, action: Performanc
       `人物出场坐标越界 ${action.target} (${action.x},${action.y})，地图 ${ctx.mapId} (${map.width}×${map.height})`);
   }
   if (action.type === 'walk' && ctx.maps && !target.unpositioned) {
-    const path = ctx.navigation!.path(ctx.participants.get(action.target)!, action);
+    const path = ctx.navigation!.path({
+      shape: () => ctx.world.actors[target.actor],
+      position: () => target,
+      enabled: () => true,
+      ghost: () => true,
+    }, action);
     ensureScript(ctx, path, `道路不可达 ${action.target} (${target.x},${target.y}) → (${action.x},${action.y})`);
     const fresh = ctx.freshAppears.get(action.target);
     if (fresh) {
@@ -289,13 +279,12 @@ function restoreScriptState(ctx: ScriptValidationContext, state: ScriptStageStat
   ctx.cameraFocus = state.camera ? { ...state.camera } : undefined;
   ctx.freshAppears.clear();
   ctx.cast.clear();
-  ctx.participants.clear();
   ctx.navigation = undefined;
   for (const [id, member] of state.members) ctx.cast.set(id, { ...member });
   if (ctx.maps && ctx.cast.size) {
     const map = ctx.maps.get(ctx.mapId);
     ensureScript(ctx, map, `地图未载入 ${ctx.mapId}`);
-    registerTerrainOnlyStageActors(ctx, map!);
+    ctx.navigation = new NavigationWorld(map!);
   }
 }
 
@@ -333,7 +322,7 @@ function validateScriptPerformance(
 ): void {
   const ctx: ScriptValidationContext = {
     name, world, campaign, maps, audio, mapId: campaign.start.map,
-    cast: new Map(), freshAppears: new Map(), participants: new Map(),
+    cast: new Map(), freshAppears: new Map(),
   };
   const pending: { reference: StoryNodeRef; state: ScriptStageState; stack: StoryNodeRef[] }[] = [
     { reference: { script: name, node: campaign.scripts[name].entry }, state: captureScriptState(ctx), stack: [] },

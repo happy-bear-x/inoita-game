@@ -138,9 +138,9 @@ test('performance validation matches stage ghost physics and rejects blocked ter
   content.scripts.demo = compileScript('demo', [stage, { type: 'walk', target: 'soldier', x: 120, y: 312, speedPxPerSecond: 133 }, { type: 'leave', target: 'soldier' }]);
   assert.doesNotThrow(() => validateStoryPerformance(world, content, maps), '受控演员与舞台运行态一致使用 ghost 地形寻路，允许同伴走入主角位置后离场');
   content.scripts.demo = compileScript('demo', [stage, { type: 'appear', target: 'soldier', x: 8, y: 8, facing: 'west' }]);
-  assert.throws(() => validateStoryPerformance(world, content, maps), /人物落位被地形或其他人物阻挡/);
-  content.scripts.demo = compileScript('demo', [{ ...stage, x: 8, y: 8, retainPlayerPosition: true }]);
-  assert.throws(() => validateStoryPerformance(world, content, maps), /人物落位被地形或其他人物阻挡/);
+  assert.throws(() => validateStoryPerformance(world, content, maps), /人物落位被地形阻挡/);
+  content.scripts.demo = compileScript('demo', [{ ...stage, x: 8, y: 8, playerVisible: false, retainPlayerPosition: true }]);
+  assert.throws(() => validateStoryPerformance(world, content, maps), /人物落位被地形阻挡/);
 });
 
 test('resource validation checks every incoming cast at a branch merge and verifies story audio cues', () => {
