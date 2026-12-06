@@ -114,11 +114,12 @@ export class GmPanel {
     PAGES.forEach(([page, label], index) => {
       const button = this.button(body, label, 532 + index * 108, 8, 104, 46, () => {
         if (this.page === page) return;
-        if (page === 'quests') this.questTab.refreshPreviewIfOpen();
+        if (page === 'quests') { this.questTab.refreshPreviewIfOpen(); this.questTab.enter(); }
         this.page = page; this.result = ''; this.hooks.render();
       }, { selected: this.page === page, fontSize: 20 }, `调试页 ${label}`);
       this.tabButtons.set(page, button);
     });
+    if (this.page === 'quests') this.questTab.enter();
     this.renderContent(body, writer);
   }
   update(body: UiSurface, writer?: MenuTextWriter): void {

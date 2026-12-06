@@ -142,6 +142,11 @@ export class GmQuestTabController {
     this.showQuestSearch(body);
   }
 
+  /** 每次进入任务页都重新跟随当前任务类别，手动切换筛选只在本次停留内有效。 */
+  enter(): void {
+    this.filterInitialized = false;
+  }
+
   hideSearch(): void {
     this.questSearch.hide();
   }
@@ -276,7 +281,10 @@ export class GmQuestTabController {
 
   private selectQuestSearchResult(result: QuestSearchResult): void {
     const groups = this.host.gm.questCatalog();
-    const groupIndex = groups.findIndex(group => group.definition.id === result.group.definition.id);
+    // 左栏只显示当前筛选类别，滚动序号也按这一份列表算，否则会跳过靠前的同类别任务组。
+    const groupIndex = groups
+      .filter(group => group.kind === result.group.kind)
+      .findIndex(group => group.definition.id === result.group.definition.id);
     this.questSearch.blur();
     this.questSearch.setValue('');
     this.questQuery = '';

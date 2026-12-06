@@ -256,6 +256,18 @@ test('the GM quest tab opens on the current kind and switches between main and s
   assert.ok(f.texts().includes('支线'), '支线组有文字标签');
 });
 
+test('the GM quest tab follows the current kind again after leaving and reopening it', t => {
+  const f = fixture(); t.after(f.cleanup);
+  f.click('调试页 任务');
+  f.click('任务筛选 支线');
+  assert.ok(f.button('任务组 支线乙'), '手动切到支线');
+
+  f.click('调试页 状态');
+  f.click('调试页 任务');
+  assert.ok(f.button('任务组 主线甲'), '再次打开跟随当前主线');
+  assert.equal(f.shown('任务组 支线乙'), undefined, '不保留上次停留时的手动筛选');
+});
+
 test('the status complete button jumps to the next available main quest when nothing is active', t => {
   const f = fixture(); t.after(f.cleanup);
   const mainA = f.groups.find(group => group.definition.id === 'group-main-a')!;
@@ -433,6 +445,16 @@ test('selecting a search result scrolls the left catalog to its group', t => {
   f.click('搜索任务 远端任务17');
   assert.ok(f.button('任务组 远端组17'), '左栏滚到结果所在组');
   assert.ok(f.texts().includes('远端任务17的说明'));
+});
+
+test('selecting a search result scrolls by its position in the filtered kind list', t => {
+  const f = fixture({ scrollGroups: true }); t.after(f.cleanup);
+  f.click('调试页 任务');
+  typeQuestSearch('远端任务0');
+  assert.ok(f.button('搜索任务 远端任务0'));
+  f.click('搜索任务 远端任务0');
+  assert.ok(f.button('任务组 远端组0'), '左栏按支线筛选后的位置滚动，不能按整份目录的序号跳过前面的支线');
+  assert.ok(f.texts().includes('远端任务0的说明'));
 });
 
 test('the search box follows the menu frame after layout changes', t => {
