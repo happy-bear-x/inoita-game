@@ -5,7 +5,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { parseCampaign, parseMap, parseWorld } from '../src/application/content-validation.ts';
 import { NavigationWorld } from '../src/domain/navigation-world.ts';
