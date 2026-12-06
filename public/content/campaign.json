@@ -125940,7 +125940,7 @@
           "presentation": [
             {
               "type": "stage",
-              "map": "guardpost-floor-3-de2fa89d",
+              "map": "rinoen-village-07e6707c",
               "x": 184,
               "y": 264,
               "facing": "south",
@@ -212022,7 +212022,7 @@
           "presentation": [
             {
               "type": "stage",
-              "map": "shadow-camp",
+              "map": "room-of-resurrection-394abb48",
               "x": 292,
               "y": 260,
               "facing": "south",
@@ -258485,7 +258485,7 @@
           "presentation": [
             {
               "type": "stage",
-              "map": "sealed-room-north-83f01435",
+              "map": "abandoned-mines-3-219fbb39",
               "x": 184,
               "y": 168,
               "facing": "south",
