@@ -24,6 +24,7 @@ import {
   fillIntakeCommands,
   recordPlacement,
   replayPlanOrder,
+  settleAutoQuestEvents,
   triggerMap,
 } from './quest-jump-replay.ts';
 import { ensureVisibilityAndPassageEvents } from './quest-jump-visibility.ts';
@@ -95,6 +96,7 @@ class Planner {
     const state = replayPlanOrder(this, order);
     appendAutoWorldEvents(this, state);
     ensureVisibilityAndPassageEvents(this, state);
+    settleAutoQuestEvents(this, state);
     fillIntakeCommands(this, state);
     return buildHistoryResult(this, state);
   }

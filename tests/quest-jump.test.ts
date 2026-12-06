@@ -340,7 +340,7 @@ test('a placement from a later story event is not replayed into an earlier jump'
     const plan = planQuestStart(campaign, h.session, 'quest-317');
     assert.ok(plan.worldCommands.some(command => command.type === 'world'
       && command.command.kind === 'place' && command.command.entity.id === 'quest-npc-located-npc-445'
-      && command.command.entity.map === 'eternal-snowy-forest-3-d519c1d9'));
+      && command.command.entity.map === 'hunter-s-house-41096fbb'));
     assert.equal(plan.worldCommands.some(command => command.type === 'world'
       && command.command.kind === 'remove-character' && command.command.characterId === 'npc-492'), false,
       '不能重放目标之后事件的清场命令');
@@ -349,7 +349,7 @@ test('a placement from a later story event is not replayed into an earlier jump'
     applyQuestStartPlan(h.session, plan);
     h.director.releaseTriggers();
     assert.equal(h.session.storyWorld.entity('quest-npc-located-npc-445')?.map,
-      'eternal-snowy-forest-3-d519c1d9');
+      'hunter-s-house-41096fbb');
     assert.equal(h.session.storyWorld.actorVisible('eternal-snowy-valley-f39c6607', 'npc-492'), true);
   } finally {
     h.director.dispose();
@@ -595,6 +595,46 @@ test('第3章选择地 marker only shows on the map that owns its interaction ev
     assert.equal(h.session.markerActor('leap-gate-253891b2', 'npc-111'), false,
       '同名过场图没有 event-189，不能亮金色问号');
     assert.equal(h.session.npcQuestSlot('leap-gate-253891b2', 'npc-111'), undefined);
+  } finally {
+    h.director.dispose();
+  }
+});
+
+test('跳转到后续章节时已满足条件的前置任务自动事件一并收口，不再于跳后抢跑切回旧图', () => {
+  const h = playthrough();
+  try {
+    h.director.holdTriggers();
+    const afterEternalWorld = planQuestStart(h.session.campaign, h.session, 'quest-182', 'available');
+    applyQuestStartPlan(h.session, afterEternalWorld);
+    assert.equal(h.session.runtimeState.completedEvents.includes('event-199'), true,
+      'quest-175 已完成，纯世界清障事件 event-199 不应留在 idle 等跳后把玩家拖回永恒世界 1');
+    assert.equal(h.session.storyWorld.actorVisible('eternal-world-1-0d80e2c5', 'prison-f26f4821', 'npc-95'), false);
+
+    const drowBoss = planQuestStart(h.session.campaign, h.session, 'quest-256', 'available');
+    applyQuestStartPlan(h.session, drowBoss);
+    assert.equal(h.session.runtimeState.completedEvents.includes('event-561'), true,
+      '前置 quest-242 已在进行中，event-561 必须已收口，避免进入暗精灵要塞 3 后跳回暗精灵灵魂区域 1');
+
+    const drowStart = planQuestStart(h.session.campaign, h.session, 'quest-242', 'available');
+    applyQuestStartPlan(h.session, drowStart);
+    assert.equal(h.session.runtimeState.completedEvents.includes('event-561'), false,
+      '跳到 quest-242 本身可接取时，不能提前吞掉它自己的 event-561');
+
+    const sideAfter106 = planQuestStart(h.session.campaign, h.session, 'quest-172', 'available');
+    applyQuestStartPlan(h.session, sideAfter106);
+    assert.equal(h.session.runtimeState.completedEvents.includes('event-161'), true,
+      '前置 quest-106 已完成，event-161 必须已收口，避免在贝勒塞首都接支线时被切回影殿和凯恩房间');
+
+    const mistOldHouse = planQuestStart(h.session.campaign, h.session, 'quest-336', 'available');
+    applyQuestStartPlan(h.session, mistOldHouse);
+    assert.equal(h.session.runtimeState.completedEvents.includes('event-430'), true,
+      '过章收口已关闭 quest-367..370 后，event-430 必须一并收口，避免接取旧宅时被拉回村长家地下室 2 层');
+    assert.equal(h.session.storyWorld.actorVisible('mayor-s-house-basement-2-6c2f1a8c', 'boulder3-dc017f0f', 'npc-101'), false);
+
+    const mistOldHouseReady = planQuestStart(h.session.campaign, h.session, 'quest-336', 'ready');
+    applyQuestStartPlan(h.session, mistOldHouseReady);
+    assert.equal(h.session.runtimeState.completedEvents.includes('event-577'), true,
+      '旧宅待交付阶段已关闭 quest-484..487 后，event-577 必须一并收口');
   } finally {
     h.director.dispose();
   }

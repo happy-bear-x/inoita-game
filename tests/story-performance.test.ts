@@ -100,6 +100,15 @@ test('native reporting defers the next main quest until the tutorial continuatio
   assert.ok(choice.type==='choice');assert.equal(choice.choice,'choice-10');
   const continuation=campaign.scripts['event-411'].nodes.flatMap(node=>node.commands);
   assert.ok(continuation.some(command=>command.type==='quest'&&command.command.type==='accept'&&command.command.quest==='cardinal-summons'));
+  const scene1 = campaign.scripts['event-411'].nodes.find(node => node.id === 'scene-1')!;
+  const scene1Stage = scene1.presentation.find(action => action.type === 'stage');
+  assert.ok(scene1Stage && scene1Stage.type === 'stage');
+  assert.deepEqual([scene1Stage.map, scene1Stage.x, scene1Stage.y], ['shadow-camp', 264, 344]);
+  const playerWalk = scene1.presentation
+    .flatMap(action => action.type === 'parallel' ? action.actions.filter(child => child.type === 'walk') : action.type === 'walk' ? [action] : [])
+    .find(action => action.target === 'player');
+  assert.ok(playerWalk);
+  assert.deepEqual([playerWalk.x, playerWalk.y], [280, 344], '击杀伯爵交付后选现在没事了，凯恩应沿营地东侧走到 (280, 344) 而非右上角');
 });
 test('all authored performances and acceptance continuations resolve actors, animations, effects and walkable routes', () => {
   const maps = new Map(world.maps.map(m => [m.id, read(m.file)]));
@@ -122,17 +131,16 @@ test('parallel groups reject conflicting camera control and nested stage replace
   assert.throws(() => parseCampaign(broken));
   assert.equal(cameraDuration(24), 120); assert.equal(cameraDuration(240), 600);
 });
-test('performance validation rejects occupied endpoints and checks parallel final positions together', () => {
+test('performance validation matches stage ghost physics and rejects blocked terrain endpoints including retainPlayerPosition fallbacks', () => {
   const maps = new Map(world.maps.map(m => [m.id, read(m.file)])), content = structuredClone(campaign);
   const stage = { type: 'stage' as const, map: 'shadow-camp', x: 120, y: 312, facing: 'south' as const, playerVisible: true,
     cast: [{ id: 'soldier', actor: 'shadow-soldier', x: 184, y: 312, facing: 'west' as const, visible: true }] };
-  content.scripts.demo = compileScript('demo', [stage, { type: 'appear', target: 'soldier', x: 120, y: 312, facing: 'west' }]);
+  content.scripts.demo = compileScript('demo', [stage, { type: 'walk', target: 'soldier', x: 120, y: 312, speedPxPerSecond: 133 }, { type: 'leave', target: 'soldier' }]);
+  assert.doesNotThrow(() => validateStoryPerformance(world, content, maps), '受控演员与舞台运行态一致使用 ghost 地形寻路，允许同伴走入主角位置后离场');
+  content.scripts.demo = compileScript('demo', [stage, { type: 'appear', target: 'soldier', x: 8, y: 8, facing: 'west' }]);
   assert.throws(() => validateStoryPerformance(world, content, maps), /人物落位被地形或其他人物阻挡/);
-  content.scripts.demo = compileScript('demo', [stage, { type: 'parallel', actions: [
-    { type: 'appear', target: 'player', x: 184, y: 312, facing: 'east' },
-    { type: 'appear', target: 'soldier', x: 120, y: 312, facing: 'west' }
-  ] }]);
-  assert.doesNotThrow(() => validateStoryPerformance(world, content, maps));
+  content.scripts.demo = compileScript('demo', [{ ...stage, x: 8, y: 8, retainPlayerPosition: true }]);
+  assert.throws(() => validateStoryPerformance(world, content, maps), /人物落位被地形或其他人物阻挡/);
 });
 
 test('resource validation checks every incoming cast at a branch merge and verifies story audio cues', () => {

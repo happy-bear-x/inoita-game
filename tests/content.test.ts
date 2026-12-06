@@ -352,7 +352,7 @@ test('battle threshold and death scenes remove their triggering boss, start on t
  }
  const firstMap=(id:string)=>campaign.scripts[id].nodes.flatMap(node=>node.presentation).find(action=>action.type==='stage')!.map;
  assert.equal(firstMap('event-61'),'werewolf-lair-43f5b4c5');
- assert.equal(firstMap('event-112'),'steel-altar-a048555a');
+ assert.equal(firstMap('event-112'),'fort-of-screams-top-floor-91c86054');
  assert.equal(firstMap('event-135'),'redhoods-boss-room-c9f73fd1');
  assert.equal(firstMap('event-55'),'old-sanctuary-54cffd62');
  const stageOf=(name:string)=>campaign.scripts[name].nodes.map(node=>node.presentation[0]).find(action=>action?.type==='stage') as StoryStage;

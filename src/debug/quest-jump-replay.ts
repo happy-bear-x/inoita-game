@@ -11,10 +11,12 @@ import {
   conditionReferencesFlag,
   entryChoices,
   eventRefs,
+  eventTouchesTargetQuest,
   persistentWorldCommand,
   positiveQuestRefs,
   type ContentIndex,
   type DerivedHistory,
+  type EventInfo,
   type HistoryState,
   type PlanNode,
   type Producer,
@@ -42,6 +44,7 @@ export interface QuestJumpReplayHost {
   readonly nodeMaps: Map<string, string>;
   readonly eventMap: Map<string, string>;
   conditionConflicts(condition: StoryCondition | undefined): boolean;
+  eventPresupposesTargetCompletion(event: StoryEvent | undefined, includeActive?: boolean): boolean;
 }
 
 export function replayPlanOrder(host: QuestJumpReplayHost, order: PlanNode[]): HistoryState {
@@ -63,8 +66,11 @@ export function replayPlanOrder(host: QuestJumpReplayHost, order: PlanNode[]): H
   const equipment = new Map<string, StoryCommand>(host.index.equipmentCleanup);
   const inParty = new Set<string>();
   const readyProducerId = host.producers.get(host.questId + ':ready');
+  const pendingPlannedEvents = new Set<string>();
+  for (const node of order) if (node.kind === 'event' && node.event) pendingPlannedEvents.add(node.event.id);
   for (const node of order) {
     if (node.kind === 'event' && node.event) {
+      pendingPlannedEvents.delete(node.event.id);
       if (node.optional && !conditionHolds(node.event.condition, state)) continue;
       const map = triggerMap(host, node.event, state);
       state.currentMap = map;
@@ -88,18 +94,16 @@ export function replayPlanOrder(host: QuestJumpReplayHost, order: PlanNode[]): H
       applyAccept(host, state, node.quest!);
       host.nodeMaps.set(node.id, state.currentMap);
       if (host.acceptNodeId === node.id) host.acceptMap = state.currentMap;
-      if (node.quest !== host.questId && state.status.get(node.quest!) === 'ready') {
-        replayReadyWorldEvents(host, state, node.quest!, equipment, inParty);
-      }
     } else if (node.kind === 'ready') {
       applyReady(state, node.quest!);
       host.nodeMaps.set(node.id, state.currentMap);
-      if (node.quest !== host.questId) replayReadyWorldEvents(host, state, node.quest!, equipment, inParty);
     } else if (node.kind === 'deliver') {
       applyDeliver(host, state, node.quest!);
       host.nodeMaps.set(node.id, state.currentMap);
     }
+    replayAutoQuestEvents(host, state, host.index.questWorldEvents, pendingPlannedEvents, equipment, inParty, false);
   }
+  replayAutoQuestEvents(host, state, host.index.questAutoEvents, pendingPlannedEvents, equipment, inParty, true);
   for (const companion of host.index.companions) {
     state.world.push({ type: inParty.has(companion) ? 'party-join' : 'party-leave', companion });
   }
@@ -109,25 +113,52 @@ export function replayPlanOrder(host: QuestJumpReplayHost, order: PlanNode[]): H
   return state;
 }
 
-function replayReadyWorldEvents(
+const EMPTY_EVENT_IDS: ReadonlySet<string> = new Set();
+
+function replaysQuestReset(info: EventInfo): boolean {
+  return info.commands.some(cmd => cmd.type === 'quest' && (cmd.command.type === 'reset' || cmd.command.type === 'reset-side-quests'));
+}
+
+export function settleAutoQuestEvents(host: QuestJumpReplayHost, state: HistoryState): void {
+  const equipment = new Map<string, StoryCommand>();
+  const inParty = new Set<string>();
+  replayAutoQuestEvents(host, state, host.index.questAutoEvents, EMPTY_EVENT_IDS, equipment, inParty, true, result => {
+    for (const command of result.commands) {
+      if (command.type === 'party-join' || command.type === 'party-leave') state.world.push(command);
+    }
+  });
+  state.world.push(...equipment.values());
+}
+
+function replayAutoQuestEvents(
   host: QuestJumpReplayHost,
   state: HistoryState,
-  questId: string,
+  candidates: readonly EventInfo[],
+  pendingPlannedEvents: ReadonlySet<string>,
   equipment: Map<string, StoryCommand>,
   inParty: Set<string>,
+  fixedPoint: boolean,
+  onReplay?: (result: { commands: StoryCommand[]; landing?: StageLanding }) => void,
 ): void {
-  for (const info of host.index.eventOrder) {
-    const ev = info.event;
-    if (ev.repeat || ev.source !== 'quest' || info.hasQuestCommands || state.completedEvents.has(ev.id)) continue;
-    if (host.conditionConflicts(ev.condition)) continue;
-    if (!positiveQuestRefs(ev.condition).some(ref => ref.quest === questId && ref.status === 'ready')) continue;
-    if (!conditionHolds(ev.condition, state)) continue;
-    const evMap = triggerMap(host, ev, state);
-    const prevMap = state.currentMap;
-    state.currentMap = evMap;
-    replayScript(host, ev.script, state, ev.condition, evMap, equipment, inParty);
-    state.currentMap = prevMap;
-    state.completedEvents.add(ev.id);
+  const targetAcceptId = host.targetAccept?.kind === 'event' ? host.targetAccept.event?.id : undefined;
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const info of candidates) {
+      const ev = info.event;
+      if (state.completedEvents.has(ev.id) || pendingPlannedEvents.has(ev.id) || ev.id === targetAcceptId) continue;
+      if (info.hasQuestCommands && replaysQuestReset(info)) continue;
+      if (!conditionHolds(ev.condition, state)) continue;
+      if (host.conditionConflicts(ev.condition) || eventTouchesTargetQuest(host.questId, info)
+        || host.eventPresupposesTargetCompletion(ev, host.mode !== 'ready')) continue;
+      const evMap = triggerMap(host, ev, state);
+      const prevMap = state.currentMap;
+      state.currentMap = evMap;
+      const result = replayScript(host, ev.script, state, ev.condition, evMap, equipment, inParty);
+      state.currentMap = prevMap;
+      state.completedEvents.add(ev.id);
+      onReplay?.(result);
+      changed = fixedPoint;
+    }
   }
 }
 

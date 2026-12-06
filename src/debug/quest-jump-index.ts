@@ -65,6 +65,8 @@ export interface ContentIndex {
   chapterBoundaryIndices: number[];
   events: Map<string, EventInfo>;
   eventOrder: EventInfo[];
+  questAutoEvents: EventInfo[];
+  questWorldEvents: EventInfo[];
   nodes: Map<string, Map<string, StoryNode>>;
   commandsByScript: Map<string, StoryCommand[]>;
   acceptors: Map<string, Producer[]>;
@@ -275,9 +277,13 @@ function buildIndex(campaign: Campaign): ContentIndex {
     }
   }
 
+  const questAutoEvents = eventOrder.filter(info =>
+    !info.event.repeat && info.event.source === 'quest' && positiveQuestRefs(info.event.condition).length > 0);
+  const questWorldEvents = questAutoEvents.filter(info => !info.hasQuestCommands);
+
   return {
     quests, mainQuestIds, corridorQuestIds, earliestMainMapIndex, chapterBoundaryIndices,
-    events, eventOrder, nodes, commandsByScript: commandCache,
+    events, eventOrder, questAutoEvents, questWorldEvents, nodes, commandsByScript: commandCache,
     acceptors, completers, readyProducers, choiceWriters,
     startEvents: campaign.events.filter(event => event.source === 'start'),
     itemIds, companions, equipmentCleanup,
@@ -383,6 +389,11 @@ export function positiveQuestRefs(condition: StoryCondition | undefined, insideN
     case 'quest': return insideNot ? [] : [{ quest: condition.quest, status: condition.status }];
     default: return [];
   }
+}
+
+export function eventTouchesTargetQuest(questId: string, info: EventInfo): boolean {
+  if (positiveQuestRefs(info.event.condition).some(ref => ref.quest === questId)) return true;
+  return info.commands.some(cmd => cmd.type === 'quest' && 'quest' in cmd.command && cmd.command.quest === questId);
 }
 
 export function eventRefs(condition: StoryCondition | undefined, insideNot = false): { event: string; status: string }[] {

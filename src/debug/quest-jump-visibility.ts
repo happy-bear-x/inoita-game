@@ -6,6 +6,7 @@ import {
   choiceRefs,
   conditionHolds,
   eventRefs,
+  eventTouchesTargetQuest,
   persistentWorldCommand,
   positiveQuestRefs,
   type ContentIndex,
@@ -88,11 +89,6 @@ function requiredTrueFlags(cond: StoryCondition | undefined): string[] | undefin
 
 function placeMapsOf(place: StoryEvent['place']): string[] {
   return place?.type === 'fixed' ? [place.map] : place?.type === 'alternatives' ? place.spots.map(s => s.map) : [];
-}
-
-function eventTouchesTargetQuest(host: QuestJumpVisibilityHost, info: EventInfo): boolean {
-  if (positiveQuestRefs(info.event.condition).some(ref => ref.quest === host.questId)) return true;
-  return info.commands.some(cmd => cmd.type === 'quest' && 'quest' in cmd.command && cmd.command.quest === host.questId);
 }
 
 function questRefSatisfied(state: HistoryState, ref: { quest: string; status: string }, allowOpened: boolean): boolean {
@@ -200,7 +196,7 @@ function restoreHiddenTargetNpcs(ctx: VisibilityContext): void {
     if (entry.visible || !matchesTargetNpc(entry)) continue;
     for (const info of host.index.eventOrder) {
       if (info.event.id === ctx.targetAcceptId || state.completedEvents.has(info.event.id)) continue;
-      if (info.event.repeat || host.conditionConflicts(info.event.condition) || eventTouchesTargetQuest(host, info)) continue;
+      if (info.event.repeat || host.conditionConflicts(info.event.condition) || eventTouchesTargetQuest(host.questId, info)) continue;
       if ((ctx.lastVisWriteIndex.get(entryKey) ?? -1) > info.index || !withinChronology(ctx, info, false)) continue;
       const cmd = info.commands.find(c =>
         c.type === 'world' && c.command.kind === 'actor-visibility' && c.command.visible === true
@@ -238,12 +234,12 @@ function backfillRequiredActorPlacements(ctx: VisibilityContext): void {
         if (state.flags.get(flag) || acceptScriptFlags.has(flag)) continue;
         let eligiblePlacers = host.index.eventOrder.filter(info =>
           info.event.id !== ctx.targetAcceptId && !state.completedEvents.has(info.event.id) && !info.event.repeat
-          && !host.conditionConflicts(info.event.condition) && !eventTouchesTargetQuest(host, info)
+          && !host.conditionConflicts(info.event.condition) && !eventTouchesTargetQuest(host.questId, info)
           && (ctx.lastFlagFalseIndex.get(flag) ?? -1) <= info.index && withinChronology(ctx, info, true) && setsFlag(info, flag));
         if (!eligiblePlacers.length && ctx.targetAcceptIndex < 0 && ctx.maxCompletedIndex < 0) {
           const earliestFallback = host.index.eventOrder.find(info =>
             info.event.id !== ctx.targetAcceptId && !state.completedEvents.has(info.event.id) && !info.event.repeat
-            && !host.conditionConflicts(info.event.condition) && !eventTouchesTargetQuest(host, info)
+            && !host.conditionConflicts(info.event.condition) && !eventTouchesTargetQuest(host.questId, info)
             && (ctx.lastFlagFalseIndex.get(flag) ?? -1) <= info.index && setsFlag(info, flag));
           if (earliestFallback) eligiblePlacers = [earliestFallback];
         }
@@ -310,7 +306,7 @@ function projectChapterPassageObstacles(ctx: VisibilityContext): void {
   const latestByKey = new Map<string, { cmd: Extract<StoryCommand, { type: 'world' }>; visible: boolean; actor: string }>();
   for (const info of host.index.eventOrder) {
     if (info.event.repeat || state.completedEvents.has(info.event.id)) continue;
-    if (host.conditionConflicts(info.event.condition) || eventTouchesTargetQuest(host, info) || host.eventPresupposesTargetCompletion(info.event)) continue;
+    if (host.conditionConflicts(info.event.condition) || eventTouchesTargetQuest(host.questId, info) || host.eventPresupposesTargetCompletion(info.event)) continue;
     const isUncond = isUnconditionalCondition(info.event.condition);
     const effIdx = effectiveMainEraIndex(info);
     let eligible = false;
@@ -367,7 +363,7 @@ function projectStoryEnemyLocations(ctx: VisibilityContext): void {
   const projectedEnemy = new Map<string, { map: string | null; cmd?: StoryCommand }>();
   for (const info of host.index.eventOrder) {
     if (info.event.id === ctx.targetAcceptId || info.event.repeat || state.completedEvents.has(info.event.id)) continue;
-    if (host.conditionConflicts(info.event.condition) || eventTouchesTargetQuest(host, info)) continue;
+    if (host.conditionConflicts(info.event.condition) || eventTouchesTargetQuest(host.questId, info)) continue;
     const refs = positiveQuestRefs(info.event.condition);
     if (!refs.length || !refs.every(ref => questRefSatisfied(state, ref, false)) || !eventRefsSatisfied(ctx, info)) continue;
     const evMap = host.triggerMap(info.event, state);
@@ -401,7 +397,7 @@ function closeExpiredBarrierQuests(ctx: VisibilityContext): number {
         if (!neededFlags?.length) continue;
         for (const flag of neededFlags) {
           const earliest = host.index.eventOrder.find(info =>
-            !info.event.repeat && !eventTouchesTargetQuest(host, info) && info.commands.some(cmd =>
+            !info.event.repeat && !eventTouchesTargetQuest(host.questId, info) && info.commands.some(cmd =>
               (cmd.type === 'flag' && cmd.flag === flag && (cmd.value ?? true))
               || (cmd.type === 'world' && cmd.command.kind === 'flag' && cmd.command.id === flag && cmd.command.value)));
           if (earliest && earliest.index > fallbackPlacerEra) fallbackPlacerEra = earliest.index;
@@ -467,7 +463,7 @@ function projectEnemyAvailabilitySwitches(ctx: VisibilityContext, fallbackPlacer
     changed = false;
     for (const info of host.index.eventOrder) {
       if (info.event.source !== 'event' || info.event.repeat || info.hasQuestCommands || state.completedEvents.has(info.event.id)) continue;
-      if (!isPureEnemyAvailEvent(info) || host.conditionConflicts(info.event.condition) || eventTouchesTargetQuest(host, info)) continue;
+      if (!isPureEnemyAvailEvent(info) || host.conditionConflicts(info.event.condition) || eventTouchesTargetQuest(host.questId, info)) continue;
       if (positiveQuestRefs(info.event.condition).length > 0) continue;
       const evRefs = eventRefs(info.event.condition);
       if (!evRefs.length || !evRefs.every(ref => ref.status === 'completed' && startChainIdx.has(ref.event) && state.completedEvents.has(ref.event))) continue;
@@ -512,7 +508,7 @@ function projectEnemyAvailabilitySwitches(ctx: VisibilityContext, fallbackPlacer
   if (startManagedMaps.size > 0 && availEraCutoff > 0) {
     for (const info of host.index.eventOrder) {
       if (info.event.repeat || state.completedEvents.has(info.event.id)) continue;
-      if (info.event.id === ctx.targetAcceptId || host.conditionConflicts(info.event.condition) || eventTouchesTargetQuest(host, info) || host.eventPresupposesTargetCompletion(info.event)) continue;
+      if (info.event.id === ctx.targetAcceptId || host.conditionConflicts(info.event.condition) || eventTouchesTargetQuest(host.questId, info) || host.eventPresupposesTargetCompletion(info.event)) continue;
       if (info.index >= availEraCutoff) continue;
       const touchesMainStory = info.commands.some(cmd =>
         cmd.type === 'quest' && 'quest' in cmd.command && (host.index.corridorQuestIds.has(cmd.command.quest) || host.index.quests.get(cmd.command.quest)?.journal === false));
@@ -531,7 +527,7 @@ function projectEnemyAvailabilitySwitches(ctx: VisibilityContext, fallbackPlacer
     if (info.event.id === ctx.targetAcceptId || host.conditionConflicts(info.event.condition)) continue;
     const qRefs = positiveQuestRefs(info.event.condition);
     if (!qRefs.length) continue;
-    const allCompletedAncestors = !eventTouchesTargetQuest(host, info) && qRefs.every(
+    const allCompletedAncestors = !eventTouchesTargetQuest(host.questId, info) && qRefs.every(
       ref => (ref.status === 'active' || ref.status === 'accepted') && state.delivered.has(ref.quest),
     );
     const activeTargetSwitch = host.mode !== 'available' && !info.hasQuestCommands && isPureEnemyAvailEvent(info) && conditionHolds(info.event.condition, state);

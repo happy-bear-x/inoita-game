@@ -2,7 +2,7 @@
   "summary": {
     "maps": 416,
     "scripts": 678,
-    "stages": 710,
+    "stages": 725,
     "castMembers": 1573,
     "placeIds": 963
   },
@@ -12,9 +12,9 @@
     "templates": 367,
     "explicitWorldRefs": 106,
     "placeIds": 963,
-    "duplicatePlaceIdsAcrossMaps": 106,
+    "duplicatePlaceIdsAcrossMaps": 107,
     "duplicatePlaceCharacterIds": 0,
     "ambiguous": 0
   },
-  "reportHash": "e67c4a864367960cd6d24f968bb358bd0cbf2f10edcf2e1baf7ffd8c5cd30507"
+  "reportHash": "050bde218058489c3f027ee2bb0e8e8f9ad48c7d55d0d6279007f9a1b58d309a"
 }

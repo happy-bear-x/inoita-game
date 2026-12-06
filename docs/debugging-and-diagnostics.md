@@ -1,7 +1,7 @@
 ---
 type: operations
 title: GM 调试、因果任务跳转与手机诊断日志
-updated: 2026-12-04
+updated: 2026-12-06
 sources:
   - src/debug/gm-actions.ts
   - src/debug/gm-mode.ts
@@ -51,7 +51,7 @@ related:
 ## 2. 因果任务跳转推导引擎（`quest-jump-derivation.ts` & `quest-jump-index.ts` / `quest-jump-replay.ts` / `quest-jump-visibility.ts` / `quest-jump-history.ts`）
 
 GM 任务跳转不在 `campaign.json` 维护第二套人工游玩顺序，而是根据目标任务阶段自动做因果图推导重放：
-- **只重放因果必需链**：向前跳补齐到达目标阶段必需的任务交接、选择、剧情道具、发布人/交付人登场摆放 flag（含同坐标升级替换如初级→中级融合器、章节主线已清路障、跨章零目标路障任务收口，以及按逻辑时序分三段投影 `enemy-availability` 刷怪开关），无关的区域/进图/近身事件保持未发生；往回跳清除后续交付收据与演出记录，保留玩家已获等级、金币与普通装备。
+- **只重放因果必需链**：向前跳补齐到达目标阶段必需的任务交接、选择、剧情道具、发布人/交付人登场摆放 flag（含同坐标升级替换如初级→中级融合器、章节主线已清路障、跨章零目标路障任务收口，以及按逻辑时序分三段投影 `enemy-availability` 刷怪开关），并按固定点收口所有条件已成立且不触及目标任务的前置 `source: 'quest'` 自动事件（含过章关掉零目标路障任务后新满足的事件），防止跳后首个任务变动触发旧章节过场切图；无关的区域/进图/近身事件保持未发生；往回跳清除后续交付收据与演出记录，保留玩家已获等级、金币与普通装备。
 - **先手动存档、严控触发竞争的交接事务**：
   1. 面板点击跳转先引导玩家在存档页选手动槽保存回滚点，落盘成功后经 `afterManualSave` 启动 `startStoryJump`（动作层另拍内存快照，启动失败自动还原；跳转期间暂停自动存档）；
   2. 设置阶段挂 `StoryDirector.holdTriggers()` 与 `setAutomaticEventFilter(() => false)` 阻止任务变化抢跑自动剧情，并用 `forcedAvailable` / `forcedProgress` 临时钉住前置条件（正式任务命令推进时自动解除对应钉住）；`travel` 设置结束的 `finally` 块中（`holdTriggers()` 仍生效期间）先恢复 `setAutomaticEventFilter(undefined)`；

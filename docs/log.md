@@ -4,6 +4,16 @@
 
 ---
 
+## [2026-12-06] fix | 逐演出核查全战役舞台地图、还原走位坐标并修复跨图保留位退回旧图
+
+- **舞台收尾落位（`src/domain/story-commit.ts`）**：移除 `736381d8` 引入的 `sameMapAsWorld` 临时限制；无论舞台是否声明 `retainPlayerPosition: true`，只要演出实际切到另一张地图或产生位移，交还控制权时统一 `travel` 到该舞台的 `stage.map`，解决调试面板跨图点击「完成任务」后演出结束退回旧地图的问题。
+- **调试跳转前置自动事件收口（`src/debug/quest-jump-index.ts`、`src/debug/quest-jump-replay.ts`、`src/debug/quest-jump-derivation.ts`、`src/debug/quest-jump-visibility.ts`）**：将 `replayReadyWorldEvents` 扩展为按预索引 `questWorldEvents`/`questAutoEvents` 收口所有条件已成立且不触及目标任务的前置 `source: 'quest'` 自动事件，并在 `ensureVisibilityAndPassageEvents` 关停过期路障任务后再做一次固定点收口，杜绝 `event-199`/`event-430`/`event-561`/`event-161` 等旧章自动演出在跳转后抢跑切回旧图。
+- **静态校验与物理测试对齐运行态（`src/application/story-performance-validation.ts`、`tests/movement.test.ts`、`tools/audit-stage-maps.ts`）**：校验器受控演员与 `StoryStageScene.showStage` 一致设置 `ghost: true`（按地形寻路，允许同伴走入主角位置后离场），不再跳过 `retainPlayerPosition: true` 舞台主角回退坐标的 `terrainFree` 校验；`audit:stage-maps` 新增“有可见表现的 `event-*` 脚本不得缺舞台”检查。
+- **全战役内容审计与回正（`public/content/campaign.json`）**：逐段核查全战役 570 段演出脚本（710 张舞台与 13 段无舞台脚本），修正 33 处错误 `stage.map`、为 12 段单图无舞台事件补全具体舞台、为 4 间封印室共享的 `event-400` 按 `world.map` 拆出 4 张具体房间舞台（总计 725 张舞台），并还原 `736381d8` 篡改的 78 处走位、105 处出场、91 处演员、6 处物件与 131 处舞台落点（含 `event-411/scene-1` 凯恩走位 `(244,196) -> (280,344)` 与 `event-145/scene-1` 地图与坐标）。
+- **测试与文档**：同步 `tests/content.test.ts`、`tests/story-commit.test.ts`、`tests/gm-complete-current-quest.test.ts`、`tests/story-performance.test.ts`、`tests/quest-jump.test.ts`、`tests/fixtures/story-actor-ledger.json`、[story-and-quests.md](story-and-quests.md) 与 [debugging-and-diagnostics.md](debugging-and-diagnostics.md)。
+
+---
+
 ## [2026-12-06] update | 背包与商店格子保底 5 行并拓宽右侧详情框覆盖分类栏
 
 - **格子最低行数（`src/domain/inventory.ts`、`src/ui/panels/shop-panel.ts`）**：导出 `INVENTORY_COLUMNS = 4` 与 `INVENTORY_MIN_ROWS = 5`，将背包、合成、商店货架、商店背包与清理装备页的最低展示格数从 16 提升至 20，填满增高后的 383px 网格视口。

@@ -27,8 +27,12 @@ for (const reference of world.maps) {
 const errors: Error[] = [];
 validateStoryPerformance(world, campaign, maps, undefined, error => errors.push(error));
 
+const NON_VISUAL_ACTIONS = new Set(['sound', 'music', 'stop-audio', 'quest-popup']);
+
 let stages = 0, missingMap = 0;
-for (const script of Object.values(campaign.scripts)) {
+const stagelessEvents: string[] = [];
+for (const [scriptName, script] of Object.entries(campaign.scripts)) {
+  let hasStage = false, hasVisiblePresentation = false;
   for (const node of script.nodes) {
     const actions: { map?: string }[] = [
       ...(node.stage ? [node.stage] : []),
@@ -36,18 +40,24 @@ for (const script of Object.values(campaign.scripts)) {
     ];
     for (const action of actions) {
       stages++;
+      hasStage = true;
       if (!action.map) missingMap++;
     }
+    if (node.presentation.some(action => !NON_VISUAL_ACTIONS.has(action.type))) {
+      hasVisiblePresentation = true;
+    }
   }
+  if (scriptName.startsWith('event-') && hasVisiblePresentation && !hasStage) stagelessEvents.push(scriptName);
 }
 
 const raw = fs.readFileSync(path.join(ROOT, 'public', 'content', 'campaign.json'), 'utf8');
 const dynamicMarkers = (raw.match(/"mapFromWorld"/g) ?? []).length;
-console.log(`舞台动作 ${stages} 个，缺地图 ${missingMap} 个，残留 mapFromWorld ${dynamicMarkers} 处`);
-if (!errors.length && !missingMap && !dynamicMarkers) {
+console.log(`舞台动作 ${stages} 个，缺地图 ${missingMap} 个，无舞台事件脚本 ${stagelessEvents.length} 个，残留 mapFromWorld ${dynamicMarkers} 处`);
+if (!errors.length && !missingMap && !dynamicMarkers && !stagelessEvents.length) {
   console.log('舞台地图审计通过');
   process.exitCode = 0;
 } else {
+  for (const name of stagelessEvents) console.error(`- 事件脚本缺少具体舞台地图：${name}`);
   for (const error of errors) console.error(`- ${error.message}`);
   process.exitCode = 1;
 }

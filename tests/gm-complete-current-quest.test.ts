@@ -24,8 +24,60 @@ test('GM complete current quest plays the event on its declared map', async () =
     await h.idle();
     assert.ok(h.stageMaps.includes('mines-lowest-floor-22a46945'),
       `舞台应落在事件声明的矿井，实际：${h.stageMaps.join(', ')}`);
+    assert.equal(h.session.storyWorld.currentLocation?.map, 'mines-lowest-floor-22a46945',
+      '演出结束后正式世界应停在事件声明的矿井地图');
   } finally {
     h.director.dispose();
+  }
+});
+
+test('GM complete current quest lands the formal world on a retainPlayerPosition completion stage map', async () => {
+  const h = playthrough();
+  try {
+    assert.equal(h.session.accept('quest-30'), true, '可接取 quest-30');
+    assert.equal(h.session.accept('quest-31'), true, '可接取 quest-31');
+    assert.notEqual(h.session.storyWorld.currentLocation?.map, 'spider-s-lair-2-ba4a24b9',
+      '玩家当前不在蜘蛛洞穴');
+    const result = gmFor(h).completeCurrentQuest('quest-31');
+    assert.equal(result.ok, true, result.reason);
+    await h.idle();
+    assert.ok(h.stageMaps.includes('spider-s-lair-2-ba4a24b9'),
+      `舞台应落在蜘蛛洞穴，实际：${h.stageMaps.join(', ')}`);
+    assert.equal(h.session.storyWorld.currentLocation?.map, 'spider-s-lair-2-ba4a24b9',
+      'retainPlayerPosition 结算演出结束后，正式世界也要落到演出地图而非退回旧图');
+  } finally {
+    h.director.dispose();
+  }
+});
+
+test('event-400 plays on the concrete stage of whichever sealed room finishes last without warping', async () => {
+  const rooms = [
+    ['sealed-room-north-83f01435', 'quest-344', 200, 232],
+    ['sealed-room-south-52aee6b4', 'quest-342', 200, 168],
+    ['sealed-room-west-a0be4dae', 'quest-343', 200, 200],
+    ['sealed-room-east-eeb848fc', 'quest-341', 24, 152],
+  ] as const;
+  for (const [lastMap, lastQuest, x, y] of rooms) {
+    const h = playthrough();
+    try {
+      h.director.holdTriggers();
+      for (const [, questId] of rooms) {
+        h.session.applyStoryCommands([{ type: 'quest', command: { type: 'accept', quest: questId } }]);
+        if (questId !== lastQuest) {
+          h.session.applyStoryCommands([{ type: 'quest', command: { type: 'script-complete', quest: questId } }]);
+        }
+      }
+      h.session.applyStoryCommands([{ type: 'travel', destination: { map: lastMap, x, y, facing: 'south' } }]);
+      h.landPlayer();
+      h.director.releaseTriggers();
+      h.session.applyStoryCommands([{ type: 'quest', command: { type: 'script-complete', quest: lastQuest } }]);
+      await h.idle();
+      assert.equal(h.director.runtime.eventStatus('event-400'), 'completed', `${lastMap} 应触发并完成 event-400`);
+      assert.equal(h.stageMaps.at(-1), lastMap, `event-400 舞台应落在最后完成的封印室 ${lastMap}`);
+      assert.equal(h.session.storyWorld.currentLocation?.map, lastMap, `event-400 结束后不应把玩家传离 ${lastMap}`);
+    } finally {
+      h.director.dispose();
+    }
   }
 });
 

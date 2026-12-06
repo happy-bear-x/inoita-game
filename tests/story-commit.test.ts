@@ -200,6 +200,17 @@ test('a retained stage that leaves the player standing still does not submit a m
   assert.equal(commands.some(command => command.type === 'travel'), false);
 });
 
+test('a retained stage played from another map travels the formal world to the stage map', () => {
+  const performed = caveStage(200, 184, 'east');
+  const node: StoryNodeCommit = { commands: [], checkpoint: committedRun(performed), node: { script: 'event-4', node: 'scene-1' }, runId: 'run', stage: performed };
+  const fromCamp = world({ location: { map: 'shadow-camp', x: 264, y: 344, facing: 'south' } });
+  const commands = storyCommitCommands(node, fromCamp, []);
+  const travel = commands.find(command => command.type === 'travel');
+  assert.deepEqual(travel && travel.type === 'travel' && travel.destination,
+    { map: 'silent-cave-depths', x: 200, y: 184, facing: 'east' },
+    '跨图触发保留主角位演出后，正式世界应落到该舞台声明的具体地图');
+});
+
 test('an explicit reuse replaces the old world binding without duplicating its static instance',()=>{
   const state=world();
   const destination={...ENTITY,id:'new-binding',x:300};
@@ -233,7 +244,7 @@ test('explicit create and a re-registered actor on another map preserve unrelate
 });
 
 for (const [scriptId, nodeId, entityId, expected] of [
-  ['event-145', 'scene-1', 'story-character-145-8', [396, 300]],
+  ['event-145', 'scene-1', 'story-character-145-8', [488, 328]],
   ['event-141', 'scene-5', 'story-character-npc-69', [136, 296]],
   ['event-141', 'scene-5', 'story-character-npc-70', [168, 296]],
 ] as const) test(`${scriptId}/${nodeId} commits each instance at its performed final position`, () => {

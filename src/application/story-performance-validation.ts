@@ -4,7 +4,7 @@ import type { AudioCatalog } from './game-audio.ts';
 import { MAX_STORY_CALL_DEPTH, storyExitTargets, type StoryNodeRef } from '../domain/story-graph.ts';
 import type { PerformanceAction } from '../domain/story-performance.ts';
 import { mapPlacementCandidates } from '../domain/map-placement.ts';
-import { NavigationWorld, type NavigationActor, type Placement } from '../domain/navigation-world.ts';
+import { NavigationWorld, type NavigationActor } from '../domain/navigation-world.ts';
 import { findUnexpectedMarkup } from '../domain/text-markup.ts';
 
 const MAX_BRANCH_VISITS = 100_000;
@@ -21,7 +21,6 @@ interface ScriptValidationMember {
 }
 
 interface ScriptStageState {
-  retainPlayerPosition: boolean;
   map: string;
   camera?: { x: number; y: number };
   members: [string, ScriptValidationMember][];
@@ -34,7 +33,6 @@ interface ScriptValidationContext {
   readonly maps?: ReadonlyMap<string, WorldMap>;
   readonly audio?: Pick<AudioCatalog, 'music' | 'effects'>;
   mapId: string;
-  retainPlayerPosition: boolean;
   readonly cast: Map<string, ScriptValidationMember>;
   cameraFocus?: { x: number; y: number };
   readonly freshAppears: Map<string, { x: number; y: number; camera: { x: number; y: number } }>;
@@ -69,29 +67,22 @@ function validateQuestTextMarkup(quests: Campaign['quests']): void {
 
 function validateCastPositions(ctx: ScriptValidationContext): void {
   if (!ctx.navigation) return;
-  const placements: Placement[] = [...ctx.participants].map(([id, actor]) => ({
-    actor,
-    position: ctx.cast.get(id)!,
-    enabled: ctx.cast.get(id)!.visible && !ctx.cast.get(id)!.scenery,
-  }));
   for (const [id, actor] of ctx.participants) {
     const member = ctx.cast.get(id)!;
-    if (id === 'player' && ctx.retainPlayerPosition) continue;
-    ensureScript(ctx, member.scenery || !member.visible || ctx.navigation.canPlace(actor.shape(), member, actor, placements),
+    ensureScript(ctx, member.scenery || !member.visible || ctx.navigation.canPlace(actor.shape(), member, actor),
       `人物落位被地形或其他人物阻挡 ${id} (${member.x},${member.y})`);
   }
 }
 
-function registerScriptParticipants(ctx: ScriptValidationContext, map: WorldMap): void {
+function registerTerrainOnlyStageActors(ctx: ScriptValidationContext, map: WorldMap): void {
   ctx.navigation = new NavigationWorld(map);
   for (const id of ctx.cast.keys()) {
-    const actor: NavigationActor = {
+    ctx.participants.set(id, {
       shape: () => ctx.world.actors[ctx.cast.get(id)!.actor],
       position: () => ctx.cast.get(id)!,
       enabled: () => ctx.cast.get(id)!.visible && !ctx.cast.get(id)!.scenery,
-    };
-    ctx.participants.set(id, actor);
-    ctx.navigation.register(actor);
+      ghost: () => true,
+    });
   }
 }
 
@@ -106,7 +97,6 @@ function validateStageAction(ctx: ScriptValidationContext, action: Extract<Perfo
       && Number.isSafeInteger(action.curtain.color) && action.curtain.color >= 0 && action.curtain.color <= 0xffffff, '幕布状态无效');
   }
   ensureScript(ctx, ctx.world.maps.some(m => m.id === action.map), `地图缺失 ${action.map}`);
-  ctx.retainPlayerPosition = action.retainPlayerPosition === true;
   ctx.navigation = undefined;
   ctx.mapId = action.map;
   ctx.cast.clear();
@@ -152,7 +142,11 @@ function validateStageAction(ctx: ScriptValidationContext, action: Extract<Perfo
       bound.set(matches[0].id, member.id);
     }
   }
-  registerScriptParticipants(ctx, map!);
+  registerTerrainOnlyStageActors(ctx, map!);
+  if (action.retainPlayerPosition) {
+    ensureScript(ctx, ctx.navigation!.terrainFree(action),
+      `人物落位被地形或其他人物阻挡 player (${action.x},${action.y})`);
+  }
   validateCastPositions(ctx);
 }
 
@@ -284,7 +278,6 @@ function visitPerformanceAction(ctx: ScriptValidationContext, action: Performanc
 
 function captureScriptState(ctx: ScriptValidationContext): ScriptStageState {
   return {
-    retainPlayerPosition: ctx.retainPlayerPosition,
     map: ctx.mapId,
     ...(ctx.cameraFocus ? { camera: { ...ctx.cameraFocus } } : {}),
     members: [...ctx.cast].map(([id, member]) => [id, { ...member }]),
@@ -292,7 +285,6 @@ function captureScriptState(ctx: ScriptValidationContext): ScriptStageState {
 }
 
 function restoreScriptState(ctx: ScriptValidationContext, state: ScriptStageState): void {
-  ctx.retainPlayerPosition = state.retainPlayerPosition;
   ctx.mapId = state.map;
   ctx.cameraFocus = state.camera ? { ...state.camera } : undefined;
   ctx.freshAppears.clear();
@@ -303,7 +295,7 @@ function restoreScriptState(ctx: ScriptValidationContext, state: ScriptStageStat
   if (ctx.maps && ctx.cast.size) {
     const map = ctx.maps.get(ctx.mapId);
     ensureScript(ctx, map, `地图未载入 ${ctx.mapId}`);
-    registerScriptParticipants(ctx, map!);
+    registerTerrainOnlyStageActors(ctx, map!);
   }
 }
 
@@ -340,7 +332,7 @@ function validateScriptPerformance(
   maps?: ReadonlyMap<string, WorldMap>, audio?: Pick<AudioCatalog, 'music' | 'effects'>,
 ): void {
   const ctx: ScriptValidationContext = {
-    name, world, campaign, maps, audio, mapId: campaign.start.map, retainPlayerPosition: false,
+    name, world, campaign, maps, audio, mapId: campaign.start.map,
     cast: new Map(), freshAppears: new Map(), participants: new Map(),
   };
   const pending: { reference: StoryNodeRef; state: ScriptStageState; stack: StoryNodeRef[] }[] = [

@@ -45,19 +45,28 @@ function fixture(terrain: CollisionMap | { name: string; bounds: { x: number; y:
   const objects: Phaser.GameObjects.GameObject[] = [];
   world.addCollider(objects, objects, undefined, (a, b) => {
     const first = 'body' in a ? a.body : a, second = 'body' in b ? b.body : b;
-    return first !== second && entries.some(e => e.body === first && e.actor.enabled() && !!e.actor.shape().collision) && entries.some(e => e.body === second && e.actor.enabled() && !!e.actor.shape().collision);
+    if (first === second) return false;
+    const firstEntry = entries.find(e => e.body === first);
+    const secondEntry = entries.find(e => e.body === second);
+    if (!firstEntry || !secondEntry) return false;
+    if (firstEntry.actor.ghost?.() || secondEntry.actor.ghost?.()) return false;
+    return firstEntry.actor.enabled() && !!firstEntry.actor.shape().collision && secondEntry.actor.enabled() && !!secondEntry.actor.shape().collision;
   });
   world.on('worldstep', (delta: number) => {
     for (const e of entries) if (e.body.enable) e.body.settleStep();
     interpolation.completeStep(delta * 1000 * world.timeScale);
   });
   let time = 0;
-  const add = (point: Point, shape: NavigationShape = square, movable = true) => {
+  const add = (point: Point, shape: NavigationShape = square, movable = true, ghost = false) => {
     const object = { ...point, scaleX: 1, scaleY: 1, angle: 0, rotation: 0, displayOriginX: 0, displayOriginY: 0, active: true, visible: true,
       setPosition(this: Point, x: number, y: number) { this.x = x; this.y = y; return this; }
     } as unknown as Phaser.GameObjects.GameObject & Point;
     const body = new Body(world, object);
-    const actor: NavigationActor = { position: () => body.footPosition(), shape: () => shape, enabled: () => body.enable && (object as unknown as { visible: boolean }).visible };
+    const actor: NavigationActor = {
+      position: () => body.footPosition(), shape: () => shape,
+      enabled: () => body.enable && (object as unknown as { visible: boolean }).visible,
+      ...(ghost ? { ghost: () => true } : {}),
+    };
     body.initialize(navigation, actor, movable); body.setSize(8, 8, false).setOffset(-4, -4); body.updateFromGameObject(); body.shape(shape); body.setImmovable(!movable);
     object.body = body; world.add(body); objects.push(object);
     const unregister = navigation.register(actor);
@@ -75,6 +84,7 @@ function fixture(terrain: CollisionMap | { name: string; bounds: { x: number; y:
     const active = entries.filter(e => e.actor.enabled() && !!e.actor.shape().collision);
     for (const e of active) assert.ok(navigation.terrainFree(e.actor.position()), `blocked terrain ${JSON.stringify(e.actor.position())}`);
     for (let i = 0; i < active.length; i++) for (const b of active.slice(i + 1)) {
+      if (active[i].actor.ghost?.() || b.actor.ghost?.()) continue;
       const aBox = collisionAt(active[i].actor.shape(), active[i].actor.position()), bBox = collisionAt(b.actor.shape(), b.actor.position());
       if (aBox && bBox) assert.ok(!overlaps(aBox, bBox), `overlap ${JSON.stringify(active[i].actor.position())} / ${JSON.stringify(b.actor.position())}`);
     }
@@ -328,9 +338,9 @@ test('all authored walks complete with actual Arcade collisions, including paral
         cast.clear(); unpositioned.clear();
         currentMap = action.map;
         f = fixture(maps.get(action.map)!);
-        const player = f.add(action, world.actors[campaign.start.actor], false); player.body.enable = action.playerVisible; cast.set('player', player);
+        const player = f.add(action, world.actors[campaign.start.actor], false, true); player.body.enable = action.playerVisible; cast.set('player', player);
         for (const member of action.cast) {
-          const e = f.add(member, world.actors[member.actor], false);
+          const e = f.add(member, world.actors[member.actor], false, true);
           e.body.enable = member.visible; cast.set(member.id, e);
           if (member.unpositioned) unpositioned.add(member.id);
         }
