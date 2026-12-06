@@ -10,7 +10,9 @@ export const INVENTORY_POUCHES = ['weapon', 'armor', 'consumable', 'material', '
 export type InventoryPouch = (typeof INVENTORY_POUCHES)[number];
 export type InventoryView = 'all' | InventoryPouch;
 export const INVENTORY_SIDE_FILTERS: readonly InventoryView[] = ['all', ...INVENTORY_POUCHES];
-const INVENTORY_COLUMNS = 4;
+export const INVENTORY_COLUMNS = 4;
+export const INVENTORY_MIN_ROWS = 5;
+const INVENTORY_MIN_SLOTS = INVENTORY_COLUMNS * INVENTORY_MIN_ROWS;
 const names = new Intl.Collator('zh-CN', { numeric: true });
 
 const isHandSlot = (item: FilterableItem): boolean =>
@@ -50,7 +52,7 @@ export function inventoryView<T extends { item: string }>(
 ): { slots: InventorySlot<T>[]; slotCount: number } {
   const slots: InventorySlot<T>[] = [];
   const cells = layouts[view];
-  const slotCount = Math.max(16, (Math.ceil(usedCells(cells) / INVENTORY_COLUMNS) + 1) * INVENTORY_COLUMNS);
+  const slotCount = Math.max(INVENTORY_MIN_SLOTS, (Math.ceil(usedCells(cells) / INVENTORY_COLUMNS) + 1) * INVENTORY_COLUMNS);
   for (let cell = 0; cell < slotCount; cell += 1) {
     const entry = cells[cell];
     slots.push(entry ? { kind: 'item', entry, view, cell } : { kind: 'cell', view, cell });

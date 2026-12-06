@@ -5,7 +5,14 @@ import type { Session } from '../../domain/session.ts';
 import type { ItemInstance } from '../../domain/items.ts';
 import type { ShopCatalog, Storefront, EquipmentSaleQuote } from '../../domain/shop.ts';
 import { moneyText, splitMoney } from '../../domain/money.ts';
-import { INVENTORY_LABELS, INVENTORY_SIDE_FILTERS, matchesFilter, type InventoryFilter } from '../../domain/inventory.ts';
+import {
+  INVENTORY_COLUMNS,
+  INVENTORY_LABELS,
+  INVENTORY_MIN_ROWS,
+  INVENTORY_SIDE_FILTERS,
+  matchesFilter,
+  type InventoryFilter,
+} from '../../domain/inventory.ts';
 import { cleanupLayout, shopLayout, type ShopLayout } from '../shop-layout.ts';
 import { TEXT_COLORS } from '../text-style.ts';
 import { BAG_DESCRIPTION_WIDTH, descriptionPanel, SIDE_FILTER_TEXT_SIZE } from '../bag-layout.ts';
@@ -23,8 +30,8 @@ import {
   type ShopTradeSelection,
 } from './shop-trade-modal.ts';
 
-const SHELF_COLUMNS = 4;
-const SHELF_ROWS = 4;
+const SHELF_COLUMNS = INVENTORY_COLUMNS;
+const SHELF_ROWS = INVENTORY_MIN_ROWS;
 const SHELF_SLOTS = SHELF_COLUMNS * SHELF_ROWS;
 const BATCH_BAR = { offsetY: -44, height: 40, toggleWidth: 150, actionOffsetX: 158, cleanupWidth: 200 } as const;
 const CLEANUP_RARITIES = [

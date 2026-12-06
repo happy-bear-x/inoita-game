@@ -220,7 +220,7 @@ test('shop panel draws money, slots and badges at the native coordinates',()=>{
   const titleText=textSpecs(texts,'杂货商人')[0]!;
   assert.deepEqual([titleText.x,titleText.y], [282,6]);
   const slots=surface.images.filter(call=>String(call.file).includes('/slot.png'));
-  assert.equal(slots.length,32);assert.deepEqual([slots[0].x,slots[0].y,slots[0].width,slots[0].height],[0,0,74,74],'货架槽位在滚动内容内使用局部坐标');
+  assert.equal(slots.length,40);assert.deepEqual([slots[0].x,slots[0].y,slots[0].width,slots[0].height],[0,0,74,74],'货架槽位在滚动内容内使用局部坐标');
   const icons=surface.images.filter(call=>String(call.file).includes('/items/'));
   assert.ok(icons.every(call=>call.width===64&&call.height===64));
   assert.deepEqual([icons[0].x,icons[0].y],[5,5]);
@@ -558,7 +558,7 @@ test('cleanup controls sit above the grid, preview details and lock without sell
   press(surface,'白装');draw();
   assert.equal((boxButton(surface,'白装').options as {selected:boolean}).selected,false);
   assert.equal(textSpecs(texts,'暂无可出售装备').length,0);
-  assert.equal(surface.images.filter(call=>call.file===shops.assets.slot).length,32,'无可售装备时保留空格子');
+  assert.equal(surface.images.filter(call=>call.file===shops.assets.slot).length,40,'无可售装备时保留空格子');
   press(surface,'白装');draw();
   assert.deepEqual((boxButton(surface,'提高等级上限').options as {hold:unknown}).hold,{delayMs:350,intervalMs:80});
   press(surface,'提高等级上限');draw();assert.ok(textSpecs(texts,String((session.hero?.level??1)+1)).length);

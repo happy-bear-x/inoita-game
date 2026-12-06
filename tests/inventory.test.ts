@@ -77,7 +77,7 @@ test('inventory views grow with their contents and retain an empty row', () => {
   assert.equal(inventoryView(layouts,'material').slotCount,28);
   assert.equal(inventoryView(layouts,'quest').slotCount,24);
   const empty=inventoryView(noLayouts(),'all');
-  assert.equal(empty.slotCount,16);
+  assert.equal(empty.slotCount,20);
   assert.deepEqual(new Set(empty.slots.map(slot=>slot.kind)),new Set(['cell']));
 });
 
@@ -89,14 +89,14 @@ test('a category view only draws its own pouch and keeps the gaps inside it', ()
   assert.equal(material.slots[0]!.kind, 'cell', '袋内空位照画');
   assert.deepEqual(material.slots[1], {kind:'item', entry:{item:'ore'}, view:'material', cell:1});
   assert.deepEqual(material.slots[4], {kind:'item', entry:{item:'gem'}, view:'material', cell:4}, '物品留在它自己的格位号上');
-  assert.equal(material.slotCount, 16, '补齐整行并多留一行空格');
+  assert.equal(material.slotCount, 20, '补齐整行并多留一行空格');
   assert.equal(inventoryView(layouts, 'quest').slots.some(slot=>slot.kind==='item'), false, '别的袋里的物品不出现在这里');
   const all = inventoryView(layouts, 'all');
-  assert.equal(all.slotCount, 16);
+  assert.equal(all.slotCount, 20);
   assert.deepEqual(all.slots[0], {kind:'item', entry:{item:'potion'}, view:'all', cell:0});
   assert.deepEqual(all.slots[1], {kind:'item', entry:{item:'ore'}, view:'all', cell:1});
   assert.deepEqual(all.slots[2], {kind:'item', entry:{item:'gem'}, view:'all', cell:2},'分类的空位不进入全部页面');
-  assert.deepEqual(all.slots[15], {kind:'cell', view:'all', cell:15}, '末尾空格属于全部页面，可以落格');
+  assert.deepEqual(all.slots[19], {kind:'cell', view:'all', cell:19}, '末尾空格属于全部页面，可以落格');
 });
 
 test('organize orders categories, natural names, and duplicate names without mutating inventory', () => {
