@@ -33,6 +33,7 @@ import { controlViewport } from '../src/ui/viewport.ts';
 import { GameUI } from '../src/ui/game-ui.ts';
 import type { ScrollArea, UiSurface } from '../src/ui/widgets.ts';
 import { COMMON_BUTTON, COMMON_BUTTON_IMAGES } from '../src/ui/common-button.ts';
+import { MENU_BODY_HEIGHT, MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from '../src/ui/menu-layout.ts';
 import { createGmActions } from '../src/debug/gm-actions.ts';
 import type { ForgePanel } from '../src/ui/panels/forge-panel.ts';
 import { InputRouter } from '../src/application/input-router.ts';
@@ -478,7 +479,7 @@ test('skill settings page drops the initial-point label and keeps the reset butt
   assert(!visibleDomLabels(f).some(label=>label.text===panels.skillPanel.labels.initialSkillPoints),'设置页不再画「初始技能点」');
   assert(f.scene.canHit(f.scene.button(panels.skillPanel.labels.resetButton)),'初始化按钮仍在');
   const reset=f.scene.button(panels.skillPanel.labels.resetButton);
-  assert.deepEqual([reset.x+257/2,reset.y+63/2],[85+409/2,431/2],'按钮位于左侧内容区正中');
+  assert.deepEqual([reset.x+257/2,reset.y+63/2],[85+409/2,MENU_BODY_HEIGHT/2],'按钮位于左侧内容区正中');
 });
 
 test('switching skill sections keeps the frame, party column and section tabs',t=>{
@@ -535,7 +536,7 @@ test('mercenary skill page shows points, learns in place and resets only the sel
   const beforeRank=member.skills.level(id),otherBefore=other.captureState(),money=f.session.money,inventory=f.session.bag.entries.map(entry=>({...entry}));
   f.scene.click(f.scene.button('设置'));
   const reset=f.scene.button(panels.skillPanel.labels.resetButton),body=f.internals.body.root.list.slice();
-  assert.deepEqual([reset.x+257/2,reset.y+63/2],[85+409/2,431/2]);
+  assert.deepEqual([reset.x+257/2,reset.y+63/2],[85+409/2,MENU_BODY_HEIGHT/2]);
   f.scene.click(reset);f.scene.click(f.scene.button('取消'));assert.equal(member.skills.level(id),beforeRank);
   f.scene.click(reset);f.scene.click(f.scene.button('确定'));
   assert.equal(member.skills.level(id),0);assert.equal(member.skills.points(),points);
@@ -755,8 +756,8 @@ test('character resource labels and values align with their gauges below the por
   for(const [index,name] of ['生命','魔法','经验'].entries()){
     const gauge=gauges[index],label=domLabel(f,name)!;
     const point=labelPagePoint(f,label);
-    assert.ok(gauge.y>=281,'三条槽位于人物立绘下缘之外');
-    assert.ok(gauge.y+gauge.height<=431,'最后一条槽完整位于面板内');
+    assert.ok(gauge.y>=293,'三条槽位于人物立绘下缘之外');
+    assert.ok(gauge.y+gauge.height<=MENU_BODY_HEIGHT,'最后一条槽完整位于面板内');
     assert.ok(point.x>=85&&point.x+46<=gauge.x,'标签完整位于面板边框和槽位之间');
     assert.ok(Math.abs(point.y-gauge.y-gauge.height/2)<1e-8,'标签与对应槽垂直居中');
     const values=visibleDomLabels(f).filter(value=>value.text.includes(' / ')&&Math.abs(labelPagePoint(f,value).y-point.y)<.01);
@@ -782,7 +783,9 @@ test('system exposes load alongside save while settings keeps the working displa
   const tabLabels=new Set(['人物','背包','技能','队伍','任务','系统','关闭菜单']);
   const actions=f.scene.nodes.filter(node=>node.shown&&node.getData('uiAction')&&node.getData('label')&&!tabLabels.has(node.getData('label')!));
   assert.deepEqual(actions.map(node=>node.getData('label')),['保存游戏','读取存档','设置','脱离卡死','上报当前状态','返回主菜单']);
-  assert(actions.every(node=>node.y+node.input!.hitArea.height<=556),'六个系统操作都在滚动内容内');
+  assert.equal(actions[0]!.y,16,'系统页首按钮起始于 y=16');
+  assert.equal(actions[1]!.y-actions[0]!.y,80,'系统页保持 80px 单列行距');
+  assert(actions.every(node=>node.y+node.input!.hitArea.height<=MENU_BODY_HEIGHT),'普通六个系统操作可一屏完整显示在 491 视口内');
   f.scene.click(f.scene.button('设置'));
   assert.equal(f.scene.buttons('读取存档').length,0);assert.equal(f.scene.buttons('读档').length,0);
   assert(!f.scene.texts().some(text=>text.includes('语言')||text.includes('简体中文')));
@@ -791,8 +794,10 @@ test('system exposes load alongside save while settings keeps the working displa
   const sliders=f.internals.body.sliders;
   assert.deepEqual(sliders.map(slider=>slider.label),['music','effects']);
   assert.equal(sliders[0]!.value,1);assert.equal(sliders[1]!.value,1);
+  assert.equal(sliders[0]!.root.y,56+33,'设置页首行上移至 y=56');
+  assert.equal(sliders[1]!.root.y-sliders[0]!.root.y,90,'设置页保持 90px 行距');
   const toggle=(y:number)=>f.scene.buttons('开启').concat(f.scene.buttons('关闭')).find(node=>node.y===y)!;
-  const rows={fps:260,critical:620,weather:710} as const;
+  const rows={fps:236,critical:596,weather:686} as const;
   assert(toggle(rows.fps));assert(toggle(rows.critical));assert(toggle(rows.weather));
   const batching=()=>f.scene.nodes.find(node=>node.shown&&String(node.getData('label')).startsWith('纹理批次：'))!;
   assert.equal(batching().getData('label'),'纹理批次：自动');
@@ -1255,7 +1260,7 @@ test('equipment actions wrap without shrinking after adding manual lock', async 
   assert.ok(buttons.every(button=>button.input!.hitArea.width===168),'动作换行并保持大按钮');
   assert.ok(buttons.every(button=>button.getData('labelText')===undefined&&button.getData('label')),'4 个动作都有文字');
   assert.ok(['替换戒指','替换饰品','镶嵌','丢弃'].every(label=>visibleDomLabels(f).some(value=>value.text===label)),'4 个动作文字由 DOM 绘制');
-  assert.deepEqual(buttons.map(button=>[button.x,button.y]),[[100,238],[276,238],[100,300],[276,300],[100,362]],'三行两列');
+  assert.deepEqual(buttons.map(button=>[button.x,button.y]),[[100,298],[276,298],[100,360],[276,360],[100,422]],'三行两列');
 });
 
 test('hero bag applies supreme elixir', t => {
@@ -1999,7 +2004,7 @@ test('party and shop modal placement survives StoryUI sync and resize in either 
         assert.equal(tab.style.opacity,'0.35','页面文字随队伍弹层压暗');
       }
       else f.menu.debugShop(f.app.shops.lampShop, 'quantity');
-      const expected = kind === 'party' ? { x: 153, y: 112.5 } : { x: 287, y: 145 };
+      const expected = kind === 'party' ? { x: 153, y: (MENU_CANVAS_HEIGHT - 415) / 2 } : { x: 287, y: (MENU_CANVAS_HEIGHT - 350) / 2 };
       const centered = () => {
         const position = f.internals.surface.root.getWorldTransformMatrix().transformPoint(expected.x, expected.y), modal = f.internals.modal.root;
         assert(Math.abs(modal.x - position.x) < 1e-7, `${kind} 横向中心保持自身尺寸`);
@@ -2981,13 +2986,13 @@ test('the GM item page scrolls addable items, shows details and gives a chosen q
   f.scene.click(f.scene.button('调试页 道具'));
 
   const slots = () => f.scene.nodes.filter(node => node.shown && String(node.getData('label') ?? '').startsWith('道具 '));
-  assert.ok(slots().length<=50,'只创建当前画面附近的道具格');
+  assert.ok(slots().length<=60,'只创建当前画面附近的道具格');
   assert.ok(!slots().some(node => node.getData('label') === '道具 mana-gem'));
   const grid=f.internals.body.scrolls.find(scroll=>scroll.x===60&&scroll.y===100)!;
   const initial=slots()[0]!.getData('label');
   grid.scrollTop=72*20;grid.onScroll?.();
   assert.notEqual(slots()[0]!.getData('label'),initial,'滚动后复用格子显示新道具');
-  assert.ok(slots().length<=50);
+  assert.ok(slots().length<=60);
   grid.scrollTop=1e9;grid.onScroll?.();
   assert.ok(slots().some(node=>node.getData('label')===`道具 ${gm.items().at(-1)!.id}`),'最后一件道具可滚动到');
   grid.scrollTop=0;grid.onScroll?.();
@@ -3639,7 +3644,7 @@ test('sampling changes preserve discard and save popup coverage, text and pointe
   for(const density of [1,2,2.625,3,1]){
     f.scene.setSampling(density);f.scene.click(f.scene.button('存档槽 1'));
     covered();save??=snapshot();assert.deepEqual(snapshot(),save,`${density}× 存档确认保持位置及大小`);
-    assert.deepEqual([f.internals.modal.width,f.internals.modal.height],[1024,640]);
+    assert.deepEqual([f.internals.modal.width,f.internals.modal.height],[MENU_CANVAS_WIDTH,MENU_CANVAS_HEIGHT]);
     bandFillsFrame();
     assert.equal(f.scene.canHit(f.scene.button('存档槽 1')),false,'弹层阻止底层操作');
     f.scene.click(f.scene.button('否'));assert.equal(f.internals.modal.root.visible,false);

@@ -3,6 +3,7 @@ import type { MenuPanels } from '../../domain/menu-panels.ts';
 import { questJournal, questJournalText } from '../../domain/quest-journal.ts';
 import type { Session } from '../../domain/session.ts';
 import { QUEST_TEXT_COLORS, measureQuestText } from './quest-text.ts';
+import { MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT } from '../menu-layout.ts';
 import { TEXT_COLORS } from '../text-style.ts';
 import { GOLD, UiSurface, type ScrollArea } from '../widgets.ts';
 import type { MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
@@ -90,16 +91,17 @@ export class QuestPanel {
       this.detailOffset = 0;
     }
     this.detail = undefined;
-    view.border(assets, 14, 0, 556, 431);
-    view.border(assets, 572, 0, 374, 431);
-    const list = this.list = this.scrollArea(view, 'quest-list', 35, 27, 514, 376);
+    view.border(assets, 14, 0, 556, MENU_BODY_HEIGHT);
+    view.border(assets, 572, 0, 374, MENU_BODY_HEIGHT);
+    const listHeight = 376 + MENU_BODY_EXTRA_HEIGHT;
+    const list = this.list = this.scrollArea(view, 'quest-list', 35, 27, 514, listHeight);
     list.onScroll = () => { this.hideDetail(); this.refreshText(); };
     if (!groups.length) {
       this.textSpecs.push({
         key: 'quest-empty',
         text: '暂无进行中的任务',
         x: 292,
-        y: 216,
+        y: Math.round(MENU_BODY_HEIGHT / 2),
         style: { size: 22, color: GOLD, anchorX: 0.5, anchorY: 0.5 },
       });
     }
@@ -113,7 +115,7 @@ export class QuestPanel {
       if (main) view.image(assets['quest-main'], 5, 5, 63, 45, row);
       this.textSpecs.push({
         key: `quest-row-${group.definition.id}`, text: group.definition.title,
-        x: 35 + (main ? 70 : 10), y: 27 + index * 64 + 13, scroll: 'quest-list', clip: { top: 27, bottom: 403 },
+        x: 35 + (main ? 70 : 10), y: 27 + index * 64 + 13, scroll: 'quest-list', clip: { top: 27, bottom: 27 + listHeight },
         style: { size: 24, color: TEXT_COLORS.primary, width: main ? 381 : 441, wrap: 'word' }
       });
       if (group.ready) view.image(assets['quest-ready'], 459, 4, 54, 47, row);
@@ -128,7 +130,8 @@ export class QuestPanel {
 
   private renderDetail(view: UiSurface, selected: ReturnType<typeof questJournal>[number]): void {
     this.textSpecs = this.textSpecs.filter(spec => !spec.key.startsWith('quest-detail-'));
-    const detail = this.detail ?? (this.detail = this.scrollArea(view, 'quest-detail', 594, 20, 330, 390));
+    const detailHeight = 390 + MENU_BODY_EXTRA_HEIGHT;
+    const detail = this.detail ?? (this.detail = this.scrollArea(view, 'quest-detail', 594, 20, 330, detailHeight));
     detail.visible = true;
     detail.onScroll = () => this.refreshText();
     const text = questJournalText(selected, id => this.world.actors[id].name);
@@ -138,7 +141,7 @@ export class QuestPanel {
         this.textSpecs.push({
           key: `quest-detail-${lineIndex}-${runIndex}`, text: run.text,
           x: 594 + run.x, y: 20 + lineIndex * layout.lineHeight, scroll: 'quest-detail',
-          clip: { top: 20, bottom: 410 }, style: { size: 20, color: QUEST_TEXT_COLORS[run.tone] }
+          clip: { top: 20, bottom: 20 + detailHeight }, style: { size: 20, color: QUEST_TEXT_COLORS[run.tone] }
         });
       });
     });

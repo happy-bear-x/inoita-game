@@ -5,6 +5,7 @@ import type { QuestCatalogEntry, QuestCatalogGroup } from '../../debug/quest-cat
 import { questJumpStages, type QuestStartMode, type QuestStartPlan } from '../../debug/quest-jump.ts';
 import type { QuestStatus } from '../../domain/content.ts';
 import { GOLD, type ScrollArea, type UiSurface } from '../widgets.ts';
+import { MENU_BODY_HEIGHT } from '../menu-layout.ts';
 import type { MenuTextClip } from '../dom/menu-text.ts';
 import type { UiImage, UiNode } from '../dom/node.ts';
 import { QuestSearchInput } from '../dom/quest-search-input.ts';
@@ -19,12 +20,12 @@ type QuestKindFilter = 'main' | 'side';
 
 const QUEST_ROW_HEIGHT = 56;
 const QUEST_ENTRY_HEIGHT = 52;
-const QUEST_LEFT = { x: 30, y: 70, width: 504, height: 350 } as const;
-const QUEST_RIGHT = { x: 582, y: 70, width: 348, height: 350 } as const;
+const QUEST_LEFT = { x: 30, y: 70, width: 504, height: 408 } as const;
+const QUEST_RIGHT = { x: 582, y: 70, width: 348, height: 408 } as const;
 const QUEST_SEARCH = { x: QUEST_LEFT.x, y: 8, width: 250, height: 46 } as const;
 const QUEST_FILTER = { x: QUEST_SEARCH.x + QUEST_SEARCH.width + 8, y: 8, width: 116, height: 46, gap: 8 } as const;
 const QUEST_CONTENT_Y = 70;
-const QUEST_DETAIL_HEIGHT = 282;
+const QUEST_DETAIL_HEIGHT = 340;
 const QUEST_ENTRIES_HEIGHT = QUEST_RIGHT.y + QUEST_RIGHT.height - QUEST_CONTENT_Y;
 
 export const clipText = (value: string, limit: number): string =>
@@ -171,8 +172,9 @@ export class GmQuestTabController {
     this.showQuestSearch(body);
     const allGroups = this.host.gm.questCatalog();
     if (this.host.references.assets) {
-      body.border(this.host.references.assets, 14, 56, 536, 378);
-      body.border(this.host.references.assets, 566, 56, 380, 378);
+      const borderHeight = MENU_BODY_HEIGHT - 59;
+      body.border(this.host.references.assets, 14, 56, 536, borderHeight);
+      body.border(this.host.references.assets, 566, 56, 380, borderHeight);
     }
     if (!allGroups.length) {
       this.host.text('任务目录为空。', 60, 84, 900, 20);
@@ -622,12 +624,12 @@ export class GmQuestTabController {
     });
     const label = stages.length ? '跳到所选现场' : plan?.mode === 'ready' ? '跳到待交付'
       : plan?.mode === 'active' ? '跳到进行中' : '跳到可接取';
-    this.host.button(body, label, QUEST_RIGHT.x, 358, QUEST_RIGHT.width, 30, () => {
+    this.host.button(body, label, QUEST_RIGHT.x, 416, QUEST_RIGHT.width, 30, () => {
       if (!plan) return;
       if (this.host.hooks.requestStoryJump) this.host.hooks.requestStoryJump(plan);
       else void this.host.gm.startStoryJump(plan);
     }, { disabled: !plan, fontSize: 16 });
-    this.host.button(body, '返回任务组', QUEST_RIGHT.x, 392, QUEST_RIGHT.width, 28,
+    this.host.button(body, '返回任务组', QUEST_RIGHT.x, 450, QUEST_RIGHT.width, 28,
       () => this.backToQuestGroup(), { fontSize: 15 });
   }
 

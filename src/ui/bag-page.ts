@@ -28,9 +28,10 @@ import { itemResultDetails } from './item-result-details.ts';
 import { itemDescriptionBody } from './item-detail-lines.ts';
 import { slotFrameImage, updateEquipmentLock } from './slot-frame.ts';
 import { bagLayout, BAG_DESCRIPTION_WIDTH, descriptionActionLayout, descriptionActionLabelSize, descriptionPanel, SIDE_FILTER_TEXT_SIZE } from './bag-layout.ts';
+import { BAG_EQUIPMENT_OFFSET_Y, MENU_BODY_HEIGHT, MENU_CANVAS_HEIGHT } from './menu-layout.ts';
 
 import type { DescriptionTextPart } from '../domain/description-text.ts';
-import { quantityRowLayout, tradeLayout } from './shop-layout.ts';
+import { POPUP_FRAME, quantityRowLayout, tradeLayout } from './shop-layout.ts';
 import { TEXT_COLORS } from './text-style.ts';
 import { splitMoney } from '../domain/money.ts';
 import type { CharacterPreviewPort } from './character-preview-port.ts';
@@ -168,12 +169,18 @@ export class BagPage {
     this.bagSlots = []; this.bagGrid = undefined; this.bagPreview = undefined; this.bagPartyNodes = [];
     const v = this.host.view.body!, bag = this.session!.bag, panels = this.app.menuPanels;
     v.staticLayer('bag', () => {
-      v.border(panels.assets, 85, 0, 409, 431, v.staticRoot);
+      v.border(panels.assets, 85, 0, 409, MENU_BODY_HEIGHT, v.staticRoot);
       drawBagRail(v, panels.assets, 496, v.staticRoot);
-      for (const [x, y, width, height] of [[24, 24, 361, 86], [24, 110, 105, 157], [286, 110, 99, 157], [24, 267, 361, 140]])
+      for (const [x, y, width, height] of [
+        [24, 24, 361, 86 + BAG_EQUIPMENT_OFFSET_Y],
+        [24, 110 + BAG_EQUIPMENT_OFFSET_Y, 105, 157],
+        [286, 110 + BAG_EQUIPMENT_OFFSET_Y, 99, 157],
+        [24, 267 + BAG_EQUIPMENT_OFFSET_Y, 361, MENU_BODY_HEIGHT - 24 - (267 + BAG_EQUIPMENT_OFFSET_Y)],
+      ])
         v.rect(85 + x, y, width, height, 0x000000, .6, v.staticRoot);
-      for (const [corner, x, y] of [['nw', 83, -2], ['ne', 455, -2], ['sw', 83, 392], ['se', 455, 392]] as const) v.image(panels.assets[`character-${corner}`], x, y, 41, 41, v.staticRoot);
-      v.textPlate(panels.assets['text-plate-left'], panels.assets['text-plate-right'], 131, 368, 323, v.staticRoot);
+      for (const [corner, x, y] of [['nw', 83, -2], ['ne', 455, -2], ['sw', 83, MENU_BODY_HEIGHT - 39], ['se', 455, MENU_BODY_HEIGHT - 39]] as const)
+        v.image(panels.assets[`character-${corner}`], x, y, 41, 41, v.staticRoot);
+      v.textPlate(panels.assets['text-plate-left'], panels.assets['text-plate-right'], 131, MENU_BODY_HEIGHT - 63, 323, v.staticRoot);
     });
     this.host.view.drawPartyColumn(v, this.bagPartyNodes);
     this.bagPartyKey = this.bagPartyState();
@@ -526,7 +533,10 @@ export class BagPage {
       : Math.max(57, this.descriptionLayout(v, [{ text: rewardText(part), color: GOLD }], inner.width - 60, 22).height + 13));
     const textHeight = heights.reduce((sum, value) => sum + value, 0);
     const quantitySpace = quantityRow ? 60 : 0;
-    const height = Math.min(600, Math.max(box.height, inner.y + 37 + textHeight + quantitySpace + 12 + box.button.height + 20));
+    const height = Math.min(
+      MENU_CANVAS_HEIGHT - POPUP_FRAME.corner.outer * 2,
+      Math.max(box.height, inner.y + 37 + textHeight + quantitySpace + 12 + box.button.height + 20),
+    );
     this.host.view.beginModal(box.width, height); v.visible(true);
     drawPopupPanel(v, this.app.menuPanels.assets, box.width, height);
     const buttonY = height - 75, quantityTop = buttonY - 12 - 48, textTop = inner.y + 37, textBottom = (quantityRow ? quantityTop : buttonY) - 12;
@@ -616,9 +626,10 @@ export class BagPage {
       panel = descriptionPanel(this.descSide === 'left' ? covered.width : BAG_DESCRIPTION_WIDTH), left = covered.x, top = panel.y;
     v.rect(left, top, panel.width, panel.height, 0x000000, 0).setInteractive();
     drawDescriptionPanel(v, this.app.menuPanels.assets, left, top, panel.width);
-    const detail = this.host.view.scroll('item', left + panel.scroll.x, top + panel.scroll.y, panel.scroll.width, panel.scroll.height, v); let y = 0;
+    const scrollHeight = descriptionActionLayout(panel.width, 0).scrollHeight;
+    const detail = this.host.view.scroll('item', left + panel.scroll.x, top + panel.scroll.y, panel.scroll.width, scrollHeight, v); let y = 0;
     const scrollX = left + panel.scroll.x, scrollY = top + panel.scroll.y,
-      clip = { top: scrollY, bottom: scrollY + panel.scroll.height };
+      clip = { top: scrollY, bottom: scrollY + scrollHeight };
     itemResultDetails(this.itemResult, this.session!.bag.catalog,
       id => this.app.battleCatalog.skills[id]?.name ?? id, id => this.app.storyClasses.classes.find(c => c.id === id)?.name ?? id)
       .forEach((line, index) => {
@@ -697,14 +708,14 @@ export class BagPage {
     this.bagPreview = v.container(0, 0); this.renderBagPreview();
     for (const slot of panels.equipmentSlots) {
       const id = slot.id as EquipmentSlot, entry = equipment[id], instance = entry ? bag.get(entry) : undefined, item = instance ? bag.catalog.items[instance.item] : undefined;
-      const button = v.button('', 85 + slot.x, slot.y, 74, 74, () => { const current = bag.equipmentFor(this.host.selectedMemberId)[id]; if (current) this.selectItem(current, 'right'); }, { image: slotFrameImage(this.app, this.session!, instance) });
+      const button = v.button('', 85 + slot.x, slot.y + BAG_EQUIPMENT_OFFSET_Y, 74, 74, () => { const current = bag.equipmentFor(this.host.selectedMemberId)[id]; if (current) this.selectItem(current, 'right'); }, { image: slotFrameImage(this.app, this.session!, instance) });
       const icon = v.image(item?.icon ?? slot.emptyIcon, item ? 5 : 13, item ? 5 : 13, item ? 64 : 48, item ? 64 : 48, button); button.setData('label', slot.name);
       updateEquipmentLock(v, button, !!instance?.locked);
       const drop = { object: button, entry, slot: id }; this.host.view.drops.push(drop); this.bagEquipment.set(id, { button, icon, drop });
     }
     this.bagTextSpecs.push({
       key: 'bag-level', text: `Lv. ${member.level}　${this.app.storyClasses.classes.find(c => c.id === member.classId)!.name}`,
-      x: 292, y: 375, style: { size: 22, color: TEXT_COLORS.primary, anchorX: .5, anchorY: 0 }
+      x: 292, y: MENU_BODY_HEIGHT - 56, style: { size: 22, color: TEXT_COLORS.primary, anchorX: .5, anchorY: 0 }
     });
   }
   private closeBagDetailForMember(): void {

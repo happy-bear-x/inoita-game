@@ -4,6 +4,14 @@
 
 ---
 
+## [2026-12-06] update | 收紧游戏内菜单垂直留白并统一增高正文外框至 491
+
+- **菜单壳与视口（`src/ui/menu-layout.ts`、`src/ui/dom/surface.ts`、`src/ui/story-ui*.ts`、`src/ui/panels/native-message.ts`、`src/ui/save-page.ts`）**：新增 `menu-layout.ts` 统一定义 `1024×624` 菜单画布、`960×491` 正文外框、`CONTENT_ORIGIN = { x: 32, y: 108 }` 与 `{ x: 8, y: 2 }` 独立横纵视口边距；`drawNativeMessage` 按表面实际高度居中，标题页（`1200×640`）与 `SAVE_BOARD_LAYOUT` 保持不变。
+- **全正文页增高适配**：背包、人物、技能、队伍、任务、商店、合成、强化、技能书、系统、设置与调试页全部随 `MENU_BODY_HEIGHT = 491` 同步增高 `+60px`；装备详情正文排版与字号（`item-detail-lines.ts`、`description-panel.ts`、`description-text.ts`）零修改，背包页详情去掉预留价格行空档（商店显式传 `reserveBottom: 44`），系统页首钮上移至 `y = 16`（保持 `80` 行距）、设置页首行上移至 `y = 56`（保持 `90` 行距），商店清理顶部栏收拢为 2 行避让标题牌。
+- **文档与测试**：同步 [ui-and-rendering.md](ui-and-rendering.md)，更新布局与交互回归测试并验证全部静态检查与 11 组菜单单测通过。
+
+---
+
 ## [2026-12-06] fix | 演出舞台全部写明具体地图
 
 - **内容（`public/content/campaign.json`）**：710 张舞台都写死 `map`；删除 379 处 `mapFromWorld`，逐张核对并修正主角起点、演员落位和走位终点。`npm run audit:stage-maps` 统计为 0 缺失地图、0 残留旧标记、0 静态落位错误。

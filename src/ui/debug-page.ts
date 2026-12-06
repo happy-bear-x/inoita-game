@@ -4,7 +4,7 @@ import type { QuestStartPlan } from '../debug/quest-jump.ts';
 import type { ItemInstance } from '../domain/items.ts';
 import { DEFAULT_EQUIPMENT_GRADE } from '../domain/item-stats.ts';
 import type { Session } from '../domain/session.ts';
-import { BAG_DESCRIPTION_WIDTH, descriptionPanel } from './bag-layout.ts';
+import { BAG_DESCRIPTION_WIDTH, descriptionActionLayout, descriptionPanel } from './bag-layout.ts';
 import type { MenuTextLayer, MenuTextSpec, MenuTextWriter } from './dom/menu-text.ts';
 import { itemDescriptionBody } from './item-detail-lines.ts';
 import {
@@ -17,6 +17,8 @@ import {
 import { GmPanel } from './panels/gm-panel.ts';
 import type { StoryMenuPage } from './story-ui-signature.ts';
 import type { ScrollArea, UiSurface } from './widgets.ts';
+
+const GM_ITEM_DETAIL_HEIGHT = 446;
 
 type DescriptionMember = Parameters<typeof itemDescriptionBody>[0]['member'];
 
@@ -162,7 +164,7 @@ export class DebugPage {
 
   private descriptionCovers(spec: MenuTextSpec): boolean {
     const rect = descriptionPanel(BAG_DESCRIPTION_WIDTH);
-    return spec.x >= 60 && spec.x <= 60 + rect.width && spec.y >= rect.y && spec.y <= rect.y + 392;
+    return spec.x >= 60 && spec.x <= 60 + rect.width && spec.y >= rect.y && spec.y <= rect.y + GM_ITEM_DETAIL_HEIGHT;
   }
 
   private renderItemDetail(itemId: string, close: () => void): void {
@@ -197,7 +199,7 @@ export class DebugPage {
     const panel = descriptionPanel(BAG_DESCRIPTION_WIDTH);
     const left = 60;
     const top = panel.y;
-    const panelHeight = 392;
+    const panelHeight = GM_ITEM_DETAIL_HEIGHT;
     v.rect(left, top, panel.width, panelHeight, 0x000000, 0).setInteractive();
     drawDescriptionPanel(v, this.host.app.menuPanels.assets, left, top, panel.width, panelHeight);
     this.host.scrollOffsets.delete('debug:item');
@@ -212,10 +214,14 @@ export class DebugPage {
       gemNames: entry.gems.map(id => catalog.items[id]?.name),
       skill: entry.skill ? catalog.skillDescriptions?.[entry.skill] : undefined,
     });
-    const titleOverflow = descriptionTitleOverflow(v, body.title, panel.width, panel.title.y, panel.scroll.y, panel.scroll.height);
+    const baseScrollHeight = Math.min(
+      descriptionActionLayout(panel.width, 0).scrollHeight,
+      panelHeight - panel.scroll.y - 16,
+    );
+    const titleOverflow = descriptionTitleOverflow(v, body.title, panel.width, panel.title.y, panel.scroll.y, baseScrollHeight);
     const scrollX = left + panel.scroll.x;
     const scrollY = top + panel.scroll.y + titleOverflow;
-    const scrollHeight = Math.max(60, panel.scroll.height - titleOverflow);
+    const scrollHeight = Math.max(60, baseScrollHeight - titleOverflow);
     const clip = { top: scrollY, bottom: scrollY + scrollHeight };
     const writer = { add: (spec: MenuTextSpec) => this.gmDetailTextSpecs.push(spec) };
     const detail = this.host.scroll('item', left + panel.scroll.x, scrollY, panel.scroll.width, scrollHeight, v);

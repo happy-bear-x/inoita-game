@@ -7,9 +7,8 @@ import type { ItemCatalog } from '../src/domain/items.ts';
 import type { CharacterStatsCatalog } from '../src/domain/character-stats.ts';
 import type { Campaign } from '../src/domain/campaign.ts';
 import { parseShops } from '../src/application/content-validation.ts';
-import { BAG_DESCRIPTION_WIDTH, DESCRIPTION_PANEL } from '../src/ui/bag-layout.ts';
-import { descriptionPanel } from '../src/ui/bag-layout.ts';
-import { POPUP_FRAME, shopLayout, tradeLayout, tradeMessageLayout } from '../src/ui/shop-layout.ts';
+import { BAG_DESCRIPTION_WIDTH, DESCRIPTION_PANEL, descriptionActionLayout, descriptionPanel } from '../src/ui/bag-layout.ts';
+import { POPUP_FRAME, cleanupLayout, shopLayout, tradeLayout, tradeMessageLayout } from '../src/ui/shop-layout.ts';
 import { INVENTORY_LABELS, INVENTORY_SIDE_FILTERS } from '../src/domain/inventory.ts';
 import { splitMoney } from '../src/domain/money.ts';
 import { ShopPanel } from '../src/ui/panels/shop-panel.ts';
@@ -124,9 +123,9 @@ const nativePopupFrame=(width:number,height:number)=>[
 
 test('shop layout keeps the native panel geometry',()=>{
   const general=shopLayout(false),classified=shopLayout(true);
-  assert.deepEqual(general.leftFrame,{x:85,y:0,width:395,height:431});
-  assert.deepEqual(classified.leftFrame,{x:18,y:0,width:462,height:431});
-  assert.deepEqual(general.bagFrame,{x:484,y:0,width:395,height:431});
+  assert.deepEqual(general.leftFrame,{x:85,y:0,width:395,height:491});
+  assert.deepEqual(classified.leftFrame,{x:18,y:0,width:462,height:491});
+  assert.deepEqual(general.bagFrame,{x:484,y:0,width:395,height:491});
   assert.deepEqual(general.shelf,{x:121,y:80});assert.deepEqual(classified.shelf,{x:135,y:86});
   assert.deepEqual(general.title,{x:138,y:-35,width:288,height:82});
   assert.deepEqual(classified.title,{x:149,y:-35,width:288,height:82});
@@ -134,11 +133,11 @@ test('shop layout keeps the native panel geometry',()=>{
   assert.deepEqual(classified.category.button,{width:88,height:69,stride:69});
   assert.deepEqual(classified.category.plate,{x:135,y:41,width:323,height:34});
   assert.deepEqual(classified.category.name,{x:296,y:58});
-  assert.deepEqual(classified.categoryColumn,{cap:{x:18,y:0,bottom:407,width:103,height:24},
-    divider:{x:111,y:10,width:14,height:411}});
-  assert.deepEqual(general.sideButtons,{x:857,y:40,width:57,height:57,offsets:[0,59,118,177,236,295]});
-  assert.deepEqual(general.bag,{x:518,y:27,width:323,height:323,stride:83,columns:4});
-  assert.deepEqual(general.money,{x:518,y:365,plate:{x:518,y:368,width:323,height:34},
+  assert.deepEqual(classified.categoryColumn,{cap:{x:18,y:0,bottom:467,width:103,height:24},
+    divider:{x:111,y:10,width:14,height:471}});
+  assert.deepEqual(general.sideButtons,{x:857,y:36,width:57,height:67,offsets:[0,69,138,207,276,345]});
+  assert.deepEqual(general.bag,{x:518,y:27,width:323,height:383,stride:83,columns:4});
+  assert.deepEqual(general.money,{x:518,y:425,plate:{x:518,y:428,width:323,height:34},
     stride:103,coin:{width:44,height:40},digit:{x:44,y:6},color:'#ffffff'});
   assert.deepEqual(general.badge,{x:67,y:47,color:'#ffffff'});
   assert.equal(DESCRIPTION_PANEL.y,0);
@@ -152,14 +151,14 @@ test('shop layout keeps the native panel geometry',()=>{
   assert.equal(descriptionPanel(462).close.x,462-61,'变宽时关闭按钮仍贴右边缘');
   assert.equal(descriptionPanel(462).scroll.width,378,'变宽时滚动区右侧留边不变');
   assert.equal(descriptionPanel(462).menu.width,377+20,'变宽时菜单行右侧留边不变');
-  assert.equal(DESCRIPTION_PANEL.height,431);
+  assert.equal(DESCRIPTION_PANEL.height,491);
   // 面板自带底色：内缩 10 取原版（UIDesc_Draw 的 GRPX_FillRectAlpha 参数 0x3c=60），
   // 内容区不透明，页面压暗由菜单弹层遮罩统一负责。
   assert.equal(DESCRIPTION_PANEL.inset,10);
   assert.equal(DESCRIPTION_PANEL.background,0x000000);
   assert.equal(DESCRIPTION_PANEL.backgroundAlpha,1);
   assert.deepEqual(DESCRIPTION_PANEL.title,{x:20,y:22,right:82,size:24});
-  assert.deepEqual(DESCRIPTION_PANEL.scroll,{x:20,y:60,width:358,height:258});
+  assert.deepEqual(DESCRIPTION_PANEL.scroll,{x:20,y:60,width:358,height:318});
   assert.deepEqual(DESCRIPTION_PANEL.close,{x:381,y:-6,size:67},'原版 349，本作右移到贴住右上角');
   assert.deepEqual(DESCRIPTION_PANEL.menu.offsets[1],126);
   const quantity=tradeLayout.quantity;
@@ -214,7 +213,7 @@ test('shop assets keep their native pixel sizes',()=>{
 test('shop panel draws money, slots and badges at the native coordinates',()=>{
   const {surface,texts}=open('merchandise-dealer-b09d9585');
   assert.deepEqual(surface.calls.filter(call=>call.kind==='border').map(call=>[call.x,call.y,call.width,call.height]),
-    [[85,0,395,431],[484,0,456,431]]);
+    [[85,0,395,491],[484,0,456,491]]);
   assert.equal(surface.calls.filter(call=>call.kind==='frame').length,0,'两栏都不铺底');
   const title=surface.images.find(call=>String(call.file).includes('merchant-title'))!;
   assert.deepEqual([title.x,title.y,title.width,title.height],[138,-35,288,82]);
@@ -226,12 +225,12 @@ test('shop panel draws money, slots and badges at the native coordinates',()=>{
   assert.ok(icons.every(call=>call.width===64&&call.height===64));
   assert.deepEqual([icons[0].x,icons[0].y],[5,5]);
   const coins=surface.images.filter(call=>/(gold|silver|copper)\.png$/.test(String(call.file)));
-  assert.deepEqual(coins.map(call=>[call.x,call.y,call.width,call.height]),[[518,365,44,40],[621,365,44,40],[724,365,44,40]]);
+  assert.deepEqual(coins.map(call=>[call.x,call.y,call.width,call.height]),[[518,425,44,40],[621,425,44,40],[724,425,44,40]]);
   const digits=texts.page.filter(spec=>String(spec.key).startsWith('shop-money-'));
-  assert.deepEqual(digits.map(spec=>[spec.x,spec.y]),[[562,371],[665,371],[768,371]]);
-  assert.deepEqual([surface.calls.find(call=>call.kind==='textPlate')!.x,surface.calls.find(call=>call.kind==='textPlate')!.y], [518,368]);
+  assert.deepEqual(digits.map(spec=>[spec.x,spec.y]),[[562,431],[665,431],[768,431]]);
+  assert.deepEqual([surface.calls.find(call=>call.kind==='textPlate')!.x,surface.calls.find(call=>call.kind==='textPlate')!.y], [518,428]);
   const scrolls=surface.calls.filter(call=>call.kind==='scroll');
-  assert.deepEqual(scrolls.map(call=>[call.x,call.y,call.width,call.height]),[[121,80,323,323],[518,27,323,323]]);
+  assert.deepEqual(scrolls.map(call=>[call.x,call.y,call.width,call.height]),[[121,80,323,383],[518,27,323,383]]);
   const badge=texts.page.find(spec=>spec.text==='5')! as {x:number;y:number;style:{color?:string;anchorX?:number;anchorY?:number}};
   assert.equal(badge.style.color,'#ffffff');assert.deepEqual([badge.style.anchorX,badge.style.anchorY],[1,0]);
   assert.deepEqual([badge.x,badge.y],[518+67,27+47]);
@@ -252,10 +251,10 @@ test('classified shops draw the native category column and name plate',()=>{
   assert.deepEqual([category.x,category.y],[296,58]);
   assert.deepEqual([category.style.anchorX,category.style.anchorY],[.5,.5],'分类名居中于底板');
   const scrolls=surface.calls.filter(call=>call.kind==='scroll');
-  assert.deepEqual(scrolls.map(call=>[call.x,call.y,call.width,call.height]),[[28,10,88,412],[135,86,323,323],[518,27,323,323]]);
+  assert.deepEqual(scrolls.map(call=>[call.x,call.y,call.width,call.height]),[[28,10,88,472],[135,86,323,383],[518,27,323,383]]);
   const decorations=surface.calls.filter(call=>call.kind==='image'&&/category-(cap|divider)/.test(String(call.file)));
   assert.deepEqual(decorations.map(call=>[String(call.file).split('/').pop(),call.x,call.y,call.width,call.height]),
-    [['category-cap-top.png',18,0,103,24],['category-cap-bottom.png',18,407,103,24],['category-divider.png',111,10,14,411]]);
+    [['category-cap-top.png',18,0,103,24],['category-cap-bottom.png',18,467,103,24],['category-divider.png',111,10,14,471]]);
 });
 
 test('the two-handed shelf scrolls to every listed weapon',()=>{
@@ -341,14 +340,16 @@ test('picking an item first opens the description panel on the opposite column',
   assert.equal((close.options as {pressed?:string}).pressed,'assets/ui/menus/close-pressed.png','按下时叠原版那张橙色圆环，不在圆钮上罩方块');
   assert.deepEqual([buy.x,buy.y],[left+panel.menu.x+panel.menu.offsets[1],panel.y+panel.menu.y]);
   const scroll=description.calls.filter(call=>call.kind==='scroll').at(-1)!;
+  const shopActionLayout=descriptionActionLayout(panel.width,1,{reserveBottom:44});
   assert.deepEqual([scroll.x,scroll.y,scroll.width,scroll.height],
-    [left+panel.scroll.x,panel.y+panel.scroll.y,panel.scroll.width,panel.scroll.height]);
+    [left+panel.scroll.x,panel.y+panel.scroll.y,panel.scroll.width,shopActionLayout.scrollHeight]);
   assert.deepEqual([buy.width,buy.height],[panel.menu.button.width,panel.menu.button.height]);
   assert.equal(texts.page.some(spec=>String(spec.key).startsWith('shop-money-')),false,'被面板盖住的金币行不再输出');
   assert.equal(texts.page.some(spec=>String(spec.key).startsWith('shop-badge-')),false,'被面板盖住的角标不再输出');
   assert.equal(texts.page.some(spec=>spec.key==='shop-title'),true,'面板外的店名照常显示');
   assert.ok(texts.page.some(spec=>String(spec.key).startsWith('shop-filter-')),'面板外的分类按钮文字照常显示');
-  const priceY=panel.y+panel.scroll.y+panel.scroll.height+2,priceX=left+panel.scroll.x;
+  const priceY=panel.y+panel.scroll.y+shopActionLayout.scrollHeight+2,priceX=left+panel.scroll.x;
+  assert.ok(priceY+40<=panel.y+panel.menu.y,'价格行与底部操作按钮保持间距不重叠');
   const priceCoins=description.images.filter(call=>/(gold|silver|copper)\.png$/.test(String(call.file)));
   const offer=store.offers.find(value=>!value.sold&&session.bag.catalog.items[value.instance.item].name===potion.name)!;
   const buyPrice=splitMoney(store.buyPrice(offer.id));
@@ -537,7 +538,13 @@ test('cleanup controls sit above the grid, preview details and lock without sell
   session.bag.add(id);const state=session.bag.captureState(),entry=state.instances.find(e=>e.item===id)!;entry.numbers={modifiers:[],gemModifiers:[],magicPercent:0,sockets:0,enhancementUses:0,...entry.numbers,grade:2};session.bag.restoreState(state);draw();
   press(surface,'清理装备');draw();
   assert.ok(textSpecs(texts,String(session.hero?.level??1)).length);
-  for(const label of ['返回商店','全部出售','提高等级上限','白装','紫装'])assert.ok(Number(boxButton(surface,label).y)<0);
+  for(const label of ['返回商店','全部出售','提高等级上限','白装','紫装']){
+    const btn=boxButton(surface,label);
+    assert.ok(Number(btn.y)>=-102&&Number(btn.y)+Number(btn.height)<0,`${label} 落在顶部 2 行区域 [-102, 0) 内`);
+  }
+  const classifiedTitle=shopLayout(true).title;
+  assert.ok(cleanupLayout.back.y+cleanupLayout.back.height<=classifiedTitle.y,'清理第 1 行不压商店标题牌');
+  assert.ok(cleanupLayout.qualities.x>=classifiedTitle.x+classifiedTitle.width,'清理第 2 行品质钮避开商店标题牌');
   assert.equal((boxButton(surface,'白装').options as {selected:boolean}).selected,true);
   assert.equal((boxButton(surface,'绿装').options as {selected:boolean}).selected,false);
   assert.equal(textSpecs(texts,'白装').length,1);

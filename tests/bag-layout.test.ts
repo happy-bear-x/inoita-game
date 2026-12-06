@@ -13,15 +13,15 @@ const menuPanels = JSON.parse(fs.readFileSync(
 
 test('bag layout keeps the native panel and grid geometry', () => {
   const layout = bagLayout();
-  assert.deepEqual(layout.leftFrame, { x:85, y:0, width:409, height:431 });
-  assert.deepEqual(layout.bagFrame, { x:496, y:0, width:395, height:431 });
-  assert.deepEqual(layout.preview, { x:214, y:110, width:157, height:157 });
-  assert.deepEqual(layout.grid, { x:530, y:27, width:323, height:323, stride:83, columns:4 });
+  assert.deepEqual(layout.leftFrame, { x:85, y:0, width:409, height:491 });
+  assert.deepEqual(layout.bagFrame, { x:496, y:0, width:395, height:491 });
+  assert.deepEqual(layout.preview, { x:214, y:136, width:157, height:157 });
+  assert.deepEqual(layout.grid, { x:530, y:27, width:323, height:383, stride:83, columns:4 });
   assert.equal(layout.grid.stride, 0x53);
   assert.equal(layout.grid.columns, 4);
   assert.equal(layout.grid.x + (layout.grid.columns - 1) * layout.grid.stride + layout.slot.size,
     layout.grid.x + layout.grid.width);
-  assert.equal(layout.grid.y + 3 * layout.grid.stride + layout.slot.size, layout.grid.y + layout.grid.height);
+  assert.ok(layout.grid.height > 3 * layout.grid.stride + layout.slot.size, '增高后的背包格视口可展示超过 4 行');
 });
 
 test('bag slots draw at the native icon and selection offsets', () => {
@@ -36,27 +36,32 @@ test('bag slots draw at the native icon and selection offsets', () => {
 
 test('bag side rows and money follow the shared right frame', () => {
   const layout = bagLayout();
-  assert.deepEqual(layout.sideButtons, { x:869, y:40, width:57, height:57,
-    offsets:[0,59,118,177,236,295] });
+  assert.deepEqual(layout.sideButtons, { x:869, y:36, width:57, height:67,
+    offsets:[0,69,138,207,276,345] });
   assert.equal(layout.sideButtons.offsets.length, 6);
-  assert.deepEqual(layout.money, { x:530, y:365, plate:{ x:530, y:368, width:323, height:34 },
+  assert.deepEqual(layout.money, { x:530, y:425, plate:{ x:530, y:428, width:323, height:34 },
     stride:103, coin:{ width:44, height:40 }, digit:{ x:44, y:6 }, color:'#ffffff' });
   assert.equal(layout.money.plate.y - layout.money.y, 3);
   assert.deepEqual(layout.badge, { x:67, y:47, color:'#ffffff' });
 });
 
 test('description actions use two rows when there are four buttons', () => {
+  const none = descriptionActionLayout(409, 0);
+  assert.equal(none.scrollHeight, 417);
   const four = descriptionActionLayout(409, 4);
-  assert.deepEqual([four.columns, four.rows, four.scrollHeight], [2, 2, 230]);
+  assert.deepEqual([four.columns, four.rows, four.scrollHeight], [2, 2, 290]);
   assert.deepEqual(four.buttons.map(button => [button.x, button.y]),
-    [[15, 300], [191, 300], [15, 362], [191, 362]]);
-  assert.ok(four.buttons.every(button => button.x + button.width <= 409 && button.y + button.height <= 431));
+    [[15, 360], [191, 360], [15, 422], [191, 422]]);
+  assert.ok(four.buttons.every(button => button.x + button.width <= 409 && button.y + button.height <= 491));
   const three = descriptionActionLayout(409, 3);
-  assert.deepEqual([three.columns, three.rows, three.scrollHeight], [3, 1, 258]);
+  assert.deepEqual([three.columns, three.rows, three.scrollHeight], [3, 1, 352]);
   assert.deepEqual(three.buttons.map(button => button.x), [15, 141, 267]);
+  const shop = descriptionActionLayout(409, 2, { reserveBottom: 44 });
+  assert.equal(shop.scrollHeight, 308);
+  assert.ok(DESCRIPTION_PANEL.scroll.y + shop.scrollHeight + 2 + 40 <= DESCRIPTION_PANEL.menu.y, '商店价格行位于动作按钮上方');
   const five = descriptionActionLayout(384, 5);
-  assert.deepEqual([five.columns, five.rows], [2, 3]);
-  assert.ok(five.buttons.every(button => button.x + button.width <= 384 && button.y + button.height <= 431));
+  assert.deepEqual([five.columns, five.rows, five.scrollHeight], [2, 3, 228]);
+  assert.ok(five.buttons.every(button => button.x + button.width <= 384 && button.y + button.height <= 491));
 });
 
 test('description panel keeps the native panel, scroll, close and menu rects', () => {
@@ -67,10 +72,10 @@ test('description panel keeps the native panel, scroll, close and menu rects', (
   assert.deepEqual([leftFrame.x, bagFrame.x], [85, 496], '物品停在左栏，身上装备停在右栏');
   assert.deepEqual([description.inset, description.background, description.backgroundAlpha], [10, 0x000000, 1]);
   assert.deepEqual(description.title, { x:20, y:22, right:82, size:24 });
-  assert.deepEqual(description.scroll, { x:20, y:60, width:358, height:258 });
+  assert.deepEqual(description.scroll, { x:20, y:60, width:358, height:318 });
   assert.deepEqual(description.close, { x:381, y:-6, size:67 });
   assert.deepEqual([description.menu.x, description.menu.y, description.menu.width, description.menu.height],
-    [15, 362, 377, 55]);
+    [15, 422, 377, 55]);
   assert.deepEqual(description.menu.button, { width:125, height:55, stride:126 });
   assert.deepEqual(description.menu.offsets, { 1:126, 2:64, 3:0 });
   assert.equal(description.menu.offsets[3] + 2 * description.menu.button.stride + description.menu.button.width,

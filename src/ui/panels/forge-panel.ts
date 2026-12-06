@@ -11,7 +11,7 @@ import { TEXT_COLORS } from '../text-style.ts';
 import { SLOT, SLOT_STRIDE } from '../item-layout.ts';
 import { ENHANCEMENT_ODDS_ROW_STRIDE, ENHANCEMENT_ODDS_ROW_TOP, ENHANCEMENT_ODDS_TOP, enhancementOddsView, type EnhancementOutcomeTone } from '../enhancement-odds-lines.ts';
 import { drawNativeMessage, type NativeMessageBand } from './native-message.ts';
-import { MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from './modal-placement.ts';
+import { MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT, MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from '../menu-layout.ts';
 import type { UiSurface, ScrollArea } from '../widgets.ts';
 import { GOLD } from '../widgets.ts';
 import type { MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
@@ -24,6 +24,7 @@ interface ForgeTextTarget {
 export type ForgeTab = 'enchant' | 'socket' | 'purify';
 type Confirmation = { kind: 'unsocket'; index: number } | { kind: 'swap'; index: number; gem: string };
 const OUTCOME_COLORS: Record<EnhancementOutcomeTone, string> = { loss: TEXT_COLORS.danger, single: TEXT_COLORS.secondary, double: '#ffd75e' };
+const CONFIRM_BUTTON_Y = 342 + MENU_BODY_EXTRA_HEIGHT;
 
 export class ForgePanel {
   readonly bag: Bag; readonly panels: MenuPanels; readonly stats: CharacterStatsCatalog;
@@ -41,7 +42,7 @@ export class ForgePanel {
   private tabHighlight?: UiNode;
   private detailKeys = new Set<string>();
   private summaryBottom = 0;
-  private static readonly LEFT_CLIP = { top: 0, bottom: 431 };
+  private static readonly LEFT_CLIP = { top: 0, bottom: MENU_BODY_HEIGHT };
   constructor(bag: Bag, panels: MenuPanels, stats: CharacterStatsCatalog,
     changed: () => void, sound: () => void, notify: (message: string) => void,
     preview: (targetId: string, gemModifiers: Modifier[]) => CharacterPanel | undefined, modalChanged: () => void = changed) {
@@ -85,16 +86,16 @@ export class ForgePanel {
     this.gridButtons.clear(); this.detailNodes = []; this.detailKeys.clear();
     const assets = this.panels.assets;
     v.staticLayer('forge', () => {
-      v.border(assets, 10, 0, 462, 431, v.staticRoot);
+      v.border(assets, 10, 0, 462, MENU_BODY_HEIGHT, v.staticRoot);
       drawBagRail(v, assets, 496, v.staticRoot);
     });
     this.scroll = undefined; this.leftScroll = undefined;
-    const left = this.scrollAt('forge-left', 0, 0, 458, 431); this.leftScroll = left;
+    const left = this.scrollAt('forge-left', 0, 0, 458, MENU_BODY_HEIGHT); this.leftScroll = left;
     left.onScroll = () => this.text?.refresh();
     const target = this.targetId ? this.bag.get(this.targetId) : undefined, item = target ? this.bag.catalog.items[target.item] : undefined;
     if (!target || !item?.equipment) {
       this.addText('forge-missing', '装备已不存在，点右上角关闭返回背包。', 40, 160, 24, TEXT_COLORS.primary);
-      left.setHeight(431); return;
+      left.setHeight(MENU_BODY_HEIGHT); return;
     }
     this.validateState(target);
     const summaryBottom = this.summaryBottom = this.renderSummary(v, target, item, left);
@@ -104,7 +105,7 @@ export class ForgePanel {
     const detailsBottom = this.renderDetails(v, target, item, left);
     this.detailNodes = left.content.list.filter(node => !before.has(node));
     this.detailKeys = new Set(this.pageText.slice(textStart).map(spec => spec.key));
-    left.setHeight(Math.max(431, summaryBottom, detailsBottom));
+    left.setHeight(Math.max(MENU_BODY_HEIGHT, summaryBottom, detailsBottom));
     left.scrollTop = this.leftOffset;
     left.onScroll = () => { this.leftOffset = left.scrollTop; this.text?.refresh(); };
     this.renderModal(modal, placeModal);
@@ -168,7 +169,7 @@ export class ForgePanel {
   }
   private renderGrid(v: UiSurface, target: ItemInstance): void {
     const entries = this.gridEntries(), assets = this.panels.assets, layout = bagLayout(), grid = layout.grid;
-    const scroll = this.scroll ?? this.scrollAt('forge-grid', grid.x, grid.y, grid.width, 431 - 24 - grid.y); this.scroll = scroll;
+    const scroll = this.scroll ?? this.scrollAt('forge-grid', grid.x, grid.y, grid.width, MENU_BODY_HEIGHT - 24 - grid.y); this.scroll = scroll;
     const old = new Map(this.gridButtons);
     this.pageText = this.pageText.filter(spec => !spec.key.startsWith('forge-grid-'));
     this.gridClip = { top: grid.y, bottom: grid.y + scroll.height };
@@ -223,7 +224,7 @@ export class ForgePanel {
     const bottom = this.renderDetails(v, target, item, left);
     this.detailNodes = left.content.list.filter(node => !before.has(node));
     this.detailKeys = new Set(this.pageText.slice(textStart).map(spec => spec.key));
-    left.setHeight(Math.max(431, this.summaryBottom, bottom));
+    left.setHeight(Math.max(MENU_BODY_HEIGHT, this.summaryBottom, bottom));
     v.pruneDestroyed();
   }
   private updateAfterAction(): void {
@@ -250,13 +251,13 @@ export class ForgePanel {
     const selected = this.selectedItem ? this.bag.get(this.selectedItem) : undefined;
     if (!selected) {
       this.addText('forge-enchant-empty', '选择一张强化卷轴。', 40, 190, 18, TEXT_COLORS.secondary, 0, 0, { width: 400, wrap: 'word' });
-      v.button('', 139, 342, 205, 55, () => { }, { fontSize: 20, disabled: true, parent: left.content, guard: left.guard }).setData('label', '确定强化');
-      this.buttonText('forge-enchant-confirm', '确定强化', 139, 342, 205, 55, 20);
-      return 397;
+      v.button('', 139, CONFIRM_BUTTON_Y, 205, 55, () => { }, { fontSize: 20, disabled: true, parent: left.content, guard: left.guard }).setData('label', '确定强化');
+      this.buttonText('forge-enchant-confirm', '确定强化', 139, CONFIRM_BUTTON_Y, 205, 55, 20);
+      return CONFIRM_BUTTON_Y + 55;
     }
     const definition = this.bag.catalog.items[selected.item], problem = this.problemText(selected, target), odds = problem ? undefined : this.bag.applicationOdds(selected.id, target.id);
     this.addText('forge-enchant-name', definition.name, 40, 190, 18, TEXT_COLORS.primary, 0, 0, { width: 400, wrap: 'word' });
-    let buttonY = 342;
+    let buttonY = CONFIRM_BUTTON_Y;
     if (problem) this.addText('forge-enchant-problem', problem, 40, 214, 18, TEXT_COLORS.danger, 0, 0, { width: 400, wrap: 'word' });
     else if (odds) {
       const view = enhancementOddsView(odds, target.enhancement, target.numbers?.enhancementUses);
@@ -268,7 +269,7 @@ export class ForgePanel {
         this.addText(`forge-enchant-chance-${index}`, row.chance, 440, y, 18, color, 1, 0, {}, { scroll: 'forge-left', clip: ForgePanel.LEFT_CLIP });
       });
       this.addText('forge-enchant-cost', view.cost, 40, view.costY, 18, TEXT_COLORS.secondary, 0, 0, { width: 400, wrap: 'word' });
-      buttonY = Math.max(342, view.costY + 28);
+      buttonY = Math.max(CONFIRM_BUTTON_Y, view.costY + 28);
     }
     v.button('', 139, buttonY, 205, 55, () => this.useScroll(selected.id), { fontSize: 20, disabled: !!problem, parent: left.content, guard: left.guard }).setData('label', '确定强化');
     this.buttonText('forge-enchant-confirm', '确定强化', 139, buttonY, 205, 55, 20);
@@ -304,7 +305,7 @@ export class ForgePanel {
     const canAdd = target.gems.length < sockets;
     const rowsBottom = 252 + sockets * 22;
     const hintY = Math.max(318, rowsBottom + 4);
-    const actionY = Math.max(342, hintY + 24);
+    const actionY = Math.max(CONFIRM_BUTTON_Y, hintY + 24);
     if (this.socketIndex !== undefined) {
       const index = this.socketIndex, gemItem = this.bag.catalog.items[target.gems[index]!], modifier = modifiers[index];
       if (!gemItem || !modifier) { this.addText('forge-socket-invalid-hint', '宝石数据不完整，无法修改宝石。', 40, hintY, 14, TEXT_COLORS.danger, 0, 0, { width: 400, wrap: 'word' }); return hintY + 18; }
@@ -382,18 +383,18 @@ export class ForgePanel {
     const selected = this.selectedItem ? this.bag.get(this.selectedItem) : undefined;
     if (!selected) {
       this.addText('forge-purify-empty', '选择净化之宝石。', 40, 190, 18, TEXT_COLORS.secondary, 0, 0, { width: 400, wrap: 'word' });
-      v.button('', 139, 342, 205, 55, () => { }, { fontSize: 20, disabled: true, parent: left.content, guard: left.guard }).setData('label', '确定净化');
-      this.buttonText('forge-purify-confirm', '确定净化', 139, 342, 205, 55, 20);
-      return 397;
+      v.button('', 139, CONFIRM_BUTTON_Y, 205, 55, () => { }, { fontSize: 20, disabled: true, parent: left.content, guard: left.guard }).setData('label', '确定净化');
+      this.buttonText('forge-purify-confirm', '确定净化', 139, CONFIRM_BUTTON_Y, 205, 55, 20);
+      return CONFIRM_BUTTON_Y + 55;
     }
     const definition = this.bag.catalog.items[selected.item];
     this.addText('forge-purify-name', definition.name, 40, 190, 18, TEXT_COLORS.primary, 0, 0, { width: 400, wrap: 'word' });
     this.addText('forge-purify-explain', '净化后清除混沌属性，保留强化、耐久和宝石。', 40, 214, 18, TEXT_COLORS.secondary, 0, 0, { width: 400, wrap: 'word' });
     const problem = this.bag.applicationProblem(selected.id, target.id);
     if (problem) this.addText('forge-purify-problem', this.panels.itemMessages[problem] ?? problem, 40, 238, 18, TEXT_COLORS.danger, 0, 0, { width: 400, wrap: 'word' });
-    v.button('', 139, 342, 205, 55, () => this.usePurify(selected.id), { fontSize: 20, parent: left.content, guard: left.guard }).setData('label', '确定净化');
-    this.buttonText('forge-purify-confirm', '确定净化', 139, 342, 205, 55, 20);
-    return 397;
+    v.button('', 139, CONFIRM_BUTTON_Y, 205, 55, () => this.usePurify(selected.id), { fontSize: 20, parent: left.content, guard: left.guard }).setData('label', '确定净化');
+    this.buttonText('forge-purify-confirm', '确定净化', 139, CONFIRM_BUTTON_Y, 205, 55, 20);
+    return CONFIRM_BUTTON_Y + 55;
   }
   private useScroll(sourceId: string): void {
     const targetId = this.targetId; if (!targetId) return;

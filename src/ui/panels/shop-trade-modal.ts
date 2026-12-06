@@ -171,7 +171,7 @@ export class ShopTradeModalController {
         },
       });
     }
-    const actionLayout = descriptionActionLayout(panel.width, actions.length);
+    const actionLayout = descriptionActionLayout(panel.width, actions.length, { reserveBottom: 44 });
     const titleOverflow = descriptionTitleOverflow(v, body.title, panel.width, panel.title.y, panel.scroll.y, actionLayout.scrollHeight);
     const scrollTop = top + panel.scroll.y + titleOverflow;
     const detailHeight = Math.max(60, actionLayout.scrollHeight - titleOverflow);

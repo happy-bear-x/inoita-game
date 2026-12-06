@@ -14,6 +14,7 @@ import { drawSolidBorder } from './panels/solid-border.ts';
 import { MENU_FRAME_MODAL_HEIGHT, MENU_FRAME_MODAL_WIDTH } from './panels/modal-placement.ts';
 import { appendDescriptionTextSpecs, layoutDescriptionTextForSurface } from './panels/description-text.ts';
 import { DESCRIPTION_PANEL } from './bag-layout.ts';
+import { MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT } from './menu-layout.ts';
 import { SKILL_PREVIEW_COLORS, skillDescriptionParts, skillLearningParts, skillNextLevelPreview } from './skill-detail-lines.ts';
 import type { DescriptionTextPart } from '../domain/description-text.ts';
 import { TEXT_COLORS } from './text-style.ts';
@@ -80,9 +81,9 @@ export class SkillsPage {
   renderSkills(): void {
     this.skillTextSpecs = []; this.skillTabs.clear(); this.skillCells.clear();
     const v = this.host.body!, panels = this.app.menuPanels;
-    v.border(panels.assets, 85, 0, 409, 431); drawSolidBorder(v, 537, 0, 409, 53); v.border(panels.assets, 537, 49, 409, 382);
+    v.border(panels.assets, 85, 0, 409, MENU_BODY_HEIGHT); drawSolidBorder(v, 537, 0, 409, 53); v.border(panels.assets, 537, 49, 409, MENU_BODY_HEIGHT - 49);
     this.host.drawPartyColumn(v);
-    (['directory', 'ai', 'settings'] as const).forEach((section, index) => { const button = v.button('', 486, 38 + index * 118, 46, 118, () => { if (this.skillSection === section) return; this.skillSection = section; const detail = this.host.scrollNames.get('description'); if (detail) detail.scrollTop = 0; this.host.scrollOffsets.delete('skills:description'); this.updateSkillsMember(); }, { image: panels.assets[`skill-tab-${section}`], disabled: section !== 'directory' && (!this.session!.party || (section === 'settings' && !this.skillProgression())) }).setData('label', { directory: '技能目录', ai: 'AI 设置', settings: '设置' }[section]); this.skillTabs.set(section, button); });
+    (['directory', 'ai', 'settings'] as const).forEach((section, index) => { const button = v.button('', 486, 68 + index * 118, 46, 118, () => { if (this.skillSection === section) return; this.skillSection = section; const detail = this.host.scrollNames.get('description'); if (detail) detail.scrollTop = 0; this.host.scrollOffsets.delete('skills:description'); this.updateSkillsMember(); }, { image: panels.assets[`skill-tab-${section}`], disabled: section !== 'directory' && (!this.session!.party || (section === 'settings' && !this.skillProgression())) }).setData('label', { directory: '技能目录', ai: 'AI 设置', settings: '设置' }[section]); this.skillTabs.set(section, button); });
     this.renderSkillContent();
   }
   private renderSkillContent(): void {
@@ -104,10 +105,11 @@ export class SkillsPage {
   }
   private renderSkillDirectory(character: BattleClass, draft: SkillLoadout): void {
     const v = this.host.body!, panels = this.app.menuPanels;
-    const tree = this.host.scroll('directory', 116, 24, 364, 367, this.host.body!, 16);
+    const treeHeight = 367 + MENU_BODY_EXTRA_HEIGHT;
+    const tree = this.host.scroll('directory', 116, 24, 364, treeHeight, this.host.body!, 16);
     panels.skillColumns.forEach((column, index) => this.skillTextSpecs.push({
       key: `skill-column-${index}`, text: column.label, x: 116 + 1 + index * 91 + 36, y: 24 + 8.5,
-      style: { size: 14, color: '#9a9a9a', anchorX: .5, anchorY: .5 }, scroll: 'directory', clip: { top: 24, bottom: 391 }
+      style: { size: 14, color: '#9a9a9a', anchorX: .5, anchorY: .5 }, scroll: 'directory', clip: { top: 24, bottom: 24 + treeHeight }
     }));
     character.skills.forEach((id, index) => {
       const entry = this.app.battleCatalog.skills[id], position = panels.skillPositions[index]!, level = draft.levels[id] ?? 0;
@@ -123,10 +125,11 @@ export class SkillsPage {
   }
   private renderSkillAi(character: BattleClass, draft: SkillLoadout): void {
     const v = this.host.body!, panels = this.app.menuPanels, party = this.session!.party!;
-    const list = this.host.scroll('ai', 116, 24, 364, 367, this.host.body!, 16);
+    const listHeight = 367 + MENU_BODY_EXTRA_HEIGHT;
+    const list = this.host.scroll('ai', 116, 24, 364, listHeight, this.host.body!, 16);
     panels.skillColumns.slice(0, 2).forEach((column, index) => this.skillTextSpecs.push({
       key: `skill-ai-column-${index}`, text: column.label, x: 116 + 1 + index * 182 + 36, y: 24 + 8.5,
-      style: { size: 14, color: '#9a9a9a', anchorX: .5, anchorY: .5 }, scroll: 'ai', clip: { top: 24, bottom: 391 }
+      style: { size: 14, color: '#9a9a9a', anchorX: .5, anchorY: .5 }, scroll: 'ai', clip: { top: 24, bottom: 24 + listHeight }
     }));
     v.rect(19, 39, 37, 487, 0x6f6f6f, 30 / 255, list.content); v.rect(201, 39, 37, 397, 0x6f6f6f, 30 / 255, list.content);
     character.skills.slice(0, 9).forEach((id, index) => {
@@ -155,7 +158,7 @@ export class SkillsPage {
     this.host.finishScroll('ai', list, Math.max(20 + 5 * 89 + 75, 20 + 2 * 178 + 75));
   }
   private renderSkillSettings(): void {
-    const v = this.host.body!, labels = this.app.menuPanels.skillPanel.labels, x = 85 + (409 - 257) / 2, y = (431 - 63) / 2;
+    const v = this.host.body!, labels = this.app.menuPanels.skillPanel.labels, x = 85 + (409 - 257) / 2, y = (MENU_BODY_HEIGHT - 63) / 2;
     v.button('', x, y, 257, 63, () => { this.skillReset = true; this.updateSkillResetModal(); }).setData('label', labels.resetButton);
     this.addSkillText('skills-reset', labels.resetButton, x + 257 / 2, y + 63 / 2, 22, GOLD, .5, .5);
   }
@@ -170,7 +173,7 @@ export class SkillsPage {
       unlocked = companion ? companion.skills.unlockedState()[skill.id] !== undefined : false,
       maximum = companion ? (mercenary ? companion.skills.normalMaximum(skill.id, this.app.battleCatalog) : unlocked ? skill.ranks.length : Math.max(naturalCap ?? 0, level)) : skill.normalMaxLevel;
     if (this.skillSection === 'ai' && level === 0) return;
-    const detailHeight = this.skillSection === 'ai' ? 342 : 279;
+    const detailHeight = this.skillSection === 'ai' ? 342 + MENU_BODY_EXTRA_HEIGHT : 279 + MENU_BODY_EXTRA_HEIGHT;
     const detail = this.host.scroll('description', 565, 71, 353, detailHeight);
     const clip = { top: 71, bottom: 71 + detailHeight };
     const descriptionParts = skillDescriptionParts(skill, level, mercenary ? (maximum ? skill.ranks.length : undefined) : companion ? maximum : undefined,

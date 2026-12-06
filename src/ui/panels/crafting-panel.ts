@@ -11,6 +11,7 @@ import type { ChaosTier } from '../../domain/chaos-equipment.ts';
 import type { MenuPanels } from '../../domain/menu-panels.ts';
 import { inventoryView, INVENTORY_SIDE_FILTERS, INVENTORY_LABELS, type InventoryView } from '../../domain/inventory.ts';
 import { bagLayout } from '../bag-layout.ts';
+import { MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT, MENU_CANVAS_HEIGHT, MENU_CANVAS_WIDTH } from '../menu-layout.ts';
 import { TEXT_COLORS } from '../text-style.ts';
 import { moneyText, splitMoney } from '../../domain/money.ts';
 import { drawNativeMessage, type NativeMessageBand } from './native-message.ts';
@@ -125,7 +126,7 @@ export class CraftingPanel {
     const assets = this.panels.assets;
     this.drops = []; this.bagButtons.clear(); this.modeTabs.clear(); this.targetMarker = undefined; this.recipeScroll = undefined;
     v.staticLayer('crafting', () => {
-      v.border(assets, 10, 0, 462, 431, v.staticRoot);
+      v.border(assets, 10, 0, 462, MENU_BODY_HEIGHT, v.staticRoot);
       drawBagRail(v, assets, 496, v.staticRoot);
     });
     this.renderModeStrip(v);
@@ -175,7 +176,7 @@ export class CraftingPanel {
   renderModal(modal: UiSurface, placeModal: (width: number, height: number) => void): void {
     this.modalText = []; this.band = undefined;
     if (!this.modalOpen) return;
-    placeModal(1024, 640);
+    placeModal(MENU_CANVAS_WIDTH, MENU_CANVAS_HEIGHT);
     const writer: MenuTextWriter = { add: spec => this.modalText.push(spec) };
     this.band = drawNativeMessage(modal, this.panels.assets, this.message ?? this.panels.itemMessages['craft-confirm'], () => this.message ? this.cancel() : this.confirm(), this.confirmation ? () => this.cancel() : undefined, writer,
       this.text ? { scroll: (name, x, y, width, height) => this.text!.scroll(name, x, y, width, height, modal) } : undefined);
@@ -199,8 +200,9 @@ export class CraftingPanel {
           { width: 380, align: 'center', wrap: 'word' });
         return;
       }
-      const scroll = this.scrollAt('craft-recipes', 34, 26, 412, 347); this.recipeScroll = scroll;
-      const clip = { top: 26, bottom: 26 + 347 };
+      const recipeListHeight = 347 + MENU_BODY_EXTRA_HEIGHT;
+      const scroll = this.scrollAt('craft-recipes', 34, 26, 412, recipeListHeight); this.recipeScroll = scroll;
+      const clip = { top: 26, bottom: 26 + recipeListHeight };
       for (const [index, entry] of recipes.entries()) {
         const y = index * 44, definition = bag.catalog.items[entry.recipe.result];
         const button = v.button('', 0, y, 390, 40, () => this.selectRecipe(entry.id), { bare: true, parent: scroll.content, guard: scroll.guard }).setData('label', entry.recipe.name);
@@ -218,53 +220,53 @@ export class CraftingPanel {
     this.buttonText('craft-recipe-back', '返回', 34, 26, 94, 34, 18);
     this.addText('craft-recipe-title', recipe.name, 136, 28, 24, TEXT_COLORS.primary, 0, 0, { width: 312, wrap: 'word' });
     const result = bag.catalog.items[recipe.result];
-    const slot = v.button('', 204, 58, 74, 74, () => { }, { image: assets['inventory-slot'] }).setData('label', result.name);
+    const slot = v.button('', 204, 74, 74, 74, () => { }, { image: assets['inventory-slot'] }).setData('label', result.name);
     v.image(result.icon, 5, 5, 64, 64, slot);
-    this.addText('craft-recipe-result', result.name, 241, 142, 22, TEXT_COLORS.primary, .5, 0, { width: 410, align: 'center', wrap: 'word' });
+    this.addText('craft-recipe-result', result.name, 241, 158, 22, TEXT_COLORS.primary, .5, 0, { width: 410, align: 'center', wrap: 'word' });
     for (const [index, material] of recipe.materials.entries()) {
       const x = 49 + index * 104, available = bag.count(material.item), definition = bag.catalog.items[material.item];
-      v.image(assets['inventory-slot'], x, 181, 74, 74); v.image(definition.icon, x + 5, 186, 64, 64);
-      this.addText(`craft-recipe-material-count-${index}`, `${available}/${material.quantity}`, x + 37, 264, 22,
+      v.image(assets['inventory-slot'], x, 205, 74, 74); v.image(definition.icon, x + 5, 210, 64, 64);
+      this.addText(`craft-recipe-material-count-${index}`, `${available}/${material.quantity}`, x + 37, 288, 22,
         available < material.quantity ? TEXT_COLORS.requirementUnmet : TEXT_COLORS.primary, .5, 0);
-      this.addText(`craft-recipe-material-name-${index}`, definition.name, x + 37, 286, 13, TEXT_COLORS.secondary, .5, 0,
+      this.addText(`craft-recipe-material-name-${index}`, definition.name, x + 37, 310, 13, TEXT_COLORS.secondary, .5, 0,
         { width: 96, align: 'center', wrap: 'word' });
     }
-    this.addText('craft-recipe-cost', `合成费 ${moneyText(recipe.cost)}`, 241, 310, 18, TEXT_COLORS.white, .5, 0,
+    this.addText('craft-recipe-cost', `合成费 ${moneyText(recipe.cost)}`, 241, 352, 18, TEXT_COLORS.white, .5, 0,
       { width: 300, align: 'center', wrap: 'word' });
-    v.button('', 139, 336, 205, 62, () => this.beginRecipe()).setData('label', '组合');
-    this.buttonText('craft-recipe-confirm', '组合', 139, 336, 205, 62);
+    v.button('', 139, 396, 205, 62, () => this.beginRecipe()).setData('label', '组合');
+    this.buttonText('craft-recipe-confirm', '组合', 139, 396, 205, 62);
   }
   private renderChaos(v: UiSurface): void {
     const { session, catalog } = this.crafting, bag = session.bag, assets = this.panels.assets, op = catalog.operations[this.tier];
     if (this.target && !bag.entries.some(entry => entry.id === this.target)) this.target = undefined;
     const target = this.target ? bag.get(this.target) : undefined, item = target ? bag.catalog.items[target.item] : undefined;
     const frame = item && target && session.hero ? equipmentSlotFrame(item, target.numbers, session.hero.catalog.equipment[target.item], this.grades, this.tier) : undefined;
-    const slot = v.button('', 204, 26, 74, 74, () => { this.target = undefined; if (!this.updateWork()) this.changed(); }, { image: assets[frame ?? 'inventory-slot'] }).setData('label', '合成装备');
+    const slot = v.button('', 204, 40, 74, 74, () => { this.target = undefined; if (!this.updateWork()) this.changed(); }, { image: assets[frame ?? 'inventory-slot'] }).setData('label', '合成装备');
     if (item) v.image(item.icon, 5, 5, 64, 64, slot);
     this.drops.push({ object: slot, craft: true });
     if (item && target) {
       const numbers = session.hero?.catalog.equipment[target.item], body = session.hero ? itemDescriptionBody({ item, entry: target, numbers, catalog: session.hero.catalog, grades: this.grades, gemNames: target.gems.map(id => bag.catalog.items[id]?.name), chaosTier: this.tier }) : undefined;
-      this.addText('craft-chaos-title', body?.title ?? item.name, 241, 111, 22, body?.color ?? TEXT_COLORS.primary, .5, 0,
+      this.addText('craft-chaos-title', body?.title ?? item.name, 241, 126, 22, body?.color ?? TEXT_COLORS.primary, .5, 0,
         { width: 410, align: 'center', wrap: 'word' });
       if (numbers) {
         const power = equipmentPower(numbers, target); this.addText('craft-chaos-stats',
           `等级 ${equipmentLevel(item, target)}　${item.priceKind === 'weapon' ? `物理攻击 ${power.attack}　魔法攻击 ${power.magicAttack}` : `防御力 ${power.defense}`}`,
-          241, 140, 18, TEXT_COLORS.primary, .5, 0, { width: 410, align: 'center', wrap: 'word' });
+          241, 156, 18, TEXT_COLORS.primary, .5, 0, { width: 410, align: 'center', wrap: 'word' });
       }
     }
     for (const [index, material] of op.materials.entries()) {
       const x = 49 + index * 104, available = bag.count(material.item), definition = bag.catalog.items[material.item];
-      v.image(assets['inventory-slot'], x, 165, 74, 74); v.image(definition.icon, x + 5, 170, 64, 64);
-      this.addText(`craft-chaos-material-${index}`, `${available}/${material.quantity}`, x + 37, 248, 22,
+      v.image(assets['inventory-slot'], x, 192, 74, 74); v.image(definition.icon, x + 5, 197, 64, 64);
+      this.addText(`craft-chaos-material-${index}`, `${available}/${material.quantity}`, x + 37, 275, 22,
         available < material.quantity ? TEXT_COLORS.requirementUnmet : TEXT_COLORS.primary, .5, 0);
     }
     const coins = splitMoney(item ? item.level * op.costPerLevel : 0);
     for (const [index, unit] of (['gold', 'silver', 'copper'] as const).entries()) {
-      const x = 82 + index * 103; v.image(assets[`craft-money-${unit}`], x, 284, 44, 40);
-      this.addText(`craft-chaos-money-${unit}`, String(coins[unit]), x + 44, 290, 20, TEXT_COLORS.white);
+      const x = 82 + index * 103; v.image(assets[`craft-money-${unit}`], x, 326, 44, 40);
+      this.addText(`craft-chaos-money-${unit}`, String(coins[unit]), x + 44, 332, 20, TEXT_COLORS.white);
     }
-    v.button('', 139, 338, 205, 62, () => this.begin()).setData('label', '组合');
-    this.buttonText('craft-chaos-confirm', '组合', 139, 338, 205, 62);
+    v.button('', 139, 396, 205, 62, () => this.begin()).setData('label', '组合');
+    this.buttonText('craft-chaos-confirm', '组合', 139, 396, 205, 62);
   }
 
   private renderSocket(v: UiSurface): void {
@@ -272,29 +274,29 @@ export class CraftingPanel {
     if (this.target && !bag.entries.some(entry => entry.id === this.target)) this.target = undefined;
     const target = this.target ? bag.get(this.target) : undefined, item = target ? bag.catalog.items[target.item] : undefined;
     const status = target ? this.crafting.socketStatus(target.id) : undefined, atLimit = !!status && status.current >= status.limit;
-    const slot = v.button('', 204, 26, 74, 74, () => { this.target = undefined; if (!this.updateWork()) this.changed(); }, { image: assets['inventory-slot'] }).setData('label', '合成装备');
+    const slot = v.button('', 204, 40, 74, 74, () => { this.target = undefined; if (!this.updateWork()) this.changed(); }, { image: assets['inventory-slot'] }).setData('label', '合成装备');
     if (item) v.image(item.icon, 5, 5, 64, 64, slot);
     this.drops.push({ object: slot, craft: true });
     if (item && target) {
-      this.addText('craft-socket-title', item.name, 241, 111, 22, TEXT_COLORS.primary, .5, 0, { width: 410, align: 'center', wrap: 'word' });
+      this.addText('craft-socket-title', item.name, 241, 126, 22, TEXT_COLORS.primary, .5, 0, { width: 410, align: 'center', wrap: 'word' });
       this.addText('craft-socket-stats', `等级 ${equipmentLevel(item, target)}　宝石孔 ${status?.current ?? target.numbers?.sockets ?? 0}${status ? `/${status.limit}` : ''}`,
-        241, 140, 18, TEXT_COLORS.primary, .5, 0, { width: 410, align: 'center', wrap: 'word' });
+        241, 156, 18, TEXT_COLORS.primary, .5, 0, { width: 410, align: 'center', wrap: 'word' });
       if (status) this.addText('craft-socket-range', atLimit ? '宝石孔已达上限' : `开孔后 ${status.current + 1}/${status.limit}`,
-        241, 162, 16, atLimit ? TEXT_COLORS.danger : TEXT_COLORS.secondary, .5, 0, { width: 410, align: 'center', wrap: 'word' });
+        241, 180, 16, atLimit ? TEXT_COLORS.danger : TEXT_COLORS.secondary, .5, 0, { width: 410, align: 'center', wrap: 'word' });
     }
     for (const [index, material] of op.materials.entries()) {
       const x = 152 + index * 104, available = bag.count(material.item), definition = bag.catalog.items[material.item];
-      v.image(assets['inventory-slot'], x, 184, 74, 74); v.image(definition.icon, x + 5, 189, 64, 64);
-      this.addText(`craft-socket-material-${index}`, `${available}/${material.quantity}`, x + 37, 262, 22,
+      v.image(assets['inventory-slot'], x, 212, 74, 74); v.image(definition.icon, x + 5, 217, 64, 64);
+      this.addText(`craft-socket-material-${index}`, `${available}/${material.quantity}`, x + 37, 292, 22,
         available < material.quantity ? TEXT_COLORS.requirementUnmet : TEXT_COLORS.primary, .5, 0);
     }
     const coins = splitMoney(op.cost);
     for (const [index, unit] of (['gold', 'silver', 'copper'] as const).entries()) {
-      const x = 82 + index * 103; v.image(assets[`craft-money-${unit}`], x, 290, 44, 40);
-      this.addText(`craft-socket-money-${unit}`, String(coins[unit]), x + 44, 296, 20, TEXT_COLORS.white);
+      const x = 82 + index * 103; v.image(assets[`craft-money-${unit}`], x, 330, 44, 40);
+      this.addText(`craft-socket-money-${unit}`, String(coins[unit]), x + 44, 336, 20, TEXT_COLORS.white);
     }
-    v.button('', 139, 338, 205, 62, () => this.begin(), { disabled: atLimit }).setData('label', '开孔');
-    this.buttonText('craft-socket-confirm', '开孔', 139, 338, 205, 62);
+    v.button('', 139, 396, 205, 62, () => this.begin(), { disabled: atLimit }).setData('label', '开孔');
+    this.buttonText('craft-socket-confirm', '开孔', 139, 396, 205, 62);
   }
   private renderBagCells(v: UiSurface, scroll: ScrollArea, startDrag: (pointer: UiPointer, entry: string, scroll: ScrollArea) => void): void {
     const bag = this.crafting.session.bag, assets = this.panels.assets, layout = bagLayout(), cells = layout.grid;

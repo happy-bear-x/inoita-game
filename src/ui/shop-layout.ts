@@ -1,5 +1,6 @@
 import { bagLayout } from './bag-layout.ts';
 import { MONEY, SLOT, SLOT_STRIDE } from './item-layout.ts';
+import { MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT } from './menu-layout.ts';
 import { TEXT_COLORS } from './text-style.ts';
 
 interface ShopRect { x: number; y: number; width: number; height: number }
@@ -83,8 +84,8 @@ export function tradeMessageScrollLayout(contentHeight: number, hasMoney: boolea
 }
 
 export function shopLayout(classified: boolean): ShopLayout {
-  const leftFrame = classified ? { x: 18, y: 0, width: 462, height: 431 } : { x: 85, y: 0, width: 395, height: 431 };
-  const bagFrame = { x: 484, y: 0, width: 395, height: 431 };
+  const leftFrame = classified ? { x: 18, y: 0, width: 462, height: MENU_BODY_HEIGHT } : { x: 85, y: 0, width: 395, height: MENU_BODY_HEIGHT };
+  const bagFrame = { x: 484, y: 0, width: 395, height: MENU_BODY_HEIGHT };
   const bag = bagLayout();
   const titleX = classified ? leftFrame.x + 131 : leftFrame.x + Math.trunc((leftFrame.width - 288) / 2);
   const title = { x: titleX, y: leftFrame.y - 35, width: 288, height: 82 };
@@ -92,18 +93,18 @@ export function shopLayout(classified: boolean): ShopLayout {
     leftFrame, bagFrame, title,
     titleName: { x: titleX + 144, y: title.y + title.height / 2 },
     categoryColumn: {
-      cap: { x: leftFrame.x, y: leftFrame.y, bottom: leftFrame.y + 407, width: 103, height: 24 },
-      divider: { x: leftFrame.x + 93, y: leftFrame.y + 10, width: 14, height: 411 },
+      cap: { x: leftFrame.x, y: leftFrame.y, bottom: leftFrame.y + MENU_BODY_HEIGHT - 24, width: 103, height: 24 },
+      divider: { x: leftFrame.x + 93, y: leftFrame.y + 10, width: 14, height: MENU_BODY_HEIGHT - 20 },
     },
     shelf: classified ? { x: leftFrame.x + 117, y: leftFrame.y + 86 } : { x: leftFrame.x + 36, y: leftFrame.y + 80 },
     sideButtons: { ...bag.sideButtons, x: bag.sideButtons.x + bagFrame.x - bag.bagFrame.x },
     category: {
-      scroll: { x: leftFrame.x + 10, y: leftFrame.y + 10, width: 88, height: 412 },
+      scroll: { x: leftFrame.x + 10, y: leftFrame.y + 10, width: 88, height: MENU_BODY_HEIGHT - 19 },
       button: { width: 88, height: 69, stride: 69 },
       plate: { x: leftFrame.x + 117, y: leftFrame.y + 41, width: 323, height: 34 },
       name: { x: leftFrame.x + 278, y: leftFrame.y + 58 },
     },
-    bag: { x: bagFrame.x + 34, y: bagFrame.y + 27, width: 323, height: 323, stride: SLOT_STRIDE, columns: 4 },
+    bag: { x: bagFrame.x + 34, y: bagFrame.y + 27, width: 323, height: 323 + MENU_BODY_EXTRA_HEIGHT, stride: SLOT_STRIDE, columns: 4 },
     slot: { ...SLOT, stride: SLOT_STRIDE },
     badge: { x: 67, y: 47, color: TEXT_COLORS.white },
     money: {
@@ -115,10 +116,10 @@ export function shopLayout(classified: boolean): ShopLayout {
 }
 
 export const cleanupLayout = {
-  back: { x: 85, y: -150, width: 150, height: 48 }, sell: { x: 700, y: -150, width: 179, height: 48 },
-  summary: { x: 460, y: -126, width: 440 },
-  level: { x: 484, y: -92, width: 395, height: 44 },
-  minus: { x: 670, y: -92, width: 55, height: 44 }, plus: { x: 824, y: -92, width: 55, height: 44 },
-  levelValue: { x: 774, y: -70 },
-  qualities: { x: 484, y: -42, width: 73, height: 38, gap: 7 },
+  back: { x: 85, y: -102, width: 130, height: 44 }, sell: { x: 700, y: -102, width: 179, height: 44 },
+  summary: { x: 315, y: -80, width: 190 },
+  level: { x: 418, y: -102, width: 280, height: 44 },
+  minus: { x: 546, y: -102, width: 48, height: 44 }, plus: { x: 642, y: -102, width: 48, height: 44 },
+  levelValue: { x: 618, y: -80 },
+  qualities: { x: 484, y: -48, width: 73, height: 40, gap: 7 },
 };

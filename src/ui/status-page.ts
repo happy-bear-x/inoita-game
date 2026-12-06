@@ -24,6 +24,7 @@ import { MenuTextLayer, type MenuTextSpec, type MenuTextWriter } from './dom/men
 import { drawRoundBand } from './panels/round-band.ts';
 import { drawSolidBorder } from './panels/solid-border.ts';
 import { MENU_FRAME_MODAL_HEIGHT, MENU_FRAME_MODAL_WIDTH } from './panels/modal-placement.ts';
+import { MENU_BODY_HEIGHT } from './menu-layout.ts';
 
 import { TEXT_COLORS } from './text-style.ts';
 
@@ -79,15 +80,16 @@ export class StatusPage {
   renderStatus(): void {
     this.statusTextSpecs = []; this.statusResources.clear();
     const v = this.host.body!, member = this.member()!, actor = this.actor(), panels = this.host.app.menuPanels, character = this.host.app.storyClasses.classes.find(value => value.id === member.classId)!, art = this.memberArt();
-    v.border(panels.assets, 85, 0, 409, 431);
-    for (const [corner, x, y] of [['nw', 83, -2], ['ne', 455, -2], ['sw', 83, 392], ['se', 455, 392]] as const) v.image(panels.assets[`character-${corner}`], x, y, 41, 41);
-    this.statusPortrait = v.imageCover(art.image, 95, 10, 252, 271);
+    v.border(panels.assets, 85, 0, 409, MENU_BODY_HEIGHT);
+    for (const [corner, x, y] of [['nw', 83, -2], ['ne', 455, -2], ['sw', 83, MENU_BODY_HEIGHT - 39], ['se', 455, MENU_BODY_HEIGHT - 39]] as const)
+      v.image(panels.assets[`character-${corner}`], x, y, 41, 41);
+    this.statusPortrait = v.imageCover(art.image, 95, 22, 252, 271);
     this.host.drawPartyColumn(v);
-    this.addStatusText('level', `等级 ${member.level}`, 458, 95, 20, AREA_TEXT, 1, 0, { width: 200, align: 'right' });
-    this.addStatusText('class', character.name, 458, 120, 20, AREA_TEXT, 1, 0, { width: 200, align: 'right' });
-    this.addStatusText('name', actor.name, 458, 152, 26, AREA_TEXT, 1, 0, { width: 200, align: 'right' });
+    this.addStatusText('level', `等级 ${member.level}`, 458, 107, 20, AREA_TEXT, 1, 0, { width: 200, align: 'right' });
+    this.addStatusText('class', character.name, 458, 132, 20, AREA_TEXT, 1, 0, { width: 200, align: 'right' });
+    this.addStatusText('name', actor.name, 458, 164, 26, AREA_TEXT, 1, 0, { width: 200, align: 'right' });
     (['health', 'mana', 'experience'] as const).forEach((kind, index) => {
-      const player = member.player, value = player[kind], max = kind === 'experience' ? player.nextLevelExperience : kind === 'health' ? player.maxHealth : player.maxMana, y = 290 + index * 44, ratio = kind === 'experience' && max === 0 ? 1 : max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+      const player = member.player, value = player[kind], max = kind === 'experience' ? player.nextLevelExperience : kind === 'health' ? player.maxHealth : player.maxMana, y = 330 + index * 46, ratio = kind === 'experience' && max === 0 ? 1 : max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
       v.image(panels.assets['character-gauge'], 168, y, 243, 37);
       this.addStatusText(`resource-${kind}-label`, panels.character.labels[kind], 118, y + 18.5, 19, GOLD, 0, .5, { width: 46, align: 'right' });
       this.addStatusText(`resource-${kind}-value`, max === 0 ? '已满级' : `${value} / ${max}`, 290, y + 18.5, 17, GOLD, .5, .5, { contrastBackground: true });
@@ -102,27 +104,27 @@ export class StatusPage {
     const before = new Set(v.root.list); this.allocationButtons.clear();
     const attributeWidth = this.adjusting ? 409 : 224;
     drawSolidBorder(v, ATTRIBUTE_HEADER_X, 0, attributeWidth, ATTRIBUTE_HEADER_HEIGHT);
-    v.border(panels.assets, ATTRIBUTE_HEADER_X, 49, attributeWidth, 382);
+    v.border(panels.assets, ATTRIBUTE_HEADER_X, 49, attributeWidth, MENU_BODY_HEIGHT - 49);
     const allocated = hero?.allocated;
     character.attributes.forEach((attribute, index) => {
       const stat = PRIMARY_STATS[index], adjusting = this.adjusting;
-      if (adjusting) drawRoundBand(v, 519, index * 64 + 75, 364, 48, 50);
-      else drawRoundBand(v, 513, index * 69 + 75, 190, 48, 50);
-      const nameX = adjusting ? 531 : 525, nameY = adjusting ? index * 64 + 85 : index * 69 + 85;
+      if (adjusting) drawRoundBand(v, 519, index * 69 + 78, 364, 48, 50);
+      else drawRoundBand(v, 513, index * 78 + 84, 190, 48, 50);
+      const nameX = adjusting ? 531 : 525, nameY = adjusting ? index * 69 + 88 : index * 78 + 94;
       this.addStatusText(`attribute-${stat}-name`, attribute.name, nameX, nameY, 23);
-      this.addStatusText(`attribute-${stat}-value`, String(attributes[stat]), adjusting ? 751 : 684, adjusting ? index * 64 + 84 : index * 69 + 84, 23, GOLD, 1, 0);
+      this.addStatusText(`attribute-${stat}-value`, String(attributes[stat]), adjusting ? 751 : 684, adjusting ? index * 69 + 87 : index * 78 + 93, 23, GOLD, 1, 0);
       const added = (allocated?.[stat] ?? 0) + (this.allocation?.pending[stat] ?? 0);
-      if (adjusting) this.addStatusText(`attribute-${stat}-added`, added >= 1 ? `+${added}` : '', 781, index * 64 + 84, 23, '#e1823b');
+      if (adjusting) this.addStatusText(`attribute-${stat}-added`, added >= 1 ? `+${added}` : '', 781, index * 69 + 87, 23, '#e1823b');
       if (adjusting && this.allocation) {
         for (const [delta, x, label, disabled] of [[-1, 630, '减少', this.allocation.pending[stat] === 0], [1, 822, '增加', statPoints < 1]] as const) {
-          const button = v.button('', x, index * 64 + 70, 51, 58, () => this.changeAllocation(stat, delta), {
+          const button = v.button('', x, index * 69 + 73, 51, 58, () => this.changeAllocation(stat, delta), {
             image: panels.assets['character-step'], pressed: panels.assets['character-step-pressed'], native: true, disabled, hold: { delayMs: 400, intervalMs: 90 },
           }).setData('label', `${label}${attribute.name}`);
           const pair = this.allocationButtons.get(stat) ?? {} as { minus: UiNode; plus: UiNode };
           if (delta === -1) pair.minus = button; else pair.plus = button; this.allocationButtons.set(stat, pair);
           if (delta === 1) for (const part of ['face', 'highlight']) (button.getData(part) as UiImage).setFlipX(true);
         }
-        v.button('', 690, index * 64 + 70, 125, 58, () => this.beginAllocationInput(stat), { bare: true })
+        v.button('', 690, index * 69 + 73, 125, 58, () => this.beginAllocationInput(stat), { bare: true })
           .setData('label', `输入${attribute.name}加点`);
       }
     });
@@ -135,14 +137,15 @@ export class StatusPage {
     }).setData('label', this.adjusting ? '确认属性加点' : '查看属性加点');
     if (!this.adjusting) {
       const values = this.statusCombatValues(member);
-      v.border(panels.assets, 722, 0, 224, 431);
+      v.border(panels.assets, 722, 0, 224, MENU_BODY_HEIGHT);
       panels.character.combatLabels.forEach((label, index) => {
-        this.addStatusText(`combat-${index}-label`, label, 738, 24 + index * 35, 19, GOLD, 0, 0, { width: 110, align: 'left' });
-        this.addStatusText(`combat-${index}-value`, values[index], 928, 24 + index * 35, 19, GOLD, 1, 0);
+        this.addStatusText(`combat-${index}-label`, label, 738, 26 + index * 40, 19, GOLD, 0, 0, { width: 110, align: 'left' });
+        this.addStatusText(`combat-${index}-value`, values[index], 928, 26 + index * 40, 19, GOLD, 1, 0);
       });
     } else {
-      v.button('', 571, 376, 257, 48, () => this.resetAllocation()).setData('label', '能力初始化');
-      this.addStatusText('reset-attributes', '能力初始化', 571 + 257 / 2, 376 + 48 / 2, Math.min(22, 48 * .42), GOLD, .5, .5);
+      const resetY = MENU_BODY_HEIGHT - 65;
+      v.button('', 571, resetY, 257, 48, () => this.resetAllocation()).setData('label', '能力初始化');
+      this.addStatusText('reset-attributes', '能力初始化', 571 + 257 / 2, resetY + 48 / 2, Math.min(22, 48 * .42), GOLD, .5, .5);
     }
     this.addStatusText('stat-points', `${panels.character.labels.statPoints} ${statPoints}`, this.adjusting ? 534 : 522, 14, 20, AREA_TEXT);
     this.statusRightNodes = v.root.list.filter(node => !before.has(node)); this.statusRightAdjusting = this.adjusting;

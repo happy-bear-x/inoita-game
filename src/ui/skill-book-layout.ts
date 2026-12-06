@@ -1,18 +1,20 @@
+import { MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT } from './menu-layout.ts';
+
 export const SKILL_BOOK = {
-  leftFrame: { x: 10, y: 0, width: 462, height: 431 },
-  rightFrame: { x: 496, y: 0, width: 395, height: 431 },
-  grid: { x: 51, y: 46, size: 75, strideX: 96, strideY: 88, columns: 4, rows: 4 },
+  leftFrame: { x: 10, y: 0, width: 462, height: MENU_BODY_HEIGHT },
+  rightFrame: { x: 496, y: 0, width: 395, height: MENU_BODY_HEIGHT },
+  grid: { x: 51, y: 46 + 30, size: 75, strideX: 96, strideY: 88, columns: 4, rows: 4 },
   slotFrame: { x: -9, y: -9, width: 93, height: 93 },
   selection: { x: -14, y: -14, width: 106, height: 102 },
   rank: { x: 57, y: 51, width: 24, height: 25 },
   rankDigit: { x: 63, y: 57, width: 10, height: 13 },
-  empty: { x: 10 + 462 / 2, y: 24 + (431 - 48) / 2, size: 22 },
+  empty: { x: 10 + 462 / 2, y: 24 + (MENU_BODY_HEIGHT - 48) / 2, size: 22 },
   title: { x: 520, y: 28, width: 347, size: 24 },
   level: { x: 520, y: 60, width: 347, size: 18 },
   status: { x: 520, y: 86, width: 347, size: 16 },
   message: { x: 520, y: 108, width: 347, size: 16 },
-  scroll: { x: 520, y: 134, width: 347, height: 196 },
-  primary: { x: 609, y: 345, width: 168, height: 55 },
+  scroll: { x: 520, y: 134, width: 347, height: 196 + MENU_BODY_EXTRA_HEIGHT },
+  primary: { x: 609, y: 345 + MENU_BODY_EXTRA_HEIGHT, width: 168, height: 55 },
 } as const;
 
 export function skillBookCell(index: number): { x: number; y: number } {

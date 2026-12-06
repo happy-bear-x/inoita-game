@@ -8,6 +8,7 @@ import type { EquipmentSlot } from '../../domain/items.ts';
 import { PRIMARY_STATS } from '../../domain/character-stats.ts';
 import { skillDetailEntries } from '../../domain/skill-display.ts';
 import { MENU_FRAME_MODAL_HEIGHT, MENU_FRAME_MODAL_WIDTH, type PlaceModal } from './modal-placement.ts';
+import { BAG_EQUIPMENT_OFFSET_Y, MENU_BODY_EXTRA_HEIGHT, MENU_BODY_HEIGHT } from '../menu-layout.ts';
 import { ACTIVE_PARTY_SLOT_COUNT } from '../../domain/party-slots.ts';
 import { drawRoundBand } from './round-band.ts';
 import { GOLD, UiSurface, type ScrollArea } from '../widgets.ts';
@@ -107,7 +108,7 @@ export class PartyPanel {
         if (request.signal.aborted || this.selected !== id) return;
         this.error = (error as Error).message;
         this.pageText = this.pageText.filter(spec => spec.key !== 'error');
-        this.text('error', this.error, 70, 434, 18, TEXT_COLORS.dangerSoft, 0, 0, { width: 808, wrap: 'word' });
+        this.text('error', this.error, 70, MENU_BODY_HEIGHT + 3, 18, TEXT_COLORS.dangerSoft, 0, 0, { width: 808, wrap: 'word' });
         this.updateSelection();
       });
   }
@@ -168,24 +169,24 @@ export class PartyPanel {
     this.pageButton = v.button('', 9, -4, 56, 56, () => this.switchRosterPage(),
       { image: assets[`party-page-${this.page + 1}`] }).setData('label', `佣兵名册第 ${this.page + 1} 页，切换页面`);
     story.forEach((id, index) => {
-      const button = v.button('', 6, 80 + index * 91, 52, 65, () => this.select(id), { bare: true }).setData('label', this.name(id));
+      const button = v.button('', 6, 88 + index * 98, 52, 65, () => this.select(id), { bare: true }).setData('label', this.name(id));
       v.imageCover(this.portrait(id), 0, 0, 52, 58, button, .5, .2).setAlpha(this.member(id)!.player.health > 0 ? 1 : .45);
-      this.storyRoleSpecs.set(id, this.text(`story-role-${id}`, storyRoleLabel(id, snapshot.active), 6 + 26, 80 + index * 91 + 63, 16, GOLD, .5, 0));
+      this.storyRoleSpecs.set(id, this.text(`story-role-${id}`, storyRoleLabel(id, snapshot.active), 6 + 26, 88 + index * 98 + 63, 16, GOLD, .5, 0));
       const selected = v.rect(0, 0, 52, 58, 0xffda88, .12, button).setStrokeStyle(2, 0xffda88).setVisible(this.selected === id); this.selectionMarks.set(id, selected);
     });
     this.renderRoster(v);
     const id = this.selected, member = id ? this.member(id) : undefined;
-    v.border(assets, 482, 0, 409, 431);
+    v.border(assets, 482, 0, 409, MENU_BODY_HEIGHT);
     let bandStart = v.root.list.length;
-    drawRoundBand(v, 516, 136, 341, 101, 50);
+    drawRoundBand(v, 516, 136 + BAG_EQUIPMENT_OFFSET_Y, 341, 101, 50);
     this.bands.plain = v.root.list.slice(bandStart);
     bandStart = v.root.list.length;
-    drawRoundBand(v, 516, 136, 341, 101, 50, { x: 623, y: 124, width: 127, height: 114 });
+    drawRoundBand(v, 516, 136 + BAG_EQUIPMENT_OFFSET_Y, 341, 101, 50, { x: 623, y: 124 + BAG_EQUIPMENT_OFFSET_Y, width: 127, height: 114 });
     this.bands.equipment = v.root.list.slice(bandStart);
     this.bands.plain.forEach(node => node.setVisible(this.tab !== 'equipment'));
     this.bands.equipment.forEach(node => node.setVisible(this.tab === 'equipment'));
     (['info', 'equipment', 'skills'] as const).forEach((tab, index) => {
-      const button = v.button('', 882, 33 + index * 117, 50, 130, () => this.switchTab(tab),
+      const button = v.button('', 882, 63 + index * 117, 50, 130, () => this.switchTab(tab),
         { image: assets[`party-tab-${tab}`], disabled: !member }).setData('label', { info: '人物能力', equipment: '装备', skills: '技能目录' }[tab]);
       button.setAlpha(!member ? .4 : this.tab === tab ? 1 : .55); this.tabs.set(tab, button);
     });
@@ -195,7 +196,7 @@ export class PartyPanel {
   private renderRoster(v: UiSurface): void {
     const snapshot = this.session.party!.snapshot(), assets = this.app.menuPanels.assets;
     for (let index = 0; index < ROSTER_SLOTS_PER_PAGE; index++) {
-      const id = snapshot.rosterSlots[this.page * ROSTER_SLOTS_PER_PAGE + index] ?? undefined, x = 70 + index % ROSTER_COLUMNS * 136, y = 5 + Math.floor(index / ROSTER_COLUMNS) * 123;
+      const id = snapshot.rosterSlots[this.page * ROSTER_SLOTS_PER_PAGE + index] ?? undefined, x = 70 + index % ROSTER_COLUMNS * 136, y = 14 + Math.floor(index / ROSTER_COLUMNS) * 134;
       let cell = this.rosterCells.get(index);
       if (cell && cell.id !== id) {
         cell.button.destroy(); if (cell.id) { this.selectionMarks.delete(cell.id); this.deployedMarkers.delete(cell.id); } cell = undefined;
@@ -266,26 +267,27 @@ export class PartyPanel {
           this.menuButton(v, 'dismiss', '放逐', 272, () => { this.modal = { kind: 'dismiss', id }; this.modalChanged(); }, deployed);
       }
     }
-    if (this.error) this.text('error', this.error, 70, 434, 18, TEXT_COLORS.dangerSoft, 0, 0, { width: 808, wrap: 'word' });
+    if (this.error) this.text('error', this.error, 70, MENU_BODY_HEIGHT + 3, 18, TEXT_COLORS.dangerSoft, 0, 0, { width: 808, wrap: 'word' });
     this.detailNodes = v.root.list.filter(node => !before.has(node));
   }
   private menuButton(v: UiSurface, key: 'deployed' | 'dismiss', label: string, x: number, action: () => void, disabled: boolean): void {
-    v.button('', x, 374, 197, 52, action, { disabled }).setData('label', label);
-    this.buttonText(`action-${key}`, label, x, 374, 197, 52);
+    const y = MENU_BODY_HEIGHT - 63;
+    v.button('', x, y, 197, 52, action, { disabled }).setData('label', label);
+    this.buttonText(`action-${key}`, label, x, y, 197, 52);
   }
   private renderInfo(v: UiSurface, id: string): void {
     const member = this.member(id)!, character = this.app.storyClasses.classes.find(c => c.id === member.classId)!, panels = this.app.menuPanels;
-    this.text('info-level', `Lv. ${member.level}`, 686, 21, 21, GOLD, .5, 0);
-    this.text('info-class', character.name, 686, 49, 21, GOLD, .5, 0);
-    this.text('info-name', this.name(id), 686, 78, 25, GOLD, .5, 0, { width: 350, align: 'center' });
+    this.text('info-level', `Lv. ${member.level}`, 686, 28, 21, GOLD, .5, 0);
+    this.text('info-class', character.name, 686, 56, 21, GOLD, .5, 0);
+    this.text('info-name', this.name(id), 686, 86, 25, GOLD, .5, 0, { width: 350, align: 'center' });
     character.attributes.forEach((attribute, index) => {
-      const x = 536 + index % 2 * 162, y = 147 + Math.floor(index / 2) * 28;
+      const x = 536 + index % 2 * 162, y = 147 + BAG_EQUIPMENT_OFFSET_Y + Math.floor(index / 2) * 28;
       this.text(`info-attribute-${index}`, attribute.name, x, y, 18);
       this.text(`info-attribute-value-${index}`, String(member.panel.attributes[PRIMARY_STATS[index]]), x + 138, y, 18, TEXT_COLORS.white, 1, 0);
     });
     (['health', 'mana', 'experience'] as const).forEach((kind, index) => {
       const resources = member.player, value = resources[kind], max = kind === 'health' ? resources.maxHealth : kind === 'mana' ? resources.maxMana : resources.nextLevelExperience;
-      const y = 273 + index * 50, ratio = max ? Math.max(0, Math.min(1, value / max)) : kind === 'experience' ? 1 : 0;
+      const y = 305 + index * 54, ratio = max ? Math.max(0, Math.min(1, value / max)) : kind === 'experience' ? 1 : 0;
       this.text(`info-${kind}-label`, panels.character.labels[kind], 551, y + 6, 18, GOLD, 1, 0);
       v.image(panels.assets['character-gauge'], 565, y, 243, 37);
       this.text(`info-${kind}-value`, max ? `${value} / ${max}` : '已满级', 687, y - 18, 17, GOLD, .5, 0, { width: 232, align: 'center' });
@@ -299,17 +301,17 @@ export class PartyPanel {
     this.previewSlot = { surface: v, parent: v.container(0, 0), id }; this.updatePreview();
     for (const slot of panels.equipmentSlots) {
       const entry = equipment[slot.id as EquipmentSlot], instance = entry ? bag.get(entry) : undefined, item = instance ? bag.catalog.items[instance.item] : undefined;
-      const button = v.button('', 482 + slot.x, slot.y, 74, 74, () => this.inspect(id, 'bag'), { image: slotFrameImage(this.app, this.session, instance) }).setData('label', `${slot.name}：${item?.name ?? '空'}`);
+      const button = v.button('', 482 + slot.x, slot.y + BAG_EQUIPMENT_OFFSET_Y, 74, 74, () => this.inspect(id, 'bag'), { image: slotFrameImage(this.app, this.session, instance) }).setData('label', `${slot.name}：${item?.name ?? '空'}`);
       v.image(item?.icon ?? slot.emptyIcon, item ? 5 : 13, item ? 5 : 13, item ? 64 : 48, item ? 64 : 48, button);
       updateEquipmentLock(v, button, !!instance?.locked);
     }
-    v.button('', 568, 374, 230, 44, () => this.inspect(id, 'bag')).setData('label', '更换装备');
-    this.buttonText('equipment-change', '更换装备', 568, 374, 230, 44);
-    this.text('equipment-level', `Lv. ${member.level}`, 686, 331, 20, GOLD, .5, 0);
+    v.button('', 568, 432, 230, 44, () => this.inspect(id, 'bag')).setData('label', '更换装备');
+    this.buttonText('equipment-change', '更换装备', 568, 432, 230, 44);
+    this.text('equipment-level', `Lv. ${member.level}`, 686, 385, 20, GOLD, .5, 0);
   }
   private updatePreview(): void {
     const slot = this.previewSlot; if (!slot?.parent.active || slot.id !== this.selected || this.tab !== 'equipment') return;
-    const { surface: v, parent, id } = slot, appearance = this.app.previewAppearance?.(id) ?? this.app.equipmentAppearance?.(id), rect = { x: 623, y: 124, width: 127, height: 114 };
+    const { surface: v, parent, id } = slot, appearance = this.app.previewAppearance?.(id) ?? this.app.equipmentAppearance?.(id), rect = { x: 623, y: 124 + BAG_EQUIPMENT_OFFSET_Y, width: 127, height: 114 };
     this.preview?.detach(); parent.removeAll(true);
     if (appearance && this.preview && (this.preview.available?.(appearance) ?? true)) this.preview.show(v, appearance, rect);
     else v.imageContain(this.portrait(id), rect.x, rect.y, rect.width, rect.height, parent);
@@ -318,10 +320,12 @@ export class PartyPanel {
     const member = this.member(id)!, panels = this.app.menuPanels, character = this.app.battleCatalog.classes.find(c => c.id === member.classId)!;
     const configuration = id === 'player' ? this.session.skills : (member as CompanionMember).skills, loadout = configuration.draft(this.app.battleCatalog, member.classId);
     const companion = id === 'player' ? undefined : (member as CompanionMember).snapshot();
-    this.skillsScroll = this.scrollArea(v, 'party-skills', 503, 18, 374, 342); const scroll = this.skillsScroll;
+    const skillsHeight = 342 + MENU_BODY_EXTRA_HEIGHT;
+    const skillsClip = { top: 18, bottom: 18 + skillsHeight };
+    this.skillsScroll = this.scrollArea(v, 'party-skills', 503, 18, 374, skillsHeight); const scroll = this.skillsScroll;
     scroll.onScroll = () => this.refreshText();
     panels.skillColumns.forEach((column, index) => this.scrolledText(`skill-column-${index}`, column.label,
-      503 + index * 91 + 36, 18 + 8.5, 14, '#9a9a9a', 'party-skills', { top: 18, bottom: 360 }, { anchorX: .5, anchorY: .5 }));
+      503 + index * 91 + 36, 18 + 8.5, 14, '#9a9a9a', 'party-skills', skillsClip, { anchorX: .5, anchorY: .5 }));
     character.skills.forEach((skillId, index) => {
       const skill = this.app.battleCatalog.skills[skillId], position = panels.skillPositions[index], level = loadout.levels[skillId] ?? 0,
         available = !companion || (member as CompanionMember).skills.available(skillId) || level > 0;
@@ -331,11 +335,11 @@ export class PartyPanel {
       if (available && level > 0) {
         v.image(panels.assets['skill-rank'], 57, 51, 24, 25, button);
         this.scrolledText(`skill-rank-${skillId}`, String(level), 503 + position.column * 91 + 69, 18 + 20 + position.row * 89 + 54, 18, GOLD,
-          'party-skills', { top: 18, bottom: 360 }, { anchorX: .5, anchorY: 0 });
+          'party-skills', skillsClip, { anchorX: .5, anchorY: 0 });
       } else if (available) v.image(panels.assets['skill-locked'], 0, 0, 75, 75, button);
     });
     if (companion?.source === 'mercenary') {
-      this.scrolledText('party-group-title', '佣兵团', 503 + 309, 18, 17, GOLD, 'party-skills', { top: 18, bottom: 360 }, { anchorX: .5, anchorY: 0 });
+      this.scrolledText('party-group-title', '佣兵团', 503 + 309, 18, 17, GOLD, 'party-skills', skillsClip, { anchorX: .5, anchorY: 0 });
       for (let index = 0; index < GROUP_SKILL_SLOTS; index++) {
         const group = companion.groupSkills[index], skill = group ? this.session.party!.catalog.groupSkills[group] : undefined;
         const button = v.button('', 273, 20 + index * 178, 75, 75, () => { if (group) { this.modal = { kind: 'group-skill', id, skill: group }; this.modalChanged(); } },
@@ -344,8 +348,8 @@ export class PartyPanel {
       }
     }
     scroll.setHeight(554); scroll.scrollTop = this.skillsOffset;
-    v.button('', 537, 374, 305, 44, () => this.inspect(id, 'skills')).setData('label', '技能与自动战斗设置');
-    this.buttonText('skills-settings', '技能与自动战斗设置', 537, 374, 305, 44);
+    v.button('', 537, 432, 305, 44, () => this.inspect(id, 'skills')).setData('label', '技能与自动战斗设置');
+    this.buttonText('skills-settings', '技能与自动战斗设置', 537, 432, 305, 44);
   }
   renderModal(v: UiSurface): void {
     this.modalText = [];

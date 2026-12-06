@@ -3,6 +3,7 @@ import type { GmActions, GmCharacterState, GmItemEntry, GmItemFilter } from '../
 import type { QuestStartPlan } from '../../debug/quest-jump.ts';
 import { INVENTORY_LABELS } from '../../domain/inventory.ts';
 import { GOLD, type ScrollArea, type UiSurface } from '../widgets.ts';
+import { MENU_BODY_HEIGHT } from '../menu-layout.ts';
 import type { MenuTextClip, MenuTextSpec, MenuTextWriter } from '../dom/menu-text.ts';
 import type { UiNode } from '../dom/node.ts';
 import { GmQuestTabController, clipText, nextAvailableMainQuest, readableStoryText } from './gm-panel-quests.ts';
@@ -44,6 +45,8 @@ const ITEM_SLOT = 64;
 const ITEM_STRIDE = 72;
 const ITEM_GRID_X = 60;
 const ITEM_GRID_Y = 100;
+const ITEM_GRID_HEIGHT = ITEM_ROWS * ITEM_STRIDE + 54;
+const ITEM_POOL_ROWS = Math.ceil(ITEM_GRID_HEIGHT / ITEM_STRIDE) + 1;
 const ITEM_MAX = 999;
 
 export class GmPanel {
@@ -143,7 +146,7 @@ export class GmPanel {
         : this.page === 'quests' ? this.questTab.render(body)
           : this.renderStatus(body);
     this.resultTextKey = `gm-text-${this.textSerial}`;
-    this.text(this.result || hint, 60, 452, 900, 17, this.result ? '#ffd8a0' : '#c8bda6');
+    this.text(this.result || hint, 60, MENU_BODY_HEIGHT + 4, 900, 17, this.result ? '#ffd8a0' : '#c8bda6');
     this.contentNodes = body.root.list.filter(node => !before.has(node));
     this.contentScrolls = body.scrolls.filter(scroll => !scrolls.has(scroll));
     this.writer = undefined;
@@ -283,10 +286,10 @@ export class GmPanel {
 
   private renderItems(body: UiSurface): string {
     let entries = this.gm.items(this.itemFilter);
-    const grid = body.scroll(ITEM_GRID_X, ITEM_GRID_Y, ITEM_COLUMNS * ITEM_STRIDE, ITEM_ROWS * ITEM_STRIDE);
+    const grid = body.scroll(ITEM_GRID_X, ITEM_GRID_Y, ITEM_COLUMNS * ITEM_STRIDE, ITEM_GRID_HEIGHT);
     let selectedId = this.itemSelected;
     let refreshSelection = () => { };
-    const slots = Array.from({ length: Math.min(this.gm.items('all').length, ITEM_COLUMNS * (ITEM_ROWS + 1)) }, () => {
+    const slots = Array.from({ length: Math.min(this.gm.items('all').length, ITEM_COLUMNS * ITEM_POOL_ROWS) }, () => {
       let entry: GmItemEntry | undefined;
       const button = this.button(body, '', 0, 0, ITEM_SLOT, ITEM_SLOT,
         () => {
@@ -343,7 +346,7 @@ export class GmPanel {
       this.references.setText?.(this.itemQuantityTextKey!, `数量 ${this.itemQuantity}`);
       (give.getData('setEnabled') as (enabled: boolean) => void)(!!current);
     };
-    const moneyKey = `gm-text-${this.textSerial}`; this.text(`金币 ${this.gm.money()}`, 60, 412, 200, 16);
+    const moneyKey = `gm-text-${this.textSerial}`; this.text(`金币 ${this.gm.money()}`, 60, 454, 200, 16);
     this.refreshItemPage = () => {
       if (!this.references.setText) { this.hooks.render(); return; }
       entries = this.gm.items(this.itemFilter); refreshSelection();
@@ -352,9 +355,9 @@ export class GmPanel {
     };
     const moneyBands: readonly (readonly [string, number])[] = [['+1万', 10_000], ['+10万', 100_000], ['+100万', 1_000_000]];
     moneyBands.forEach(([label, amount], index) =>
-      this.button(body, label, 280 + index * 100, 404, index === 2 ? 100 : 90, 40,
+      this.button(body, label, 280 + index * 100, 446, index === 2 ? 100 : 90, 40,
         () => this.onGainMoney(amount)).setData('label', `金币 ${label}`));
-    this.text('滚轮或拖动列表查看更多', 610, 412, 340, 16);
+    this.text('滚轮或拖动列表查看更多', 610, 454, 340, 16);
     const filterButtons = new Map<GmItemFilter, UiNode>();
     ITEM_FILTERS.forEach((filter, index) => {
       const button = this.button(body, INVENTORY_LABELS[filter], 60 + index * 118, 56, 110, 40,
