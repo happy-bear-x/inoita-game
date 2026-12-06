@@ -175262,7 +175262,7 @@
           "presentation": [
             {
               "type": "stage",
-              "map": "snowfield-east-crossroad-45fcbc15",
+              "map": "snowfield-north-crossroad-1ebeeab2",
               "x": 24,
               "y": 184,
               "facing": "south",
@@ -175390,7 +175390,7 @@
           "presentation": [
             {
               "type": "stage",
-              "map": "snowfield-east-crossroad-45fcbc15",
+              "map": "snowfield-west-crossroad-c7b20634",
               "x": 24,
               "y": 184,
               "facing": "south",
