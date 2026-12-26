@@ -4,6 +4,14 @@
 
 ---
 
+## [2026-12-26] fix | 剧情前自动拾取原子化、魔法宝石表现合并与诊断补齐
+
+- **会话原子事务扩展（`src/domain/session-story-commands.ts`、`src/domain/session-transactions.ts`、`src/domain/session.ts`）**：将 `questItemGenerators` 纳入 `SessionCorePort` 与 `AtomicSubsystem`，使 `Session.atomic` 在回滚 `groundLoot` 后同步恢复任务生成点状态；`WorldLootCoordinator.collectAllOnMap` 改用 `Session.atomic` 替代非回滚的 `batchNotifications`，并在空图时前置早退避免无谓快照。
+- **魔法宝石表现合并与诊断（`src/scenes/world-combat-actions.ts`、`src/scenes/world-combat.ts`、`src/scenes/world-loot.ts`、`src/scenes/world-scene.ts`）**：`collectMana` 支持 `options.present` 控制，使 `collectAllOnMap` 与 `collectNearby` 同批次回收多颗魔法宝石时全额回复蓝量并将 `energy-column` 特效与 `heal` 音效合并为最多触发 1 次；`collectAllOnMap` 补齐 `pickup`（`auto: true`）诊断记录。
+- **注释、文档与测试同步（`src/domain/story-runtime.ts`、`docs/architecture.md`、`docs/items-and-economy.md`、`tests/world-story-loot.test.ts`）**：同步 `StoryRuntimePort.prepare` 注释与架构/掉落 Wiki 契约，并补充多颗魔法宝石表现合并、自动拾取诊断及中途抛错原子回滚单测。
+
+---
+
 ## [2026-12-25] chore | 升级 Phaser 至 4.3.0 并退役上游已合入补丁
 
 - **引擎升级与类型适配（`package.json`、`package-lock.json`、`src/application/game-timing.ts`、`tests/character-animation-reuse.test.ts`、`tests/multiple-shot-facing.test.ts`）**：Phaser 由 `4.2.1` 升级为 `4.3.0`；适配 4.3.0 `TimeStep#start` 返回值类型变为 `TimeStep | undefined`（去掉 `installFrameLimitClock` 对 `loop.start` 的显式 `: void` 注解），并为直接实例化 `AnimationState` 的两处测试替身补齐 4.3.0 新增的 `AnimationManager._animationStates` 集合。

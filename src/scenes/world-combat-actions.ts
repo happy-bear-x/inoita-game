@@ -60,7 +60,7 @@ export class WorldCombatActionCoordinator implements WorldCombatActionOwner {
     return result;
   }
 
-  collectMana(pickup: ManaPickup): boolean {
+  collectMana(pickup: ManaPickup, options: { present?: boolean } = {}): boolean {
     const host = this.host;
     const members = host.activeParty.map(id => {
       const member = host.memberOf(id)!;
@@ -70,11 +70,13 @@ export class WorldCombatActionCoordinator implements WorldCombatActionOwner {
     if (!collectorId) return false;
     const result = recoverManaPickup(pickup, members, collectorId);
     if (!result) return false;
-    for (const id of result.effects) {
-      const visual = host.visualOf(id);
-      if (visual) host.outcomes.recover(visual);
+    if (options.present !== false) {
+      for (const id of result.effects) {
+        const visual = host.visualOf(id);
+        if (visual) host.outcomes.recover(visual);
+      }
+      host.app.audio?.ui('heal');
     }
-    host.app.audio?.ui('heal');
     return true;
   }
 

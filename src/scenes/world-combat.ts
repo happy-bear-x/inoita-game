@@ -203,7 +203,7 @@ export class WorldCombat {
   protected set partySyncPending(value: boolean) { this.partyCoordinator.partySyncPending = value; }
 
   readonly useRecoveryItem = (entry: string, userId = this.controlledId): RecoveryResult => this.actionCoordinator.useRecoveryItem(entry, userId);
-  collectMana(pickup: ManaPickup): boolean { return this.actionCoordinator.collectMana(pickup); }
+  collectMana(pickup: ManaPickup, options?: { present?: boolean }): boolean { return this.actionCoordinator.collectMana(pickup, options); }
   private showHit(event: AttackContact, hit: PhysicalHit, options: { style?: HitEffectStyle; periodic?: boolean; sound?: boolean }): void {
     this.actionCoordinator.showHit(event, hit, options);
   }

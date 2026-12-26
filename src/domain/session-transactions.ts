@@ -5,6 +5,7 @@ import type { GroundLootStore } from './ground-loot.ts';
 import type { LootPity } from './loot-pity.ts';
 import type { PartyRoster } from './party.ts';
 import type { QuestBook } from './quest-book.ts';
+import type { QuestItemGenerators } from './quest-item-spawns.ts';
 import type { SessionEnemyStore } from './session-enemies.ts';
 import type { SessionQuestCoordinator } from './session-quests.ts';
 import type {
@@ -32,6 +33,7 @@ export interface SessionCorePort {
   readonly lootPity: LootPity;
   readonly shops: ShopVisits;
   readonly chests: ChestVisits;
+  readonly questItemGenerators: QuestItemGenerators;
   readonly choiceWrites: Map<string, number>;
   readonly claimedReservedDrops: Set<string>;
   groundLoot(): GroundLootStore;
@@ -190,6 +192,7 @@ export class SessionTransactionCoordinator {
     if (touched.has('runtimeSnapshot')) baseline.runtime = h.getRuntimeSnapshot();
     if (touched.has('shops')) baseline.shops = h.shops.captureState();
     if (touched.has('chests')) baseline.chests = h.chests.captureState();
+    if (touched.has('questItemGenerators')) baseline.questItemGenerators = h.questItemGenerators.captureState();
     return baseline;
   }
 
@@ -214,6 +217,7 @@ export class SessionTransactionCoordinator {
     }
     if (touched.has('enemies')) h.enemyStore.restoreEntries(baseline.enemies!);
     if (touched.has('groundLoot')) h.groundLoot().restoreState(baseline.loot!);
+    if (touched.has('questItemGenerators')) h.questItemGenerators.restoreState(baseline.questItemGenerators!, h.groundLoot());
     if (touched.has('coins')) h.setCoins(baseline.coins!);
     if (touched.has('receipts')) h.questCoordinator.restoreReceipts(baseline.receipts!.map(([, receipt]) => receipt));
     if (touched.has('reservedDrops')) {

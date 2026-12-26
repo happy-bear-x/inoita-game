@@ -19,7 +19,7 @@ export interface WorldLootHost<TVisual extends LootRecipientVisual = LootRecipie
   readonly dropCatalog: DropCatalog | undefined;
   readonly navigation: LootNavigationPort | undefined;
   readonly combat: {
-    collectMana(pickup: NonNullable<ItemCatalog['items'][string]['pickup']>): boolean;
+    collectMana(pickup: NonNullable<ItemCatalog['items'][string]['pickup']>, options?: { present?: boolean }): boolean;
     readonly controlledId: string;
     readonly controlledVisual?: TVisual;
   } | undefined;
@@ -98,7 +98,7 @@ export class WorldLootCoordinator<TVisual extends LootRecipientVisual = LootReci
   }
 
   /** 一份地面奖励入账；无法结算的返回 false 让掉落留在地上。 */
-  receiveReward(reward: DropReward): boolean {
+  receiveReward(reward: DropReward, options?: { presentMana?: boolean }): boolean {
     const { app, combat, dropCatalog } = this.host;
     const session = app.session;
     if (reward.kind === 'money') {
@@ -113,7 +113,7 @@ export class WorldLootCoordinator<TVisual extends LootRecipientVisual = LootReci
     }
     if (item?.pickup) {
       if (!combat) return false;
-      return combat.collectMana(item.pickup);
+      return combat.collectMana(item.pickup, options?.presentMana === undefined ? undefined : { present: options.presentMana });
     }
     if (reward.instance) session.bag.receiveDrop(reward.instance);
     else session.bag.add(reward.item, reward.quantity);
@@ -123,10 +123,24 @@ export class WorldLootCoordinator<TVisual extends LootRecipientVisual = LootReci
     return true;
   }
 
+  private wrapManaPresentation(
+    receive: (reward: DropReward, options?: { presentMana?: boolean }) => boolean,
+  ): (reward: DropReward) => boolean {
+    let manaPresented = false;
+    return reward => {
+      if (reward.kind === 'item' && this.host.app.items.items[reward.item]?.pickup) {
+        const accepted = receive(reward, { presentMana: !manaPresented });
+        if (accepted) manaPresented = true;
+        return accepted;
+      }
+      return receive(reward);
+    };
+  }
+
   /** 拾取只有一张共享背包：谁被操控，谁走到掉落上就捡进同一份背包。 */
   collectNearby(
     position: { x: number; y: number },
-    receive: (reward: DropReward) => boolean = reward => this.receiveReward(reward),
+    receive: (reward: DropReward, options?: { presentMana?: boolean }) => boolean = (reward, options) => this.receiveReward(reward, options),
   ): void {
     const map = this.host.map;
     if (!map) return;
@@ -136,7 +150,7 @@ export class WorldLootCoordinator<TVisual extends LootRecipientVisual = LootReci
     const session = app.session;
     const store = groundLootFor(session);
     const availability = `${session.bag.revision}|${session.questBook.version}|${session.storyWorld.revision}|${session.restorationVersion}|${!!combat}|${session.hasLivingMember}`;
-    const picked = store.collectNearby(map.id, position.x, position.y, receive, availability);
+    const picked = store.collectNearby(map.id, position.x, position.y, this.wrapManaPresentation(receive), availability);
     if (!picked.length) return;
     globalThis.storyDiagnostics?.record('pickup', {
       map: map.id,
@@ -158,19 +172,28 @@ export class WorldLootCoordinator<TVisual extends LootRecipientVisual = LootReci
   }
 
   /** 剧情接管前的自动拾取：只收当前地图，飞行中的魔法宝石也一并结算。 */
-  collectAllOnMap(receive: (reward: DropReward) => boolean = reward => this.receiveReward(reward)): void {
+  collectAllOnMap(
+    receive: (reward: DropReward, options?: { presentMana?: boolean }) => boolean = (reward, options) => this.receiveReward(reward, options),
+  ): void {
     const map = this.host.map;
     if (!map || this.host.loadingWorld || this.host.destroyed) return;
     const session = this.host.app.session;
     const store = groundLootFor(session);
+    if (!store.dropsOnMap(map.id).length) return;
     let picked: GroundDrop[] = [];
-    session.batchNotifications(() => {
-      picked = store.collectAll(map.id, receive);
+    session.atomic(() => {
+      picked = store.collectAll(map.id, this.wrapManaPresentation(receive));
       if (!picked.length) return;
       session.questItemGenerators.collected(picked.map(drop => drop.id), session.combatTick);
       session.emit();
-    });
+    }, ['groundLoot', 'coins', 'bag', 'reservedDrops', 'hero', 'party', 'questItemGenerators']);
     if (picked.length) {
+      globalThis.storyDiagnostics?.record('pickup', {
+        map: map.id,
+        count: picked.length,
+        auto: true,
+        items: picked.slice(0, 12).map(drop => drop.reward.kind === 'item' ? drop.reward.item : 'money'),
+      }, false);
       this.host.syncView(store.dropsOnMap(map.id));
       this.revision = store.revision;
     }

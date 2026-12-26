@@ -566,11 +566,15 @@ export class WorldScene extends Phaser.Scene implements CombatWorldHost {
 
   refreshGroundLoot(): void { this.loot.refresh(); }
   lootLanding(map: string, x: number, y: number): { x: number; y: number } { return this.loot.landing(map, x, y); }
-  receiveGroundReward(reward: DropReward): boolean { return this.loot.receiveReward(reward); }
-  collectGroundLoot(position: { x: number; y: number }): void {
-    this.loot.collectNearby(position, reward => this.receiveGroundReward(reward));
+  receiveGroundReward(reward: DropReward, options?: { presentMana?: boolean }): boolean {
+    return this.loot.receiveReward(reward, options);
   }
-  collectMapGroundLoot(): void { this.loot.collectAllOnMap(reward => this.receiveGroundReward(reward)); }
+  collectGroundLoot(position: { x: number; y: number }): void {
+    this.loot.collectNearby(position, (reward, options) => this.receiveGroundReward(reward, options));
+  }
+  collectMapGroundLoot(): void {
+    this.loot.collectAllOnMap((reward, options) => this.receiveGroundReward(reward, options));
+  }
   refreshCombatTarget(): void { this.worldHud?.setTarget(this.combat?.targetStatus()); }
   revivePartyMember(id: string, item: string): ItemResult {
     if (!this.combat) throw new Error('请等待地图加载');

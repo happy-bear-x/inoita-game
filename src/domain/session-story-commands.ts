@@ -9,6 +9,7 @@ import type { EquipmentSlot } from './items.ts';
 import type { LootPity, LootPityState } from './loot-pity.ts';
 import type { PartyRoster } from './party.ts';
 import type { QuestBook, QuestBookCheckpoint, QuestCommand, QuestContext, QuestSettlement } from './quest-book.ts';
+import type { QuestItemGenerationState } from './quest-item-spawns.ts';
 import type { EnemyState, SessionEnemyStore } from './session-enemies.ts';
 import type { SessionQuestCoordinator } from './session-quests.ts';
 import { validateSessionStoryLinks } from './session-state-validation.ts';
@@ -30,8 +31,8 @@ import type { StoryWorldSnapshot, StoryWorldState } from './story-world.ts';
 export type StorySubsystem = 'bag' | 'hero' | 'skills' | 'party' | 'lootPity' | 'storyWorld' | 'enemies' | 'groundLoot'
   | 'questBook' | 'coins' | 'receipts' | 'reservedDrops' | 'playerState' | 'runtimeSnapshot';
 
-/** `atomic` 能回滚的子系统：剧情命令会碰到的全集，再加上商店货架与宝箱。 */
-export type AtomicSubsystem = StorySubsystem | 'shops' | 'chests';
+/** `atomic` 能回滚的子系统：剧情命令会碰到的全集，再加上商店货架、宝箱与任务地面生成点。 */
+export type AtomicSubsystem = StorySubsystem | 'shops' | 'chests' | 'questItemGenerators';
 
 /** 一次剧情命令提交的回执：`StoryDirector` 在分支求值失败时用它恢复到提交前。 */
 export interface StoryCommitReceipt {
@@ -63,6 +64,7 @@ export interface StoryCommandBaseline {
   runtime?: StoryRuntimeSnapshot;
   shops?: ShopVisitsState;
   chests?: ChestVisitsState;
+  questItemGenerators?: QuestItemGenerationState;
 }
 
 export interface AtomicFrame {

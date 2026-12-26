@@ -62,7 +62,7 @@ export interface StoryNodeCommit {
   runId: string;
   stage?: StoryStageSnapshot;
 }
-/** commit 同步原子写入领域状态和 checkpoint；prepare 只预备资源，不修改游戏状态。 */
+/** commit 同步原子写入领域状态和 checkpoint；prepare 在 capture 捕获回放基线前预备资源并完成进入演出前的世界归一化（冲刷已确认敌人死亡单并原子回收当前地图掉落）。 */
 export interface StoryRuntimePort {
   prepare(node: StoryNode, context: StoryPlaybackContext): Promise<void>;
   capture(): unknown;

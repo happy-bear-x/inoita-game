@@ -122,3 +122,138 @@ test('mana collection falls back to a living member and leaves the gem when the 
   assert.equal(testWorld.combat.collectMana(pickup),false,'全灭时不抛异常，让掉落留在原地');
   testWorld.combat.destroy();
 });
+
+test('story normalization coalesces mana-gem recovery VFX and heal audio across multiple gems',async()=>{
+  const pickup=items.items['mana-gem'].pickup!;
+  const battleCatalog=loadBattleCatalog();
+  const hero=new BattleCharacter('dark-knight',stats,items);
+  const session=new Session(campaign,undefined,undefined,items,hero,battleCatalog,stats,companions);
+  const sounds:string[]=[];
+  const testWorld=await createTestWorldCombat({
+    hero,session,battleCatalog,items,characterStats:stats,
+    appOverrides:{audio:{ui:(name:string)=>{sounds.push(name);},prepareCombat(){}} as never},
+  });
+  await testWorld.combat.start();
+  try{
+    const mapId=testWorld.map.id,store=groundLootFor(session);
+    hero.setMana(0);
+    store.add(mapId,10,10,[{kind:'item',item:'mana-gem',quantity:1}]);
+    store.addFlying(mapId,{x:1,y:1},{x:5,y:5,direction:0},'mana-gem',1000);
+    const beforeEffects=testWorld.playerVisual.container.list.length;
+    const scene=buildTestWorldScene(WorldScene,{
+      map:{id:mapId},
+      app:{session,items,world,campaign,maxHealth:0,audio:{ui:(name:string)=>sounds.push(name)}},
+      combat:testWorld.combat,
+      sceneOverrides:{groundLootView:{sync(){}},pickupMessages:{enqueue(){}},resetInput(){}},
+    });
+    await scene.normalizeForStory(new AbortController().signal);
+    const perGem=Math.floor(hero.player.maxMana*pickup.percentOfCollectorMaxMana/100);
+    assert.equal(hero.player.mana,Math.min(hero.player.maxMana,perGem*2),'两颗魔法宝石的蓝量都全额回复');
+    assert.deepEqual(sounds,['heal'],'同批次多颗魔法宝石只播放 1 次 heal 音效');
+    assert.equal(testWorld.playerVisual.container.list.length-beforeEffects,1,'同批次多颗魔法宝石只创建 1 层恢复光柱');
+    assert.deepEqual(store.forMap(mapId),[]);
+  }finally{
+    testWorld.combat.destroy();
+  }
+});
+
+test('walking over multiple mana gems in one step coalesces recovery VFX and heal audio',async()=>{
+  const pickup=items.items['mana-gem'].pickup!;
+  const battleCatalog=loadBattleCatalog();
+  const hero=new BattleCharacter('dark-knight',stats,items);
+  const session=new Session(campaign,undefined,undefined,items,hero,battleCatalog,stats,companions);
+  const sounds:string[]=[];
+  const testWorld=await createTestWorldCombat({
+    hero,session,battleCatalog,items,characterStats:stats,
+    appOverrides:{audio:{ui:(name:string)=>{sounds.push(name);},prepareCombat(){}} as never},
+  });
+  await testWorld.combat.start();
+  try{
+    const mapId=testWorld.map.id,store=groundLootFor(session);
+    hero.setMana(0);
+    store.add(mapId,10,10,[
+      {kind:'item',item:'mana-gem',quantity:1},
+      {kind:'item',item:'mana-gem',quantity:1},
+    ]);
+    const beforeEffects=testWorld.playerVisual.container.list.length;
+    const scene=buildTestWorldScene(WorldScene,{
+      map:{id:mapId},
+      app:{session,items,world,campaign,maxHealth:0,audio:{ui:(name:string)=>sounds.push(name)}},
+      combat:testWorld.combat,
+      sceneOverrides:{groundLootView:{sync(){}},pickupMessages:{enqueue(){}},resetInput(){}},
+    });
+    scene.collectGroundLoot({x:10,y:10});
+    const perGem=Math.floor(hero.player.maxMana*pickup.percentOfCollectorMaxMana/100);
+    assert.equal(hero.player.mana,Math.min(hero.player.maxMana,perGem*2));
+    assert.deepEqual(sounds,['heal','loot'],'步行同帧拾取多颗魔法宝石只播 1 次 heal 和 1 次 loot 音效');
+    assert.equal(testWorld.playerVisual.container.list.length-beforeEffects,1,'步行同帧拾取多颗魔法宝石只创建 1 层恢复光柱');
+  }finally{
+    testWorld.combat.destroy();
+  }
+});
+
+test('story normalization records pickup diagnostics with auto flag and skips empty maps',async()=>{
+  const records:{kind:string;details:Record<string,unknown>}[]=[];
+  const previous=globalThis.storyDiagnostics;
+  globalThis.storyDiagnostics={
+    record:(kind:string,details:Record<string,unknown>)=>{records.push({kind,details});},
+  } as typeof globalThis.storyDiagnostics;
+  try{
+    const run=fixture();
+    await run.scene.normalizeForStory(new AbortController().signal);
+    assert.equal(records.length,1,'有掉落时写入 1 条 pickup 诊断');
+    assert.equal(records[0]!.kind,'pickup');
+    assert.equal(records[0]!.details.map,run.mapId);
+    assert.equal(records[0]!.details.count,4);
+    assert.equal(records[0]!.details.auto,true);
+    await run.scene.normalizeForStory(new AbortController().signal);
+    assert.equal(records.length,1,'空图再次调用不重复写入诊断');
+  }finally{
+    globalThis.storyDiagnostics=previous;
+  }
+});
+
+test('collectMapGroundLoot rolls back coins, bag, ground drops, mana, and quest item generators when a reward throws mid-batch',async()=>{
+  const battleCatalog=loadBattleCatalog();
+  const hero=new BattleCharacter('dark-knight',stats,items);
+  const session=new Session(campaign,undefined,undefined,items,hero,battleCatalog,stats,companions);
+  const testWorld=await createTestWorldCombat({hero,session,battleCatalog,items,characterStats:stats});
+  await testWorld.combat.start();
+  const records:unknown[]=[];
+  const previousDiagnostics=globalThis.storyDiagnostics;
+  globalThis.storyDiagnostics={record:(kind:string,details:Record<string,unknown>)=>{records.push({kind,details});}} as typeof globalThis.storyDiagnostics;
+  try{
+    const mapId=testWorld.map.id,store=groundLootFor(session);
+    session.questItemGenerators.enter(mapId,1,[{id:'gen-1',quest:'quest-1',item:'healing-potion-s',x:12,y:12,respawnFrames:300}],store);
+    session.questItemGenerators.advance(1,()=>true,store);
+    hero.setMana(0);
+    store.add(mapId,10,10,[
+      {kind:'money',amount:50},
+      {kind:'item',item:'healing-potion-s',quantity:1},
+      {kind:'item',item:'mana-gem',quantity:1},
+      {kind:'item',item:'nonexistent-item',quantity:1},
+    ]);
+    const beforeMoney=session.money;
+    const beforePotions=session.itemCount('healing-potion-s');
+    const beforeDrops=store.forMap(mapId);
+    const beforeGenerators=session.questItemGenerators.captureState();
+    let synced=0;
+    const scene=buildTestWorldScene(WorldScene,{
+      map:{id:mapId},
+      app:{session,items,world,campaign,maxHealth:0},
+      combat:testWorld.combat,
+      sceneOverrides:{groundLootView:{sync:()=>{synced++;}},pickupMessages:{enqueue(){}},resetInput(){}},
+    });
+    assert.throws(()=>scene.collectMapGroundLoot(),/物品定义不存在/);
+    assert.equal(session.money,beforeMoney,'金币回滚');
+    assert.equal(session.itemCount('healing-potion-s'),beforePotions,'背包回滚');
+    assert.equal(hero.player.mana,0,'蓝量回滚');
+    assert.deepEqual(store.forMap(mapId),beforeDrops,'地面掉落全部保留');
+    assert.deepEqual(session.questItemGenerators.captureState(),beforeGenerators,'任务生成点绑定状态回滚');
+    assert.equal(synced,0,'失败后不刷新地面视图');
+    assert.equal(records.length,0,'失败后不写入 pickup 诊断');
+  }finally{
+    globalThis.storyDiagnostics=previousDiagnostics;
+    testWorld.combat.destroy();
+  }
+});

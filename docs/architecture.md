@@ -1,7 +1,7 @@
 ---
 type: architecture
 title: 系统架构、分层与会话核心
-updated: 2026-12-25
+updated: 2026-12-26
 sources:
   - tsconfig.json
   - tsconfig.tools.json
@@ -118,7 +118,7 @@ domain/        纯 TypeScript 规则层：零 Phaser 依赖，不反向引入任
 | 普攻期间输入移动方向 | 立即取消普攻并清空当前选敌 |
 | 主动技能起手接近至收招期间 | `WorldCombat.castingSkill` 忽略方向摇杆与新的技能按键；多个动作键同按只响应第一个 |
 | 换装、技能初始化、撤下队员 | 清理该角色未完成的在途动作与弹道工作，保留已扣除的起手蓝耗/冷却 |
-| 剧情接管正式世界 | 停止全队动作与寻路，先冲刷已确认的敌人死亡单（`normalizeForStory`）；正式世界暂停，独立 `StoryStageScene` 推进演出 |
+| 剧情接管正式世界 | 停止全队动作与寻路，先冲刷已确认的敌人死亡单并原子回收当前地图地面掉落（`normalizeForStory`）；正式世界暂停，独立 `StoryStageScene` 推进演出 |
 | 保存 / 读档恢复 | 保存前结算已确认死亡；读档恢复保留血蓝、状态与冷却，角色重置为静止并清空动作路径与临时属性 |
 
 ## 5. 多入口共用规则与版本号缓存模式

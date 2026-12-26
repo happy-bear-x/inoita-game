@@ -1,7 +1,7 @@
 ---
 type: subsystem
 title: 物品、掉落保底、保留道具与经济系统
-updated: 2026-12-24
+updated: 2026-12-26
 sources:
   - public/content/items.json
   - public/content/drops.json
@@ -11,6 +11,7 @@ sources:
   - src/domain/items.ts
   - src/domain/bag.ts
   - src/domain/drops.ts
+  - src/domain/ground-loot.ts
   - src/domain/loot-pity.ts
   - src/domain/combat-rewards.ts
   - src/domain/shop.ts
@@ -18,9 +19,11 @@ sources:
   - src/domain/enhancement.ts
   - src/domain/economy.ts
   - src/domain/money.ts
+  - src/scenes/world-loot.ts
   - tests/loot-redesign.test.ts
   - tests/reserved-drop-system.test.ts
   - tests/story-equipment.test.ts
+  - tests/world-story-loot.test.ts
 related:
   - architecture.md
   - combat-and-ai.md
@@ -44,6 +47,7 @@ related:
 - **地面掉落（`src/domain/ground-loot.ts`、`scenes/world-loot.ts`）**：
   - 落地前飞行阶段不参与拾取，落地后在操控者横纵各 12px 内自动拾取（`collectNearby` 按位置、掉落版本与可拾取条件版本短路扫描；满蓝不阻断魔法宝石拾取）；落点通过 `resolveLootLanding` 避开地图出口门洞。
   - 每张地图按生成顺序最多保留最近 **64 件普通掉落**，换图时清空其他地图的非任务掉落；`category: "quest"` 的任务掉落跨图保留（地图 `questItemSpawns` 生成点仅在对应任务 `active` 时按共享逻辑帧刷新并随存档保存绑定）。只读渲染使用 `dropsOnMap` 直接读表，存档或对外返回副本才调 `forMap`。
+  - 剧情接管前由 `collectAllOnMap` 经 `Session.atomic` 整图原子回收当前地图掉落（含飞行中魔法宝石）并同步更新 `questItemGenerators`；同批次多颗魔法宝石全额结算蓝量但将恢复特效与 `heal` 音效合并为最多 1 次，跳过逐件拾取飘字并记录 `pickup`（`auto: true`）诊断，无法结算的掉落（如全灭时的魔法宝石）留在原地。
 
 ## 2. 装备等级筛选、共享保底与首杀保障
 
